@@ -504,7 +504,7 @@ class MeteoFoxSatellite{
    if(oldSat&&oldSat!==satLayer&&this.map.hasLayer(oldSat))this.map.removeLayer(oldSat);
    if(oldRadar&&this.map.hasLayer(oldRadar))this.map.removeLayer(oldRadar);
    this.radarLayers.clear();if(radarLayer)this.radarLayers.add(radarLayer);
-   this.satLayer=satLayer;this.radarLayer=radarLayer;this.fogLayer=null;this.satRenderedTime=satTime;this.satRenderedMode=mode;
+   this.satLayer=satLayer;this.radarLayer=radarLayer;this.radarRenderedTime=radarLayer?Number(radFrame.time)*1000:null;this.fogLayer=null;this.satRenderedTime=satTime;this.satRenderedMode=mode;
    this.transition=null;this.syncSatelliteBorders();this.syncLightning();
    const info=[];if(satLayer)info.push((mode==='fog'?'RGB Fog':'GeoColour RGB')+' · '+fmt(satTime)+' · idade '+Math.max(0,Math.round((Date.now()-satTime)/60000))+' min');
    if(radFrame)info.push('Radar '+fmt(radFrame.time*1000));
