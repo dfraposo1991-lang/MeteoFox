@@ -33,6 +33,36 @@ jobs:
       - run: npm install --no-audit --no-fund
       - run: npx cap add android
       - run: npx cap sync android
+      - name: Integrate mobile UI in native WebView
+        run: |
+          mkdir -p android/app/src/main/assets
+          cp mobile-ui.js android/app/src/main/assets/mobile-ui.js
+          cat > android/app/src/main/java/pt/meteofox/preview/MainActivity.java <<'JAVA'
+          package pt.meteofox.preview;
+          import android.os.Bundle;
+          import android.webkit.WebView;
+          import com.getcapacitor.BridgeActivity;
+          import com.getcapacitor.BridgeWebViewClient;
+          import java.io.InputStream;
+          import java.nio.charset.StandardCharsets;
+          public class MainActivity extends BridgeActivity {
+            @Override public void onCreate(Bundle savedInstanceState) {
+              super.onCreate(savedInstanceState);
+              final String script;
+              try (InputStream in = getAssets().open("mobile-ui.js")) {
+                script = new String(in.readAllBytes(), StandardCharsets.UTF_8);
+              } catch (Exception e) { throw new IllegalStateException(e); }
+              getBridge().getWebView().setWebViewClient(new BridgeWebViewClient(getBridge()) {
+                @Override public void onPageFinished(WebView view, String url) {
+                  super.onPageFinished(view, url);
+                  if (url != null && url.startsWith("https://dfraposo1991-lang.github.io/MeteoFox/")) {
+                    view.evaluateJavascript(script, null);
+                  }
+                }
+              });
+            }
+          }
+          JAVA
       - name: Generate launcher icons from MeteoFox website logo
         run: |
           python -m pip install cairosvg pillow
