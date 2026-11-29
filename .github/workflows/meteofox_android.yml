@@ -53,13 +53,40 @@ jobs:
                   icon.thumbnail((int(n*ratio),int(n*ratio)),Image.Resampling.LANCZOS)
                   canvas.alpha_composite(icon,((n-icon.width)//2,(n-icon.height)//2))
                   canvas.save(folder / (name+'.png'))
-          for folder in res.glob('mipmap-anydpi*'):
-              for name in ('ic_launcher.xml','ic_launcher_round.xml'):
-                  p=folder/name
-                  if p.exists(): p.write_text('<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android"><background android:drawable="@android:color/white"/><foreground android:drawable="@mipmap/ic_launcher_foreground"/></adaptive-icon>')
+          # Use unique resource names so template XML and drawable variants cannot override them.
+          for folder in res.glob('mipmap-*'):
+              for name in ('ic_launcher','ic_launcher_round','ic_launcher_foreground'):
+                  p=folder/(name+'.png')
+                  if p.exists(): p.rename(folder/('meteofox_'+name+'.png'))
+          folder=res/'mipmap-anydpi-v26'
+          folder.mkdir(exist_ok=True)
+          for name in ('ic_launcher','ic_launcher_round'):
+              (folder/('meteofox_'+name+'.xml')).write_text('<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android"><background android:drawable="@android:color/white"/><foreground android:drawable="@mipmap/meteofox_ic_launcher_foreground"/></adaptive-icon>')
+          manifest=Path('android/app/src/main/AndroidManifest.xml')
+          import xml.etree.ElementTree as ET
+          ns='http://schemas.android.com/apk/res/android'
+          ET.register_namespace('android',ns)
+          tree=ET.parse(manifest)
+          app=tree.getroot().find('application')
+          app.set('{'+ns+'}icon','@mipmap/meteofox_ic_launcher')
+          app.set('{'+ns+'}roundIcon','@mipmap/meteofox_ic_launcher_round')
+          tree.write(manifest,encoding='utf-8',xml_declaration=True)
           PY
       - run: bash gradlew assembleDebug --no-daemon
         working-directory: android-app/android
+      - name: Verify packaged launcher icon
+        run: |
+          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump xmltree android/app/build/outputs/apk/debug/app-debug.apk AndroidManifest.xml > /tmp/manifest.txt
+          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump resources android/app/build/outputs/apk/debug/app-debug.apk > /tmp/resources.txt
+          python - <<'PY'
+          import re
+          m=open('/tmp/manifest.txt').read()
+          r=open('/tmp/resources.txt').read()
+          for attr,name in [('icon','meteofox_ic_launcher'),('roundIcon','meteofox_ic_launcher_round')]:
+              match=re.search(r'android:'+attr+r'\([^)]*\)=@(0x[0-9a-f]+)',m)
+              assert match, attr
+              assert re.search(r'resource '+match.group(1)+r'\s+[^\n]*:mipmap/'+name+r'\b',r), (attr,match.group(1))
+          PY
       - uses: actions/upload-artifact@v4
         with:
           name: MeteoFox-Android-v1-debug
