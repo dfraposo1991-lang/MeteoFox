@@ -921,6 +921,13 @@ $('visSimPlay').onclick=()=>{
  visTimer=setInterval(()=>visShow(visAt+1),1250);
 };
 
+// Tap the left/right half of a product image; scrolling and pinch gestures remain native.
+for(const id of ['ecmwfRain','ecmwfGust','visSimImage']){
+ const img=$(id);let tap=null;
+ img.addEventListener('pointerdown',e=>{tap=e.isPrimary&&e.pointerType==='touch'?{id:e.pointerId,x:e.clientX,y:e.clientY}:null;});
+ img.addEventListener('pointercancel',()=>{tap=null;});
+ img.addEventListener('pointerup',e=>{const start=tap;tap=null;if(!start||start.id!==e.pointerId||Math.hypot(e.clientX-start.x,e.clientY-start.y)>12)return;const rect=img.getBoundingClientRect();if(!rect.width)return;const delta=e.clientX<rect.left+rect.width/2?-1:1;if(id==='visSimImage'){if(visData){visStop();visShow(visAt+delta);}}else if(ecmwfReady){ecmwfStop();ecmwfRender(ecmwfAt+delta);}});
+}
 /* MAPAS METEOFOX — sem alterar os boletins originais ou as animações ECMWF. */
 const OBS_AIRPORT_POS = {
  LPPR:[41.248,-8.682],LPOV:[40.915,-8.645],LPMR:[39.829,-8.887],
