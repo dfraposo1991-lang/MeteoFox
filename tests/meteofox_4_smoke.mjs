@@ -219,8 +219,9 @@ try{
  await page.waitForSelector('#satTools button',{timeout:25000});
  assert.equal(await page.locator('#mapLegends').isHidden(),true);
  const viewport=page.viewportSize(),mapBounds=await page.locator('#largeMap').boundingBox(),headerBounds=await page.locator('header').boundingBox();
- assert.ok(mapBounds.y>=headerBounds.y+headerBounds.height-3,'Mapa abaixo do cabeçalho');
- assert.ok(Math.abs(mapBounds.height-(viewport.height-headerBounds.height))<8,'Mapa ocupa altura disponível');
+ assert.ok(Math.abs(mapBounds.y)<3,'Mapa começa no topo do ecrã');
+ assert.ok(Math.abs(mapBounds.height-viewport.height)<8,'Mapa ocupa altura integral');
+ assert.ok(headerBounds.y>=mapBounds.y-3&&headerBounds.y+headerBounds.height<=mapBounds.y+mapBounds.height,'Cabeçalho sobreposto ao mapa');
  assert.ok(Math.abs(mapBounds.width-viewport.width)<8,'Mapa ocupa largura do ecrã');
  for(const id of ['all','mainland','islands','madeira','refresh','showLegends']){
   assert.equal(await page.locator('header #'+id).count(),1,id+' deve estar no cabeçalho');
