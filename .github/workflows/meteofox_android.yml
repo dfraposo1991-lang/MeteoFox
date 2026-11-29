@@ -57,7 +57,9 @@ jobs:
           for folder in res.glob('mipmap-*'):
               for name in ('ic_launcher','ic_launcher_round','ic_launcher_foreground'):
                   p=folder/(name+'.png')
-                  if p.exists(): p.rename(folder/('meteofox_'+name+'.png'))
+                  if p.exists():
+                      import shutil
+                      shutil.copyfile(p,folder/('meteofox_'+name+'.png'))
           folder=res/'mipmap-anydpi-v26'
           folder.mkdir(exist_ok=True)
           for name in ('ic_launcher','ic_launcher_round'):
