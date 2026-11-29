@@ -1,0 +1,3 @@
+# MeteoFox Android — protótipo de desenvolvimento
+
+Capacitor 8, appId pt.meteofox.app. Usa o site HTTPS existente como origem remota apenas para testes iniciais; não é a arquitetura final de distribuição. Não inclui dados de avisos nem credenciais. Requer Node 22+, Android SDK e JDK 21. Em android-app: npm install; npx cap add android; npx cap sync android; cd android; ./gradlew assembleDebug (Windows: gradlew.bat assembleDebug). APK em app/build/outputs/apk/debug/app-debug.apk. Validar navegação, importação XLSM, sessão local, mapas, toque e orientação antes de distribuir. Sem notificações ou modo offline implementados.
