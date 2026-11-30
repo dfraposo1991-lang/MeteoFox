@@ -1,0 +1,41 @@
+"""Reproject ECMWF Europe chart to Web Mercator Region A.
+Calibration from original 2000x1800 chart graticule; not yet operational.
+"""
+import argparse
+from pathlib import Path
+import numpy as np
+from PIL import Image
+from scipy.ndimage import map_coordinates
+
+def reproject(src, dst):
+    with Image.open(src) as im:
+        if im.size != (2000,1800):
+            raise ValueError(f'Unexpected source dimensions: {im.size}')
+        rgb = np.asarray(im.convert('RGB'))
+    w,h=1200,962
+    lon=-40+(np.arange(w)+.5)*40/w
+    merc=lambda lat: np.arcsinh(np.tan(np.deg2rad(lat)))
+    lat=np.rad2deg(np.arctan(np.sinh(merc(50)-(np.arange(h)+.5)*(merc(50)-merc(25))/h)))
+    lam,phi=np.meshgrid(np.deg2rad(lon),np.deg2rad(lat))
+    r=2173.1268286176473*np.tan(np.pi/4-phi/2)
+    x=804+r*np.sin(lam)
+    y=-52.88459877588812+r*np.cos(lam)
+    valid=(x>=11)&(x<1989)&(y>=248)&(y<1237)
+    out=np.zeros((h,w,4),dtype=np.uint8)
+    for c in range(3):
+        out[:,:,c]=np.clip(map_coordinates(rgb[:,:,c], [y,x],order=1,mode='constant'),0,255)
+    out[:,:,3]=valid*255
+    out[~valid]=0
+    Image.fromarray(out).save(dst)
+    return float(valid.mean())
+
+if __name__=='__main__':
+    p=argparse.ArgumentParser()
+    p.add_argument('source',type=Path)
+    p.add_argument('destination',type=Path)
+    a=p.parse_args()
+    a.destination.mkdir(parents=True,exist_ok=True)
+    for step in range(9,94,3):
+        name=f'VIS_{step:03d}.png'
+        coverage=reproject(a.source/name,a.destination/name)
+        print(name, f'coverage={coverage:.2%}')
