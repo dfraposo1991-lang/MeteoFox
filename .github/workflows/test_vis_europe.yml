@@ -1,0 +1,61 @@
+name: Test VIS Europe 29 frames
+on:
+  push:
+    paths:
+      - '.github/workflows/test_vis_europe.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - run: pip install pillow
+      - name: Validate Europe source
+        run: |
+          python - <<'PY'
+          import gerar_visivel_swe_48h as v
+          from datetime import datetime, timedelta, timezone
+          import json, hashlib, io, time
+          from pathlib import Path
+          from urllib.parse import urlencode
+          from PIL import Image
+          v.PROJECTION = 'opencharts_europe'
+          out = Path('vis-europe-test')
+          out.mkdir()
+          dt = datetime.now(timezone.utc)-timedelta(hours=15)
+          base = dt.replace(hour=dt.hour-dt.hour%6,minute=0,second=0,microsecond=0)
+          seen = set()
+          rows = []
+          try:
+              for step in range(9,94,3):
+                  raw, _ = v.get_bytes(v.API+'?'+urlencode(v.params_for(base,step)))
+                  d = json.loads(raw)['data']
+                  desc = d['attributes']['description']
+                  bt,vt,s,area = v.parse_description(desc)
+                  assert bt == base and vt == base+timedelta(hours=step) and s == step and area.strip().lower() == 'europe', desc
+                  blob,_ = v.get_bytes(d['link']['href'],image=True)
+                  with Image.open(io.BytesIO(blob)) as im:
+                      assert im.format == 'PNG'
+                      im.load()
+                      size = im.size
+                  digest = hashlib.sha256(blob).hexdigest()
+                  assert digest not in seen, 'Duplicate PNG'
+                  seen.add(digest)
+                  if rows: assert size == tuple(rows[0]['size']), 'Geometry changed'
+                  (out/f'VIS_{step:03d}.png').write_bytes(blob)
+                  rows.append(dict(step=step,description=desc,size=size,sha256=digest))
+                  print(desc,size,flush=True)
+                  if step < 93: time.sleep(5)
+              assert len(rows)==29
+          finally:
+              (out/'report.json').write_text(json.dumps(rows,indent=2))
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: vis-europe-validation
+          path: vis-europe-test/
+          retention-days: 7
