@@ -1,5 +1,5 @@
 """Reproject ECMWF Europe chart to Web Mercator Region A.
-Calibration from original 2000x1800 chart graticule; not yet operational.
+Calibration v2: spherical stereographic fit to original graticule and Natural Earth low-resolution Iberian boundaries.
 """
 import argparse
 from pathlib import Path
@@ -17,9 +17,9 @@ def reproject(src, dst):
     merc=lambda lat: np.arcsinh(np.tan(np.deg2rad(lat)))
     lat=np.rad2deg(np.arctan(np.sinh(merc(50)-(np.arange(h)+.5)*(merc(50)-merc(25))/h)))
     lam,phi=np.meshgrid(np.deg2rad(lon),np.deg2rad(lat))
-    r=2173.1268286176473*np.tan(np.pi/4-phi/2)
-    x=804+r*np.sin(lam)
-    y=-52.88459877588812+r*np.cos(lam)
+    r=2171.70492*np.tan(np.pi/4-phi/2)
+    x=804.919552+r*np.sin(lam)
+    y=-48.1061513+r*np.cos(lam)
     valid=(x>=11)&(x<1989)&(y>=248)&(y<1237)
     out=np.zeros((h,w,4),dtype=np.uint8)
     for c in range(3):
