@@ -39,6 +39,8 @@ on:
       - 'produtos_experimentais/previsao_ecmwf.json'
       - '.github/workflows/meteofox_site.yml'
       - 'scripts/validate_pages_assets.py'
+      - 'scripts/georeference_vis_europe.py'
+      - 'scripts/publish_vis_europe.py'
       - 'scripts/check_published_assets.py'
       - '.github/workflows/meteofox_ecmwf.yml'
 
@@ -55,7 +57,7 @@ jobs:
     if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
     name: Preparar site e conservar mapas existentes
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 30
     steps:
       - name: Obter os ficheiros do MeteoFox
         uses: actions/checkout@v4
