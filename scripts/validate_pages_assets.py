@@ -147,6 +147,12 @@ def main():
         if not (public / asset).is_file():
             raise RuntimeError(f"Missing in Pages package: {asset}")
     preserve_forecasts(public)
+    import subprocess
+    try:
+        subprocess.run([sys.executable, "-m", "pip", "install", "pillow", "numpy", "scipy"], check=True, timeout=120)
+        subprocess.run([sys.executable, str(ROOT / "scripts/publish_vis_europe.py"), str(public)], check=True, timeout=600)
+    except (subprocess.SubprocessError, OSError) as exc:
+        print("Optional VIS packaging failed:", exc)
     print(f"PASS: {len(REQUIRED)} essential MeteoFox files packaged and checked")
 
 if __name__ == "__main__":
