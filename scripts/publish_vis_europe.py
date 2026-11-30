@@ -12,7 +12,7 @@ STEPS=list(range(9,94,3))
 BASE='https://dfraposo1991-lang.github.io/MeteoFox/data/satellite_vis_europe/'
 def validate(m, folder):
     assert m['projection']=='EPSG:3857'
-    assert re.fullmatch(r'\d{12}',m['directory'])
+    assert re.fullmatch(r'\d{12}-v2',m['directory'])
     run=datetime.fromisoformat(m['run_utc'].replace('Z','+00:00'))
     assert [f['step'] for f in m['frames']]==STEPS
     for f in m['frames']:
@@ -26,7 +26,7 @@ def validate(m, folder):
     return run
 def previous(folder):
     with urlopen(BASE+'manifest.json',timeout=30) as r: m=json.load(r)
-    assert re.fullmatch(r'\d{12}',m['directory'])
+    assert re.fullmatch(r'\d{12}-v2',m['directory'])
     d=folder/m['directory'];d.mkdir(parents=True)
     for step in STEPS:
         name=f'VIS_{step:03d}.png'
@@ -36,14 +36,14 @@ def previous(folder):
     return m
 def generate(folder,base):
     v.PROJECTION='opencharts_europe'
-    directory=base.strftime('%Y%m%d%H%M')
+    directory=base.strftime('%Y%m%d%H%M')+'-v2'
     d=folder/directory;d.mkdir(parents=True)
     frames=[];seen=set()
     for step in STEPS:
         raw,_=v.get_bytes(v.API+'?'+v.urlencode(v.params_for(base,step)))
         data=json.loads(raw)['data']
         bt,vt,s,area=v.parse_description(data['attributes']['description'])
-        assert (bt,vt,s,area.lower())==(base,base+timedelta(hours=step),step,'europe')
+        assert (bt,vt,s,area.strip().lower())==(base,base+timedelta(hours=step),step,'europe')
         blob,_=v.get_bytes(data['link']['href'],image=True)
         digest=hashlib.sha256(blob).hexdigest()
         assert digest not in seen
