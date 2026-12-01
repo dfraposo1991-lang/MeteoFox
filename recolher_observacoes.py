@@ -34,7 +34,9 @@ def hourly_intermediate_nil(station, report):
     if station not in ('LPLA', 'LPBJ'):
         return False
     raw = (report or {}).get('raw', '').strip().upper()
-    return bool(re.search(r'\b'+station+r'\s+\d{4}30Z\s+(?:AUTO\s+)?NIL\s*=?
+    return bool(re.fullmatch(r'(?:METAR\s+)?'+station+r'\s+\d{4}30Z\s+(?:AUTO\s+)?NIL\s*=?', raw))
+
+def latest(previous, incoming):
     """Aceita mensagens apenas se forem mais recentes ou corrigidas na mesma hora."""
     newraw=(incoming or {}).get('raw','').strip()
     if not newraw: return previous
