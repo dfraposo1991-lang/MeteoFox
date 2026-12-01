@@ -1,0 +1,29 @@
+name: MeteoFox | Inventário rajadas 0.1
+on:
+  push:
+    paths: ['.github/workflows/test_ecmwf_gust_01_index.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  index:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - run: |
+          python - <<'PY'
+          from urllib.request import urlopen
+          from datetime import datetime,timezone,timedelta
+          from concurrent.futures import ThreadPoolExecutor
+          import json
+          date=(datetime.now(timezone.utc)-timedelta(days=1)).strftime('%Y%m%d')
+          def check(task):
+              h,s=task
+              url=f'https://data.ecmwf.int/forecasts/{date}/{h:02}z/ifs/0p1/oper/{date}{h:02}0000-{s}h-oper-fc-sfc.index'
+              try:
+                  with urlopen(url,timeout=15) as f: rows=[json.loads(l) for l in f if l.strip()]
+                  return h,s,[r['param'] for r in rows if 'fg' in str(r.get('param',''))]
+              except Exception as e: return h,s,str(e)
+          with ThreadPoolExecutor(max_workers=4) as pool:
+              for row in pool.map(check,[(h,s) for h in (0,6,12,18) for s in range(9,94,3)]): print('GUST01',row,flush=True)
+          PY
