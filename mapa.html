@@ -567,10 +567,20 @@ function mfSpreadWarnings(map,entries,lines){
 }
 
 let warningLegend=null;let warningLayoutEntries=[],warningLinks=null;function layoutWarnings(){if(warningLinks)mfSpreadWarnings(appMap,warningLayoutEntries,warningLinks);}
+
+async function mfCentralWarnings(){
+ const response=await fetch('https://raw.githubusercontent.com/dfraposo1991-lang/MeteoFox/main/data/avisos_teste.json',{cache:'no-store',signal:AbortSignal.timeout(10000)});
+ if(!response.ok)throw Error('HTTP '+response.status);
+ const data=await response.json();if(data.schema!==1||!Array.isArray(data.avisos))throw Error('Formato invalido');
+ const units='ER1 ER2 ER3 ER4 BA8 BA5 CFMTFA UAL CA DGMFA CT BA1 BA6 BA11 BA4 PS'.split(' ');
+ const phen=['💧 Chuva','⚡ Trovoada','💨 Vento','🌨️ Granizo','❄️ Neve','🌡️ Tempo quente','🥶 Tempo frio','🧊 Saraiva'];
+ return data.avisos.flatMap(r=>{const ids=[...new Set(String(r.local).split(/[;,\n]+/).map(x=>x.trim().toUpperCase()).filter(Boolean))];const start=Date.parse(r.inicio),end=Date.parse(r.fim);const symbols=String(r.fenomeno).split(/[;,\n]+/).map(x=>x.trim()).filter(Boolean).map(p=>{const m=phen.find(x=>x===p||x.slice(x.indexOf(' ')+1).toLowerCase()===p.toLowerCase());if(!m)throw Error('Fenomeno invalido');return m.split(' ')[0];});if(!ids.length||ids.some(x=>!units.includes(x))||!symbols.length||!['Bandeira','Gravoso'].includes(r.nivel)||!Number.isFinite(start)||!Number.isFinite(end)||end<=start)throw Error('Aviso invalido');return ids.map(id=>({id,type:r.nivel,start,end,symbols,phen:String(r.fenomeno),note:String(r.aviso||'')}));});
+}
+let mfCentralRecords=null;try{const saved=JSON.parse(localStorage.getItem('meteofox.central.warnings.v1')||'null');if(Array.isArray(saved))mfCentralRecords=saved;}catch(e){}async function mfPollCentral(){try{mfCentralRecords=await mfCentralWarnings();try{localStorage.setItem('meteofox.central.warnings.v1',JSON.stringify(mfCentralRecords));}catch(e){}refreshWarnings();}catch(e){console.warn('Avisos centrais indisponíveis',e);}}mfPollCentral();setInterval(mfPollCentral,60000);
 function refreshWarnings(){
  if(!appMap)return;
  if(!warningsOn){if(warningLegend){warningLegend.remove();warningLegend=null;}warningLayoutEntries=[];if(warningLinks)warningLinks.clearLayers();if(warningGroup)warningGroup.clearLayers();warningSignature='';return;}
- let records;try{records=JSON.parse(sessionStorage.getItem('meteofox.warning.records.v1')||'null');}catch(e){return;}
+ let records=mfCentralRecords; if(records===null)try{records=JSON.parse(sessionStorage.getItem('meteofox.warning.records.v1')||'null');}catch(e){return;}
  if(!Array.isArray(records)){warningLayoutEntries=[];if(warningLinks)warningLinks.clearLayers();if(warningGroup){warningGroup.clearLayers();warningSignature='';}return;}
  if(!warningLegend)warningLegend=mfWarningLegend(appMap);
  const raw=mode&&grid?grid.frames?.[+time.value]?.valid_utc:null;
@@ -587,7 +597,7 @@ function refreshWarnings(){
  for(const s of states){const label=document.createElement('div');label.style.cssText='display:flex;align-items:center;gap:4px;white-space:nowrap;background:white;color:#16466f;border:1px solid #b9d2e2;border-radius:12px;padding:3px 6px;width:max-content;box-shadow:0 1px 4px #0003';const dot=document.createElement('span');dot.style.cssText='width:12px;height:12px;border-radius:50%;background:'+s.color;label.append(dot,document.createTextNode(s.id+' '+s.symbols));const marker=L.marker(s.coords,{pane:'warningUnits',zIndexOffset:s.planned?(s.color==='#dc2626'?2000:1000):s.color==='#dc2626'?2000000:s.color==='#eab308'?1000000:0,icon:L.divIcon({className:'warning-unit-marker',html:label,iconSize:[1,1],iconAnchor:[0,0]})}).addTo(warningGroup);marker.bindPopup(()=>warningPopup(s.id,s.planned?s.future:s.active,s.planned),{className:'mf-warning-popup',maxWidth:400,minWidth:0});warningLayoutEntries.push({coords:s.coords,marker});}
  layoutWarnings();
 }
-const warningButton=document.getElementById('warningToggle');warningButton.addEventListener('click',()=>{warningsOn=!warningsOn;warningButton.setAttribute('aria-pressed',String(warningsOn));warningButton.textContent=warningsOn?'− Avisos':'+ Avisos';try{if(warningsOn&&!sessionStorage.getItem('meteofox.warning.records.v1')){warningsOn=false;warningButton.setAttribute('aria-pressed','false');warningButton.textContent='+ Avisos';alert('Importa primeiro o Excel no separador Avisos, nesta mesma janela.');}}catch(e){}if(warningOnly()){stop();setupWarningTime();}else if(!mode){stop();valid.textContent='';status.textContent='';}refreshWarnings();});setInterval(()=>{if(warningsOn)refreshWarnings();},300);window.addEventListener('pageshow',refreshWarnings);
+const warningButton=document.getElementById('warningToggle');warningButton.addEventListener('click',()=>{warningsOn=!warningsOn;warningButton.setAttribute('aria-pressed',String(warningsOn));warningButton.textContent=warningsOn?'− Avisos':'+ Avisos';if(warningsOn)mfPollCentral();if(warningOnly()){stop();setupWarningTime();}else if(!mode){stop();valid.textContent='';status.textContent='';}refreshWarnings();});setInterval(()=>{if(warningsOn)refreshWarnings();},300);window.addEventListener('pageshow',refreshWarnings);
 
 const rasterCache=new Map();
 function cacheRaster(key,value){rasterCache.delete(key);rasterCache.set(key,value);while(rasterCache.size>8)rasterCache.delete(rasterCache.keys().next().value);return value;}
