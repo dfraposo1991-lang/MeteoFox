@@ -1,0 +1,34 @@
+/* Warning aviation: real UTC, independent of map cursor. */
+(function(){
+const units={BA1:'LPST',BA5:'LPMR',BA6:'LPMT',BA8:'LPOV',BA11:'LPBJ',BA4:'LPLA',PS:'LPPS'};
+function validity(item){
+ const issue=Date.parse(item?.utc), m=String(item?.raw||'').match(/\b\d{6}Z\s+(\d{2})(\d{2})\/(\d{2})(\d{2})\b/);
+ if(!m||!Number.isFinite(issue))return null;
+ const d=new Date(issue);
+ function candidates(day,h){if(day<1||day>31||h>24)return [];return [-1,0,1,2].flatMap(k=>{const x=new Date(Date.UTC(d.getUTCFullYear(),d.getUTCMonth()+k,day));return x.getUTCDate()===day?[+x+h*3600000]:[];});}
+ const start=candidates(+m[1],+m[2]).sort((a,b)=>Math.abs(a-issue)-Math.abs(b-issue))[0];
+ const end=candidates(+m[3],+m[4]).filter(x=>x>start).sort((a,b)=>a-b)[0];
+ return Number.isFinite(start)&&Number.isFinite(end)&&end-start<=72*3600000?[start,end]:null;
+}
+function select(d,id,r,now){
+ const start=Number(r.start),end=Number(r.end);
+ if(!(start<end&&now<end))return [];
+ const obs=[['METAR',d?.metar?.[id]],['SPECI',d?.speci?.[id]]].filter(([,v])=>v?.raw&&Number.isFinite(Date.parse(v.utc))&&Date.parse(v.utc)<=now).sort((a,b)=>Date.parse(b[1].utc)-Date.parse(a[1].utc));
+ const out=[], latest=obs[0], cadence=['LPBJ','LPLA'].includes(id)?60:30;
+ if(latest&&now>=start&&!/\bNIL\b/.test(latest[1].raw)&&Date.parse(latest[1].utc)>=start&&now-Date.parse(latest[1].utc)<(cadence+10)*60000)out.push(latest);
+ const taf=d?.taf?.[id],v=validity(taf);
+ if(v&&Date.parse(taf.utc)<=now&&!/\b(?:CNL|NIL)\b/.test(taf.raw)&&v[1]>Math.max(now,start)&&v[0]<end)out.push([/\bAMD\b/.test(taf.raw)?'TAF AMD':'TAF',taf]);
+ return out;
+}
+let cache=null, fetched=0,pending=null;
+async function load(){if(cache&&Date.now()-fetched<30000)return cache;if(!pending)pending=fetch('./data/aviation.json?t='+Date.now(),{cache:'no-store'}).then(r=>{if(!r.ok)throw Error('HTTP '+r.status);return r.json();}).then(d=>{cache=d;fetched=Date.now();return d;}).finally(()=>pending=null);return pending;}
+function attach(body,unit,r){
+ const id=units[unit];if(!id)return;
+ const host=document.createElement('div');body.append(host);
+ let timer=null;
+ async function render(){if(!host.isConnected)return;try{const d=await load();if(!host.isConnected)return;host.replaceChildren();for(const [kind,item] of select(d,id,r,Date.now())){const title=document.createElement('strong');title.textContent=kind+' · '+id;const pre=document.createElement('pre');pre.style.cssText='white-space:pre-wrap;overflow-wrap:anywhere;font:12px/1.4 monospace;margin:4px 0 8px';pre.textContent=kind.startsWith('TAF')?item.raw.replace(/\s+(?=(?:BECMG|PROB[34]0|FM\d{6}|TEMPO)\b)/g,(m,offset,s)=>/PROB[34]0$/.test(s.slice(0,offset))?' ':'\n'):item.raw;host.append(title,pre);}}catch(e){host.replaceChildren();} }
+ const observer=new MutationObserver(()=>{if(host.isConnected){observer.disconnect();render();timer=setInterval(()=>{if(!host.isConnected){clearInterval(timer);return;}render();},30000);}});
+ observer.observe(document.body,{childList:true,subtree:true});setTimeout(()=>observer.disconnect(),1000);
+}
+window.MeteoFoxWarningAviation={attach,select,validity};
+})();
