@@ -43,6 +43,15 @@ def sample():
 
 
 class QualityTests(unittest.TestCase):
+    def test_current_satellite_manifest(self):
+        maps, _, lab = sample()
+        vis = {"layer": "mtg_fd:rgb_geocolour", "checked_utc": NOW.isoformat(),
+               "times_utc": [NOW.isoformat()], "fog_times_utc": [NOW.isoformat()],
+               "lightning_times_utc": [NOW.isoformat()]}
+        self.assertEqual(audit(maps, vis, lab, now=NOW)["status"], "OK")
+        vis["times_utc"].append(NOW.isoformat())
+        self.assertEqual(audit(maps, vis, lab, now=NOW)["status"], "ERRO")
+
     def test_complete_run_is_valid(self):
         self.assertEqual(audit(*sample(), now=NOW)["status"], "OK")
 
