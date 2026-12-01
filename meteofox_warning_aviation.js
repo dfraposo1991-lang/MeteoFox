@@ -24,11 +24,13 @@ let cache=null, fetched=0,pending=null;
 async function load(){if(cache&&Date.now()-fetched<30000)return cache;if(!pending)pending=fetch('./data/aviation.json?t='+Date.now(),{cache:'no-store'}).then(r=>{if(!r.ok)throw Error('HTTP '+r.status);return r.json();}).then(d=>{cache=d;fetched=Date.now();return d;}).finally(()=>pending=null);return pending;}
 function attach(body,unit,r){
  const id=units[unit];if(!id)return;
- const host=document.createElement('div');body.append(host);
+ const host=document.createElement('mf-warning-aviation');host.style.display='block';body.append(host);
  let timer=null;
  async function render(){if(!host.isConnected)return;try{const d=await load();if(!host.isConnected)return;host.replaceChildren();for(const [kind,item] of select(d,id,r,Date.now())){const title=document.createElement('strong');title.textContent=kind+' · '+id;const pre=document.createElement('pre');pre.style.cssText='white-space:pre-wrap;overflow-wrap:anywhere;font:12px/1.4 monospace;margin:4px 0 8px';pre.textContent=kind.startsWith('TAF')?item.raw.replace(/\s+(?=(?:BECMG|PROB[34]0|FM\d{6}|TEMPO)\b)/g,(m,offset,s)=>/PROB[34]0$/.test(s.slice(0,offset))?' ':'\n'):item.raw;host.append(title,pre);}}catch(e){host.replaceChildren();} }
- const observer=new MutationObserver(()=>{if(host.isConnected){observer.disconnect();render();timer=setInterval(()=>{if(!host.isConnected){clearInterval(timer);return;}render();},30000);}});
- observer.observe(document.body,{childList:true,subtree:true});setTimeout(()=>observer.disconnect(),1000);
+ host.startReports=()=>{clearInterval(timer);render();timer=setInterval(render,30000);};
+ host.stopReports=()=>clearInterval(timer);
+ if(host.isConnected)host.startReports();
 }
+if(!customElements.get('mf-warning-aviation'))customElements.define('mf-warning-aviation',class extends HTMLElement{connectedCallback(){this.startReports?.();}disconnectedCallback(){this.stopReports?.();}});
 window.MeteoFoxWarningAviation={attach,select,validity};
 })();
