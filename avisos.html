@@ -57,8 +57,8 @@ function mfSpreadWarnings(map,entries,lines){
   if(!el||!el.firstElementChild)continue;
   const dot=el.firstElementChild;
   const active=marker.options.zIndexOffset>=1000000;
-  const full=z>=10||(z>=7&&active);
-  const size=z<7?8:11;
+  const full=z>=8||(z>=6&&active);
+  const size=z<6?8:11;
   el.style.display='flex';el.style.alignItems='center';
   el.style.background=full?'white':'transparent';
   el.style.border=full?'1px solid #b9d2e2':'0';
