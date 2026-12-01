@@ -1,0 +1,44 @@
+name: MeteoFox | Diagnóstico rajadas ECMWF
+on:
+  push:
+    paths: ['.github/workflows/test_ecmwf_gust_inventory.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  inventory:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - run: |
+          python - <<'PY'
+          from urllib.request import urlopen
+          import json, concurrent.futures
+          from datetime import datetime, timezone, timedelta
+          now=datetime.now(timezone.utc)
+          cycles=[(now-timedelta(days=1)).replace(hour=h,minute=0,second=0,microsecond=0) for h in (0,6,12,18)]
+          cycles.append(now.replace(hour=6,minute=0,second=0,microsecond=0))
+          def check(item):
+              cycle,res,step=item
+              date=cycle.strftime('%Y%m%d')
+              stamp=cycle.strftime('%Y%m%d%H')+'0000'
+              url=f'https://data.ecmwf.int/forecasts/{date}/{cycle.hour:02}z/ifs/{res}/oper/{stamp}-{step}h-oper-fc.index'
+              try:
+                  with urlopen(url,timeout=15) as r:
+                      rows=[json.loads(line) for line in r if line.strip()]
+                  gust=[{k:v for k,v in row.items() if not k.startswith('_')} for row in rows if 'fg' in str(row.get('param','')) or str(row.get('param')) in ('49','123','124')]
+                  return (date,cycle.hour,res,step,'OK',gust)
+              except Exception as e:
+                  return (date,cycle.hour,res,step,'ERROR',str(e))
+          tasks=[(c,r,s) for c in cycles for r,steps in [('0p25',list(range(9,94,3))+[96]),('0p1',list(range(9,55,3)))] for s in steps]
+          with concurrent.futures.ThreadPoolExecutor(max_workers=6) as pool:
+              results=list(pool.map(check,tasks))
+          for row in results: print(json.dumps(row),flush=True)
+          with open('gust-inventory.json','w') as f: json.dump(results,f,indent=2)
+          if not any(row[4]=='OK' for row in results): raise SystemExit('No ECMWF indexes accessible')
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: gust-inventory
+          path: gust-inventory.json
