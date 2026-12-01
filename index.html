@@ -744,7 +744,49 @@ function renderSynopTable(d){
 }
 $('synopReference').onchange=()=>{synopSelectedReference=$('synopReference').value;renderSynopTable(synopMapData);};
 $('refreshSynop').onclick=loadSynop;
-function initMap(){if(!window.L)return;map=L.map('radarMap').setView(current,6);L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{attribution:'© OpenStreetMap contributors',maxZoom:18}).addTo(map);map.setView(current,6);loadRadar()}
+function initMap(){if(!window.L)return;map=L.map('radarMap',{zoomControl:false,scrollWheelZoom:true,zoomSnap:0}).setView(current,6);(function installDoubleTapDrag(map){
+   const container=map.getContainer();
+   let first=null, start=null, gesture=null, suppressUntil=0, raf=0;
+   const point=t=>L.point(t.clientX,t.clientY);
+   const excluded=e=>e.target.closest && e.target.closest('.leaflet-control,.leaflet-popup,.leaflet-marker-icon,button,input,label,select,#forecastPanel,#mapControlsPanel,#mfUnifiedTime');
+   function finish(){
+     if(raf){cancelAnimationFrame(raf);raf=0;}
+     if(gesture){
+       if(gesture.active){map.setZoomAround(gesture.anchor,gesture.target,{animate:false});suppressUntil=performance.now()+400;}
+       if(gesture.dragging)map.dragging.enable();
+     }
+     gesture=null;start=null;
+   }
+   container.addEventListener('touchstart',e=>{
+     if(e.touches.length!==1||excluded(e)){finish();first=null;return;}
+     const p=point(e.touches[0]),now=performance.now();
+     start={p,now};
+     if(first&&now-first.now<=320&&p.distanceTo(first.p)<=30){
+       gesture={p,anchor:map.mouseEventToContainerPoint(e.touches[0]),zoom:map.getZoom(),target:map.getZoom(),active:false,dragging:map.dragging.enabled()};
+       first=null;
+       if(gesture.dragging)map.dragging.disable();
+     }else first=null;
+   },{capture:true,passive:true});
+   container.addEventListener('touchmove',e=>{
+     if(e.touches.length!==1){finish();first=null;return;}
+     const p=point(e.touches[0]);
+     if(!gesture){if(start&&p.distanceTo(start.p)>10)start=null;return;}
+     const dy=p.y-gesture.p.y;
+     if(!gesture.active&&Math.abs(dy)<8)return;
+     gesture.active=true;
+     if(e.cancelable)e.preventDefault();
+     e.stopPropagation();
+     gesture.target=Math.max(map.getMinZoom(),Math.min(map.getMaxZoom(),gesture.zoom+dy/100));
+     if(!raf)raf=requestAnimationFrame(()=>{raf=0;if(gesture&&gesture.active)map.setZoomAround(gesture.anchor,gesture.target,{animate:false});});
+   },{capture:true,passive:false});
+   container.addEventListener('touchend',e=>{
+     if(gesture){if(gesture.active){if(e.cancelable)e.preventDefault();e.stopPropagation();}finish();first=null;return;}
+     if(start&&e.touches.length===0&&performance.now()-start.now<250&&e.changedTouches.length&&point(e.changedTouches[0]).distanceTo(start.p)<=10)first={p:start.p,now:performance.now()};
+     start=null;
+   },{capture:true,passive:false});
+   container.addEventListener('touchcancel',()=>{finish();first=null;},{capture:true,passive:true});
+   container.addEventListener('dblclick',e=>{if(performance.now()<suppressUntil){e.preventDefault();e.stopImmediatePropagation();}},true);
+ })(map);L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{attribution:'© OpenStreetMap contributors',maxZoom:18}).addTo(map);map.setView(current,6);loadRadar()}
 async function loadRadar(){try{const r=await fetch('https://api.rainviewer.com/public/weather-maps.json');if(!r.ok)throw Error('RainViewer indisponível');const j=await r.json();const past=j.radar?.past||[],now=j.radar?.nowcast||[];radarFrames=[...past,...now];if(!radarFrames.length)throw Error('Sem imagens disponíveis');$('radarStatus').textContent=`${past.length} imagens anteriores · ${now.length} previsão`;showRadar(radarFrames.length-1)}catch(e){$('radarStatus').innerHTML='<span class="error">Radar indisponível: '+e.message+'</span>'}}
 function showRadar(i){if(!radarFrames.length||!map)return;radarIndex=Math.max(0,Math.min(i,radarFrames.length-1));if(radarLayer)map.removeLayer(radarLayer);let frame=radarFrames[radarIndex];radarLayer=L.tileLayer(`https://tilecache.rainviewer.com${frame.path}/256/{z}/{x}/{y}/2/1_1.png`,{opacity:.72,zIndex:10,attribution:'Radar © RainViewer'});if(radarOn)radarLayer.addTo(map);let d=new Date(frame.time*1000);$('radarTime').textContent=d.toLocaleString('pt-PT',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'});}
 function selectTab(id,writeURL=false){$('mfPlaceBar').style.display=['overview','models'].includes(id)?'flex':'none';if(writeURL){const url=new URL(location.href);if(id==='overview')url.searchParams.delete('tab');else url.searchParams.set('tab',id);history.replaceState(history.state,'',url.pathname+url.search+url.hash);}document.querySelectorAll('.tab').forEach(b=>b.classList.toggle('active',b.dataset.tab===id));document.querySelectorAll('.section').forEach(s=>s.classList.toggle('active',s.id===id));if(id==='satRadar'&&map&&$('radarPane').style.display!=='none')setTimeout(()=>map.invalidateSize(),100);if(id==='precipGust'){ecmwfInit();}if(id==='models'&&!modelData.loaded)loadModels();if(id==='aerodromes'){loadAerodromes();setTimeout(renderAviationMap,120)}if(id==='synop'){loadSynop();setTimeout(renderSynopMap,120)}}
@@ -879,10 +921,94 @@ function obsTile(mapInstance){
 function ensureObsMap(id){
  if(!window.L)return null;
  if(id==='aviationMap'){
-  if(!obsAviationMap){obsAviationMap=L.map(id,{scrollWheelZoom:false}).setView([39.4,-9.4],6);obsTile(obsAviationMap);obsAviationLayer=L.layerGroup().addTo(obsAviationMap)}
+  if(!obsAviationMap){obsAviationMap=L.map(id,{zoomControl:false,scrollWheelZoom:true,zoomSnap:0}).setView([39.4,-9.4],6);(function installDoubleTapDrag(map){
+   const container=map.getContainer();
+   let first=null, start=null, gesture=null, suppressUntil=0, raf=0;
+   const point=t=>L.point(t.clientX,t.clientY);
+   const excluded=e=>e.target.closest && e.target.closest('.leaflet-control,.leaflet-popup,.leaflet-marker-icon,button,input,label,select,#forecastPanel,#mapControlsPanel,#mfUnifiedTime');
+   function finish(){
+     if(raf){cancelAnimationFrame(raf);raf=0;}
+     if(gesture){
+       if(gesture.active){map.setZoomAround(gesture.anchor,gesture.target,{animate:false});suppressUntil=performance.now()+400;}
+       if(gesture.dragging)map.dragging.enable();
+     }
+     gesture=null;start=null;
+   }
+   container.addEventListener('touchstart',e=>{
+     if(e.touches.length!==1||excluded(e)){finish();first=null;return;}
+     const p=point(e.touches[0]),now=performance.now();
+     start={p,now};
+     if(first&&now-first.now<=320&&p.distanceTo(first.p)<=30){
+       gesture={p,anchor:map.mouseEventToContainerPoint(e.touches[0]),zoom:map.getZoom(),target:map.getZoom(),active:false,dragging:map.dragging.enabled()};
+       first=null;
+       if(gesture.dragging)map.dragging.disable();
+     }else first=null;
+   },{capture:true,passive:true});
+   container.addEventListener('touchmove',e=>{
+     if(e.touches.length!==1){finish();first=null;return;}
+     const p=point(e.touches[0]);
+     if(!gesture){if(start&&p.distanceTo(start.p)>10)start=null;return;}
+     const dy=p.y-gesture.p.y;
+     if(!gesture.active&&Math.abs(dy)<8)return;
+     gesture.active=true;
+     if(e.cancelable)e.preventDefault();
+     e.stopPropagation();
+     gesture.target=Math.max(map.getMinZoom(),Math.min(map.getMaxZoom(),gesture.zoom+dy/100));
+     if(!raf)raf=requestAnimationFrame(()=>{raf=0;if(gesture&&gesture.active)map.setZoomAround(gesture.anchor,gesture.target,{animate:false});});
+   },{capture:true,passive:false});
+   container.addEventListener('touchend',e=>{
+     if(gesture){if(gesture.active){if(e.cancelable)e.preventDefault();e.stopPropagation();}finish();first=null;return;}
+     if(start&&e.touches.length===0&&performance.now()-start.now<250&&e.changedTouches.length&&point(e.changedTouches[0]).distanceTo(start.p)<=10)first={p:start.p,now:performance.now()};
+     start=null;
+   },{capture:true,passive:false});
+   container.addEventListener('touchcancel',()=>{finish();first=null;},{capture:true,passive:true});
+   container.addEventListener('dblclick',e=>{if(performance.now()<suppressUntil){e.preventDefault();e.stopImmediatePropagation();}},true);
+ })(obsAviationMap);obsTile(obsAviationMap);obsAviationLayer=L.layerGroup().addTo(obsAviationMap)}
   setTimeout(()=>obsAviationMap.invalidateSize(),120);return obsAviationMap;
  }
- if(!obsSynopMap){obsSynopMap=L.map(id,{scrollWheelZoom:false}).setView([39.4,-9.4],6);obsTile(obsSynopMap);obsSynopLayer=L.layerGroup().addTo(obsSynopMap)}
+ if(!obsSynopMap){obsSynopMap=L.map(id,{zoomControl:false,scrollWheelZoom:true,zoomSnap:0}).setView([39.4,-9.4],6);(function installDoubleTapDrag(map){
+   const container=map.getContainer();
+   let first=null, start=null, gesture=null, suppressUntil=0, raf=0;
+   const point=t=>L.point(t.clientX,t.clientY);
+   const excluded=e=>e.target.closest && e.target.closest('.leaflet-control,.leaflet-popup,.leaflet-marker-icon,button,input,label,select,#forecastPanel,#mapControlsPanel,#mfUnifiedTime');
+   function finish(){
+     if(raf){cancelAnimationFrame(raf);raf=0;}
+     if(gesture){
+       if(gesture.active){map.setZoomAround(gesture.anchor,gesture.target,{animate:false});suppressUntil=performance.now()+400;}
+       if(gesture.dragging)map.dragging.enable();
+     }
+     gesture=null;start=null;
+   }
+   container.addEventListener('touchstart',e=>{
+     if(e.touches.length!==1||excluded(e)){finish();first=null;return;}
+     const p=point(e.touches[0]),now=performance.now();
+     start={p,now};
+     if(first&&now-first.now<=320&&p.distanceTo(first.p)<=30){
+       gesture={p,anchor:map.mouseEventToContainerPoint(e.touches[0]),zoom:map.getZoom(),target:map.getZoom(),active:false,dragging:map.dragging.enabled()};
+       first=null;
+       if(gesture.dragging)map.dragging.disable();
+     }else first=null;
+   },{capture:true,passive:true});
+   container.addEventListener('touchmove',e=>{
+     if(e.touches.length!==1){finish();first=null;return;}
+     const p=point(e.touches[0]);
+     if(!gesture){if(start&&p.distanceTo(start.p)>10)start=null;return;}
+     const dy=p.y-gesture.p.y;
+     if(!gesture.active&&Math.abs(dy)<8)return;
+     gesture.active=true;
+     if(e.cancelable)e.preventDefault();
+     e.stopPropagation();
+     gesture.target=Math.max(map.getMinZoom(),Math.min(map.getMaxZoom(),gesture.zoom+dy/100));
+     if(!raf)raf=requestAnimationFrame(()=>{raf=0;if(gesture&&gesture.active)map.setZoomAround(gesture.anchor,gesture.target,{animate:false});});
+   },{capture:true,passive:false});
+   container.addEventListener('touchend',e=>{
+     if(gesture){if(gesture.active){if(e.cancelable)e.preventDefault();e.stopPropagation();}finish();first=null;return;}
+     if(start&&e.touches.length===0&&performance.now()-start.now<250&&e.changedTouches.length&&point(e.changedTouches[0]).distanceTo(start.p)<=10)first={p:start.p,now:performance.now()};
+     start=null;
+   },{capture:true,passive:false});
+   container.addEventListener('touchcancel',()=>{finish();first=null;},{capture:true,passive:true});
+   container.addEventListener('dblclick',e=>{if(performance.now()<suppressUntil){e.preventDefault();e.stopImmediatePropagation();}},true);
+ })(obsSynopMap);obsTile(obsSynopMap);obsSynopLayer=L.layerGroup().addTo(obsSynopMap)}
  setTimeout(()=>obsSynopMap.invalidateSize(),120);return obsSynopMap;
 }
 function obsCircle(latlng,color,radius=9){
