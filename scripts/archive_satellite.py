@@ -26,7 +26,12 @@ for mode,layer,key in [("geo","mtg_fd:rgb_geocolour","times_utc"),("fog","mtg_fd
         if p.exists():continue
         try:
             q=urlencode(dict(service="WMS",version="1.1.1",request="GetMap",layers=layer,styles="",format="image/png",transparent="true",srs="EPSG:4326",bbox=bbox,width=2048,height=2048,time=stamp,exceptions="application/vnd.ogc.se_xml"))
-            with urlopen(Request("https://view.eumetsat.int/geoserver/wms?"+q,headers={"User-Agent":"MeteoFox archive","Cache-Control":"no-cache"}),timeout=15) as r:raw=r.read(8000001)
+            with urlopen(Request("https://view.eumetsat.int/geoserver/wms?"+q,headers={"User-Agent":"MeteoFox archive","Cache-Control":"no-cache"}),timeout=15) as r:
+                raw=r.read(64*1024*1024+1)
+                print(mode,stamp,"HTTP",r.status,"bytes",len(raw),"Content-Length",r.headers.get("Content-Length"),flush=True)
+                if len(raw)>64*1024*1024:raise ValueError("response exceeds 64 MiB safety limit")
+                expected=r.headers.get("Content-Length")
+                if expected and len(raw)!=int(expected):raise ValueError("incomplete HTTP response")
             with Image.open(io.BytesIO(raw)) as im:
                 im.load()
                 rgba=im.convert("RGBA")
