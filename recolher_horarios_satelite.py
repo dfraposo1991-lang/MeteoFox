@@ -68,7 +68,7 @@ def dimension_for(root, product=LAYER):
 
 def main():
     query=ENDPOINT+'?service=WMS&version=1.1.1&request=GetCapabilities'
-    request=Request(query,headers={'User-Agent':'MeteoFox/1.0 (+UTC satellite metadata)','Accept':'application/xml,text/xml,*/*'})
+    request=Request(query,headers={'User-Agent':'MeteoFox/1.0 (+UTC satellite metadata)','Accept':'application/xml,text/xml,*/*','Cache-Control':'no-cache','Pragma':'no-cache'})
     with urlopen(request,timeout=45) as r:
         if r.status!=200:raise RuntimeError('GetCapabilities HTTP '+str(r.status))
         xml=r.read(50_000_001)
@@ -90,5 +90,10 @@ def main():
     OUT.parent.mkdir(parents=True,exist_ok=True)
     OUT.write_text(json.dumps(payload,ensure_ascii=False,indent=2)+'\n',encoding='utf-8')
     print('Instantes Meteosat confirmados:',len(times),iso(times[0]),iso(times[-1]))
+    for key in ('times_utc','fog_times_utc','lightning_times_utc'):
+        values=payload[key]
+        print(key, 'count=',len(values),'latest=',values[-1] if values else 'unavailable')
+    common=sorted(set(payload['times_utc']) & set(payload['fog_times_utc']))
+    print('GeoColour/Fog common timestamps:',len(common),'latest=',common[-1] if common else 'unavailable')
 
 if __name__=='__main__':main()
