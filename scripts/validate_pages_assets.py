@@ -21,17 +21,26 @@ def preserve_forecasts(public):
     import json, math
     from datetime import datetime, timedelta
     from urllib.request import Request, urlopen
-    from urllib.error import HTTPError
+    from urllib.error import HTTPError, URLError
+    import time
     from concurrent.futures import ThreadPoolExecutor
     base = "https://dfraposo1991-lang.github.io/MeteoFox/"
     def remote(name):
-        try:
-            with urlopen(Request(base + name, headers={"User-Agent":"MeteoFox", "Cache-Control":"no-cache"}), timeout=30) as response:
-                return json.load(response)
-        except HTTPError as exc:
-            if exc.code == 404:
-                return None
-            raise
+        for attempt in range(4):
+            try:
+                with urlopen(Request(base + name, headers={"User-Agent":"MeteoFox", "Cache-Control":"no-cache"}), timeout=30) as response:
+                    return json.load(response)
+            except HTTPError as exc:
+                if exc.code == 404:
+                    return None
+                if exc.code not in (429, 500, 502, 503, 504) or attempt == 3:
+                    raise
+            except (URLError, TimeoutError):
+                if attempt == 3:
+                    raise
+            delay = 2 ** (attempt + 1)
+            print(f"{name}: retry {attempt+1}/3 in {delay}s", flush=True)
+            time.sleep(delay)
     def dt(value):
         return datetime.fromisoformat(value.replace("Z", "+00:00"))
     def collect(region, product, reader):
