@@ -2,6 +2,11 @@ name: MeteoFox | Atualizar horários reais do Meteosat
 
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'recolher_horarios_satelite.py'
+      - '.github/workflows/meteofox_horarios_satelite.yml'
   schedule:
     - cron: '7,17,27,37,47,57 * * * *'
 
