@@ -269,7 +269,7 @@ class MeteoFoxSatellite{
   if(changed){this.satKnown=false;this.satTimes=[];this.satRenderedMode=null;if(this.satLayer&&this.map.hasLayer(this.satLayer))this.map.removeLayer(this.satLayer);this.satLayer=null;this.satRenderedTime=null;}
   this.ensureRadarAbove();
   this.state('A consultar horários UTC '+(mode==='fog'?'RGB Fog':'GeoColour')+'…');
-  try{this.archiveFrames=new Map();const [live,archive]=await Promise.all([actualSatelliteTimes(mode==='fog'?FOG_LAYER:LAYER).catch(()=>[]),this.archiveTimes(mode).catch(()=>new Map())]);if(this.satRequest!==satRequest)return;this.archiveFrames=archive;this.satTimes=[...new Set([...live,...archive.keys()])].filter(t=>t>=Date.now()-4*3600000&&t<=Date.now()).sort((a,b)=>a-b);this.satKnown=this.satTimes.length>0;}
+  try{this.archiveFrames=new Map();const [live,archive]=await Promise.all([actualSatelliteTimes(mode==='fog'?FOG_LAYER:LAYER).catch(()=>[]),this.archiveTimes(mode).catch(()=>new Map())]);if(this.satRequest!==satRequest)return;this.archiveFrames=archive;const available=[...new Set([...live,...archive.keys()])].filter(t=>Number.isFinite(t)&&t<=Date.now()).sort((a,b)=>a-b);const latest=available.at(-1);this.satTimes=available.filter(t=>t>=latest-4*3600000);this.satKnown=this.satTimes.length>0;}
   catch(e){if(this.satRequest!==satRequest)return;this.satKnown=false;this.satTimes=[];this.state('Horários indisponíveis: '+e.message);}
   if(this.satRequest===satRequest)this.refreshTimeline();
  }
