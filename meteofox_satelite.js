@@ -227,12 +227,11 @@ class MeteoFoxSatellite{
   if(!r.ok)throw Error('archive manifest');
   const d=await r.json();
   if(JSON.stringify(d.bbox)!=='[-82,-82,82,82]')throw Error('archive bounds');
-  this.archiveFrames=new Map((d.layers[mode]||[]).filter(f=>/^data\/satellite_archive_disk\/(geo|fog)\/[\dTZ_-]+\.jpg$/.test(f.path)&&f.path.includes('/'+mode+'/')).map(f=>[DATE(f.time),ARCHIVE+f.path]));
-  return [...this.archiveFrames.keys()].filter(Number.isFinite);
+  return new Map((d.layers[mode]||[]).filter(f=>/^data\/satellite_archive_disk\/(geo|fog)\/[\dTZ_-]+\.jpg$/.test(f.path)&&f.path.includes('/'+mode+'/')).map(f=>[DATE(f.time),ARCHIVE+f.path]));
  }
  async satelliteTile(layer,coords,time){
   const url=new URL(layer.getTileUrl(coords));url.searchParams.set('time',new Date(time).toISOString().replace('.000Z','Z'));
-  const archive=this.archiveFrames?.get(time);
+  const archive=layer.meteofoxMode===this.satMode?this.archiveFrames?.get(time):null;
   let timer;
   try{
    return await Promise.race([this.cachedTile(url.toString()).promise,new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('WMS timeout')),archive?3500:12000);})]);
@@ -248,8 +247,9 @@ class MeteoFoxSatellite{
    for(let y=0;y<512;y++){
     const lat=this.map.unproject(L.point(coords.x*size.x,coords.y*size.y+y*size.y/512),z).lat;
     const next=this.map.unproject(L.point(coords.x*size.x,coords.y*size.y+(y+1)*size.y/512),z).lat;
-    if(lat>82||next< -82)continue;
-    ctx.drawImage(img,(a+82)/164*img.width,(82-lat)/164*img.height,(b-a)/164*img.width,Math.max(.01,(lat-next)/164*img.height),(a-west)/(east-west)*512,y,(b-a)/(east-west)*512,1);
+    if(next>=82||lat<=-82)continue;
+    const top=Math.min(82,lat),bottom=Math.max(-82,next);
+    ctx.drawImage(img,(a+82)/164*img.width,(82-top)/164*img.height,(b-a)/164*img.width,Math.max(.01,(top-bottom)/164*img.height),(a-west)/(east-west)*512,y,(b-a)/(east-west)*512,1);
    }
    layer.meteofoxArchiveUsed=true;
    return canvas;
@@ -269,7 +269,7 @@ class MeteoFoxSatellite{
   if(changed){this.satKnown=false;this.satTimes=[];this.satRenderedMode=null;if(this.satLayer&&this.map.hasLayer(this.satLayer))this.map.removeLayer(this.satLayer);this.satLayer=null;this.satRenderedTime=null;}
   this.ensureRadarAbove();
   this.state('A consultar horários UTC '+(mode==='fog'?'RGB Fog':'GeoColour')+'…');
-  try{this.archiveFrames=new Map();const [live,archive]=await Promise.all([actualSatelliteTimes(mode==='fog'?FOG_LAYER:LAYER).catch(()=>[]),this.archiveTimes(mode).catch(()=>[])]);if(this.satRequest!==satRequest)return;this.satTimes=[...new Set([...live,...archive])].filter(t=>t>=Date.now()-4*3600000&&t<=Date.now()).sort((a,b)=>a-b);this.satKnown=this.satTimes.length>0;}
+  try{this.archiveFrames=new Map();const [live,archive]=await Promise.all([actualSatelliteTimes(mode==='fog'?FOG_LAYER:LAYER).catch(()=>[]),this.archiveTimes(mode).catch(()=>new Map())]);if(this.satRequest!==satRequest)return;this.archiveFrames=archive;this.satTimes=[...new Set([...live,...archive.keys()])].filter(t=>t>=Date.now()-4*3600000&&t<=Date.now()).sort((a,b)=>a-b);this.satKnown=this.satTimes.length>0;}
   catch(e){if(this.satRequest!==satRequest)return;this.satKnown=false;this.satTimes=[];this.state('Horários indisponíveis: '+e.message);}
   if(this.satRequest===satRequest)this.refreshTimeline();
  }
