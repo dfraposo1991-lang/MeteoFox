@@ -41,9 +41,10 @@ for mode,layer,key in [("geo","mtg_fd:rgb_geocolour","times_utc"),("fog","mtg_fd
                 im.load()
                 rgba=im.convert("RGBA")
                 if rgba.size!=(2048,2048) or not rgba.getchannel("A").getbbox():raise ValueError("invalid image")
-                digest=hashlib.sha256(raw).digest()
-                for old in folder.glob("*.png"):
-                    if hashlib.sha256(old.read_bytes()).digest()==digest:raise ValueError("identical JPEG bytes")
+                digest=hashlib.sha256(rgba.tobytes()).digest()
+                for old in folder.glob("*.jpg"):
+                    with Image.open(old) as prior:
+                        if hashlib.sha256(prior.convert("RGBA").tobytes()).digest()==digest:raise ValueError("identical decoded pixels")
                 if im.format!="JPEG":raise ValueError("server did not return JPEG")
                 tmp=p.with_suffix(".tmp")
                 tmp.write_bytes(raw)
@@ -51,5 +52,9 @@ for mode,layer,key in [("geo","mtg_fd:rgb_geocolour","times_utc"),("fog","mtg_fd
                 print(mode,stamp,"saved",flush=True)
         except Exception as e:print(mode,stamp,e,flush=True)
         finally:signal.alarm(0)
-    result["layers"][mode]=[{"time":p.stem.replace("_",":"),"path":str(p)} for p in sorted(folder.glob("*.png"))]
+    result["layers"][mode]=[{"time":p.stem.replace("_",":"),"path":str(p)} for p in sorted(folder.glob("*.jpg"))]
 (root/"manifest.json").write_text(json.dumps(result,indent=2))
+for mode,frames in result["layers"].items():
+    print(mode,"archived frames:",len(frames),flush=True)
+if not any(result["layers"].values()):
+    raise SystemExit("No archived frames available")
