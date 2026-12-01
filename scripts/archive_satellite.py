@@ -41,11 +41,13 @@ for mode,layer,key in [("geo","mtg_fd:rgb_geocolour","times_utc"),("fog","mtg_fd
                 im.load()
                 rgba=im.convert("RGBA")
                 if rgba.size!=(2048,2048) or not rgba.getchannel("A").getbbox():raise ValueError("invalid image")
-                digest=hashlib.sha256(rgba.tobytes()).digest()
+                digest=hashlib.sha256(raw).digest()
                 for old in folder.glob("*.png"):
-                    with Image.open(old) as prior:
-                        if hashlib.sha256(prior.convert("RGBA").tobytes()).digest()==digest:raise ValueError("identical pixels")
-                im.convert("RGB").save(p,format="JPEG",quality=90)
+                    if hashlib.sha256(old.read_bytes()).digest()==digest:raise ValueError("identical JPEG bytes")
+                if im.format!="JPEG":raise ValueError("server did not return JPEG")
+                tmp=p.with_suffix(".tmp")
+                tmp.write_bytes(raw)
+                tmp.replace(p)
                 print(mode,stamp,"saved",flush=True)
         except Exception as e:print(mode,stamp,e,flush=True)
         finally:signal.alarm(0)
