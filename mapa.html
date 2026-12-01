@@ -204,7 +204,7 @@ backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);font:700 15px Inter,
 </tbody></table></section></div><p class="metar-caveat">Categoria determinada pela condição mais restritiva de visibilidade e teto. SM = milha terrestre. Classificação indicativa baseada no METAR disponível; não substitui informação aeronáutica oficial.</p>
 
 </aside>
-</main><script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script><script src="./meteofox_fog_mask.js"></script><script src="./meteofox_satelite.js?v=20261125-forecast-borders"></script><script src="./meteofox_ru_aviation.js"></script><script>
+</main><script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script><script src="./meteofox_fog_mask.js"></script><script src="./meteofox_satelite.js?v=20261125-forecast-borders"></script><script src="./meteofox_ru_aviation.js"></script><script src="./meteofox_warning_aviation.js?v=1"></script><script>
 const $=id=>document.getElementById(id);
 let airportRenderer=null;
 const DATA_URL='https://raw.githubusercontent.com/dfraposo1991-lang/MeteoFox/main/data/aviation.json';
@@ -532,7 +532,7 @@ function warningPopup(id,active,planned=false){
  const date=t=>{const d=new Date(t);return String(d.getUTCDate()).padStart(2,'0')+' '+['JAN','FEV','MAR','ABR','MAI','JUN','JUL','AGO','SET','OUT','NOV','DEZ'][d.getUTCMonth()]+' · '+String(d.getUTCHours()).padStart(2,'0')+(d.getUTCMinutes()?':'+String(d.getUTCMinutes()).padStart(2,'0'):'')+'Z';};
  const root=make('div',undefined,'mf-warning-card');const head=make('div',undefined,'mf-warning-head');head.append(make('strong',id),make('small',planned?'Aviso meteorológico planeado':'Aviso meteorológico'));root.append(head);
  if(!active.length){root.append(make('div','Sem aviso ativo à hora selecionada','mf-warning-body'));return root;}
- for(const r of [...active].sort((a,b)=>Number(b.type==='Gravoso')-Number(a.type==='Gravoso'))){const body=make('div',undefined,'mf-warning-body');const level=make('strong',r.type.toUpperCase(),'mf-warning-level');level.style.color=r.type==='Gravoso'?'#c52222':'#856000';body.append(level);const phen=make('div',undefined,'mf-warning-phen');for(const p of String(r.phen||'').split(/[;,\n]+/).map(x=>x.trim()).filter(Boolean)){const item=make('span');const i=p.indexOf(' ');item.append(make('b',i>0?p.slice(0,i):p),make('small',i>0?p.slice(i+1):''));phen.append(item);}body.append(phen);const dates=make('div',undefined,'mf-warning-dates');for(const [label,t] of [['Início da validade',r.start],['Fim da validade',r.end]]){const cell=make('div');cell.append(make('small',label),make('strong',date(t)));dates.append(cell);}body.append(dates);if(r.note){body.append(make('strong','Descrição do aviso'),make('div',r.note,'mf-warning-note'));}root.append(body);}return root;
+ for(const r of [...active].sort((a,b)=>Number(b.type==='Gravoso')-Number(a.type==='Gravoso'))){const body=make('div',undefined,'mf-warning-body');const level=make('strong',r.type.toUpperCase(),'mf-warning-level');level.style.color=r.type==='Gravoso'?'#c52222':'#856000';body.append(level);const phen=make('div',undefined,'mf-warning-phen');for(const p of String(r.phen||'').split(/[;,\n]+/).map(x=>x.trim()).filter(Boolean)){const item=make('span');const i=p.indexOf(' ');item.append(make('b',i>0?p.slice(0,i):p),make('small',i>0?p.slice(i+1):''));phen.append(item);}body.append(phen);const dates=make('div',undefined,'mf-warning-dates');for(const [label,t] of [['Início da validade',r.start],['Fim da validade',r.end]]){const cell=make('div');cell.append(make('small',label),make('strong',date(t)));dates.append(cell);}body.append(dates);if(r.note){body.append(make('strong','Descrição do aviso'),make('div',r.note,'mf-warning-note'));}window.MeteoFoxWarningAviation?.attach(body,id,r);root.append(body);}return root;
 }
 
 // Adapt warning labels to zoom without moving geographic anchors.
@@ -555,14 +555,14 @@ function mfSpreadWarnings(map,entries,lines){
   const color=dot.dataset.warningColor||dot.style.backgroundColor;
   dot.dataset.warningColor=color;
   el.style.display='flex';el.style.alignItems='center';
-  el.style.background=full?'white':'transparent';
+  el.style.background=full||planned?'white':'transparent';
   el.style.border=full?'1px solid #b9d2e2':'0';
   el.style.padding=full?'3px 6px':'0';
   el.style.boxShadow=full?'0 1px 4px #0003':'none';
-  el.style.transform=full?'translate(-'+(size/2+6)+'px,-50%)':'translate(-50%,-50%)';
+  el.style.transform=full||planned?'translate(-'+(size/2+6)+'px,-50%)':'translate(-50%,-50%)';
   dot.style.cssText+=';flex:none;width:'+size+'px;height:'+size+'px;border-radius:50%;box-sizing:border-box;';dot.style.background=planned?'transparent':color;dot.style.border=planned?'2px dashed '+color:'1px solid white';
   for(const n of [...el.childNodes])if(n.nodeType===3){const span=document.createElement('span');span.textContent=n.textContent;n.replaceWith(span);}
-  for(const child of [...el.children].slice(1))child.style.display=full?'':'none';
+  for(const child of [...el.children].slice(1))child.style.display=full||planned?'':'none';
  }
 }
 
@@ -580,11 +580,11 @@ function refreshWarnings(){
  const observation=sat&&(sat.satOn||sat.radarOn)?sat.timeline?.[sat.index]:null;
  const t=mode&&grid?(Number.isFinite(forecastTime)?forecastTime:Date.parse(grid.run_utc)+Number(frame?.step)*3600000):warningOnly()?warningBase+Number(time.value)*3600000:Number.isFinite(observation)?observation:Date.now();
  if(!Number.isFinite(t))return;
- const states=Object.entries(warningLocations).map(([id,coords])=>{const active=records.filter(r=>r.id===id&&r.start<=t&&t<r.end);const future=records.filter(r=>r.id===id&&r.start>t);const planned=!active.length&&future.length>0;const shown=active.length?active:future;return {id,coords,active,future,planned,color:shown.some(r=>r.type==='Gravoso')?'#dc2626':shown.length?'#eab308':'#89939e',symbols:[...new Set(active.flatMap(r=>r.symbols||[]))].join(' ')};});
+ const states=Object.entries(warningLocations).map(([id,coords])=>{const active=records.filter(r=>r.id===id&&r.start<=t&&t<r.end);const future=records.filter(r=>r.id===id&&r.start>t);const planned=!active.length&&future.length>0;const shown=active.length?active:future;return {id,coords,active,future,planned,color:shown.some(r=>r.type==='Gravoso')?'#dc2626':shown.length?'#eab308':'#89939e',symbols:[...new Set(shown.flatMap(r=>r.symbols||[]))].join(' ')};});
  const sig=JSON.stringify(states);if(sig===warningSignature)return;warningSignature=sig;
  if(!warningGroup){const pane=appMap.getPane('warningUnits')||appMap.createPane('warningUnits');pane.style.zIndex='690';warningGroup=L.layerGroup().addTo(appMap);warningLinks=L.layerGroup().addTo(appMap);appMap.on('zoomend resize',layoutWarnings);}
  warningGroup.clearLayers();warningLayoutEntries=[];
- for(const s of states){const label=document.createElement('div');label.style.cssText='display:flex;align-items:center;gap:4px;white-space:nowrap;background:white;color:#16466f;border:1px solid #b9d2e2;border-radius:12px;padding:3px 6px;width:max-content;box-shadow:0 1px 4px #0003';const dot=document.createElement('span');dot.style.cssText='width:12px;height:12px;border-radius:50%;background:'+s.color;label.append(dot,document.createTextNode(s.id+' '+s.symbols));const marker=L.marker(s.coords,{pane:'warningUnits',zIndexOffset:s.planned?(s.color==='#dc2626'?2000:1000):s.color==='#dc2626'?2000000:s.color==='#eab308'?1000000:0,icon:L.divIcon({className:'warning-unit-marker',html:label,iconSize:[1,1],iconAnchor:[0,0]})}).addTo(warningGroup);marker.bindPopup(warningPopup(s.id,s.planned?s.future:s.active,s.planned),{className:'mf-warning-popup',maxWidth:400,minWidth:0});warningLayoutEntries.push({coords:s.coords,marker});}
+ for(const s of states){const label=document.createElement('div');label.style.cssText='display:flex;align-items:center;gap:4px;white-space:nowrap;background:white;color:#16466f;border:1px solid #b9d2e2;border-radius:12px;padding:3px 6px;width:max-content;box-shadow:0 1px 4px #0003';const dot=document.createElement('span');dot.style.cssText='width:12px;height:12px;border-radius:50%;background:'+s.color;label.append(dot,document.createTextNode(s.id+' '+s.symbols));const marker=L.marker(s.coords,{pane:'warningUnits',zIndexOffset:s.planned?(s.color==='#dc2626'?2000:1000):s.color==='#dc2626'?2000000:s.color==='#eab308'?1000000:0,icon:L.divIcon({className:'warning-unit-marker',html:label,iconSize:[1,1],iconAnchor:[0,0]})}).addTo(warningGroup);marker.bindPopup(()=>warningPopup(s.id,s.planned?s.future:s.active,s.planned),{className:'mf-warning-popup',maxWidth:400,minWidth:0});warningLayoutEntries.push({coords:s.coords,marker});}
  layoutWarnings();
 }
 const warningButton=document.getElementById('warningToggle');warningButton.addEventListener('click',()=>{warningsOn=!warningsOn;warningButton.setAttribute('aria-pressed',String(warningsOn));warningButton.textContent=warningsOn?'− Avisos':'+ Avisos';try{if(warningsOn&&!sessionStorage.getItem('meteofox.warning.records.v1')){warningsOn=false;warningButton.setAttribute('aria-pressed','false');warningButton.textContent='+ Avisos';alert('Importa primeiro o Excel no separador Avisos, nesta mesma janela.');}}catch(e){}if(warningOnly()){stop();setupWarningTime();}else if(!mode){stop();valid.textContent='';status.textContent='';}refreshWarnings();});setInterval(()=>{if(warningsOn)refreshWarnings();},300);window.addEventListener('pageshow',refreshWarnings);
