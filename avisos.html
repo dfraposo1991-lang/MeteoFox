@@ -48,6 +48,11 @@ const locations={ER1:[37.32,-8.56],ER2:[41.28,-8.38],ER3:[39.18,-9.04],ER4:[32.7
 const markers={};
 for(const id of ids)markers[id]=L.marker(locations[id]).addTo(map);
 // Adapt warning labels to zoom without moving geographic anchors.
+function mfWarningLegend(map){
+ const control=L.control({position:'bottomleft'});
+ control.onAdd=()=>{const el=L.DomUtil.create('div');el.style.cssText='background:rgba(255,255,255,.92);color:#16466f;padding:6px 9px;border-radius:8px;font:11px/1.5 system-ui;box-shadow:0 1px 4px #0003;margin-bottom:58px';el.setAttribute('aria-label','Legenda de avisos');for(const [color,planned,label] of [['#dc2626',false,'Gravoso em vigor'],['#eab308',false,'Bandeira em vigor'],['#dc2626',true,'Gravoso planeado'],['#eab308',true,'Bandeira planeado'],['#89939e',false,'Sem aviso']]){const row=document.createElement('div');row.style.cssText='display:flex;align-items:center;gap:6px';const dot=document.createElement('span');dot.style.cssText='width:12px;height:12px;box-sizing:border-box;border-radius:50%;background:'+(planned?'transparent':color)+';border:2px '+(planned?'dashed':'solid')+' '+color;row.append(dot,document.createTextNode(label));el.append(row);}L.DomEvent.disableClickPropagation(el);return el;};return control.addTo(map);
+}
+
 function mfSpreadWarnings(map,entries,lines){
  lines.clearLayers();
  const z=map.getZoom();
@@ -56,23 +61,24 @@ function mfSpreadWarnings(map,entries,lines){
   marker.setLatLng(entry.coords);
   if(!el||!el.firstElementChild)continue;
   const dot=el.firstElementChild;
-  const active=marker.options.zIndexOffset>=1000000;
-  const [lat,lon]=entry.coords;
-  const lisbon=lat>=38.3&&lat<=39.2&&lon>=-9.6&&lon<=-8.6;
-  const full=active||!lisbon||z>=8;
-  const size=z<6?8:11;
+  const full=marker.options.zIndexOffset>=1000000;
+  const planned=marker.options.zIndexOffset>0&&!full;
+  const size=planned?14:z<6?8:11;
+  const color=dot.dataset.warningColor||dot.style.backgroundColor;
+  dot.dataset.warningColor=color;
   el.style.display='flex';el.style.alignItems='center';
   el.style.background=full?'white':'transparent';
   el.style.border=full?'1px solid #b9d2e2':'0';
   el.style.padding=full?'3px 6px':'0';
   el.style.boxShadow=full?'0 1px 4px #0003':'none';
   el.style.transform=full?'translate(-'+(size/2+6)+'px,-50%)':'translate(-50%,-50%)';
-  dot.style.cssText+=';flex:none;width:'+size+'px;height:'+size+'px;border-radius:50%;border:1px solid white;box-sizing:border-box;';
+  dot.style.cssText+=';flex:none;width:'+size+'px;height:'+size+'px;border-radius:50%;box-sizing:border-box;';dot.style.background=planned?'transparent':color;dot.style.border=planned?'2px dashed '+color:'1px solid white';
   for(const n of [...el.childNodes])if(n.nodeType===3){const span=document.createElement('span');span.textContent=n.textContent;n.replaceWith(span);}
   for(const child of [...el.children].slice(1))child.style.display=full?'':'none';
  }
 }
 
+mfWarningLegend(map);
 const warningLinks=L.layerGroup().addTo(map);function layoutWarnings(){mfSpreadWarnings(map,ids.map(id=>({coords:locations[id],marker:markers[id]})),warningLinks);}map.on('zoomend resize',layoutWarnings);
 
 map.fitBounds(Object.values(locations),{padding:[30,30]});
@@ -105,14 +111,14 @@ scheduleHost.addEventListener('pointerup',e=>{if(scheduleDrag?.id===e.pointerId)
 scheduleHost.addEventListener('pointercancel',()=>{scheduleDrag=null;});
 scheduleHost.addEventListener('lostpointercapture',()=>{scheduleDrag=null;});
 function renderSchedule(now,rows){const host=$('schedule');host.replaceChildren();const lo=baseTime,hi=lo+48*3600000,span=hi-lo;rows=rows.filter(r=>r.end>lo&&r.start<hi);$('scheduleSection').hidden=!rows.length;if(!rows.length)return;const axis=node('div',undefined,'chartRow');axis.append(node('span','UTC'));const labels=node('div',undefined,'chartAxis');for(let i=0;i<=4;i++)labels.append(node('span',fmt(lo+span*i/4).slice(5,13).replace(' ',' · ')+'Z'));axis.append(labels);host.append(axis);for(const id of ids){const list=rows.filter(r=>r.id===id).sort((a,b)=>a.start-b.start);for(const [i,r] of list.entries()){const row=node('div',undefined,'chartRow');row.append(node('strong',i===0?id:''));const track=node('div',undefined,'track');const bar=node('button',r.symbols.join(' '),'bar');bar.type='button';bar.style.left=(Math.max(r.start,lo)-lo)/span*100+'%';bar.style.width=(Math.min(r.end,hi)-Math.max(r.start,lo))/span*100+'%';bar.style.background=colors[r.type];if(r.type==='Bandeira')bar.style.color='#392b00';bar.title=id+' · '+r.phen+' · '+r.type+' · '+fmt(r.start)+' — '+fmt(r.end)+' UTC';bar.setAttribute('aria-label',bar.title);bar.onclick=()=>{selected=Math.max(lo,Math.floor(r.start/3600000)*3600000);expanded.add(id);render();};track.append(bar);if(now>=lo&&now<=hi){const line=node('div',undefined,'timeLine');line.style.left=(now-lo)/span*100+'%';track.append(line);}row.append(track);host.append(row);}}const footer=node('div',undefined,'chartRow');footer.append(node('span',''));const rail=node('div',undefined,'timeFooter');const pct=Math.max(0,Math.min(100,(now-lo)/span*100));const tick=node('div',undefined,'timeLine');tick.style.left=pct+'%';rail.append(tick);const date=new Date(now);const months=['JAN','FEV','MAR','ABR','MAI','JUN','JUL','AGO','SET','OUT','NOV','DEZ'];const tag=node('span',String(date.getUTCDate()).padStart(2,'0')+' '+months[date.getUTCMonth()]+' · '+String(date.getUTCHours()).padStart(2,'0')+'Z','timeTag');tag.style.left=pct+'%';tag.style.transform='translateX(-'+pct+'%)';rail.append(tag);footer.append(rail);host.append(footer);}
-function warningPopup(id,active){
+function warningPopup(id,active,planned=false){
  const make=(tag,txt,cls)=>{const e=document.createElement(tag);if(txt!==undefined)e.textContent=txt;if(cls)e.className=cls;return e;};
  const date=t=>{const d=new Date(t);return String(d.getUTCDate()).padStart(2,'0')+' '+['JAN','FEV','MAR','ABR','MAI','JUN','JUL','AGO','SET','OUT','NOV','DEZ'][d.getUTCMonth()]+' · '+String(d.getUTCHours()).padStart(2,'0')+(d.getUTCMinutes()?':'+String(d.getUTCMinutes()).padStart(2,'0'):'')+'Z';};
- const root=make('div',undefined,'mf-warning-card');const head=make('div',undefined,'mf-warning-head');head.append(make('strong',id),make('small','Aviso meteorológico'));root.append(head);
+ const root=make('div',undefined,'mf-warning-card');const head=make('div',undefined,'mf-warning-head');head.append(make('strong',id),make('small',planned?'Aviso meteorológico planeado':'Aviso meteorológico'));root.append(head);
  if(!active.length){root.append(make('div','Sem aviso ativo à hora selecionada','mf-warning-body'));return root;}
  for(const r of [...active].sort((a,b)=>Number(b.type==='Gravoso')-Number(a.type==='Gravoso'))){const body=make('div',undefined,'mf-warning-body');const level=make('strong',r.type.toUpperCase(),'mf-warning-level');level.style.color=r.type==='Gravoso'?'#c52222':'#856000';body.append(level);const phen=make('div',undefined,'mf-warning-phen');for(const p of String(r.phen||'').split(/[;,\n]+/).map(x=>x.trim()).filter(Boolean)){const item=make('span');const i=p.indexOf(' ');item.append(make('b',i>0?p.slice(0,i):p),make('small',i>0?p.slice(i+1):''));phen.append(item);}body.append(phen);const dates=make('div',undefined,'mf-warning-dates');for(const [label,t] of [['Início da validade',r.start],['Fim da validade',r.end]]){const cell=make('div');cell.append(make('small',label),make('strong',date(t)));dates.append(cell);}body.append(dates);if(r.note){body.append(make('strong','Descrição do aviso'),make('div',r.note,'mf-warning-note'));}root.append(body);}return root;
 }
-function render(){configureTimeline();if(selected!==null)selected=Math.max(baseTime,Math.min(baseTime+48*3600000,selected));const now=selected??baseTime;$('selectedTime').textContent=fmt(now)+' UTC'+(selected===null?' · Agora':' · Consulta');timeline.value=Math.round((now-baseTime)/3600000);renderTable(now);const rows=filtered(now);renderSchedule(now,rows);const states=ids.map(id=>({id,...activeState(records,id,now)}));const metrics=$('metrics');metrics.replaceChildren();for(const type of ['Gravoso','Bandeira']){const el=node('div',undefined,'metric');const n=node('strong',String(states.filter(s=>s.type===type).length));n.style.color=colors[type];el.append(n,node('span',type+' · unidades'));metrics.append(el);}const host=$('units');host.replaceChildren();for(const s of states){const {id,active,type}=s;const symbols=[...new Set(active.flatMap(r=>r.symbols))].join(' ');markers[id].setIcon(L.divIcon({className:'warning-marker',html:markerContent(id,colors[type],symbols),iconSize:[1,1],iconAnchor:[0,0]}));markers[id].setZIndexOffset(type==='Gravoso'?2000000:type==='Bandeira'?1000000:0);const popup=warningPopup(id,active);if(markers[id].getPopup())markers[id].setPopupContent(popup);else markers[id].bindPopup(popup,{className:'mf-warning-popup',maxWidth:400,minWidth:0});}
+function render(){configureTimeline();if(selected!==null)selected=Math.max(baseTime,Math.min(baseTime+48*3600000,selected));const now=selected??baseTime;$('selectedTime').textContent=fmt(now)+' UTC'+(selected===null?' · Agora':' · Consulta');timeline.value=Math.round((now-baseTime)/3600000);renderTable(now);const rows=filtered(now);renderSchedule(now,rows);const states=ids.map(id=>({id,...activeState(records,id,now)}));const metrics=$('metrics');metrics.replaceChildren();for(const type of ['Gravoso','Bandeira']){const el=node('div',undefined,'metric');const n=node('strong',String(states.filter(s=>s.type===type).length));n.style.color=colors[type];el.append(n,node('span',type+' · unidades'));metrics.append(el);}const host=$('units');host.replaceChildren();for(const s of states){const {id,active,type}=s;const future=(records||[]).filter(r=>r.id===id&&r.start>now);const planned=!active.length&&future.length>0;const markerType=planned?(future.some(r=>r.type==='Gravoso')?'Gravoso':'Bandeira'):type;const symbols=[...new Set(active.flatMap(r=>r.symbols))].join(' ');markers[id].setIcon(L.divIcon({className:'warning-marker',html:markerContent(id,colors[markerType],symbols),iconSize:[1,1],iconAnchor:[0,0]}));markers[id].setZIndexOffset(planned?(markerType==='Gravoso'?2000:1000):type==='Gravoso'?2000000:type==='Bandeira'?1000000:0);const popup=warningPopup(id,planned?future:active,planned);if(markers[id].getPopup())markers[id].setPopupContent(popup);else markers[id].bindPopup(popup,{className:'mf-warning-popup',maxWidth:400,minWidth:0});}
 layoutWarnings();
 const rank={Gravoso:0,Bandeira:1,'Sem aviso':2,Desconhecido:3};for(const {id,active,type} of states.sort((a,b)=>rank[a.type]-rank[b.type])){const list=rows.filter(r=>r.id===id);if(!list.length)continue;const d=node('details',undefined,'unitCard');d.open=expanded.has(id);d.ontoggle=()=>{if(d.open)expanded.add(id);else expanded.delete(id);};const sum=node('summary');const dot=node('span',undefined,'dot');dot.style.background=colors[type];const title=node('strong',id);const text=node('span',[...new Set(list.flatMap(r=>r.symbols))].join(' '));const status=node('small',list.some(r=>state(r,now)==='Ativos')?'Em vigor':list.some(r=>state(r,now)==='Agendados')?'Planeado':'Expirado');status.style.marginLeft='auto';sum.append(dot,title,text,status);d.append(sum);for(const r of list){const p=node('p');p.append(node('strong',r.phen+' · '+r.type),node('small',fmt(r.start)+' — '+fmt(r.end)+' UTC'),node('small',state(r,now)));if(r.note)p.append(node('small',r.note));d.append(p);}const b=node('button','Localizar no mapa');b.onclick=()=>{map.setView(locations[id],Math.max(map.getZoom(),10));markers[id].openPopup();};d.append(b);host.append(d);}if(!host.children.length)host.textContent='Sem avisos para os filtros selecionados.';}
 const phenomena=['💧 Chuva','⚡ Trovoada','💨 Vento','🌨️ Granizo','❄️ Neve','🌡️ Tempo quente','🥶 Tempo frio','🧊 Saraiva'];
