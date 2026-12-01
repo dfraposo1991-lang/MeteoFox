@@ -73,6 +73,13 @@ def main():
     for attempt in range(1, args.tries + 1):
         print(f"Verificação {attempt}/{args.tries} em {datetime.now(UTC):%H:%M:%S} UTC", flush=True)
         try:
+            if not args.cycle:
+                scheduled = expected_cycle(datetime.now(UTC))
+                latest = normalize_date(client.latest(stream="oper", type="fc", levtype="sfc", step=9, param=list(PARAMETERS)))
+                candidate = max(expected, scheduled, latest)
+                if candidate != expected:
+                    print(f"  Atualizar ciclo esperado: {expected.isoformat()} -> {candidate.isoformat()}", flush=True)
+                    expected = candidate
             ready = cycle_ready(client, expected)
         except Exception as exc:
             ready = False
