@@ -98,62 +98,28 @@
           "utc": "2026-12-01T12:00:00Z"
         },
         "24": {
+          "mm": 7.0,
           "hours": 24,
-          "mm": 7.2,
           "trace": false,
-          "contains_trace": true,
-          "method": "calculated",
-          "components": 4,
           "lower_bound": false,
-          "uncertainty_mm": 1.15,
+          "method": "reported",
+          "group": "70070",
+          "section": 3,
+          "resolution_mm": 0.1,
+          "uncertainty_mm": 0.05,
           "quality": "VALID",
           "provenance": [
             {
-              "mm": 0.0,
-              "hours": 3,
+              "mm": 7.0,
+              "hours": 24,
               "trace": false,
+              "lower_bound": false,
               "method": "reported",
-              "group": "60007",
-              "section": 3,
-              "resolution_mm": 1.0,
-              "uncertainty_mm": 0.5,
-              "start_utc": "2026-11-30T12:00:00Z",
-              "end_utc": "2026-11-30T15:00:00Z"
-            },
-            {
-              "mm": 0.2,
-              "hours": 3,
-              "trace": false,
-              "method": "reported",
-              "group": "69927",
+              "group": "70070",
               "section": 3,
               "resolution_mm": 0.1,
               "uncertainty_mm": 0.05,
-              "start_utc": "2026-11-30T15:00:00Z",
-              "end_utc": "2026-11-30T18:00:00Z"
-            },
-            {
-              "mm": 7.0,
-              "hours": 12,
-              "trace": false,
-              "method": "reported",
-              "group": "60072",
-              "section": 1,
-              "resolution_mm": 1.0,
-              "uncertainty_mm": 0.5,
-              "start_utc": "2026-11-30T18:00:00Z",
-              "end_utc": "2026-12-01T06:00:00Z"
-            },
-            {
-              "mm": null,
-              "hours": 6,
-              "trace": true,
-              "method": "reported",
-              "group": "69901",
-              "section": 1,
-              "resolution_mm": 0.1,
-              "uncertainty_mm": 0.1,
-              "start_utc": "2026-12-01T06:00:00Z",
+              "start_utc": "2026-11-30T12:00:00Z",
               "end_utc": "2026-12-01T12:00:00Z"
             }
           ],
@@ -192,62 +158,28 @@
             "utc": "2026-12-01T12:00:00Z"
           },
           "24": {
+            "mm": 7.0,
             "hours": 24,
-            "mm": 7.2,
             "trace": false,
-            "contains_trace": true,
-            "method": "calculated",
-            "components": 4,
             "lower_bound": false,
-            "uncertainty_mm": 1.15,
+            "method": "reported",
+            "group": "70070",
+            "section": 3,
+            "resolution_mm": 0.1,
+            "uncertainty_mm": 0.05,
             "quality": "VALID",
             "provenance": [
               {
-                "mm": 0.0,
-                "hours": 3,
+                "mm": 7.0,
+                "hours": 24,
                 "trace": false,
+                "lower_bound": false,
                 "method": "reported",
-                "group": "60007",
-                "section": 3,
-                "resolution_mm": 1.0,
-                "uncertainty_mm": 0.5,
-                "start_utc": "2026-11-30T12:00:00Z",
-                "end_utc": "2026-11-30T15:00:00Z"
-              },
-              {
-                "mm": 0.2,
-                "hours": 3,
-                "trace": false,
-                "method": "reported",
-                "group": "69927",
+                "group": "70070",
                 "section": 3,
                 "resolution_mm": 0.1,
                 "uncertainty_mm": 0.05,
-                "start_utc": "2026-11-30T15:00:00Z",
-                "end_utc": "2026-11-30T18:00:00Z"
-              },
-              {
-                "mm": 7.0,
-                "hours": 12,
-                "trace": false,
-                "method": "reported",
-                "group": "60072",
-                "section": 1,
-                "resolution_mm": 1.0,
-                "uncertainty_mm": 0.5,
-                "start_utc": "2026-11-30T18:00:00Z",
-                "end_utc": "2026-12-01T06:00:00Z"
-              },
-              {
-                "mm": null,
-                "hours": 6,
-                "trace": true,
-                "method": "reported",
-                "group": "69901",
-                "section": 1,
-                "resolution_mm": 0.1,
-                "uncertainty_mm": 0.1,
-                "start_utc": "2026-12-01T06:00:00Z",
+                "start_utc": "2026-11-30T12:00:00Z",
                 "end_utc": "2026-12-01T12:00:00Z"
               }
             ],
@@ -1008,12 +940,146 @@
     {
       "station": "08540",
       "name": "Monte Real / BA5",
-      "periods": {},
-      "latest_utc": "2026-12-01T09:00:00Z",
-      "reports": 23,
+      "periods": {
+        "6": {
+          "hours": 6,
+          "mm": 0,
+          "trace": false,
+          "contains_trace": false,
+          "method": "calculated",
+          "components": 2,
+          "lower_bound": false,
+          "uncertainty_mm": 1.0,
+          "quality": "VALID",
+          "provenance": [
+            {
+              "mm": 0.0,
+              "hours": 3,
+              "trace": false,
+              "method": "reported",
+              "group": "60007",
+              "section": 3,
+              "resolution_mm": 1.0,
+              "uncertainty_mm": 0.5,
+              "start_utc": "2026-12-01T06:00:00Z",
+              "end_utc": "2026-12-01T09:00:00Z"
+            },
+            {
+              "mm": 0.0,
+              "hours": 3,
+              "trace": false,
+              "method": "reported",
+              "group": "60007",
+              "section": 3,
+              "resolution_mm": 1.0,
+              "uncertainty_mm": 0.5,
+              "start_utc": "2026-12-01T09:00:00Z",
+              "end_utc": "2026-12-01T12:00:00Z"
+            }
+          ],
+          "utc": "2026-12-01T12:00:00Z"
+        },
+        "24": {
+          "mm": 0.0,
+          "hours": 24,
+          "trace": false,
+          "lower_bound": false,
+          "method": "reported",
+          "group": "70000",
+          "section": 3,
+          "resolution_mm": 0.1,
+          "uncertainty_mm": 0.05,
+          "quality": "VALID",
+          "provenance": [
+            {
+              "mm": 0.0,
+              "hours": 24,
+              "trace": false,
+              "lower_bound": false,
+              "method": "reported",
+              "group": "70000",
+              "section": 3,
+              "resolution_mm": 0.1,
+              "uncertainty_mm": 0.05,
+              "start_utc": "2026-11-30T12:00:00Z",
+              "end_utc": "2026-12-01T12:00:00Z"
+            }
+          ],
+          "utc": "2026-12-01T12:00:00Z"
+        }
+      },
+      "latest_utc": "2026-12-01T12:00:00Z",
+      "reports": 24,
       "dry_reports": 0,
       "history": {
-        "2026-12-01T12:00:00Z": {},
+        "2026-12-01T12:00:00Z": {
+          "6": {
+            "hours": 6,
+            "mm": 0,
+            "trace": false,
+            "contains_trace": false,
+            "method": "calculated",
+            "components": 2,
+            "lower_bound": false,
+            "uncertainty_mm": 1.0,
+            "quality": "VALID",
+            "provenance": [
+              {
+                "mm": 0.0,
+                "hours": 3,
+                "trace": false,
+                "method": "reported",
+                "group": "60007",
+                "section": 3,
+                "resolution_mm": 1.0,
+                "uncertainty_mm": 0.5,
+                "start_utc": "2026-12-01T06:00:00Z",
+                "end_utc": "2026-12-01T09:00:00Z"
+              },
+              {
+                "mm": 0.0,
+                "hours": 3,
+                "trace": false,
+                "method": "reported",
+                "group": "60007",
+                "section": 3,
+                "resolution_mm": 1.0,
+                "uncertainty_mm": 0.5,
+                "start_utc": "2026-12-01T09:00:00Z",
+                "end_utc": "2026-12-01T12:00:00Z"
+              }
+            ],
+            "utc": "2026-12-01T12:00:00Z"
+          },
+          "24": {
+            "mm": 0.0,
+            "hours": 24,
+            "trace": false,
+            "lower_bound": false,
+            "method": "reported",
+            "group": "70000",
+            "section": 3,
+            "resolution_mm": 0.1,
+            "uncertainty_mm": 0.05,
+            "quality": "VALID",
+            "provenance": [
+              {
+                "mm": 0.0,
+                "hours": 24,
+                "trace": false,
+                "lower_bound": false,
+                "method": "reported",
+                "group": "70000",
+                "section": 3,
+                "resolution_mm": 0.1,
+                "uncertainty_mm": 0.05,
+                "start_utc": "2026-11-30T12:00:00Z",
+                "end_utc": "2026-12-01T12:00:00Z"
+              }
+            ],
+            "utc": "2026-12-01T12:00:00Z"
+          }
+        },
         "2026-12-01T09:00:00Z": {
           "24": {
             "mm": 0.0,
@@ -1664,12 +1730,146 @@
     {
       "station": "08534",
       "name": "Montijo / BA6",
-      "periods": {},
-      "latest_utc": "2026-12-01T09:00:00Z",
-      "reports": 23,
+      "periods": {
+        "6": {
+          "hours": 6,
+          "mm": 0,
+          "trace": false,
+          "contains_trace": false,
+          "method": "calculated",
+          "components": 2,
+          "lower_bound": false,
+          "uncertainty_mm": 1.0,
+          "quality": "VALID",
+          "provenance": [
+            {
+              "mm": 0.0,
+              "hours": 3,
+              "trace": false,
+              "method": "reported",
+              "group": "60007",
+              "section": 3,
+              "resolution_mm": 1.0,
+              "uncertainty_mm": 0.5,
+              "start_utc": "2026-12-01T06:00:00Z",
+              "end_utc": "2026-12-01T09:00:00Z"
+            },
+            {
+              "mm": 0.0,
+              "hours": 3,
+              "trace": false,
+              "method": "reported",
+              "group": "60007",
+              "section": 3,
+              "resolution_mm": 1.0,
+              "uncertainty_mm": 0.5,
+              "start_utc": "2026-12-01T09:00:00Z",
+              "end_utc": "2026-12-01T12:00:00Z"
+            }
+          ],
+          "utc": "2026-12-01T12:00:00Z"
+        },
+        "24": {
+          "mm": 0.0,
+          "hours": 24,
+          "trace": false,
+          "lower_bound": false,
+          "method": "reported",
+          "group": "70000",
+          "section": 3,
+          "resolution_mm": 0.1,
+          "uncertainty_mm": 0.05,
+          "quality": "VALID",
+          "provenance": [
+            {
+              "mm": 0.0,
+              "hours": 24,
+              "trace": false,
+              "lower_bound": false,
+              "method": "reported",
+              "group": "70000",
+              "section": 3,
+              "resolution_mm": 0.1,
+              "uncertainty_mm": 0.05,
+              "start_utc": "2026-11-30T12:00:00Z",
+              "end_utc": "2026-12-01T12:00:00Z"
+            }
+          ],
+          "utc": "2026-12-01T12:00:00Z"
+        }
+      },
+      "latest_utc": "2026-12-01T12:00:00Z",
+      "reports": 24,
       "dry_reports": 0,
       "history": {
-        "2026-12-01T12:00:00Z": {},
+        "2026-12-01T12:00:00Z": {
+          "6": {
+            "hours": 6,
+            "mm": 0,
+            "trace": false,
+            "contains_trace": false,
+            "method": "calculated",
+            "components": 2,
+            "lower_bound": false,
+            "uncertainty_mm": 1.0,
+            "quality": "VALID",
+            "provenance": [
+              {
+                "mm": 0.0,
+                "hours": 3,
+                "trace": false,
+                "method": "reported",
+                "group": "60007",
+                "section": 3,
+                "resolution_mm": 1.0,
+                "uncertainty_mm": 0.5,
+                "start_utc": "2026-12-01T06:00:00Z",
+                "end_utc": "2026-12-01T09:00:00Z"
+              },
+              {
+                "mm": 0.0,
+                "hours": 3,
+                "trace": false,
+                "method": "reported",
+                "group": "60007",
+                "section": 3,
+                "resolution_mm": 1.0,
+                "uncertainty_mm": 0.5,
+                "start_utc": "2026-12-01T09:00:00Z",
+                "end_utc": "2026-12-01T12:00:00Z"
+              }
+            ],
+            "utc": "2026-12-01T12:00:00Z"
+          },
+          "24": {
+            "mm": 0.0,
+            "hours": 24,
+            "trace": false,
+            "lower_bound": false,
+            "method": "reported",
+            "group": "70000",
+            "section": 3,
+            "resolution_mm": 0.1,
+            "uncertainty_mm": 0.05,
+            "quality": "VALID",
+            "provenance": [
+              {
+                "mm": 0.0,
+                "hours": 24,
+                "trace": false,
+                "lower_bound": false,
+                "method": "reported",
+                "group": "70000",
+                "section": 3,
+                "resolution_mm": 0.1,
+                "uncertainty_mm": 0.05,
+                "start_utc": "2026-11-30T12:00:00Z",
+                "end_utc": "2026-12-01T12:00:00Z"
+              }
+            ],
+            "utc": "2026-12-01T12:00:00Z"
+          }
+        },
         "2026-12-01T09:00:00Z": {
           "24": {
             "mm": 0.0,
@@ -2268,12 +2468,146 @@
     {
       "station": "08561",
       "name": "Beja / BA11",
-      "periods": {},
-      "latest_utc": "2026-12-01T09:00:00Z",
-      "reports": 23,
+      "periods": {
+        "6": {
+          "hours": 6,
+          "mm": 0,
+          "trace": false,
+          "contains_trace": false,
+          "method": "calculated",
+          "components": 2,
+          "lower_bound": false,
+          "uncertainty_mm": 1.0,
+          "quality": "VALID",
+          "provenance": [
+            {
+              "mm": 0.0,
+              "hours": 3,
+              "trace": false,
+              "method": "reported",
+              "group": "60007",
+              "section": 3,
+              "resolution_mm": 1.0,
+              "uncertainty_mm": 0.5,
+              "start_utc": "2026-12-01T06:00:00Z",
+              "end_utc": "2026-12-01T09:00:00Z"
+            },
+            {
+              "mm": 0.0,
+              "hours": 3,
+              "trace": false,
+              "method": "reported",
+              "group": "60007",
+              "section": 3,
+              "resolution_mm": 1.0,
+              "uncertainty_mm": 0.5,
+              "start_utc": "2026-12-01T09:00:00Z",
+              "end_utc": "2026-12-01T12:00:00Z"
+            }
+          ],
+          "utc": "2026-12-01T12:00:00Z"
+        },
+        "24": {
+          "mm": 0.0,
+          "hours": 24,
+          "trace": false,
+          "lower_bound": false,
+          "method": "reported",
+          "group": "70000",
+          "section": 3,
+          "resolution_mm": 0.1,
+          "uncertainty_mm": 0.05,
+          "quality": "VALID",
+          "provenance": [
+            {
+              "mm": 0.0,
+              "hours": 24,
+              "trace": false,
+              "lower_bound": false,
+              "method": "reported",
+              "group": "70000",
+              "section": 3,
+              "resolution_mm": 0.1,
+              "uncertainty_mm": 0.05,
+              "start_utc": "2026-11-30T12:00:00Z",
+              "end_utc": "2026-12-01T12:00:00Z"
+            }
+          ],
+          "utc": "2026-12-01T12:00:00Z"
+        }
+      },
+      "latest_utc": "2026-12-01T12:00:00Z",
+      "reports": 24,
       "dry_reports": 0,
       "history": {
-        "2026-12-01T12:00:00Z": {},
+        "2026-12-01T12:00:00Z": {
+          "6": {
+            "hours": 6,
+            "mm": 0,
+            "trace": false,
+            "contains_trace": false,
+            "method": "calculated",
+            "components": 2,
+            "lower_bound": false,
+            "uncertainty_mm": 1.0,
+            "quality": "VALID",
+            "provenance": [
+              {
+                "mm": 0.0,
+                "hours": 3,
+                "trace": false,
+                "method": "reported",
+                "group": "60007",
+                "section": 3,
+                "resolution_mm": 1.0,
+                "uncertainty_mm": 0.5,
+                "start_utc": "2026-12-01T06:00:00Z",
+                "end_utc": "2026-12-01T09:00:00Z"
+              },
+              {
+                "mm": 0.0,
+                "hours": 3,
+                "trace": false,
+                "method": "reported",
+                "group": "60007",
+                "section": 3,
+                "resolution_mm": 1.0,
+                "uncertainty_mm": 0.5,
+                "start_utc": "2026-12-01T09:00:00Z",
+                "end_utc": "2026-12-01T12:00:00Z"
+              }
+            ],
+            "utc": "2026-12-01T12:00:00Z"
+          },
+          "24": {
+            "mm": 0.0,
+            "hours": 24,
+            "trace": false,
+            "lower_bound": false,
+            "method": "reported",
+            "group": "70000",
+            "section": 3,
+            "resolution_mm": 0.1,
+            "uncertainty_mm": 0.05,
+            "quality": "VALID",
+            "provenance": [
+              {
+                "mm": 0.0,
+                "hours": 24,
+                "trace": false,
+                "lower_bound": false,
+                "method": "reported",
+                "group": "70000",
+                "section": 3,
+                "resolution_mm": 0.1,
+                "uncertainty_mm": 0.05,
+                "start_utc": "2026-11-30T12:00:00Z",
+                "end_utc": "2026-12-01T12:00:00Z"
+              }
+            ],
+            "utc": "2026-12-01T12:00:00Z"
+          }
+        },
         "2026-12-01T09:00:00Z": {
           "24": {
             "mm": 0.0,
@@ -2873,8 +3207,8 @@
       "station": "08562",
       "name": "Beja",
       "periods": {},
-      "latest_utc": "2026-12-01T11:00:00Z",
-      "reports": 74,
+      "latest_utc": "2026-12-01T14:00:00Z",
+      "reports": 75,
       "dry_reports": 0,
       "history": {
         "2026-12-01T12:00:00Z": {},
@@ -5155,12 +5489,146 @@
     {
       "station": "08544",
       "name": "Ovar / AM1",
-      "periods": {},
-      "latest_utc": "2026-12-01T09:00:00Z",
-      "reports": 23,
+      "periods": {
+        "6": {
+          "hours": 6,
+          "mm": 0,
+          "trace": false,
+          "contains_trace": false,
+          "method": "calculated",
+          "components": 2,
+          "lower_bound": false,
+          "uncertainty_mm": 1.0,
+          "quality": "VALID",
+          "provenance": [
+            {
+              "mm": 0.0,
+              "hours": 3,
+              "trace": false,
+              "method": "reported",
+              "group": "60007",
+              "section": 3,
+              "resolution_mm": 1.0,
+              "uncertainty_mm": 0.5,
+              "start_utc": "2026-12-01T06:00:00Z",
+              "end_utc": "2026-12-01T09:00:00Z"
+            },
+            {
+              "mm": 0.0,
+              "hours": 3,
+              "trace": false,
+              "method": "reported",
+              "group": "60007",
+              "section": 3,
+              "resolution_mm": 1.0,
+              "uncertainty_mm": 0.5,
+              "start_utc": "2026-12-01T09:00:00Z",
+              "end_utc": "2026-12-01T12:00:00Z"
+            }
+          ],
+          "utc": "2026-12-01T12:00:00Z"
+        },
+        "24": {
+          "mm": 0.0,
+          "hours": 24,
+          "trace": false,
+          "lower_bound": false,
+          "method": "reported",
+          "group": "70000",
+          "section": 3,
+          "resolution_mm": 0.1,
+          "uncertainty_mm": 0.05,
+          "quality": "VALID",
+          "provenance": [
+            {
+              "mm": 0.0,
+              "hours": 24,
+              "trace": false,
+              "lower_bound": false,
+              "method": "reported",
+              "group": "70000",
+              "section": 3,
+              "resolution_mm": 0.1,
+              "uncertainty_mm": 0.05,
+              "start_utc": "2026-11-30T12:00:00Z",
+              "end_utc": "2026-12-01T12:00:00Z"
+            }
+          ],
+          "utc": "2026-12-01T12:00:00Z"
+        }
+      },
+      "latest_utc": "2026-12-01T12:00:00Z",
+      "reports": 24,
       "dry_reports": 0,
       "history": {
-        "2026-12-01T12:00:00Z": {},
+        "2026-12-01T12:00:00Z": {
+          "6": {
+            "hours": 6,
+            "mm": 0,
+            "trace": false,
+            "contains_trace": false,
+            "method": "calculated",
+            "components": 2,
+            "lower_bound": false,
+            "uncertainty_mm": 1.0,
+            "quality": "VALID",
+            "provenance": [
+              {
+                "mm": 0.0,
+                "hours": 3,
+                "trace": false,
+                "method": "reported",
+                "group": "60007",
+                "section": 3,
+                "resolution_mm": 1.0,
+                "uncertainty_mm": 0.5,
+                "start_utc": "2026-12-01T06:00:00Z",
+                "end_utc": "2026-12-01T09:00:00Z"
+              },
+              {
+                "mm": 0.0,
+                "hours": 3,
+                "trace": false,
+                "method": "reported",
+                "group": "60007",
+                "section": 3,
+                "resolution_mm": 1.0,
+                "uncertainty_mm": 0.5,
+                "start_utc": "2026-12-01T09:00:00Z",
+                "end_utc": "2026-12-01T12:00:00Z"
+              }
+            ],
+            "utc": "2026-12-01T12:00:00Z"
+          },
+          "24": {
+            "mm": 0.0,
+            "hours": 24,
+            "trace": false,
+            "lower_bound": false,
+            "method": "reported",
+            "group": "70000",
+            "section": 3,
+            "resolution_mm": 0.1,
+            "uncertainty_mm": 0.05,
+            "quality": "VALID",
+            "provenance": [
+              {
+                "mm": 0.0,
+                "hours": 24,
+                "trace": false,
+                "lower_bound": false,
+                "method": "reported",
+                "group": "70000",
+                "section": 3,
+                "resolution_mm": 0.1,
+                "uncertainty_mm": 0.05,
+                "start_utc": "2026-11-30T12:00:00Z",
+                "end_utc": "2026-12-01T12:00:00Z"
+              }
+            ],
+            "utc": "2026-12-01T12:00:00Z"
+          }
+        },
         "2026-12-01T09:00:00Z": {
           "24": {
             "mm": 0.0,
@@ -5974,8 +6442,8 @@
       "station": "08506",
       "name": "Horta",
       "periods": {},
-      "latest_utc": "2026-12-01T11:00:00Z",
-      "reports": 74,
+      "latest_utc": "2026-12-01T14:00:00Z",
+      "reports": 75,
       "dry_reports": 0,
       "history": {
         "2026-12-01T12:00:00Z": {},
@@ -7888,12 +8356,294 @@
     {
       "station": "08512",
       "name": "Ponta Delgada",
-      "periods": {},
-      "latest_utc": "2026-12-01T11:00:00Z",
-      "reports": 74,
+      "periods": {
+        "6": {
+          "hours": 6,
+          "mm": 1.5,
+          "trace": false,
+          "contains_trace": false,
+          "method": "calculated",
+          "components": 6,
+          "lower_bound": false,
+          "uncertainty_mm": 2.55,
+          "quality": "VALID",
+          "provenance": [
+            {
+              "mm": 0.0,
+              "hours": 1,
+              "trace": false,
+              "method": "reported",
+              "group": "60005",
+              "section": 3,
+              "resolution_mm": 1.0,
+              "uncertainty_mm": 0.5,
+              "start_utc": "2026-12-01T06:00:00Z",
+              "end_utc": "2026-12-01T07:00:00Z"
+            },
+            {
+              "mm": 0.5,
+              "hours": 1,
+              "trace": false,
+              "method": "reported",
+              "group": "69955",
+              "section": 3,
+              "resolution_mm": 0.1,
+              "uncertainty_mm": 0.05,
+              "start_utc": "2026-12-01T07:00:00Z",
+              "end_utc": "2026-12-01T08:00:00Z"
+            },
+            {
+              "mm": 1.0,
+              "hours": 1,
+              "trace": false,
+              "method": "reported",
+              "group": "60015",
+              "section": 3,
+              "resolution_mm": 1.0,
+              "uncertainty_mm": 0.5,
+              "start_utc": "2026-12-01T08:00:00Z",
+              "end_utc": "2026-12-01T09:00:00Z"
+            },
+            {
+              "mm": 0.0,
+              "hours": 1,
+              "trace": false,
+              "method": "reported",
+              "group": "60005",
+              "section": 3,
+              "resolution_mm": 1.0,
+              "uncertainty_mm": 0.5,
+              "start_utc": "2026-12-01T09:00:00Z",
+              "end_utc": "2026-12-01T10:00:00Z"
+            },
+            {
+              "mm": 0.0,
+              "hours": 1,
+              "trace": false,
+              "method": "reported",
+              "group": "60005",
+              "section": 3,
+              "resolution_mm": 1.0,
+              "uncertainty_mm": 0.5,
+              "start_utc": "2026-12-01T10:00:00Z",
+              "end_utc": "2026-12-01T11:00:00Z"
+            },
+            {
+              "mm": 0.0,
+              "hours": 1,
+              "trace": false,
+              "method": "reported",
+              "group": "60005",
+              "section": 3,
+              "resolution_mm": 1.0,
+              "uncertainty_mm": 0.5,
+              "start_utc": "2026-12-01T11:00:00Z",
+              "end_utc": "2026-12-01T12:00:00Z"
+            }
+          ],
+          "utc": "2026-12-01T12:00:00Z"
+        },
+        "12": {
+          "mm": 2.0,
+          "hours": 12,
+          "trace": false,
+          "method": "reported",
+          "group": "60022",
+          "section": 1,
+          "resolution_mm": 1.0,
+          "uncertainty_mm": 0.5,
+          "quality": "VALID",
+          "provenance": [
+            {
+              "mm": 2.0,
+              "hours": 12,
+              "trace": false,
+              "method": "reported",
+              "group": "60022",
+              "section": 1,
+              "resolution_mm": 1.0,
+              "uncertainty_mm": 0.5,
+              "start_utc": "2026-12-01T00:00:00Z",
+              "end_utc": "2026-12-01T12:00:00Z"
+            }
+          ],
+          "utc": "2026-12-01T12:00:00Z"
+        },
+        "24": {
+          "mm": 2.1,
+          "hours": 24,
+          "trace": false,
+          "lower_bound": false,
+          "method": "reported",
+          "group": "70021",
+          "section": 3,
+          "resolution_mm": 0.1,
+          "uncertainty_mm": 0.05,
+          "quality": "VALID",
+          "provenance": [
+            {
+              "mm": 2.1,
+              "hours": 24,
+              "trace": false,
+              "lower_bound": false,
+              "method": "reported",
+              "group": "70021",
+              "section": 3,
+              "resolution_mm": 0.1,
+              "uncertainty_mm": 0.05,
+              "start_utc": "2026-11-30T12:00:00Z",
+              "end_utc": "2026-12-01T12:00:00Z"
+            }
+          ],
+          "utc": "2026-12-01T12:00:00Z"
+        }
+      },
+      "latest_utc": "2026-12-01T14:00:00Z",
+      "reports": 75,
       "dry_reports": 0,
       "history": {
-        "2026-12-01T12:00:00Z": {},
+        "2026-12-01T12:00:00Z": {
+          "6": {
+            "hours": 6,
+            "mm": 1.5,
+            "trace": false,
+            "contains_trace": false,
+            "method": "calculated",
+            "components": 6,
+            "lower_bound": false,
+            "uncertainty_mm": 2.55,
+            "quality": "VALID",
+            "provenance": [
+              {
+                "mm": 0.0,
+                "hours": 1,
+                "trace": false,
+                "method": "reported",
+                "group": "60005",
+                "section": 3,
+                "resolution_mm": 1.0,
+                "uncertainty_mm": 0.5,
+                "start_utc": "2026-12-01T06:00:00Z",
+                "end_utc": "2026-12-01T07:00:00Z"
+              },
+              {
+                "mm": 0.5,
+                "hours": 1,
+                "trace": false,
+                "method": "reported",
+                "group": "69955",
+                "section": 3,
+                "resolution_mm": 0.1,
+                "uncertainty_mm": 0.05,
+                "start_utc": "2026-12-01T07:00:00Z",
+                "end_utc": "2026-12-01T08:00:00Z"
+              },
+              {
+                "mm": 1.0,
+                "hours": 1,
+                "trace": false,
+                "method": "reported",
+                "group": "60015",
+                "section": 3,
+                "resolution_mm": 1.0,
+                "uncertainty_mm": 0.5,
+                "start_utc": "2026-12-01T08:00:00Z",
+                "end_utc": "2026-12-01T09:00:00Z"
+              },
+              {
+                "mm": 0.0,
+                "hours": 1,
+                "trace": false,
+                "method": "reported",
+                "group": "60005",
+                "section": 3,
+                "resolution_mm": 1.0,
+                "uncertainty_mm": 0.5,
+                "start_utc": "2026-12-01T09:00:00Z",
+                "end_utc": "2026-12-01T10:00:00Z"
+              },
+              {
+                "mm": 0.0,
+                "hours": 1,
+                "trace": false,
+                "method": "reported",
+                "group": "60005",
+                "section": 3,
+                "resolution_mm": 1.0,
+                "uncertainty_mm": 0.5,
+                "start_utc": "2026-12-01T10:00:00Z",
+                "end_utc": "2026-12-01T11:00:00Z"
+              },
+              {
+                "mm": 0.0,
+                "hours": 1,
+                "trace": false,
+                "method": "reported",
+                "group": "60005",
+                "section": 3,
+                "resolution_mm": 1.0,
+                "uncertainty_mm": 0.5,
+                "start_utc": "2026-12-01T11:00:00Z",
+                "end_utc": "2026-12-01T12:00:00Z"
+              }
+            ],
+            "utc": "2026-12-01T12:00:00Z"
+          },
+          "12": {
+            "mm": 2.0,
+            "hours": 12,
+            "trace": false,
+            "method": "reported",
+            "group": "60022",
+            "section": 1,
+            "resolution_mm": 1.0,
+            "uncertainty_mm": 0.5,
+            "quality": "VALID",
+            "provenance": [
+              {
+                "mm": 2.0,
+                "hours": 12,
+                "trace": false,
+                "method": "reported",
+                "group": "60022",
+                "section": 1,
+                "resolution_mm": 1.0,
+                "uncertainty_mm": 0.5,
+                "start_utc": "2026-12-01T00:00:00Z",
+                "end_utc": "2026-12-01T12:00:00Z"
+              }
+            ],
+            "utc": "2026-12-01T12:00:00Z"
+          },
+          "24": {
+            "mm": 2.1,
+            "hours": 24,
+            "trace": false,
+            "lower_bound": false,
+            "method": "reported",
+            "group": "70021",
+            "section": 3,
+            "resolution_mm": 0.1,
+            "uncertainty_mm": 0.05,
+            "quality": "VALID",
+            "provenance": [
+              {
+                "mm": 2.1,
+                "hours": 24,
+                "trace": false,
+                "lower_bound": false,
+                "method": "reported",
+                "group": "70021",
+                "section": 3,
+                "resolution_mm": 0.1,
+                "uncertainty_mm": 0.05,
+                "start_utc": "2026-11-30T12:00:00Z",
+                "end_utc": "2026-12-01T12:00:00Z"
+              }
+            ],
+            "utc": "2026-12-01T12:00:00Z"
+          }
+        },
         "2026-12-01T09:00:00Z": {
           "6": {
             "hours": 6,
@@ -10171,12 +10921,294 @@
     {
       "station": "08524",
       "name": "Porto Santo",
-      "periods": {},
-      "latest_utc": "2026-12-01T11:00:00Z",
-      "reports": 74,
+      "periods": {
+        "6": {
+          "hours": 6,
+          "mm": 0,
+          "trace": false,
+          "contains_trace": false,
+          "method": "calculated",
+          "components": 6,
+          "lower_bound": false,
+          "uncertainty_mm": 3.0,
+          "quality": "VALID",
+          "provenance": [
+            {
+              "mm": 0.0,
+              "hours": 1,
+              "trace": false,
+              "method": "reported",
+              "group": "60005",
+              "section": 3,
+              "resolution_mm": 1.0,
+              "uncertainty_mm": 0.5,
+              "start_utc": "2026-12-01T06:00:00Z",
+              "end_utc": "2026-12-01T07:00:00Z"
+            },
+            {
+              "mm": 0.0,
+              "hours": 1,
+              "trace": false,
+              "method": "reported",
+              "group": "60005",
+              "section": 3,
+              "resolution_mm": 1.0,
+              "uncertainty_mm": 0.5,
+              "start_utc": "2026-12-01T07:00:00Z",
+              "end_utc": "2026-12-01T08:00:00Z"
+            },
+            {
+              "mm": 0.0,
+              "hours": 1,
+              "trace": false,
+              "method": "reported",
+              "group": "60005",
+              "section": 3,
+              "resolution_mm": 1.0,
+              "uncertainty_mm": 0.5,
+              "start_utc": "2026-12-01T08:00:00Z",
+              "end_utc": "2026-12-01T09:00:00Z"
+            },
+            {
+              "mm": 0.0,
+              "hours": 1,
+              "trace": false,
+              "method": "reported",
+              "group": "60005",
+              "section": 3,
+              "resolution_mm": 1.0,
+              "uncertainty_mm": 0.5,
+              "start_utc": "2026-12-01T09:00:00Z",
+              "end_utc": "2026-12-01T10:00:00Z"
+            },
+            {
+              "mm": 0.0,
+              "hours": 1,
+              "trace": false,
+              "method": "reported",
+              "group": "60005",
+              "section": 3,
+              "resolution_mm": 1.0,
+              "uncertainty_mm": 0.5,
+              "start_utc": "2026-12-01T10:00:00Z",
+              "end_utc": "2026-12-01T11:00:00Z"
+            },
+            {
+              "mm": 0.0,
+              "hours": 1,
+              "trace": false,
+              "method": "reported",
+              "group": "60005",
+              "section": 3,
+              "resolution_mm": 1.0,
+              "uncertainty_mm": 0.5,
+              "start_utc": "2026-12-01T11:00:00Z",
+              "end_utc": "2026-12-01T12:00:00Z"
+            }
+          ],
+          "utc": "2026-12-01T12:00:00Z"
+        },
+        "12": {
+          "mm": 0.0,
+          "hours": 12,
+          "trace": false,
+          "method": "reported",
+          "group": "60002",
+          "section": 1,
+          "resolution_mm": 1.0,
+          "uncertainty_mm": 0.5,
+          "quality": "VALID",
+          "provenance": [
+            {
+              "mm": 0.0,
+              "hours": 12,
+              "trace": false,
+              "method": "reported",
+              "group": "60002",
+              "section": 1,
+              "resolution_mm": 1.0,
+              "uncertainty_mm": 0.5,
+              "start_utc": "2026-12-01T00:00:00Z",
+              "end_utc": "2026-12-01T12:00:00Z"
+            }
+          ],
+          "utc": "2026-12-01T12:00:00Z"
+        },
+        "24": {
+          "mm": 0.0,
+          "hours": 24,
+          "trace": false,
+          "lower_bound": false,
+          "method": "reported",
+          "group": "70000",
+          "section": 3,
+          "resolution_mm": 0.1,
+          "uncertainty_mm": 0.05,
+          "quality": "VALID",
+          "provenance": [
+            {
+              "mm": 0.0,
+              "hours": 24,
+              "trace": false,
+              "lower_bound": false,
+              "method": "reported",
+              "group": "70000",
+              "section": 3,
+              "resolution_mm": 0.1,
+              "uncertainty_mm": 0.05,
+              "start_utc": "2026-11-30T12:00:00Z",
+              "end_utc": "2026-12-01T12:00:00Z"
+            }
+          ],
+          "utc": "2026-12-01T12:00:00Z"
+        }
+      },
+      "latest_utc": "2026-12-01T14:00:00Z",
+      "reports": 75,
       "dry_reports": 12,
       "history": {
-        "2026-12-01T12:00:00Z": {},
+        "2026-12-01T12:00:00Z": {
+          "6": {
+            "hours": 6,
+            "mm": 0,
+            "trace": false,
+            "contains_trace": false,
+            "method": "calculated",
+            "components": 6,
+            "lower_bound": false,
+            "uncertainty_mm": 3.0,
+            "quality": "VALID",
+            "provenance": [
+              {
+                "mm": 0.0,
+                "hours": 1,
+                "trace": false,
+                "method": "reported",
+                "group": "60005",
+                "section": 3,
+                "resolution_mm": 1.0,
+                "uncertainty_mm": 0.5,
+                "start_utc": "2026-12-01T06:00:00Z",
+                "end_utc": "2026-12-01T07:00:00Z"
+              },
+              {
+                "mm": 0.0,
+                "hours": 1,
+                "trace": false,
+                "method": "reported",
+                "group": "60005",
+                "section": 3,
+                "resolution_mm": 1.0,
+                "uncertainty_mm": 0.5,
+                "start_utc": "2026-12-01T07:00:00Z",
+                "end_utc": "2026-12-01T08:00:00Z"
+              },
+              {
+                "mm": 0.0,
+                "hours": 1,
+                "trace": false,
+                "method": "reported",
+                "group": "60005",
+                "section": 3,
+                "resolution_mm": 1.0,
+                "uncertainty_mm": 0.5,
+                "start_utc": "2026-12-01T08:00:00Z",
+                "end_utc": "2026-12-01T09:00:00Z"
+              },
+              {
+                "mm": 0.0,
+                "hours": 1,
+                "trace": false,
+                "method": "reported",
+                "group": "60005",
+                "section": 3,
+                "resolution_mm": 1.0,
+                "uncertainty_mm": 0.5,
+                "start_utc": "2026-12-01T09:00:00Z",
+                "end_utc": "2026-12-01T10:00:00Z"
+              },
+              {
+                "mm": 0.0,
+                "hours": 1,
+                "trace": false,
+                "method": "reported",
+                "group": "60005",
+                "section": 3,
+                "resolution_mm": 1.0,
+                "uncertainty_mm": 0.5,
+                "start_utc": "2026-12-01T10:00:00Z",
+                "end_utc": "2026-12-01T11:00:00Z"
+              },
+              {
+                "mm": 0.0,
+                "hours": 1,
+                "trace": false,
+                "method": "reported",
+                "group": "60005",
+                "section": 3,
+                "resolution_mm": 1.0,
+                "uncertainty_mm": 0.5,
+                "start_utc": "2026-12-01T11:00:00Z",
+                "end_utc": "2026-12-01T12:00:00Z"
+              }
+            ],
+            "utc": "2026-12-01T12:00:00Z"
+          },
+          "12": {
+            "mm": 0.0,
+            "hours": 12,
+            "trace": false,
+            "method": "reported",
+            "group": "60002",
+            "section": 1,
+            "resolution_mm": 1.0,
+            "uncertainty_mm": 0.5,
+            "quality": "VALID",
+            "provenance": [
+              {
+                "mm": 0.0,
+                "hours": 12,
+                "trace": false,
+                "method": "reported",
+                "group": "60002",
+                "section": 1,
+                "resolution_mm": 1.0,
+                "uncertainty_mm": 0.5,
+                "start_utc": "2026-12-01T00:00:00Z",
+                "end_utc": "2026-12-01T12:00:00Z"
+              }
+            ],
+            "utc": "2026-12-01T12:00:00Z"
+          },
+          "24": {
+            "mm": 0.0,
+            "hours": 24,
+            "trace": false,
+            "lower_bound": false,
+            "method": "reported",
+            "group": "70000",
+            "section": 3,
+            "resolution_mm": 0.1,
+            "uncertainty_mm": 0.05,
+            "quality": "VALID",
+            "provenance": [
+              {
+                "mm": 0.0,
+                "hours": 24,
+                "trace": false,
+                "lower_bound": false,
+                "method": "reported",
+                "group": "70000",
+                "section": 3,
+                "resolution_mm": 0.1,
+                "uncertainty_mm": 0.05,
+                "start_utc": "2026-11-30T12:00:00Z",
+                "end_utc": "2026-12-01T12:00:00Z"
+              }
+            ],
+            "utc": "2026-12-01T12:00:00Z"
+          }
+        },
         "2026-12-01T09:00:00Z": {
           "6": {
             "hours": 6,
@@ -11093,8 +12125,8 @@
       "station": "08531",
       "name": "Cabo Carvoeiro",
       "periods": {},
-      "latest_utc": "2026-12-01T11:00:00Z",
-      "reports": 74,
+      "latest_utc": "2026-12-01T14:00:00Z",
+      "reports": 75,
       "dry_reports": 0,
       "history": {
         "2026-12-01T12:00:00Z": {},
@@ -13007,12 +14039,294 @@
     {
       "station": "08535",
       "name": "Lisboa / Geofísico",
-      "periods": {},
-      "latest_utc": "2026-12-01T11:00:00Z",
-      "reports": 74,
+      "periods": {
+        "6": {
+          "hours": 6,
+          "mm": 0,
+          "trace": false,
+          "contains_trace": false,
+          "method": "calculated",
+          "components": 6,
+          "lower_bound": false,
+          "uncertainty_mm": 3.0,
+          "quality": "VALID",
+          "provenance": [
+            {
+              "mm": 0.0,
+              "hours": 1,
+              "trace": false,
+              "method": "reported",
+              "group": "60005",
+              "section": 3,
+              "resolution_mm": 1.0,
+              "uncertainty_mm": 0.5,
+              "start_utc": "2026-12-01T06:00:00Z",
+              "end_utc": "2026-12-01T07:00:00Z"
+            },
+            {
+              "mm": 0.0,
+              "hours": 1,
+              "trace": false,
+              "method": "reported",
+              "group": "60005",
+              "section": 3,
+              "resolution_mm": 1.0,
+              "uncertainty_mm": 0.5,
+              "start_utc": "2026-12-01T07:00:00Z",
+              "end_utc": "2026-12-01T08:00:00Z"
+            },
+            {
+              "mm": 0.0,
+              "hours": 1,
+              "trace": false,
+              "method": "reported",
+              "group": "60005",
+              "section": 3,
+              "resolution_mm": 1.0,
+              "uncertainty_mm": 0.5,
+              "start_utc": "2026-12-01T08:00:00Z",
+              "end_utc": "2026-12-01T09:00:00Z"
+            },
+            {
+              "mm": 0.0,
+              "hours": 1,
+              "trace": false,
+              "method": "reported",
+              "group": "60005",
+              "section": 3,
+              "resolution_mm": 1.0,
+              "uncertainty_mm": 0.5,
+              "start_utc": "2026-12-01T09:00:00Z",
+              "end_utc": "2026-12-01T10:00:00Z"
+            },
+            {
+              "mm": 0.0,
+              "hours": 1,
+              "trace": false,
+              "method": "reported",
+              "group": "60005",
+              "section": 3,
+              "resolution_mm": 1.0,
+              "uncertainty_mm": 0.5,
+              "start_utc": "2026-12-01T10:00:00Z",
+              "end_utc": "2026-12-01T11:00:00Z"
+            },
+            {
+              "mm": 0.0,
+              "hours": 1,
+              "trace": false,
+              "method": "reported",
+              "group": "60005",
+              "section": 3,
+              "resolution_mm": 1.0,
+              "uncertainty_mm": 0.5,
+              "start_utc": "2026-12-01T11:00:00Z",
+              "end_utc": "2026-12-01T12:00:00Z"
+            }
+          ],
+          "utc": "2026-12-01T12:00:00Z"
+        },
+        "12": {
+          "mm": 0.0,
+          "hours": 12,
+          "trace": false,
+          "method": "reported",
+          "group": "60002",
+          "section": 1,
+          "resolution_mm": 1.0,
+          "uncertainty_mm": 0.5,
+          "quality": "VALID",
+          "provenance": [
+            {
+              "mm": 0.0,
+              "hours": 12,
+              "trace": false,
+              "method": "reported",
+              "group": "60002",
+              "section": 1,
+              "resolution_mm": 1.0,
+              "uncertainty_mm": 0.5,
+              "start_utc": "2026-12-01T00:00:00Z",
+              "end_utc": "2026-12-01T12:00:00Z"
+            }
+          ],
+          "utc": "2026-12-01T12:00:00Z"
+        },
+        "24": {
+          "mm": 0.0,
+          "hours": 24,
+          "trace": false,
+          "lower_bound": false,
+          "method": "reported",
+          "group": "70000",
+          "section": 3,
+          "resolution_mm": 0.1,
+          "uncertainty_mm": 0.05,
+          "quality": "VALID",
+          "provenance": [
+            {
+              "mm": 0.0,
+              "hours": 24,
+              "trace": false,
+              "lower_bound": false,
+              "method": "reported",
+              "group": "70000",
+              "section": 3,
+              "resolution_mm": 0.1,
+              "uncertainty_mm": 0.05,
+              "start_utc": "2026-11-30T12:00:00Z",
+              "end_utc": "2026-12-01T12:00:00Z"
+            }
+          ],
+          "utc": "2026-12-01T12:00:00Z"
+        }
+      },
+      "latest_utc": "2026-12-01T14:00:00Z",
+      "reports": 75,
       "dry_reports": 0,
       "history": {
-        "2026-12-01T12:00:00Z": {},
+        "2026-12-01T12:00:00Z": {
+          "6": {
+            "hours": 6,
+            "mm": 0,
+            "trace": false,
+            "contains_trace": false,
+            "method": "calculated",
+            "components": 6,
+            "lower_bound": false,
+            "uncertainty_mm": 3.0,
+            "quality": "VALID",
+            "provenance": [
+              {
+                "mm": 0.0,
+                "hours": 1,
+                "trace": false,
+                "method": "reported",
+                "group": "60005",
+                "section": 3,
+                "resolution_mm": 1.0,
+                "uncertainty_mm": 0.5,
+                "start_utc": "2026-12-01T06:00:00Z",
+                "end_utc": "2026-12-01T07:00:00Z"
+              },
+              {
+                "mm": 0.0,
+                "hours": 1,
+                "trace": false,
+                "method": "reported",
+                "group": "60005",
+                "section": 3,
+                "resolution_mm": 1.0,
+                "uncertainty_mm": 0.5,
+                "start_utc": "2026-12-01T07:00:00Z",
+                "end_utc": "2026-12-01T08:00:00Z"
+              },
+              {
+                "mm": 0.0,
+                "hours": 1,
+                "trace": false,
+                "method": "reported",
+                "group": "60005",
+                "section": 3,
+                "resolution_mm": 1.0,
+                "uncertainty_mm": 0.5,
+                "start_utc": "2026-12-01T08:00:00Z",
+                "end_utc": "2026-12-01T09:00:00Z"
+              },
+              {
+                "mm": 0.0,
+                "hours": 1,
+                "trace": false,
+                "method": "reported",
+                "group": "60005",
+                "section": 3,
+                "resolution_mm": 1.0,
+                "uncertainty_mm": 0.5,
+                "start_utc": "2026-12-01T09:00:00Z",
+                "end_utc": "2026-12-01T10:00:00Z"
+              },
+              {
+                "mm": 0.0,
+                "hours": 1,
+                "trace": false,
+                "method": "reported",
+                "group": "60005",
+                "section": 3,
+                "resolution_mm": 1.0,
+                "uncertainty_mm": 0.5,
+                "start_utc": "2026-12-01T10:00:00Z",
+                "end_utc": "2026-12-01T11:00:00Z"
+              },
+              {
+                "mm": 0.0,
+                "hours": 1,
+                "trace": false,
+                "method": "reported",
+                "group": "60005",
+                "section": 3,
+                "resolution_mm": 1.0,
+                "uncertainty_mm": 0.5,
+                "start_utc": "2026-12-01T11:00:00Z",
+                "end_utc": "2026-12-01T12:00:00Z"
+              }
+            ],
+            "utc": "2026-12-01T12:00:00Z"
+          },
+          "12": {
+            "mm": 0.0,
+            "hours": 12,
+            "trace": false,
+            "method": "reported",
+            "group": "60002",
+            "section": 1,
+            "resolution_mm": 1.0,
+            "uncertainty_mm": 0.5,
+            "quality": "VALID",
+            "provenance": [
+              {
+                "mm": 0.0,
+                "hours": 12,
+                "trace": false,
+                "method": "reported",
+                "group": "60002",
+                "section": 1,
+                "resolution_mm": 1.0,
+                "uncertainty_mm": 0.5,
+                "start_utc": "2026-12-01T00:00:00Z",
+                "end_utc": "2026-12-01T12:00:00Z"
+              }
+            ],
+            "utc": "2026-12-01T12:00:00Z"
+          },
+          "24": {
+            "mm": 0.0,
+            "hours": 24,
+            "trace": false,
+            "lower_bound": false,
+            "method": "reported",
+            "group": "70000",
+            "section": 3,
+            "resolution_mm": 0.1,
+            "uncertainty_mm": 0.05,
+            "quality": "VALID",
+            "provenance": [
+              {
+                "mm": 0.0,
+                "hours": 24,
+                "trace": false,
+                "lower_bound": false,
+                "method": "reported",
+                "group": "70000",
+                "section": 3,
+                "resolution_mm": 0.1,
+                "uncertainty_mm": 0.05,
+                "start_utc": "2026-11-30T12:00:00Z",
+                "end_utc": "2026-12-01T12:00:00Z"
+              }
+            ],
+            "utc": "2026-12-01T12:00:00Z"
+          }
+        },
         "2026-12-01T09:00:00Z": {
           "6": {
             "hours": 6,
@@ -15291,8 +16605,8 @@
       "station": "08536",
       "name": "Lisboa / Portela",
       "periods": {},
-      "latest_utc": "2026-12-01T11:00:00Z",
-      "reports": 74,
+      "latest_utc": "2026-12-01T14:00:00Z",
+      "reports": 75,
       "dry_reports": 0,
       "history": {
         "2026-12-01T12:00:00Z": {},
@@ -16258,8 +17572,8 @@
       "station": "08533",
       "name": "Sagres",
       "periods": {},
-      "latest_utc": "2026-12-01T11:00:00Z",
-      "reports": 74,
+      "latest_utc": "2026-12-01T14:00:00Z",
+      "reports": 75,
       "dry_reports": 0,
       "history": {
         "2026-12-01T12:00:00Z": {},
@@ -18172,12 +19486,294 @@
     {
       "station": "08551",
       "name": "Viana do Castelo",
-      "periods": {},
-      "latest_utc": "2026-12-01T11:00:00Z",
-      "reports": 74,
+      "periods": {
+        "6": {
+          "hours": 6,
+          "mm": 0.1,
+          "trace": false,
+          "contains_trace": false,
+          "method": "calculated",
+          "components": 6,
+          "lower_bound": false,
+          "uncertainty_mm": 2.55,
+          "quality": "VALID",
+          "provenance": [
+            {
+              "mm": 0.0,
+              "hours": 1,
+              "trace": false,
+              "method": "reported",
+              "group": "60005",
+              "section": 3,
+              "resolution_mm": 1.0,
+              "uncertainty_mm": 0.5,
+              "start_utc": "2026-12-01T06:00:00Z",
+              "end_utc": "2026-12-01T07:00:00Z"
+            },
+            {
+              "mm": 0.0,
+              "hours": 1,
+              "trace": false,
+              "method": "reported",
+              "group": "60005",
+              "section": 3,
+              "resolution_mm": 1.0,
+              "uncertainty_mm": 0.5,
+              "start_utc": "2026-12-01T07:00:00Z",
+              "end_utc": "2026-12-01T08:00:00Z"
+            },
+            {
+              "mm": 0.1,
+              "hours": 1,
+              "trace": false,
+              "method": "reported",
+              "group": "69915",
+              "section": 3,
+              "resolution_mm": 0.1,
+              "uncertainty_mm": 0.05,
+              "start_utc": "2026-12-01T08:00:00Z",
+              "end_utc": "2026-12-01T09:00:00Z"
+            },
+            {
+              "mm": 0.0,
+              "hours": 1,
+              "trace": false,
+              "method": "reported",
+              "group": "60005",
+              "section": 3,
+              "resolution_mm": 1.0,
+              "uncertainty_mm": 0.5,
+              "start_utc": "2026-12-01T09:00:00Z",
+              "end_utc": "2026-12-01T10:00:00Z"
+            },
+            {
+              "mm": 0.0,
+              "hours": 1,
+              "trace": false,
+              "method": "reported",
+              "group": "60005",
+              "section": 3,
+              "resolution_mm": 1.0,
+              "uncertainty_mm": 0.5,
+              "start_utc": "2026-12-01T10:00:00Z",
+              "end_utc": "2026-12-01T11:00:00Z"
+            },
+            {
+              "mm": 0.0,
+              "hours": 1,
+              "trace": false,
+              "method": "reported",
+              "group": "60005",
+              "section": 3,
+              "resolution_mm": 1.0,
+              "uncertainty_mm": 0.5,
+              "start_utc": "2026-12-01T11:00:00Z",
+              "end_utc": "2026-12-01T12:00:00Z"
+            }
+          ],
+          "utc": "2026-12-01T12:00:00Z"
+        },
+        "12": {
+          "mm": 0.1,
+          "hours": 12,
+          "trace": false,
+          "method": "reported",
+          "group": "69912",
+          "section": 1,
+          "resolution_mm": 0.1,
+          "uncertainty_mm": 0.05,
+          "quality": "VALID",
+          "provenance": [
+            {
+              "mm": 0.1,
+              "hours": 12,
+              "trace": false,
+              "method": "reported",
+              "group": "69912",
+              "section": 1,
+              "resolution_mm": 0.1,
+              "uncertainty_mm": 0.05,
+              "start_utc": "2026-12-01T00:00:00Z",
+              "end_utc": "2026-12-01T12:00:00Z"
+            }
+          ],
+          "utc": "2026-12-01T12:00:00Z"
+        },
+        "24": {
+          "mm": 0.1,
+          "hours": 24,
+          "trace": false,
+          "lower_bound": false,
+          "method": "reported",
+          "group": "70001",
+          "section": 3,
+          "resolution_mm": 0.1,
+          "uncertainty_mm": 0.05,
+          "quality": "VALID",
+          "provenance": [
+            {
+              "mm": 0.1,
+              "hours": 24,
+              "trace": false,
+              "lower_bound": false,
+              "method": "reported",
+              "group": "70001",
+              "section": 3,
+              "resolution_mm": 0.1,
+              "uncertainty_mm": 0.05,
+              "start_utc": "2026-11-30T12:00:00Z",
+              "end_utc": "2026-12-01T12:00:00Z"
+            }
+          ],
+          "utc": "2026-12-01T12:00:00Z"
+        }
+      },
+      "latest_utc": "2026-12-01T14:00:00Z",
+      "reports": 75,
       "dry_reports": 0,
       "history": {
-        "2026-12-01T12:00:00Z": {},
+        "2026-12-01T12:00:00Z": {
+          "6": {
+            "hours": 6,
+            "mm": 0.1,
+            "trace": false,
+            "contains_trace": false,
+            "method": "calculated",
+            "components": 6,
+            "lower_bound": false,
+            "uncertainty_mm": 2.55,
+            "quality": "VALID",
+            "provenance": [
+              {
+                "mm": 0.0,
+                "hours": 1,
+                "trace": false,
+                "method": "reported",
+                "group": "60005",
+                "section": 3,
+                "resolution_mm": 1.0,
+                "uncertainty_mm": 0.5,
+                "start_utc": "2026-12-01T06:00:00Z",
+                "end_utc": "2026-12-01T07:00:00Z"
+              },
+              {
+                "mm": 0.0,
+                "hours": 1,
+                "trace": false,
+                "method": "reported",
+                "group": "60005",
+                "section": 3,
+                "resolution_mm": 1.0,
+                "uncertainty_mm": 0.5,
+                "start_utc": "2026-12-01T07:00:00Z",
+                "end_utc": "2026-12-01T08:00:00Z"
+              },
+              {
+                "mm": 0.1,
+                "hours": 1,
+                "trace": false,
+                "method": "reported",
+                "group": "69915",
+                "section": 3,
+                "resolution_mm": 0.1,
+                "uncertainty_mm": 0.05,
+                "start_utc": "2026-12-01T08:00:00Z",
+                "end_utc": "2026-12-01T09:00:00Z"
+              },
+              {
+                "mm": 0.0,
+                "hours": 1,
+                "trace": false,
+                "method": "reported",
+                "group": "60005",
+                "section": 3,
+                "resolution_mm": 1.0,
+                "uncertainty_mm": 0.5,
+                "start_utc": "2026-12-01T09:00:00Z",
+                "end_utc": "2026-12-01T10:00:00Z"
+              },
+              {
+                "mm": 0.0,
+                "hours": 1,
+                "trace": false,
+                "method": "reported",
+                "group": "60005",
+                "section": 3,
+                "resolution_mm": 1.0,
+                "uncertainty_mm": 0.5,
+                "start_utc": "2026-12-01T10:00:00Z",
+                "end_utc": "2026-12-01T11:00:00Z"
+              },
+              {
+                "mm": 0.0,
+                "hours": 1,
+                "trace": false,
+                "method": "reported",
+                "group": "60005",
+                "section": 3,
+                "resolution_mm": 1.0,
+                "uncertainty_mm": 0.5,
+                "start_utc": "2026-12-01T11:00:00Z",
+                "end_utc": "2026-12-01T12:00:00Z"
+              }
+            ],
+            "utc": "2026-12-01T12:00:00Z"
+          },
+          "12": {
+            "mm": 0.1,
+            "hours": 12,
+            "trace": false,
+            "method": "reported",
+            "group": "69912",
+            "section": 1,
+            "resolution_mm": 0.1,
+            "uncertainty_mm": 0.05,
+            "quality": "VALID",
+            "provenance": [
+              {
+                "mm": 0.1,
+                "hours": 12,
+                "trace": false,
+                "method": "reported",
+                "group": "69912",
+                "section": 1,
+                "resolution_mm": 0.1,
+                "uncertainty_mm": 0.05,
+                "start_utc": "2026-12-01T00:00:00Z",
+                "end_utc": "2026-12-01T12:00:00Z"
+              }
+            ],
+            "utc": "2026-12-01T12:00:00Z"
+          },
+          "24": {
+            "mm": 0.1,
+            "hours": 24,
+            "trace": false,
+            "lower_bound": false,
+            "method": "reported",
+            "group": "70001",
+            "section": 3,
+            "resolution_mm": 0.1,
+            "uncertainty_mm": 0.05,
+            "quality": "VALID",
+            "provenance": [
+              {
+                "mm": 0.1,
+                "hours": 24,
+                "trace": false,
+                "lower_bound": false,
+                "method": "reported",
+                "group": "70001",
+                "section": 3,
+                "resolution_mm": 0.1,
+                "uncertainty_mm": 0.05,
+                "start_utc": "2026-11-30T12:00:00Z",
+                "end_utc": "2026-12-01T12:00:00Z"
+              }
+            ],
+            "utc": "2026-12-01T12:00:00Z"
+          }
+        },
         "2026-12-01T09:00:00Z": {
           "6": {
             "hours": 6,
@@ -20456,8 +22052,8 @@
       "station": "08545",
       "name": "Porto / Pedras Rubras",
       "periods": {},
-      "latest_utc": "2026-12-01T11:00:00Z",
-      "reports": 74,
+      "latest_utc": "2026-12-01T14:00:00Z",
+      "reports": 75,
       "dry_reports": 0,
       "history": {
         "2026-12-01T12:00:00Z": {},
@@ -22738,12 +24334,294 @@
     {
       "station": "08521",
       "name": "MADEIRA / LPMA",
-      "periods": {},
-      "latest_utc": "2026-12-01T11:00:00Z",
-      "reports": 74,
+      "periods": {
+        "6": {
+          "hours": 6,
+          "mm": 2.1,
+          "trace": false,
+          "contains_trace": false,
+          "method": "calculated",
+          "components": 6,
+          "lower_bound": false,
+          "uncertainty_mm": 2.55,
+          "quality": "ROUNDING",
+          "provenance": [
+            {
+              "mm": 2.0,
+              "hours": 1,
+              "trace": false,
+              "method": "reported",
+              "group": "60025",
+              "section": 3,
+              "resolution_mm": 1.0,
+              "uncertainty_mm": 0.5,
+              "start_utc": "2026-12-01T06:00:00Z",
+              "end_utc": "2026-12-01T07:00:00Z"
+            },
+            {
+              "mm": 0.1,
+              "hours": 1,
+              "trace": false,
+              "method": "reported",
+              "group": "69915",
+              "section": 3,
+              "resolution_mm": 0.1,
+              "uncertainty_mm": 0.05,
+              "start_utc": "2026-12-01T07:00:00Z",
+              "end_utc": "2026-12-01T08:00:00Z"
+            },
+            {
+              "mm": 0.0,
+              "hours": 1,
+              "trace": false,
+              "method": "reported",
+              "group": "60005",
+              "section": 3,
+              "resolution_mm": 1.0,
+              "uncertainty_mm": 0.5,
+              "start_utc": "2026-12-01T08:00:00Z",
+              "end_utc": "2026-12-01T09:00:00Z"
+            },
+            {
+              "mm": 0.0,
+              "hours": 1,
+              "trace": false,
+              "method": "reported",
+              "group": "60005",
+              "section": 3,
+              "resolution_mm": 1.0,
+              "uncertainty_mm": 0.5,
+              "start_utc": "2026-12-01T09:00:00Z",
+              "end_utc": "2026-12-01T10:00:00Z"
+            },
+            {
+              "mm": 0.0,
+              "hours": 1,
+              "trace": false,
+              "method": "reported",
+              "group": "60005",
+              "section": 3,
+              "resolution_mm": 1.0,
+              "uncertainty_mm": 0.5,
+              "start_utc": "2026-12-01T10:00:00Z",
+              "end_utc": "2026-12-01T11:00:00Z"
+            },
+            {
+              "mm": 0.0,
+              "hours": 1,
+              "trace": false,
+              "method": "reported",
+              "group": "60005",
+              "section": 3,
+              "resolution_mm": 1.0,
+              "uncertainty_mm": 0.5,
+              "start_utc": "2026-12-01T11:00:00Z",
+              "end_utc": "2026-12-01T12:00:00Z"
+            }
+          ],
+          "utc": "2026-12-01T12:00:00Z"
+        },
+        "12": {
+          "mm": 2.0,
+          "hours": 12,
+          "trace": false,
+          "method": "reported",
+          "group": "60022",
+          "section": 1,
+          "resolution_mm": 1.0,
+          "uncertainty_mm": 0.5,
+          "quality": "ROUNDING",
+          "provenance": [
+            {
+              "mm": 2.0,
+              "hours": 12,
+              "trace": false,
+              "method": "reported",
+              "group": "60022",
+              "section": 1,
+              "resolution_mm": 1.0,
+              "uncertainty_mm": 0.5,
+              "start_utc": "2026-12-01T00:00:00Z",
+              "end_utc": "2026-12-01T12:00:00Z"
+            }
+          ],
+          "utc": "2026-12-01T12:00:00Z"
+        },
+        "24": {
+          "mm": 2.6,
+          "hours": 24,
+          "trace": false,
+          "lower_bound": false,
+          "method": "reported",
+          "group": "70026",
+          "section": 3,
+          "resolution_mm": 0.1,
+          "uncertainty_mm": 0.05,
+          "quality": "VALID",
+          "provenance": [
+            {
+              "mm": 2.6,
+              "hours": 24,
+              "trace": false,
+              "lower_bound": false,
+              "method": "reported",
+              "group": "70026",
+              "section": 3,
+              "resolution_mm": 0.1,
+              "uncertainty_mm": 0.05,
+              "start_utc": "2026-11-30T12:00:00Z",
+              "end_utc": "2026-12-01T12:00:00Z"
+            }
+          ],
+          "utc": "2026-12-01T12:00:00Z"
+        }
+      },
+      "latest_utc": "2026-12-01T14:00:00Z",
+      "reports": 75,
       "dry_reports": 0,
       "history": {
-        "2026-12-01T12:00:00Z": {},
+        "2026-12-01T12:00:00Z": {
+          "6": {
+            "hours": 6,
+            "mm": 2.1,
+            "trace": false,
+            "contains_trace": false,
+            "method": "calculated",
+            "components": 6,
+            "lower_bound": false,
+            "uncertainty_mm": 2.55,
+            "quality": "ROUNDING",
+            "provenance": [
+              {
+                "mm": 2.0,
+                "hours": 1,
+                "trace": false,
+                "method": "reported",
+                "group": "60025",
+                "section": 3,
+                "resolution_mm": 1.0,
+                "uncertainty_mm": 0.5,
+                "start_utc": "2026-12-01T06:00:00Z",
+                "end_utc": "2026-12-01T07:00:00Z"
+              },
+              {
+                "mm": 0.1,
+                "hours": 1,
+                "trace": false,
+                "method": "reported",
+                "group": "69915",
+                "section": 3,
+                "resolution_mm": 0.1,
+                "uncertainty_mm": 0.05,
+                "start_utc": "2026-12-01T07:00:00Z",
+                "end_utc": "2026-12-01T08:00:00Z"
+              },
+              {
+                "mm": 0.0,
+                "hours": 1,
+                "trace": false,
+                "method": "reported",
+                "group": "60005",
+                "section": 3,
+                "resolution_mm": 1.0,
+                "uncertainty_mm": 0.5,
+                "start_utc": "2026-12-01T08:00:00Z",
+                "end_utc": "2026-12-01T09:00:00Z"
+              },
+              {
+                "mm": 0.0,
+                "hours": 1,
+                "trace": false,
+                "method": "reported",
+                "group": "60005",
+                "section": 3,
+                "resolution_mm": 1.0,
+                "uncertainty_mm": 0.5,
+                "start_utc": "2026-12-01T09:00:00Z",
+                "end_utc": "2026-12-01T10:00:00Z"
+              },
+              {
+                "mm": 0.0,
+                "hours": 1,
+                "trace": false,
+                "method": "reported",
+                "group": "60005",
+                "section": 3,
+                "resolution_mm": 1.0,
+                "uncertainty_mm": 0.5,
+                "start_utc": "2026-12-01T10:00:00Z",
+                "end_utc": "2026-12-01T11:00:00Z"
+              },
+              {
+                "mm": 0.0,
+                "hours": 1,
+                "trace": false,
+                "method": "reported",
+                "group": "60005",
+                "section": 3,
+                "resolution_mm": 1.0,
+                "uncertainty_mm": 0.5,
+                "start_utc": "2026-12-01T11:00:00Z",
+                "end_utc": "2026-12-01T12:00:00Z"
+              }
+            ],
+            "utc": "2026-12-01T12:00:00Z"
+          },
+          "12": {
+            "mm": 2.0,
+            "hours": 12,
+            "trace": false,
+            "method": "reported",
+            "group": "60022",
+            "section": 1,
+            "resolution_mm": 1.0,
+            "uncertainty_mm": 0.5,
+            "quality": "ROUNDING",
+            "provenance": [
+              {
+                "mm": 2.0,
+                "hours": 12,
+                "trace": false,
+                "method": "reported",
+                "group": "60022",
+                "section": 1,
+                "resolution_mm": 1.0,
+                "uncertainty_mm": 0.5,
+                "start_utc": "2026-12-01T00:00:00Z",
+                "end_utc": "2026-12-01T12:00:00Z"
+              }
+            ],
+            "utc": "2026-12-01T12:00:00Z"
+          },
+          "24": {
+            "mm": 2.6,
+            "hours": 24,
+            "trace": false,
+            "lower_bound": false,
+            "method": "reported",
+            "group": "70026",
+            "section": 3,
+            "resolution_mm": 0.1,
+            "uncertainty_mm": 0.05,
+            "quality": "VALID",
+            "provenance": [
+              {
+                "mm": 2.6,
+                "hours": 24,
+                "trace": false,
+                "lower_bound": false,
+                "method": "reported",
+                "group": "70026",
+                "section": 3,
+                "resolution_mm": 0.1,
+                "uncertainty_mm": 0.05,
+                "start_utc": "2026-11-30T12:00:00Z",
+                "end_utc": "2026-12-01T12:00:00Z"
+              }
+            ],
+            "utc": "2026-12-01T12:00:00Z"
+          }
+        },
         "2026-12-01T09:00:00Z": {
           "6": {
             "hours": 6,
@@ -24794,12 +26672,294 @@
     {
       "station": "08554",
       "name": "FARO / LPFR",
-      "periods": {},
-      "latest_utc": "2026-12-01T11:00:00Z",
-      "reports": 74,
+      "periods": {
+        "6": {
+          "hours": 6,
+          "mm": 0,
+          "trace": false,
+          "contains_trace": false,
+          "method": "calculated",
+          "components": 6,
+          "lower_bound": false,
+          "uncertainty_mm": 3.0,
+          "quality": "VALID",
+          "provenance": [
+            {
+              "mm": 0.0,
+              "hours": 1,
+              "trace": false,
+              "method": "reported",
+              "group": "60005",
+              "section": 3,
+              "resolution_mm": 1.0,
+              "uncertainty_mm": 0.5,
+              "start_utc": "2026-12-01T06:00:00Z",
+              "end_utc": "2026-12-01T07:00:00Z"
+            },
+            {
+              "mm": 0.0,
+              "hours": 1,
+              "trace": false,
+              "method": "reported",
+              "group": "60005",
+              "section": 3,
+              "resolution_mm": 1.0,
+              "uncertainty_mm": 0.5,
+              "start_utc": "2026-12-01T07:00:00Z",
+              "end_utc": "2026-12-01T08:00:00Z"
+            },
+            {
+              "mm": 0.0,
+              "hours": 1,
+              "trace": false,
+              "method": "reported",
+              "group": "60005",
+              "section": 3,
+              "resolution_mm": 1.0,
+              "uncertainty_mm": 0.5,
+              "start_utc": "2026-12-01T08:00:00Z",
+              "end_utc": "2026-12-01T09:00:00Z"
+            },
+            {
+              "mm": 0.0,
+              "hours": 1,
+              "trace": false,
+              "method": "reported",
+              "group": "60005",
+              "section": 3,
+              "resolution_mm": 1.0,
+              "uncertainty_mm": 0.5,
+              "start_utc": "2026-12-01T09:00:00Z",
+              "end_utc": "2026-12-01T10:00:00Z"
+            },
+            {
+              "mm": 0.0,
+              "hours": 1,
+              "trace": false,
+              "method": "reported",
+              "group": "60005",
+              "section": 3,
+              "resolution_mm": 1.0,
+              "uncertainty_mm": 0.5,
+              "start_utc": "2026-12-01T10:00:00Z",
+              "end_utc": "2026-12-01T11:00:00Z"
+            },
+            {
+              "mm": 0.0,
+              "hours": 1,
+              "trace": false,
+              "method": "reported",
+              "group": "60005",
+              "section": 3,
+              "resolution_mm": 1.0,
+              "uncertainty_mm": 0.5,
+              "start_utc": "2026-12-01T11:00:00Z",
+              "end_utc": "2026-12-01T12:00:00Z"
+            }
+          ],
+          "utc": "2026-12-01T12:00:00Z"
+        },
+        "12": {
+          "mm": 0.0,
+          "hours": 12,
+          "trace": false,
+          "method": "reported",
+          "group": "60002",
+          "section": 1,
+          "resolution_mm": 1.0,
+          "uncertainty_mm": 0.5,
+          "quality": "VALID",
+          "provenance": [
+            {
+              "mm": 0.0,
+              "hours": 12,
+              "trace": false,
+              "method": "reported",
+              "group": "60002",
+              "section": 1,
+              "resolution_mm": 1.0,
+              "uncertainty_mm": 0.5,
+              "start_utc": "2026-12-01T00:00:00Z",
+              "end_utc": "2026-12-01T12:00:00Z"
+            }
+          ],
+          "utc": "2026-12-01T12:00:00Z"
+        },
+        "24": {
+          "mm": 0.0,
+          "hours": 24,
+          "trace": false,
+          "lower_bound": false,
+          "method": "reported",
+          "group": "70000",
+          "section": 3,
+          "resolution_mm": 0.1,
+          "uncertainty_mm": 0.05,
+          "quality": "VALID",
+          "provenance": [
+            {
+              "mm": 0.0,
+              "hours": 24,
+              "trace": false,
+              "lower_bound": false,
+              "method": "reported",
+              "group": "70000",
+              "section": 3,
+              "resolution_mm": 0.1,
+              "uncertainty_mm": 0.05,
+              "start_utc": "2026-11-30T12:00:00Z",
+              "end_utc": "2026-12-01T12:00:00Z"
+            }
+          ],
+          "utc": "2026-12-01T12:00:00Z"
+        }
+      },
+      "latest_utc": "2026-12-01T14:00:00Z",
+      "reports": 75,
       "dry_reports": 0,
       "history": {
-        "2026-12-01T12:00:00Z": {},
+        "2026-12-01T12:00:00Z": {
+          "6": {
+            "hours": 6,
+            "mm": 0,
+            "trace": false,
+            "contains_trace": false,
+            "method": "calculated",
+            "components": 6,
+            "lower_bound": false,
+            "uncertainty_mm": 3.0,
+            "quality": "VALID",
+            "provenance": [
+              {
+                "mm": 0.0,
+                "hours": 1,
+                "trace": false,
+                "method": "reported",
+                "group": "60005",
+                "section": 3,
+                "resolution_mm": 1.0,
+                "uncertainty_mm": 0.5,
+                "start_utc": "2026-12-01T06:00:00Z",
+                "end_utc": "2026-12-01T07:00:00Z"
+              },
+              {
+                "mm": 0.0,
+                "hours": 1,
+                "trace": false,
+                "method": "reported",
+                "group": "60005",
+                "section": 3,
+                "resolution_mm": 1.0,
+                "uncertainty_mm": 0.5,
+                "start_utc": "2026-12-01T07:00:00Z",
+                "end_utc": "2026-12-01T08:00:00Z"
+              },
+              {
+                "mm": 0.0,
+                "hours": 1,
+                "trace": false,
+                "method": "reported",
+                "group": "60005",
+                "section": 3,
+                "resolution_mm": 1.0,
+                "uncertainty_mm": 0.5,
+                "start_utc": "2026-12-01T08:00:00Z",
+                "end_utc": "2026-12-01T09:00:00Z"
+              },
+              {
+                "mm": 0.0,
+                "hours": 1,
+                "trace": false,
+                "method": "reported",
+                "group": "60005",
+                "section": 3,
+                "resolution_mm": 1.0,
+                "uncertainty_mm": 0.5,
+                "start_utc": "2026-12-01T09:00:00Z",
+                "end_utc": "2026-12-01T10:00:00Z"
+              },
+              {
+                "mm": 0.0,
+                "hours": 1,
+                "trace": false,
+                "method": "reported",
+                "group": "60005",
+                "section": 3,
+                "resolution_mm": 1.0,
+                "uncertainty_mm": 0.5,
+                "start_utc": "2026-12-01T10:00:00Z",
+                "end_utc": "2026-12-01T11:00:00Z"
+              },
+              {
+                "mm": 0.0,
+                "hours": 1,
+                "trace": false,
+                "method": "reported",
+                "group": "60005",
+                "section": 3,
+                "resolution_mm": 1.0,
+                "uncertainty_mm": 0.5,
+                "start_utc": "2026-12-01T11:00:00Z",
+                "end_utc": "2026-12-01T12:00:00Z"
+              }
+            ],
+            "utc": "2026-12-01T12:00:00Z"
+          },
+          "12": {
+            "mm": 0.0,
+            "hours": 12,
+            "trace": false,
+            "method": "reported",
+            "group": "60002",
+            "section": 1,
+            "resolution_mm": 1.0,
+            "uncertainty_mm": 0.5,
+            "quality": "VALID",
+            "provenance": [
+              {
+                "mm": 0.0,
+                "hours": 12,
+                "trace": false,
+                "method": "reported",
+                "group": "60002",
+                "section": 1,
+                "resolution_mm": 1.0,
+                "uncertainty_mm": 0.5,
+                "start_utc": "2026-12-01T00:00:00Z",
+                "end_utc": "2026-12-01T12:00:00Z"
+              }
+            ],
+            "utc": "2026-12-01T12:00:00Z"
+          },
+          "24": {
+            "mm": 0.0,
+            "hours": 24,
+            "trace": false,
+            "lower_bound": false,
+            "method": "reported",
+            "group": "70000",
+            "section": 3,
+            "resolution_mm": 0.1,
+            "uncertainty_mm": 0.05,
+            "quality": "VALID",
+            "provenance": [
+              {
+                "mm": 0.0,
+                "hours": 24,
+                "trace": false,
+                "lower_bound": false,
+                "method": "reported",
+                "group": "70000",
+                "section": 3,
+                "resolution_mm": 0.1,
+                "uncertainty_mm": 0.05,
+                "start_utc": "2026-11-30T12:00:00Z",
+                "end_utc": "2026-12-01T12:00:00Z"
+              }
+            ],
+            "utc": "2026-12-01T12:00:00Z"
+          }
+        },
         "2026-12-01T09:00:00Z": {
           "6": {
             "hours": 6,
@@ -27078,8 +29238,8 @@
       "station": "08558",
       "name": "Évora",
       "periods": {},
-      "latest_utc": "2026-12-01T11:00:00Z",
-      "reports": 74,
+      "latest_utc": "2026-12-01T14:00:00Z",
+      "reports": 75,
       "dry_reports": 0,
       "history": {
         "2026-12-01T12:00:00Z": {},
@@ -27104,12 +29264,294 @@
     {
       "station": "08560",
       "name": "Viseu",
-      "periods": {},
-      "latest_utc": "2026-12-01T11:00:00Z",
-      "reports": 74,
+      "periods": {
+        "6": {
+          "hours": 6,
+          "mm": 0,
+          "trace": false,
+          "contains_trace": false,
+          "method": "calculated",
+          "components": 6,
+          "lower_bound": false,
+          "uncertainty_mm": 3.0,
+          "quality": "VALID",
+          "provenance": [
+            {
+              "mm": 0.0,
+              "hours": 1,
+              "trace": false,
+              "method": "reported",
+              "group": "60005",
+              "section": 3,
+              "resolution_mm": 1.0,
+              "uncertainty_mm": 0.5,
+              "start_utc": "2026-12-01T06:00:00Z",
+              "end_utc": "2026-12-01T07:00:00Z"
+            },
+            {
+              "mm": 0.0,
+              "hours": 1,
+              "trace": false,
+              "method": "reported",
+              "group": "60005",
+              "section": 3,
+              "resolution_mm": 1.0,
+              "uncertainty_mm": 0.5,
+              "start_utc": "2026-12-01T07:00:00Z",
+              "end_utc": "2026-12-01T08:00:00Z"
+            },
+            {
+              "mm": 0.0,
+              "hours": 1,
+              "trace": false,
+              "method": "reported",
+              "group": "60005",
+              "section": 3,
+              "resolution_mm": 1.0,
+              "uncertainty_mm": 0.5,
+              "start_utc": "2026-12-01T08:00:00Z",
+              "end_utc": "2026-12-01T09:00:00Z"
+            },
+            {
+              "mm": 0.0,
+              "hours": 1,
+              "trace": false,
+              "method": "reported",
+              "group": "60005",
+              "section": 3,
+              "resolution_mm": 1.0,
+              "uncertainty_mm": 0.5,
+              "start_utc": "2026-12-01T09:00:00Z",
+              "end_utc": "2026-12-01T10:00:00Z"
+            },
+            {
+              "mm": 0.0,
+              "hours": 1,
+              "trace": false,
+              "method": "reported",
+              "group": "60005",
+              "section": 3,
+              "resolution_mm": 1.0,
+              "uncertainty_mm": 0.5,
+              "start_utc": "2026-12-01T10:00:00Z",
+              "end_utc": "2026-12-01T11:00:00Z"
+            },
+            {
+              "mm": 0.0,
+              "hours": 1,
+              "trace": false,
+              "method": "reported",
+              "group": "60005",
+              "section": 3,
+              "resolution_mm": 1.0,
+              "uncertainty_mm": 0.5,
+              "start_utc": "2026-12-01T11:00:00Z",
+              "end_utc": "2026-12-01T12:00:00Z"
+            }
+          ],
+          "utc": "2026-12-01T12:00:00Z"
+        },
+        "12": {
+          "mm": 0.0,
+          "hours": 12,
+          "trace": false,
+          "method": "reported",
+          "group": "60002",
+          "section": 1,
+          "resolution_mm": 1.0,
+          "uncertainty_mm": 0.5,
+          "quality": "VALID",
+          "provenance": [
+            {
+              "mm": 0.0,
+              "hours": 12,
+              "trace": false,
+              "method": "reported",
+              "group": "60002",
+              "section": 1,
+              "resolution_mm": 1.0,
+              "uncertainty_mm": 0.5,
+              "start_utc": "2026-12-01T00:00:00Z",
+              "end_utc": "2026-12-01T12:00:00Z"
+            }
+          ],
+          "utc": "2026-12-01T12:00:00Z"
+        },
+        "24": {
+          "mm": 0.0,
+          "hours": 24,
+          "trace": false,
+          "lower_bound": false,
+          "method": "reported",
+          "group": "70000",
+          "section": 3,
+          "resolution_mm": 0.1,
+          "uncertainty_mm": 0.05,
+          "quality": "VALID",
+          "provenance": [
+            {
+              "mm": 0.0,
+              "hours": 24,
+              "trace": false,
+              "lower_bound": false,
+              "method": "reported",
+              "group": "70000",
+              "section": 3,
+              "resolution_mm": 0.1,
+              "uncertainty_mm": 0.05,
+              "start_utc": "2026-11-30T12:00:00Z",
+              "end_utc": "2026-12-01T12:00:00Z"
+            }
+          ],
+          "utc": "2026-12-01T12:00:00Z"
+        }
+      },
+      "latest_utc": "2026-12-01T14:00:00Z",
+      "reports": 75,
       "dry_reports": 0,
       "history": {
-        "2026-12-01T12:00:00Z": {},
+        "2026-12-01T12:00:00Z": {
+          "6": {
+            "hours": 6,
+            "mm": 0,
+            "trace": false,
+            "contains_trace": false,
+            "method": "calculated",
+            "components": 6,
+            "lower_bound": false,
+            "uncertainty_mm": 3.0,
+            "quality": "VALID",
+            "provenance": [
+              {
+                "mm": 0.0,
+                "hours": 1,
+                "trace": false,
+                "method": "reported",
+                "group": "60005",
+                "section": 3,
+                "resolution_mm": 1.0,
+                "uncertainty_mm": 0.5,
+                "start_utc": "2026-12-01T06:00:00Z",
+                "end_utc": "2026-12-01T07:00:00Z"
+              },
+              {
+                "mm": 0.0,
+                "hours": 1,
+                "trace": false,
+                "method": "reported",
+                "group": "60005",
+                "section": 3,
+                "resolution_mm": 1.0,
+                "uncertainty_mm": 0.5,
+                "start_utc": "2026-12-01T07:00:00Z",
+                "end_utc": "2026-12-01T08:00:00Z"
+              },
+              {
+                "mm": 0.0,
+                "hours": 1,
+                "trace": false,
+                "method": "reported",
+                "group": "60005",
+                "section": 3,
+                "resolution_mm": 1.0,
+                "uncertainty_mm": 0.5,
+                "start_utc": "2026-12-01T08:00:00Z",
+                "end_utc": "2026-12-01T09:00:00Z"
+              },
+              {
+                "mm": 0.0,
+                "hours": 1,
+                "trace": false,
+                "method": "reported",
+                "group": "60005",
+                "section": 3,
+                "resolution_mm": 1.0,
+                "uncertainty_mm": 0.5,
+                "start_utc": "2026-12-01T09:00:00Z",
+                "end_utc": "2026-12-01T10:00:00Z"
+              },
+              {
+                "mm": 0.0,
+                "hours": 1,
+                "trace": false,
+                "method": "reported",
+                "group": "60005",
+                "section": 3,
+                "resolution_mm": 1.0,
+                "uncertainty_mm": 0.5,
+                "start_utc": "2026-12-01T10:00:00Z",
+                "end_utc": "2026-12-01T11:00:00Z"
+              },
+              {
+                "mm": 0.0,
+                "hours": 1,
+                "trace": false,
+                "method": "reported",
+                "group": "60005",
+                "section": 3,
+                "resolution_mm": 1.0,
+                "uncertainty_mm": 0.5,
+                "start_utc": "2026-12-01T11:00:00Z",
+                "end_utc": "2026-12-01T12:00:00Z"
+              }
+            ],
+            "utc": "2026-12-01T12:00:00Z"
+          },
+          "12": {
+            "mm": 0.0,
+            "hours": 12,
+            "trace": false,
+            "method": "reported",
+            "group": "60002",
+            "section": 1,
+            "resolution_mm": 1.0,
+            "uncertainty_mm": 0.5,
+            "quality": "VALID",
+            "provenance": [
+              {
+                "mm": 0.0,
+                "hours": 12,
+                "trace": false,
+                "method": "reported",
+                "group": "60002",
+                "section": 1,
+                "resolution_mm": 1.0,
+                "uncertainty_mm": 0.5,
+                "start_utc": "2026-12-01T00:00:00Z",
+                "end_utc": "2026-12-01T12:00:00Z"
+              }
+            ],
+            "utc": "2026-12-01T12:00:00Z"
+          },
+          "24": {
+            "mm": 0.0,
+            "hours": 24,
+            "trace": false,
+            "lower_bound": false,
+            "method": "reported",
+            "group": "70000",
+            "section": 3,
+            "resolution_mm": 0.1,
+            "uncertainty_mm": 0.05,
+            "quality": "VALID",
+            "provenance": [
+              {
+                "mm": 0.0,
+                "hours": 24,
+                "trace": false,
+                "lower_bound": false,
+                "method": "reported",
+                "group": "70000",
+                "section": 3,
+                "resolution_mm": 0.1,
+                "uncertainty_mm": 0.05,
+                "start_utc": "2026-11-30T12:00:00Z",
+                "end_utc": "2026-12-01T12:00:00Z"
+              }
+            ],
+            "utc": "2026-12-01T12:00:00Z"
+          }
+        },
         "2026-12-01T09:00:00Z": {
           "6": {
             "hours": 6,
@@ -29387,14 +31829,296 @@
     {
       "station": "08515",
       "name": "Santa Maria",
-      "periods": {},
-      "latest_utc": "2026-12-01T11:00:00Z",
-      "reports": 40,
+      "periods": {
+        "6": {
+          "hours": 6,
+          "mm": 11.4,
+          "trace": false,
+          "contains_trace": false,
+          "method": "calculated",
+          "components": 6,
+          "lower_bound": false,
+          "uncertainty_mm": 2.55,
+          "quality": "VALID",
+          "provenance": [
+            {
+              "mm": 0.4,
+              "hours": 1,
+              "trace": false,
+              "method": "reported",
+              "group": "69945",
+              "section": 3,
+              "resolution_mm": 0.1,
+              "uncertainty_mm": 0.05,
+              "start_utc": "2026-12-01T06:00:00Z",
+              "end_utc": "2026-12-01T07:00:00Z"
+            },
+            {
+              "mm": 0.0,
+              "hours": 1,
+              "trace": false,
+              "method": "reported",
+              "group": "60005",
+              "section": 3,
+              "resolution_mm": 1.0,
+              "uncertainty_mm": 0.5,
+              "start_utc": "2026-12-01T07:00:00Z",
+              "end_utc": "2026-12-01T08:00:00Z"
+            },
+            {
+              "mm": 0.0,
+              "hours": 1,
+              "trace": false,
+              "method": "reported",
+              "group": "60005",
+              "section": 3,
+              "resolution_mm": 1.0,
+              "uncertainty_mm": 0.5,
+              "start_utc": "2026-12-01T08:00:00Z",
+              "end_utc": "2026-12-01T09:00:00Z"
+            },
+            {
+              "mm": 4.0,
+              "hours": 1,
+              "trace": false,
+              "method": "reported",
+              "group": "60045",
+              "section": 3,
+              "resolution_mm": 1.0,
+              "uncertainty_mm": 0.5,
+              "start_utc": "2026-12-01T09:00:00Z",
+              "end_utc": "2026-12-01T10:00:00Z"
+            },
+            {
+              "mm": 3.0,
+              "hours": 1,
+              "trace": false,
+              "method": "reported",
+              "group": "60035",
+              "section": 3,
+              "resolution_mm": 1.0,
+              "uncertainty_mm": 0.5,
+              "start_utc": "2026-12-01T10:00:00Z",
+              "end_utc": "2026-12-01T11:00:00Z"
+            },
+            {
+              "mm": 4.0,
+              "hours": 1,
+              "trace": false,
+              "method": "reported",
+              "group": "60045",
+              "section": 3,
+              "resolution_mm": 1.0,
+              "uncertainty_mm": 0.5,
+              "start_utc": "2026-12-01T11:00:00Z",
+              "end_utc": "2026-12-01T12:00:00Z"
+            }
+          ],
+          "utc": "2026-12-01T12:00:00Z"
+        },
+        "12": {
+          "mm": 15.0,
+          "hours": 12,
+          "trace": false,
+          "method": "reported",
+          "group": "60152",
+          "section": 1,
+          "resolution_mm": 1.0,
+          "uncertainty_mm": 0.5,
+          "quality": "ROUNDING",
+          "provenance": [
+            {
+              "mm": 15.0,
+              "hours": 12,
+              "trace": false,
+              "method": "reported",
+              "group": "60152",
+              "section": 1,
+              "resolution_mm": 1.0,
+              "uncertainty_mm": 0.5,
+              "start_utc": "2026-12-01T00:00:00Z",
+              "end_utc": "2026-12-01T12:00:00Z"
+            }
+          ],
+          "utc": "2026-12-01T12:00:00Z"
+        },
+        "24": {
+          "mm": 14.8,
+          "hours": 24,
+          "trace": false,
+          "lower_bound": false,
+          "method": "reported",
+          "group": "70148",
+          "section": 3,
+          "resolution_mm": 0.1,
+          "uncertainty_mm": 0.05,
+          "quality": "ROUNDING",
+          "provenance": [
+            {
+              "mm": 14.8,
+              "hours": 24,
+              "trace": false,
+              "lower_bound": false,
+              "method": "reported",
+              "group": "70148",
+              "section": 3,
+              "resolution_mm": 0.1,
+              "uncertainty_mm": 0.05,
+              "start_utc": "2026-11-30T12:00:00Z",
+              "end_utc": "2026-12-01T12:00:00Z"
+            }
+          ],
+          "utc": "2026-12-01T12:00:00Z"
+        }
+      },
+      "latest_utc": "2026-12-01T14:00:00Z",
+      "reports": 43,
       "dry_reports": 0,
       "lat": 36.95972,
       "lon": -25.17,
       "history": {
-        "2026-12-01T12:00:00Z": {},
+        "2026-12-01T12:00:00Z": {
+          "6": {
+            "hours": 6,
+            "mm": 11.4,
+            "trace": false,
+            "contains_trace": false,
+            "method": "calculated",
+            "components": 6,
+            "lower_bound": false,
+            "uncertainty_mm": 2.55,
+            "quality": "VALID",
+            "provenance": [
+              {
+                "mm": 0.4,
+                "hours": 1,
+                "trace": false,
+                "method": "reported",
+                "group": "69945",
+                "section": 3,
+                "resolution_mm": 0.1,
+                "uncertainty_mm": 0.05,
+                "start_utc": "2026-12-01T06:00:00Z",
+                "end_utc": "2026-12-01T07:00:00Z"
+              },
+              {
+                "mm": 0.0,
+                "hours": 1,
+                "trace": false,
+                "method": "reported",
+                "group": "60005",
+                "section": 3,
+                "resolution_mm": 1.0,
+                "uncertainty_mm": 0.5,
+                "start_utc": "2026-12-01T07:00:00Z",
+                "end_utc": "2026-12-01T08:00:00Z"
+              },
+              {
+                "mm": 0.0,
+                "hours": 1,
+                "trace": false,
+                "method": "reported",
+                "group": "60005",
+                "section": 3,
+                "resolution_mm": 1.0,
+                "uncertainty_mm": 0.5,
+                "start_utc": "2026-12-01T08:00:00Z",
+                "end_utc": "2026-12-01T09:00:00Z"
+              },
+              {
+                "mm": 4.0,
+                "hours": 1,
+                "trace": false,
+                "method": "reported",
+                "group": "60045",
+                "section": 3,
+                "resolution_mm": 1.0,
+                "uncertainty_mm": 0.5,
+                "start_utc": "2026-12-01T09:00:00Z",
+                "end_utc": "2026-12-01T10:00:00Z"
+              },
+              {
+                "mm": 3.0,
+                "hours": 1,
+                "trace": false,
+                "method": "reported",
+                "group": "60035",
+                "section": 3,
+                "resolution_mm": 1.0,
+                "uncertainty_mm": 0.5,
+                "start_utc": "2026-12-01T10:00:00Z",
+                "end_utc": "2026-12-01T11:00:00Z"
+              },
+              {
+                "mm": 4.0,
+                "hours": 1,
+                "trace": false,
+                "method": "reported",
+                "group": "60045",
+                "section": 3,
+                "resolution_mm": 1.0,
+                "uncertainty_mm": 0.5,
+                "start_utc": "2026-12-01T11:00:00Z",
+                "end_utc": "2026-12-01T12:00:00Z"
+              }
+            ],
+            "utc": "2026-12-01T12:00:00Z"
+          },
+          "12": {
+            "mm": 15.0,
+            "hours": 12,
+            "trace": false,
+            "method": "reported",
+            "group": "60152",
+            "section": 1,
+            "resolution_mm": 1.0,
+            "uncertainty_mm": 0.5,
+            "quality": "ROUNDING",
+            "provenance": [
+              {
+                "mm": 15.0,
+                "hours": 12,
+                "trace": false,
+                "method": "reported",
+                "group": "60152",
+                "section": 1,
+                "resolution_mm": 1.0,
+                "uncertainty_mm": 0.5,
+                "start_utc": "2026-12-01T00:00:00Z",
+                "end_utc": "2026-12-01T12:00:00Z"
+              }
+            ],
+            "utc": "2026-12-01T12:00:00Z"
+          },
+          "24": {
+            "mm": 14.8,
+            "hours": 24,
+            "trace": false,
+            "lower_bound": false,
+            "method": "reported",
+            "group": "70148",
+            "section": 3,
+            "resolution_mm": 0.1,
+            "uncertainty_mm": 0.05,
+            "quality": "ROUNDING",
+            "provenance": [
+              {
+                "mm": 14.8,
+                "hours": 24,
+                "trace": false,
+                "lower_bound": false,
+                "method": "reported",
+                "group": "70148",
+                "section": 3,
+                "resolution_mm": 0.1,
+                "uncertainty_mm": 0.05,
+                "start_utc": "2026-11-30T12:00:00Z",
+                "end_utc": "2026-12-01T12:00:00Z"
+              }
+            ],
+            "utc": "2026-12-01T12:00:00Z"
+          }
+        },
         "2026-12-01T09:00:00Z": {
           "6": {
             "hours": 6,
@@ -30176,14 +32900,296 @@
     {
       "station": "08520",
       "name": "Selvagem Grande",
-      "periods": {},
-      "latest_utc": "2026-12-01T11:00:00Z",
-      "reports": 74,
+      "periods": {
+        "6": {
+          "hours": 6,
+          "mm": 0,
+          "trace": false,
+          "contains_trace": false,
+          "method": "calculated",
+          "components": 6,
+          "lower_bound": false,
+          "uncertainty_mm": 3.0,
+          "quality": "VALID",
+          "provenance": [
+            {
+              "mm": 0.0,
+              "hours": 1,
+              "trace": false,
+              "method": "reported",
+              "group": "60005",
+              "section": 3,
+              "resolution_mm": 1.0,
+              "uncertainty_mm": 0.5,
+              "start_utc": "2026-12-01T06:00:00Z",
+              "end_utc": "2026-12-01T07:00:00Z"
+            },
+            {
+              "mm": 0.0,
+              "hours": 1,
+              "trace": false,
+              "method": "reported",
+              "group": "60005",
+              "section": 3,
+              "resolution_mm": 1.0,
+              "uncertainty_mm": 0.5,
+              "start_utc": "2026-12-01T07:00:00Z",
+              "end_utc": "2026-12-01T08:00:00Z"
+            },
+            {
+              "mm": 0.0,
+              "hours": 1,
+              "trace": false,
+              "method": "reported",
+              "group": "60005",
+              "section": 3,
+              "resolution_mm": 1.0,
+              "uncertainty_mm": 0.5,
+              "start_utc": "2026-12-01T08:00:00Z",
+              "end_utc": "2026-12-01T09:00:00Z"
+            },
+            {
+              "mm": 0.0,
+              "hours": 1,
+              "trace": false,
+              "method": "reported",
+              "group": "60005",
+              "section": 3,
+              "resolution_mm": 1.0,
+              "uncertainty_mm": 0.5,
+              "start_utc": "2026-12-01T09:00:00Z",
+              "end_utc": "2026-12-01T10:00:00Z"
+            },
+            {
+              "mm": 0.0,
+              "hours": 1,
+              "trace": false,
+              "method": "reported",
+              "group": "60005",
+              "section": 3,
+              "resolution_mm": 1.0,
+              "uncertainty_mm": 0.5,
+              "start_utc": "2026-12-01T10:00:00Z",
+              "end_utc": "2026-12-01T11:00:00Z"
+            },
+            {
+              "mm": 0.0,
+              "hours": 1,
+              "trace": false,
+              "method": "reported",
+              "group": "60005",
+              "section": 3,
+              "resolution_mm": 1.0,
+              "uncertainty_mm": 0.5,
+              "start_utc": "2026-12-01T11:00:00Z",
+              "end_utc": "2026-12-01T12:00:00Z"
+            }
+          ],
+          "utc": "2026-12-01T12:00:00Z"
+        },
+        "12": {
+          "mm": 0.0,
+          "hours": 12,
+          "trace": false,
+          "method": "reported",
+          "group": "60002",
+          "section": 1,
+          "resolution_mm": 1.0,
+          "uncertainty_mm": 0.5,
+          "quality": "VALID",
+          "provenance": [
+            {
+              "mm": 0.0,
+              "hours": 12,
+              "trace": false,
+              "method": "reported",
+              "group": "60002",
+              "section": 1,
+              "resolution_mm": 1.0,
+              "uncertainty_mm": 0.5,
+              "start_utc": "2026-12-01T00:00:00Z",
+              "end_utc": "2026-12-01T12:00:00Z"
+            }
+          ],
+          "utc": "2026-12-01T12:00:00Z"
+        },
+        "24": {
+          "mm": 0.0,
+          "hours": 24,
+          "trace": false,
+          "lower_bound": false,
+          "method": "reported",
+          "group": "70000",
+          "section": 3,
+          "resolution_mm": 0.1,
+          "uncertainty_mm": 0.05,
+          "quality": "VALID",
+          "provenance": [
+            {
+              "mm": 0.0,
+              "hours": 24,
+              "trace": false,
+              "lower_bound": false,
+              "method": "reported",
+              "group": "70000",
+              "section": 3,
+              "resolution_mm": 0.1,
+              "uncertainty_mm": 0.05,
+              "start_utc": "2026-11-30T12:00:00Z",
+              "end_utc": "2026-12-01T12:00:00Z"
+            }
+          ],
+          "utc": "2026-12-01T12:00:00Z"
+        }
+      },
+      "latest_utc": "2026-12-01T14:00:00Z",
+      "reports": 75,
       "dry_reports": 0,
       "lat": 30.14528,
       "lon": -15.87056,
       "history": {
-        "2026-12-01T12:00:00Z": {},
+        "2026-12-01T12:00:00Z": {
+          "6": {
+            "hours": 6,
+            "mm": 0,
+            "trace": false,
+            "contains_trace": false,
+            "method": "calculated",
+            "components": 6,
+            "lower_bound": false,
+            "uncertainty_mm": 3.0,
+            "quality": "VALID",
+            "provenance": [
+              {
+                "mm": 0.0,
+                "hours": 1,
+                "trace": false,
+                "method": "reported",
+                "group": "60005",
+                "section": 3,
+                "resolution_mm": 1.0,
+                "uncertainty_mm": 0.5,
+                "start_utc": "2026-12-01T06:00:00Z",
+                "end_utc": "2026-12-01T07:00:00Z"
+              },
+              {
+                "mm": 0.0,
+                "hours": 1,
+                "trace": false,
+                "method": "reported",
+                "group": "60005",
+                "section": 3,
+                "resolution_mm": 1.0,
+                "uncertainty_mm": 0.5,
+                "start_utc": "2026-12-01T07:00:00Z",
+                "end_utc": "2026-12-01T08:00:00Z"
+              },
+              {
+                "mm": 0.0,
+                "hours": 1,
+                "trace": false,
+                "method": "reported",
+                "group": "60005",
+                "section": 3,
+                "resolution_mm": 1.0,
+                "uncertainty_mm": 0.5,
+                "start_utc": "2026-12-01T08:00:00Z",
+                "end_utc": "2026-12-01T09:00:00Z"
+              },
+              {
+                "mm": 0.0,
+                "hours": 1,
+                "trace": false,
+                "method": "reported",
+                "group": "60005",
+                "section": 3,
+                "resolution_mm": 1.0,
+                "uncertainty_mm": 0.5,
+                "start_utc": "2026-12-01T09:00:00Z",
+                "end_utc": "2026-12-01T10:00:00Z"
+              },
+              {
+                "mm": 0.0,
+                "hours": 1,
+                "trace": false,
+                "method": "reported",
+                "group": "60005",
+                "section": 3,
+                "resolution_mm": 1.0,
+                "uncertainty_mm": 0.5,
+                "start_utc": "2026-12-01T10:00:00Z",
+                "end_utc": "2026-12-01T11:00:00Z"
+              },
+              {
+                "mm": 0.0,
+                "hours": 1,
+                "trace": false,
+                "method": "reported",
+                "group": "60005",
+                "section": 3,
+                "resolution_mm": 1.0,
+                "uncertainty_mm": 0.5,
+                "start_utc": "2026-12-01T11:00:00Z",
+                "end_utc": "2026-12-01T12:00:00Z"
+              }
+            ],
+            "utc": "2026-12-01T12:00:00Z"
+          },
+          "12": {
+            "mm": 0.0,
+            "hours": 12,
+            "trace": false,
+            "method": "reported",
+            "group": "60002",
+            "section": 1,
+            "resolution_mm": 1.0,
+            "uncertainty_mm": 0.5,
+            "quality": "VALID",
+            "provenance": [
+              {
+                "mm": 0.0,
+                "hours": 12,
+                "trace": false,
+                "method": "reported",
+                "group": "60002",
+                "section": 1,
+                "resolution_mm": 1.0,
+                "uncertainty_mm": 0.5,
+                "start_utc": "2026-12-01T00:00:00Z",
+                "end_utc": "2026-12-01T12:00:00Z"
+              }
+            ],
+            "utc": "2026-12-01T12:00:00Z"
+          },
+          "24": {
+            "mm": 0.0,
+            "hours": 24,
+            "trace": false,
+            "lower_bound": false,
+            "method": "reported",
+            "group": "70000",
+            "section": 3,
+            "resolution_mm": 0.1,
+            "uncertainty_mm": 0.05,
+            "quality": "VALID",
+            "provenance": [
+              {
+                "mm": 0.0,
+                "hours": 24,
+                "trace": false,
+                "lower_bound": false,
+                "method": "reported",
+                "group": "70000",
+                "section": 3,
+                "resolution_mm": 0.1,
+                "uncertainty_mm": 0.05,
+                "start_utc": "2026-11-30T12:00:00Z",
+                "end_utc": "2026-12-01T12:00:00Z"
+              }
+            ],
+            "utc": "2026-12-01T12:00:00Z"
+          }
+        },
         "2026-12-01T09:00:00Z": {
           "6": {
             "hours": 6,
@@ -32461,14 +35467,320 @@
     {
       "station": "08522",
       "name": "Funchal",
-      "periods": {},
-      "latest_utc": "2026-12-01T11:00:00Z",
+      "periods": {
+        "6": {
+          "mm": 0.3,
+          "hours": 6,
+          "trace": false,
+          "method": "reported",
+          "group": "69931",
+          "section": 1,
+          "resolution_mm": 0.1,
+          "uncertainty_mm": 0.05,
+          "quality": "VALID",
+          "provenance": [
+            {
+              "mm": 0.3,
+              "hours": 6,
+              "trace": false,
+              "method": "reported",
+              "group": "69931",
+              "section": 1,
+              "resolution_mm": 0.1,
+              "uncertainty_mm": 0.05,
+              "start_utc": "2026-12-01T06:00:00Z",
+              "end_utc": "2026-12-01T12:00:00Z"
+            }
+          ],
+          "utc": "2026-12-01T12:00:00Z"
+        },
+        "12": {
+          "hours": 12,
+          "mm": 0.3,
+          "trace": false,
+          "contains_trace": false,
+          "method": "calculated",
+          "components": 7,
+          "lower_bound": false,
+          "uncertainty_mm": 3.05,
+          "quality": "VALID",
+          "provenance": [
+            {
+              "mm": 0.0,
+              "hours": 1,
+              "trace": false,
+              "method": "reported",
+              "group": "60005",
+              "section": 3,
+              "resolution_mm": 1.0,
+              "uncertainty_mm": 0.5,
+              "start_utc": "2026-12-01T00:00:00Z",
+              "end_utc": "2026-12-01T01:00:00Z"
+            },
+            {
+              "mm": 0.0,
+              "hours": 1,
+              "trace": false,
+              "method": "reported",
+              "group": "60005",
+              "section": 3,
+              "resolution_mm": 1.0,
+              "uncertainty_mm": 0.5,
+              "start_utc": "2026-12-01T01:00:00Z",
+              "end_utc": "2026-12-01T02:00:00Z"
+            },
+            {
+              "mm": 0.0,
+              "hours": 1,
+              "trace": false,
+              "method": "reported",
+              "group": "60005",
+              "section": 3,
+              "resolution_mm": 1.0,
+              "uncertainty_mm": 0.5,
+              "start_utc": "2026-12-01T02:00:00Z",
+              "end_utc": "2026-12-01T03:00:00Z"
+            },
+            {
+              "mm": 0.0,
+              "hours": 1,
+              "trace": false,
+              "method": "reported",
+              "group": "60005",
+              "section": 3,
+              "resolution_mm": 1.0,
+              "uncertainty_mm": 0.5,
+              "start_utc": "2026-12-01T03:00:00Z",
+              "end_utc": "2026-12-01T04:00:00Z"
+            },
+            {
+              "mm": 0.0,
+              "hours": 1,
+              "trace": false,
+              "method": "reported",
+              "group": "60005",
+              "section": 3,
+              "resolution_mm": 1.0,
+              "uncertainty_mm": 0.5,
+              "start_utc": "2026-12-01T04:00:00Z",
+              "end_utc": "2026-12-01T05:00:00Z"
+            },
+            {
+              "mm": 0.0,
+              "hours": 1,
+              "trace": false,
+              "method": "reported",
+              "group": "60005",
+              "section": 3,
+              "resolution_mm": 1.0,
+              "uncertainty_mm": 0.5,
+              "start_utc": "2026-12-01T05:00:00Z",
+              "end_utc": "2026-12-01T06:00:00Z"
+            },
+            {
+              "mm": 0.3,
+              "hours": 6,
+              "trace": false,
+              "method": "reported",
+              "group": "69931",
+              "section": 1,
+              "resolution_mm": 0.1,
+              "uncertainty_mm": 0.05,
+              "start_utc": "2026-12-01T06:00:00Z",
+              "end_utc": "2026-12-01T12:00:00Z"
+            }
+          ],
+          "utc": "2026-12-01T12:00:00Z"
+        },
+        "24": {
+          "mm": 0.3,
+          "hours": 24,
+          "trace": false,
+          "lower_bound": false,
+          "method": "reported",
+          "group": "70003",
+          "section": 3,
+          "resolution_mm": 0.1,
+          "uncertainty_mm": 0.05,
+          "quality": "VALID",
+          "provenance": [
+            {
+              "mm": 0.3,
+              "hours": 24,
+              "trace": false,
+              "lower_bound": false,
+              "method": "reported",
+              "group": "70003",
+              "section": 3,
+              "resolution_mm": 0.1,
+              "uncertainty_mm": 0.05,
+              "start_utc": "2026-11-30T12:00:00Z",
+              "end_utc": "2026-12-01T12:00:00Z"
+            }
+          ],
+          "utc": "2026-12-01T12:00:00Z"
+        }
+      },
+      "latest_utc": "2026-12-01T13:00:00Z",
       "reports": 73,
       "dry_reports": 0,
       "lat": 32.6475,
       "lon": -16.89222,
       "history": {
-        "2026-12-01T12:00:00Z": {},
+        "2026-12-01T12:00:00Z": {
+          "6": {
+            "mm": 0.3,
+            "hours": 6,
+            "trace": false,
+            "method": "reported",
+            "group": "69931",
+            "section": 1,
+            "resolution_mm": 0.1,
+            "uncertainty_mm": 0.05,
+            "quality": "VALID",
+            "provenance": [
+              {
+                "mm": 0.3,
+                "hours": 6,
+                "trace": false,
+                "method": "reported",
+                "group": "69931",
+                "section": 1,
+                "resolution_mm": 0.1,
+                "uncertainty_mm": 0.05,
+                "start_utc": "2026-12-01T06:00:00Z",
+                "end_utc": "2026-12-01T12:00:00Z"
+              }
+            ],
+            "utc": "2026-12-01T12:00:00Z"
+          },
+          "12": {
+            "hours": 12,
+            "mm": 0.3,
+            "trace": false,
+            "contains_trace": false,
+            "method": "calculated",
+            "components": 7,
+            "lower_bound": false,
+            "uncertainty_mm": 3.05,
+            "quality": "VALID",
+            "provenance": [
+              {
+                "mm": 0.0,
+                "hours": 1,
+                "trace": false,
+                "method": "reported",
+                "group": "60005",
+                "section": 3,
+                "resolution_mm": 1.0,
+                "uncertainty_mm": 0.5,
+                "start_utc": "2026-12-01T00:00:00Z",
+                "end_utc": "2026-12-01T01:00:00Z"
+              },
+              {
+                "mm": 0.0,
+                "hours": 1,
+                "trace": false,
+                "method": "reported",
+                "group": "60005",
+                "section": 3,
+                "resolution_mm": 1.0,
+                "uncertainty_mm": 0.5,
+                "start_utc": "2026-12-01T01:00:00Z",
+                "end_utc": "2026-12-01T02:00:00Z"
+              },
+              {
+                "mm": 0.0,
+                "hours": 1,
+                "trace": false,
+                "method": "reported",
+                "group": "60005",
+                "section": 3,
+                "resolution_mm": 1.0,
+                "uncertainty_mm": 0.5,
+                "start_utc": "2026-12-01T02:00:00Z",
+                "end_utc": "2026-12-01T03:00:00Z"
+              },
+              {
+                "mm": 0.0,
+                "hours": 1,
+                "trace": false,
+                "method": "reported",
+                "group": "60005",
+                "section": 3,
+                "resolution_mm": 1.0,
+                "uncertainty_mm": 0.5,
+                "start_utc": "2026-12-01T03:00:00Z",
+                "end_utc": "2026-12-01T04:00:00Z"
+              },
+              {
+                "mm": 0.0,
+                "hours": 1,
+                "trace": false,
+                "method": "reported",
+                "group": "60005",
+                "section": 3,
+                "resolution_mm": 1.0,
+                "uncertainty_mm": 0.5,
+                "start_utc": "2026-12-01T04:00:00Z",
+                "end_utc": "2026-12-01T05:00:00Z"
+              },
+              {
+                "mm": 0.0,
+                "hours": 1,
+                "trace": false,
+                "method": "reported",
+                "group": "60005",
+                "section": 3,
+                "resolution_mm": 1.0,
+                "uncertainty_mm": 0.5,
+                "start_utc": "2026-12-01T05:00:00Z",
+                "end_utc": "2026-12-01T06:00:00Z"
+              },
+              {
+                "mm": 0.3,
+                "hours": 6,
+                "trace": false,
+                "method": "reported",
+                "group": "69931",
+                "section": 1,
+                "resolution_mm": 0.1,
+                "uncertainty_mm": 0.05,
+                "start_utc": "2026-12-01T06:00:00Z",
+                "end_utc": "2026-12-01T12:00:00Z"
+              }
+            ],
+            "utc": "2026-12-01T12:00:00Z"
+          },
+          "24": {
+            "mm": 0.3,
+            "hours": 24,
+            "trace": false,
+            "lower_bound": false,
+            "method": "reported",
+            "group": "70003",
+            "section": 3,
+            "resolution_mm": 0.1,
+            "uncertainty_mm": 0.05,
+            "quality": "VALID",
+            "provenance": [
+              {
+                "mm": 0.3,
+                "hours": 24,
+                "trace": false,
+                "lower_bound": false,
+                "method": "reported",
+                "group": "70003",
+                "section": 3,
+                "resolution_mm": 0.1,
+                "uncertainty_mm": 0.05,
+                "start_utc": "2026-11-30T12:00:00Z",
+                "end_utc": "2026-12-01T12:00:00Z"
+              }
+            ],
+            "utc": "2026-12-01T12:00:00Z"
+          }
+        },
         "2026-12-01T09:00:00Z": {
           "6": {
             "hours": 6,
@@ -35618,14 +38930,296 @@
     {
       "station": "08541",
       "name": "Sines",
-      "periods": {},
-      "latest_utc": "2026-12-01T11:00:00Z",
-      "reports": 74,
+      "periods": {
+        "6": {
+          "hours": 6,
+          "mm": 0,
+          "trace": false,
+          "contains_trace": false,
+          "method": "calculated",
+          "components": 6,
+          "lower_bound": false,
+          "uncertainty_mm": 3.0,
+          "quality": "VALID",
+          "provenance": [
+            {
+              "mm": 0.0,
+              "hours": 1,
+              "trace": false,
+              "method": "reported",
+              "group": "60005",
+              "section": 3,
+              "resolution_mm": 1.0,
+              "uncertainty_mm": 0.5,
+              "start_utc": "2026-12-01T06:00:00Z",
+              "end_utc": "2026-12-01T07:00:00Z"
+            },
+            {
+              "mm": 0.0,
+              "hours": 1,
+              "trace": false,
+              "method": "reported",
+              "group": "60005",
+              "section": 3,
+              "resolution_mm": 1.0,
+              "uncertainty_mm": 0.5,
+              "start_utc": "2026-12-01T07:00:00Z",
+              "end_utc": "2026-12-01T08:00:00Z"
+            },
+            {
+              "mm": 0.0,
+              "hours": 1,
+              "trace": false,
+              "method": "reported",
+              "group": "60005",
+              "section": 3,
+              "resolution_mm": 1.0,
+              "uncertainty_mm": 0.5,
+              "start_utc": "2026-12-01T08:00:00Z",
+              "end_utc": "2026-12-01T09:00:00Z"
+            },
+            {
+              "mm": 0.0,
+              "hours": 1,
+              "trace": false,
+              "method": "reported",
+              "group": "60005",
+              "section": 3,
+              "resolution_mm": 1.0,
+              "uncertainty_mm": 0.5,
+              "start_utc": "2026-12-01T09:00:00Z",
+              "end_utc": "2026-12-01T10:00:00Z"
+            },
+            {
+              "mm": 0.0,
+              "hours": 1,
+              "trace": false,
+              "method": "reported",
+              "group": "60005",
+              "section": 3,
+              "resolution_mm": 1.0,
+              "uncertainty_mm": 0.5,
+              "start_utc": "2026-12-01T10:00:00Z",
+              "end_utc": "2026-12-01T11:00:00Z"
+            },
+            {
+              "mm": 0.0,
+              "hours": 1,
+              "trace": false,
+              "method": "reported",
+              "group": "60005",
+              "section": 3,
+              "resolution_mm": 1.0,
+              "uncertainty_mm": 0.5,
+              "start_utc": "2026-12-01T11:00:00Z",
+              "end_utc": "2026-12-01T12:00:00Z"
+            }
+          ],
+          "utc": "2026-12-01T12:00:00Z"
+        },
+        "12": {
+          "mm": 0.0,
+          "hours": 12,
+          "trace": false,
+          "method": "reported",
+          "group": "60002",
+          "section": 1,
+          "resolution_mm": 1.0,
+          "uncertainty_mm": 0.5,
+          "quality": "VALID",
+          "provenance": [
+            {
+              "mm": 0.0,
+              "hours": 12,
+              "trace": false,
+              "method": "reported",
+              "group": "60002",
+              "section": 1,
+              "resolution_mm": 1.0,
+              "uncertainty_mm": 0.5,
+              "start_utc": "2026-12-01T00:00:00Z",
+              "end_utc": "2026-12-01T12:00:00Z"
+            }
+          ],
+          "utc": "2026-12-01T12:00:00Z"
+        },
+        "24": {
+          "mm": 0.0,
+          "hours": 24,
+          "trace": false,
+          "lower_bound": false,
+          "method": "reported",
+          "group": "70000",
+          "section": 3,
+          "resolution_mm": 0.1,
+          "uncertainty_mm": 0.05,
+          "quality": "VALID",
+          "provenance": [
+            {
+              "mm": 0.0,
+              "hours": 24,
+              "trace": false,
+              "lower_bound": false,
+              "method": "reported",
+              "group": "70000",
+              "section": 3,
+              "resolution_mm": 0.1,
+              "uncertainty_mm": 0.05,
+              "start_utc": "2026-11-30T12:00:00Z",
+              "end_utc": "2026-12-01T12:00:00Z"
+            }
+          ],
+          "utc": "2026-12-01T12:00:00Z"
+        }
+      },
+      "latest_utc": "2026-12-01T14:00:00Z",
+      "reports": 75,
       "dry_reports": 0,
       "lat": 37.95444,
       "lon": -8.83778,
       "history": {
-        "2026-12-01T12:00:00Z": {},
+        "2026-12-01T12:00:00Z": {
+          "6": {
+            "hours": 6,
+            "mm": 0,
+            "trace": false,
+            "contains_trace": false,
+            "method": "calculated",
+            "components": 6,
+            "lower_bound": false,
+            "uncertainty_mm": 3.0,
+            "quality": "VALID",
+            "provenance": [
+              {
+                "mm": 0.0,
+                "hours": 1,
+                "trace": false,
+                "method": "reported",
+                "group": "60005",
+                "section": 3,
+                "resolution_mm": 1.0,
+                "uncertainty_mm": 0.5,
+                "start_utc": "2026-12-01T06:00:00Z",
+                "end_utc": "2026-12-01T07:00:00Z"
+              },
+              {
+                "mm": 0.0,
+                "hours": 1,
+                "trace": false,
+                "method": "reported",
+                "group": "60005",
+                "section": 3,
+                "resolution_mm": 1.0,
+                "uncertainty_mm": 0.5,
+                "start_utc": "2026-12-01T07:00:00Z",
+                "end_utc": "2026-12-01T08:00:00Z"
+              },
+              {
+                "mm": 0.0,
+                "hours": 1,
+                "trace": false,
+                "method": "reported",
+                "group": "60005",
+                "section": 3,
+                "resolution_mm": 1.0,
+                "uncertainty_mm": 0.5,
+                "start_utc": "2026-12-01T08:00:00Z",
+                "end_utc": "2026-12-01T09:00:00Z"
+              },
+              {
+                "mm": 0.0,
+                "hours": 1,
+                "trace": false,
+                "method": "reported",
+                "group": "60005",
+                "section": 3,
+                "resolution_mm": 1.0,
+                "uncertainty_mm": 0.5,
+                "start_utc": "2026-12-01T09:00:00Z",
+                "end_utc": "2026-12-01T10:00:00Z"
+              },
+              {
+                "mm": 0.0,
+                "hours": 1,
+                "trace": false,
+                "method": "reported",
+                "group": "60005",
+                "section": 3,
+                "resolution_mm": 1.0,
+                "uncertainty_mm": 0.5,
+                "start_utc": "2026-12-01T10:00:00Z",
+                "end_utc": "2026-12-01T11:00:00Z"
+              },
+              {
+                "mm": 0.0,
+                "hours": 1,
+                "trace": false,
+                "method": "reported",
+                "group": "60005",
+                "section": 3,
+                "resolution_mm": 1.0,
+                "uncertainty_mm": 0.5,
+                "start_utc": "2026-12-01T11:00:00Z",
+                "end_utc": "2026-12-01T12:00:00Z"
+              }
+            ],
+            "utc": "2026-12-01T12:00:00Z"
+          },
+          "12": {
+            "mm": 0.0,
+            "hours": 12,
+            "trace": false,
+            "method": "reported",
+            "group": "60002",
+            "section": 1,
+            "resolution_mm": 1.0,
+            "uncertainty_mm": 0.5,
+            "quality": "VALID",
+            "provenance": [
+              {
+                "mm": 0.0,
+                "hours": 12,
+                "trace": false,
+                "method": "reported",
+                "group": "60002",
+                "section": 1,
+                "resolution_mm": 1.0,
+                "uncertainty_mm": 0.5,
+                "start_utc": "2026-12-01T00:00:00Z",
+                "end_utc": "2026-12-01T12:00:00Z"
+              }
+            ],
+            "utc": "2026-12-01T12:00:00Z"
+          },
+          "24": {
+            "mm": 0.0,
+            "hours": 24,
+            "trace": false,
+            "lower_bound": false,
+            "method": "reported",
+            "group": "70000",
+            "section": 3,
+            "resolution_mm": 0.1,
+            "uncertainty_mm": 0.05,
+            "quality": "VALID",
+            "provenance": [
+              {
+                "mm": 0.0,
+                "hours": 24,
+                "trace": false,
+                "lower_bound": false,
+                "method": "reported",
+                "group": "70000",
+                "section": 3,
+                "resolution_mm": 0.1,
+                "uncertainty_mm": 0.05,
+                "start_utc": "2026-11-30T12:00:00Z",
+                "end_utc": "2026-12-01T12:00:00Z"
+              }
+            ],
+            "utc": "2026-12-01T12:00:00Z"
+          }
+        },
         "2026-12-01T09:00:00Z": {
           "6": {
             "hours": 6,
@@ -37903,14 +41497,296 @@
     {
       "station": "08546",
       "name": "Porto / Serra do Pilar",
-      "periods": {},
-      "latest_utc": "2026-12-01T11:00:00Z",
-      "reports": 74,
+      "periods": {
+        "6": {
+          "hours": 6,
+          "mm": 0.1,
+          "trace": false,
+          "contains_trace": false,
+          "method": "calculated",
+          "components": 6,
+          "lower_bound": false,
+          "uncertainty_mm": 2.55,
+          "quality": "VALID",
+          "provenance": [
+            {
+              "mm": 0.0,
+              "hours": 1,
+              "trace": false,
+              "method": "reported",
+              "group": "60005",
+              "section": 3,
+              "resolution_mm": 1.0,
+              "uncertainty_mm": 0.5,
+              "start_utc": "2026-12-01T06:00:00Z",
+              "end_utc": "2026-12-01T07:00:00Z"
+            },
+            {
+              "mm": 0.1,
+              "hours": 1,
+              "trace": false,
+              "method": "reported",
+              "group": "69915",
+              "section": 3,
+              "resolution_mm": 0.1,
+              "uncertainty_mm": 0.05,
+              "start_utc": "2026-12-01T07:00:00Z",
+              "end_utc": "2026-12-01T08:00:00Z"
+            },
+            {
+              "mm": 0.0,
+              "hours": 1,
+              "trace": false,
+              "method": "reported",
+              "group": "60005",
+              "section": 3,
+              "resolution_mm": 1.0,
+              "uncertainty_mm": 0.5,
+              "start_utc": "2026-12-01T08:00:00Z",
+              "end_utc": "2026-12-01T09:00:00Z"
+            },
+            {
+              "mm": 0.0,
+              "hours": 1,
+              "trace": false,
+              "method": "reported",
+              "group": "60005",
+              "section": 3,
+              "resolution_mm": 1.0,
+              "uncertainty_mm": 0.5,
+              "start_utc": "2026-12-01T09:00:00Z",
+              "end_utc": "2026-12-01T10:00:00Z"
+            },
+            {
+              "mm": 0.0,
+              "hours": 1,
+              "trace": false,
+              "method": "reported",
+              "group": "60005",
+              "section": 3,
+              "resolution_mm": 1.0,
+              "uncertainty_mm": 0.5,
+              "start_utc": "2026-12-01T10:00:00Z",
+              "end_utc": "2026-12-01T11:00:00Z"
+            },
+            {
+              "mm": 0.0,
+              "hours": 1,
+              "trace": false,
+              "method": "reported",
+              "group": "60005",
+              "section": 3,
+              "resolution_mm": 1.0,
+              "uncertainty_mm": 0.5,
+              "start_utc": "2026-12-01T11:00:00Z",
+              "end_utc": "2026-12-01T12:00:00Z"
+            }
+          ],
+          "utc": "2026-12-01T12:00:00Z"
+        },
+        "12": {
+          "mm": 0.2,
+          "hours": 12,
+          "trace": false,
+          "method": "reported",
+          "group": "69922",
+          "section": 1,
+          "resolution_mm": 0.1,
+          "uncertainty_mm": 0.05,
+          "quality": "VALID",
+          "provenance": [
+            {
+              "mm": 0.2,
+              "hours": 12,
+              "trace": false,
+              "method": "reported",
+              "group": "69922",
+              "section": 1,
+              "resolution_mm": 0.1,
+              "uncertainty_mm": 0.05,
+              "start_utc": "2026-12-01T00:00:00Z",
+              "end_utc": "2026-12-01T12:00:00Z"
+            }
+          ],
+          "utc": "2026-12-01T12:00:00Z"
+        },
+        "24": {
+          "mm": 0.2,
+          "hours": 24,
+          "trace": false,
+          "lower_bound": false,
+          "method": "reported",
+          "group": "70002",
+          "section": 3,
+          "resolution_mm": 0.1,
+          "uncertainty_mm": 0.05,
+          "quality": "VALID",
+          "provenance": [
+            {
+              "mm": 0.2,
+              "hours": 24,
+              "trace": false,
+              "lower_bound": false,
+              "method": "reported",
+              "group": "70002",
+              "section": 3,
+              "resolution_mm": 0.1,
+              "uncertainty_mm": 0.05,
+              "start_utc": "2026-11-30T12:00:00Z",
+              "end_utc": "2026-12-01T12:00:00Z"
+            }
+          ],
+          "utc": "2026-12-01T12:00:00Z"
+        }
+      },
+      "latest_utc": "2026-12-01T14:00:00Z",
+      "reports": 75,
       "dry_reports": 0,
       "lat": 41.13833,
       "lon": -8.6025,
       "history": {
-        "2026-12-01T12:00:00Z": {},
+        "2026-12-01T12:00:00Z": {
+          "6": {
+            "hours": 6,
+            "mm": 0.1,
+            "trace": false,
+            "contains_trace": false,
+            "method": "calculated",
+            "components": 6,
+            "lower_bound": false,
+            "uncertainty_mm": 2.55,
+            "quality": "VALID",
+            "provenance": [
+              {
+                "mm": 0.0,
+                "hours": 1,
+                "trace": false,
+                "method": "reported",
+                "group": "60005",
+                "section": 3,
+                "resolution_mm": 1.0,
+                "uncertainty_mm": 0.5,
+                "start_utc": "2026-12-01T06:00:00Z",
+                "end_utc": "2026-12-01T07:00:00Z"
+              },
+              {
+                "mm": 0.1,
+                "hours": 1,
+                "trace": false,
+                "method": "reported",
+                "group": "69915",
+                "section": 3,
+                "resolution_mm": 0.1,
+                "uncertainty_mm": 0.05,
+                "start_utc": "2026-12-01T07:00:00Z",
+                "end_utc": "2026-12-01T08:00:00Z"
+              },
+              {
+                "mm": 0.0,
+                "hours": 1,
+                "trace": false,
+                "method": "reported",
+                "group": "60005",
+                "section": 3,
+                "resolution_mm": 1.0,
+                "uncertainty_mm": 0.5,
+                "start_utc": "2026-12-01T08:00:00Z",
+                "end_utc": "2026-12-01T09:00:00Z"
+              },
+              {
+                "mm": 0.0,
+                "hours": 1,
+                "trace": false,
+                "method": "reported",
+                "group": "60005",
+                "section": 3,
+                "resolution_mm": 1.0,
+                "uncertainty_mm": 0.5,
+                "start_utc": "2026-12-01T09:00:00Z",
+                "end_utc": "2026-12-01T10:00:00Z"
+              },
+              {
+                "mm": 0.0,
+                "hours": 1,
+                "trace": false,
+                "method": "reported",
+                "group": "60005",
+                "section": 3,
+                "resolution_mm": 1.0,
+                "uncertainty_mm": 0.5,
+                "start_utc": "2026-12-01T10:00:00Z",
+                "end_utc": "2026-12-01T11:00:00Z"
+              },
+              {
+                "mm": 0.0,
+                "hours": 1,
+                "trace": false,
+                "method": "reported",
+                "group": "60005",
+                "section": 3,
+                "resolution_mm": 1.0,
+                "uncertainty_mm": 0.5,
+                "start_utc": "2026-12-01T11:00:00Z",
+                "end_utc": "2026-12-01T12:00:00Z"
+              }
+            ],
+            "utc": "2026-12-01T12:00:00Z"
+          },
+          "12": {
+            "mm": 0.2,
+            "hours": 12,
+            "trace": false,
+            "method": "reported",
+            "group": "69922",
+            "section": 1,
+            "resolution_mm": 0.1,
+            "uncertainty_mm": 0.05,
+            "quality": "VALID",
+            "provenance": [
+              {
+                "mm": 0.2,
+                "hours": 12,
+                "trace": false,
+                "method": "reported",
+                "group": "69922",
+                "section": 1,
+                "resolution_mm": 0.1,
+                "uncertainty_mm": 0.05,
+                "start_utc": "2026-12-01T00:00:00Z",
+                "end_utc": "2026-12-01T12:00:00Z"
+              }
+            ],
+            "utc": "2026-12-01T12:00:00Z"
+          },
+          "24": {
+            "mm": 0.2,
+            "hours": 24,
+            "trace": false,
+            "lower_bound": false,
+            "method": "reported",
+            "group": "70002",
+            "section": 3,
+            "resolution_mm": 0.1,
+            "uncertainty_mm": 0.05,
+            "quality": "VALID",
+            "provenance": [
+              {
+                "mm": 0.2,
+                "hours": 24,
+                "trace": false,
+                "lower_bound": false,
+                "method": "reported",
+                "group": "70002",
+                "section": 3,
+                "resolution_mm": 0.1,
+                "uncertainty_mm": 0.05,
+                "start_utc": "2026-11-30T12:00:00Z",
+                "end_utc": "2026-12-01T12:00:00Z"
+              }
+            ],
+            "utc": "2026-12-01T12:00:00Z"
+          }
+        },
         "2026-12-01T09:00:00Z": {
           "6": {
             "hours": 6,
@@ -40189,8 +44065,8 @@
       "station": "08548",
       "name": "Coimbra / Cernache",
       "periods": {},
-      "latest_utc": "2026-12-01T11:00:00Z",
-      "reports": 64,
+      "latest_utc": "2026-12-01T14:00:00Z",
+      "reports": 67,
       "dry_reports": 0,
       "lat": 40.1575,
       "lon": -8.46833,
@@ -42473,14 +46349,296 @@
     {
       "station": "08567",
       "name": "Vila Real",
-      "periods": {},
-      "latest_utc": "2026-12-01T11:00:00Z",
-      "reports": 74,
+      "periods": {
+        "6": {
+          "hours": 6,
+          "mm": 0,
+          "trace": false,
+          "contains_trace": false,
+          "method": "calculated",
+          "components": 6,
+          "lower_bound": false,
+          "uncertainty_mm": 3.0,
+          "quality": "VALID",
+          "provenance": [
+            {
+              "mm": 0.0,
+              "hours": 1,
+              "trace": false,
+              "method": "reported",
+              "group": "60005",
+              "section": 3,
+              "resolution_mm": 1.0,
+              "uncertainty_mm": 0.5,
+              "start_utc": "2026-12-01T06:00:00Z",
+              "end_utc": "2026-12-01T07:00:00Z"
+            },
+            {
+              "mm": 0.0,
+              "hours": 1,
+              "trace": false,
+              "method": "reported",
+              "group": "60005",
+              "section": 3,
+              "resolution_mm": 1.0,
+              "uncertainty_mm": 0.5,
+              "start_utc": "2026-12-01T07:00:00Z",
+              "end_utc": "2026-12-01T08:00:00Z"
+            },
+            {
+              "mm": 0.0,
+              "hours": 1,
+              "trace": false,
+              "method": "reported",
+              "group": "60005",
+              "section": 3,
+              "resolution_mm": 1.0,
+              "uncertainty_mm": 0.5,
+              "start_utc": "2026-12-01T08:00:00Z",
+              "end_utc": "2026-12-01T09:00:00Z"
+            },
+            {
+              "mm": 0.0,
+              "hours": 1,
+              "trace": false,
+              "method": "reported",
+              "group": "60005",
+              "section": 3,
+              "resolution_mm": 1.0,
+              "uncertainty_mm": 0.5,
+              "start_utc": "2026-12-01T09:00:00Z",
+              "end_utc": "2026-12-01T10:00:00Z"
+            },
+            {
+              "mm": 0.0,
+              "hours": 1,
+              "trace": false,
+              "method": "reported",
+              "group": "60005",
+              "section": 3,
+              "resolution_mm": 1.0,
+              "uncertainty_mm": 0.5,
+              "start_utc": "2026-12-01T10:00:00Z",
+              "end_utc": "2026-12-01T11:00:00Z"
+            },
+            {
+              "mm": 0.0,
+              "hours": 1,
+              "trace": false,
+              "method": "reported",
+              "group": "60005",
+              "section": 3,
+              "resolution_mm": 1.0,
+              "uncertainty_mm": 0.5,
+              "start_utc": "2026-12-01T11:00:00Z",
+              "end_utc": "2026-12-01T12:00:00Z"
+            }
+          ],
+          "utc": "2026-12-01T12:00:00Z"
+        },
+        "12": {
+          "mm": 0.0,
+          "hours": 12,
+          "trace": false,
+          "method": "reported",
+          "group": "60002",
+          "section": 1,
+          "resolution_mm": 1.0,
+          "uncertainty_mm": 0.5,
+          "quality": "VALID",
+          "provenance": [
+            {
+              "mm": 0.0,
+              "hours": 12,
+              "trace": false,
+              "method": "reported",
+              "group": "60002",
+              "section": 1,
+              "resolution_mm": 1.0,
+              "uncertainty_mm": 0.5,
+              "start_utc": "2026-12-01T00:00:00Z",
+              "end_utc": "2026-12-01T12:00:00Z"
+            }
+          ],
+          "utc": "2026-12-01T12:00:00Z"
+        },
+        "24": {
+          "mm": 0.0,
+          "hours": 24,
+          "trace": false,
+          "lower_bound": false,
+          "method": "reported",
+          "group": "70000",
+          "section": 3,
+          "resolution_mm": 0.1,
+          "uncertainty_mm": 0.05,
+          "quality": "VALID",
+          "provenance": [
+            {
+              "mm": 0.0,
+              "hours": 24,
+              "trace": false,
+              "lower_bound": false,
+              "method": "reported",
+              "group": "70000",
+              "section": 3,
+              "resolution_mm": 0.1,
+              "uncertainty_mm": 0.05,
+              "start_utc": "2026-11-30T12:00:00Z",
+              "end_utc": "2026-12-01T12:00:00Z"
+            }
+          ],
+          "utc": "2026-12-01T12:00:00Z"
+        }
+      },
+      "latest_utc": "2026-12-01T14:00:00Z",
+      "reports": 75,
       "dry_reports": 0,
       "lat": 41.27417,
       "lon": -7.71694,
       "history": {
-        "2026-12-01T12:00:00Z": {},
+        "2026-12-01T12:00:00Z": {
+          "6": {
+            "hours": 6,
+            "mm": 0,
+            "trace": false,
+            "contains_trace": false,
+            "method": "calculated",
+            "components": 6,
+            "lower_bound": false,
+            "uncertainty_mm": 3.0,
+            "quality": "VALID",
+            "provenance": [
+              {
+                "mm": 0.0,
+                "hours": 1,
+                "trace": false,
+                "method": "reported",
+                "group": "60005",
+                "section": 3,
+                "resolution_mm": 1.0,
+                "uncertainty_mm": 0.5,
+                "start_utc": "2026-12-01T06:00:00Z",
+                "end_utc": "2026-12-01T07:00:00Z"
+              },
+              {
+                "mm": 0.0,
+                "hours": 1,
+                "trace": false,
+                "method": "reported",
+                "group": "60005",
+                "section": 3,
+                "resolution_mm": 1.0,
+                "uncertainty_mm": 0.5,
+                "start_utc": "2026-12-01T07:00:00Z",
+                "end_utc": "2026-12-01T08:00:00Z"
+              },
+              {
+                "mm": 0.0,
+                "hours": 1,
+                "trace": false,
+                "method": "reported",
+                "group": "60005",
+                "section": 3,
+                "resolution_mm": 1.0,
+                "uncertainty_mm": 0.5,
+                "start_utc": "2026-12-01T08:00:00Z",
+                "end_utc": "2026-12-01T09:00:00Z"
+              },
+              {
+                "mm": 0.0,
+                "hours": 1,
+                "trace": false,
+                "method": "reported",
+                "group": "60005",
+                "section": 3,
+                "resolution_mm": 1.0,
+                "uncertainty_mm": 0.5,
+                "start_utc": "2026-12-01T09:00:00Z",
+                "end_utc": "2026-12-01T10:00:00Z"
+              },
+              {
+                "mm": 0.0,
+                "hours": 1,
+                "trace": false,
+                "method": "reported",
+                "group": "60005",
+                "section": 3,
+                "resolution_mm": 1.0,
+                "uncertainty_mm": 0.5,
+                "start_utc": "2026-12-01T10:00:00Z",
+                "end_utc": "2026-12-01T11:00:00Z"
+              },
+              {
+                "mm": 0.0,
+                "hours": 1,
+                "trace": false,
+                "method": "reported",
+                "group": "60005",
+                "section": 3,
+                "resolution_mm": 1.0,
+                "uncertainty_mm": 0.5,
+                "start_utc": "2026-12-01T11:00:00Z",
+                "end_utc": "2026-12-01T12:00:00Z"
+              }
+            ],
+            "utc": "2026-12-01T12:00:00Z"
+          },
+          "12": {
+            "mm": 0.0,
+            "hours": 12,
+            "trace": false,
+            "method": "reported",
+            "group": "60002",
+            "section": 1,
+            "resolution_mm": 1.0,
+            "uncertainty_mm": 0.5,
+            "quality": "VALID",
+            "provenance": [
+              {
+                "mm": 0.0,
+                "hours": 12,
+                "trace": false,
+                "method": "reported",
+                "group": "60002",
+                "section": 1,
+                "resolution_mm": 1.0,
+                "uncertainty_mm": 0.5,
+                "start_utc": "2026-12-01T00:00:00Z",
+                "end_utc": "2026-12-01T12:00:00Z"
+              }
+            ],
+            "utc": "2026-12-01T12:00:00Z"
+          },
+          "24": {
+            "mm": 0.0,
+            "hours": 24,
+            "trace": false,
+            "lower_bound": false,
+            "method": "reported",
+            "group": "70000",
+            "section": 3,
+            "resolution_mm": 0.1,
+            "uncertainty_mm": 0.05,
+            "quality": "VALID",
+            "provenance": [
+              {
+                "mm": 0.0,
+                "hours": 24,
+                "trace": false,
+                "lower_bound": false,
+                "method": "reported",
+                "group": "70000",
+                "section": 3,
+                "resolution_mm": 0.1,
+                "uncertainty_mm": 0.05,
+                "start_utc": "2026-11-30T12:00:00Z",
+                "end_utc": "2026-12-01T12:00:00Z"
+              }
+            ],
+            "utc": "2026-12-01T12:00:00Z"
+          }
+        },
         "2026-12-01T09:00:00Z": {
           "6": {
             "hours": 6,
@@ -44759,8 +48917,8 @@
       "station": "08568",
       "name": "Penhas Douradas",
       "periods": {},
-      "latest_utc": "2026-12-01T11:00:00Z",
-      "reports": 74,
+      "latest_utc": "2026-12-01T14:00:00Z",
+      "reports": 75,
       "dry_reports": 0,
       "lat": 40.41667,
       "lon": -7.55,
@@ -44897,14 +49055,296 @@
     {
       "station": "08570",
       "name": "Castelo Branco",
-      "periods": {},
-      "latest_utc": "2026-12-01T11:00:00Z",
-      "reports": 74,
+      "periods": {
+        "6": {
+          "hours": 6,
+          "mm": 0.3,
+          "trace": false,
+          "contains_trace": false,
+          "method": "calculated",
+          "components": 6,
+          "lower_bound": false,
+          "uncertainty_mm": 1.65,
+          "quality": "VALID",
+          "provenance": [
+            {
+              "mm": 0.0,
+              "hours": 1,
+              "trace": false,
+              "method": "reported",
+              "group": "60005",
+              "section": 3,
+              "resolution_mm": 1.0,
+              "uncertainty_mm": 0.5,
+              "start_utc": "2026-12-01T06:00:00Z",
+              "end_utc": "2026-12-01T07:00:00Z"
+            },
+            {
+              "mm": 0.1,
+              "hours": 1,
+              "trace": false,
+              "method": "reported",
+              "group": "69915",
+              "section": 3,
+              "resolution_mm": 0.1,
+              "uncertainty_mm": 0.05,
+              "start_utc": "2026-12-01T07:00:00Z",
+              "end_utc": "2026-12-01T08:00:00Z"
+            },
+            {
+              "mm": 0.1,
+              "hours": 1,
+              "trace": false,
+              "method": "reported",
+              "group": "69915",
+              "section": 3,
+              "resolution_mm": 0.1,
+              "uncertainty_mm": 0.05,
+              "start_utc": "2026-12-01T08:00:00Z",
+              "end_utc": "2026-12-01T09:00:00Z"
+            },
+            {
+              "mm": 0.0,
+              "hours": 1,
+              "trace": false,
+              "method": "reported",
+              "group": "60005",
+              "section": 3,
+              "resolution_mm": 1.0,
+              "uncertainty_mm": 0.5,
+              "start_utc": "2026-12-01T09:00:00Z",
+              "end_utc": "2026-12-01T10:00:00Z"
+            },
+            {
+              "mm": 0.0,
+              "hours": 1,
+              "trace": false,
+              "method": "reported",
+              "group": "60005",
+              "section": 3,
+              "resolution_mm": 1.0,
+              "uncertainty_mm": 0.5,
+              "start_utc": "2026-12-01T10:00:00Z",
+              "end_utc": "2026-12-01T11:00:00Z"
+            },
+            {
+              "mm": 0.1,
+              "hours": 1,
+              "trace": false,
+              "method": "reported",
+              "group": "69915",
+              "section": 3,
+              "resolution_mm": 0.1,
+              "uncertainty_mm": 0.05,
+              "start_utc": "2026-12-01T11:00:00Z",
+              "end_utc": "2026-12-01T12:00:00Z"
+            }
+          ],
+          "utc": "2026-12-01T12:00:00Z"
+        },
+        "12": {
+          "mm": 0.5,
+          "hours": 12,
+          "trace": false,
+          "method": "reported",
+          "group": "69952",
+          "section": 1,
+          "resolution_mm": 0.1,
+          "uncertainty_mm": 0.05,
+          "quality": "VALID",
+          "provenance": [
+            {
+              "mm": 0.5,
+              "hours": 12,
+              "trace": false,
+              "method": "reported",
+              "group": "69952",
+              "section": 1,
+              "resolution_mm": 0.1,
+              "uncertainty_mm": 0.05,
+              "start_utc": "2026-12-01T00:00:00Z",
+              "end_utc": "2026-12-01T12:00:00Z"
+            }
+          ],
+          "utc": "2026-12-01T12:00:00Z"
+        },
+        "24": {
+          "mm": 0.5,
+          "hours": 24,
+          "trace": false,
+          "lower_bound": false,
+          "method": "reported",
+          "group": "70005",
+          "section": 3,
+          "resolution_mm": 0.1,
+          "uncertainty_mm": 0.05,
+          "quality": "VALID",
+          "provenance": [
+            {
+              "mm": 0.5,
+              "hours": 24,
+              "trace": false,
+              "lower_bound": false,
+              "method": "reported",
+              "group": "70005",
+              "section": 3,
+              "resolution_mm": 0.1,
+              "uncertainty_mm": 0.05,
+              "start_utc": "2026-11-30T12:00:00Z",
+              "end_utc": "2026-12-01T12:00:00Z"
+            }
+          ],
+          "utc": "2026-12-01T12:00:00Z"
+        }
+      },
+      "latest_utc": "2026-12-01T14:00:00Z",
+      "reports": 75,
       "dry_reports": 0,
       "lat": 39.83917,
       "lon": -7.47861,
       "history": {
-        "2026-12-01T12:00:00Z": {},
+        "2026-12-01T12:00:00Z": {
+          "6": {
+            "hours": 6,
+            "mm": 0.3,
+            "trace": false,
+            "contains_trace": false,
+            "method": "calculated",
+            "components": 6,
+            "lower_bound": false,
+            "uncertainty_mm": 1.65,
+            "quality": "VALID",
+            "provenance": [
+              {
+                "mm": 0.0,
+                "hours": 1,
+                "trace": false,
+                "method": "reported",
+                "group": "60005",
+                "section": 3,
+                "resolution_mm": 1.0,
+                "uncertainty_mm": 0.5,
+                "start_utc": "2026-12-01T06:00:00Z",
+                "end_utc": "2026-12-01T07:00:00Z"
+              },
+              {
+                "mm": 0.1,
+                "hours": 1,
+                "trace": false,
+                "method": "reported",
+                "group": "69915",
+                "section": 3,
+                "resolution_mm": 0.1,
+                "uncertainty_mm": 0.05,
+                "start_utc": "2026-12-01T07:00:00Z",
+                "end_utc": "2026-12-01T08:00:00Z"
+              },
+              {
+                "mm": 0.1,
+                "hours": 1,
+                "trace": false,
+                "method": "reported",
+                "group": "69915",
+                "section": 3,
+                "resolution_mm": 0.1,
+                "uncertainty_mm": 0.05,
+                "start_utc": "2026-12-01T08:00:00Z",
+                "end_utc": "2026-12-01T09:00:00Z"
+              },
+              {
+                "mm": 0.0,
+                "hours": 1,
+                "trace": false,
+                "method": "reported",
+                "group": "60005",
+                "section": 3,
+                "resolution_mm": 1.0,
+                "uncertainty_mm": 0.5,
+                "start_utc": "2026-12-01T09:00:00Z",
+                "end_utc": "2026-12-01T10:00:00Z"
+              },
+              {
+                "mm": 0.0,
+                "hours": 1,
+                "trace": false,
+                "method": "reported",
+                "group": "60005",
+                "section": 3,
+                "resolution_mm": 1.0,
+                "uncertainty_mm": 0.5,
+                "start_utc": "2026-12-01T10:00:00Z",
+                "end_utc": "2026-12-01T11:00:00Z"
+              },
+              {
+                "mm": 0.1,
+                "hours": 1,
+                "trace": false,
+                "method": "reported",
+                "group": "69915",
+                "section": 3,
+                "resolution_mm": 0.1,
+                "uncertainty_mm": 0.05,
+                "start_utc": "2026-12-01T11:00:00Z",
+                "end_utc": "2026-12-01T12:00:00Z"
+              }
+            ],
+            "utc": "2026-12-01T12:00:00Z"
+          },
+          "12": {
+            "mm": 0.5,
+            "hours": 12,
+            "trace": false,
+            "method": "reported",
+            "group": "69952",
+            "section": 1,
+            "resolution_mm": 0.1,
+            "uncertainty_mm": 0.05,
+            "quality": "VALID",
+            "provenance": [
+              {
+                "mm": 0.5,
+                "hours": 12,
+                "trace": false,
+                "method": "reported",
+                "group": "69952",
+                "section": 1,
+                "resolution_mm": 0.1,
+                "uncertainty_mm": 0.05,
+                "start_utc": "2026-12-01T00:00:00Z",
+                "end_utc": "2026-12-01T12:00:00Z"
+              }
+            ],
+            "utc": "2026-12-01T12:00:00Z"
+          },
+          "24": {
+            "mm": 0.5,
+            "hours": 24,
+            "trace": false,
+            "lower_bound": false,
+            "method": "reported",
+            "group": "70005",
+            "section": 3,
+            "resolution_mm": 0.1,
+            "uncertainty_mm": 0.05,
+            "quality": "VALID",
+            "provenance": [
+              {
+                "mm": 0.5,
+                "hours": 24,
+                "trace": false,
+                "lower_bound": false,
+                "method": "reported",
+                "group": "70005",
+                "section": 3,
+                "resolution_mm": 0.1,
+                "uncertainty_mm": 0.05,
+                "start_utc": "2026-11-30T12:00:00Z",
+                "end_utc": "2026-12-01T12:00:00Z"
+              }
+            ],
+            "utc": "2026-12-01T12:00:00Z"
+          }
+        },
         "2026-12-01T09:00:00Z": {
           "6": {
             "hours": 6,
@@ -47182,14 +51622,296 @@
     {
       "station": "08571",
       "name": "Portalegre",
-      "periods": {},
-      "latest_utc": "2026-12-01T11:00:00Z",
-      "reports": 74,
+      "periods": {
+        "6": {
+          "hours": 6,
+          "mm": 0,
+          "trace": false,
+          "contains_trace": false,
+          "method": "calculated",
+          "components": 6,
+          "lower_bound": false,
+          "uncertainty_mm": 3.0,
+          "quality": "VALID",
+          "provenance": [
+            {
+              "mm": 0.0,
+              "hours": 1,
+              "trace": false,
+              "method": "reported",
+              "group": "60005",
+              "section": 3,
+              "resolution_mm": 1.0,
+              "uncertainty_mm": 0.5,
+              "start_utc": "2026-12-01T06:00:00Z",
+              "end_utc": "2026-12-01T07:00:00Z"
+            },
+            {
+              "mm": 0.0,
+              "hours": 1,
+              "trace": false,
+              "method": "reported",
+              "group": "60005",
+              "section": 3,
+              "resolution_mm": 1.0,
+              "uncertainty_mm": 0.5,
+              "start_utc": "2026-12-01T07:00:00Z",
+              "end_utc": "2026-12-01T08:00:00Z"
+            },
+            {
+              "mm": 0.0,
+              "hours": 1,
+              "trace": false,
+              "method": "reported",
+              "group": "60005",
+              "section": 3,
+              "resolution_mm": 1.0,
+              "uncertainty_mm": 0.5,
+              "start_utc": "2026-12-01T08:00:00Z",
+              "end_utc": "2026-12-01T09:00:00Z"
+            },
+            {
+              "mm": 0.0,
+              "hours": 1,
+              "trace": false,
+              "method": "reported",
+              "group": "60005",
+              "section": 3,
+              "resolution_mm": 1.0,
+              "uncertainty_mm": 0.5,
+              "start_utc": "2026-12-01T09:00:00Z",
+              "end_utc": "2026-12-01T10:00:00Z"
+            },
+            {
+              "mm": 0.0,
+              "hours": 1,
+              "trace": false,
+              "method": "reported",
+              "group": "60005",
+              "section": 3,
+              "resolution_mm": 1.0,
+              "uncertainty_mm": 0.5,
+              "start_utc": "2026-12-01T10:00:00Z",
+              "end_utc": "2026-12-01T11:00:00Z"
+            },
+            {
+              "mm": 0.0,
+              "hours": 1,
+              "trace": false,
+              "method": "reported",
+              "group": "60005",
+              "section": 3,
+              "resolution_mm": 1.0,
+              "uncertainty_mm": 0.5,
+              "start_utc": "2026-12-01T11:00:00Z",
+              "end_utc": "2026-12-01T12:00:00Z"
+            }
+          ],
+          "utc": "2026-12-01T12:00:00Z"
+        },
+        "12": {
+          "mm": 0.0,
+          "hours": 12,
+          "trace": false,
+          "method": "reported",
+          "group": "60002",
+          "section": 1,
+          "resolution_mm": 1.0,
+          "uncertainty_mm": 0.5,
+          "quality": "VALID",
+          "provenance": [
+            {
+              "mm": 0.0,
+              "hours": 12,
+              "trace": false,
+              "method": "reported",
+              "group": "60002",
+              "section": 1,
+              "resolution_mm": 1.0,
+              "uncertainty_mm": 0.5,
+              "start_utc": "2026-12-01T00:00:00Z",
+              "end_utc": "2026-12-01T12:00:00Z"
+            }
+          ],
+          "utc": "2026-12-01T12:00:00Z"
+        },
+        "24": {
+          "mm": 0.0,
+          "hours": 24,
+          "trace": false,
+          "lower_bound": false,
+          "method": "reported",
+          "group": "70000",
+          "section": 3,
+          "resolution_mm": 0.1,
+          "uncertainty_mm": 0.05,
+          "quality": "VALID",
+          "provenance": [
+            {
+              "mm": 0.0,
+              "hours": 24,
+              "trace": false,
+              "lower_bound": false,
+              "method": "reported",
+              "group": "70000",
+              "section": 3,
+              "resolution_mm": 0.1,
+              "uncertainty_mm": 0.05,
+              "start_utc": "2026-11-30T12:00:00Z",
+              "end_utc": "2026-12-01T12:00:00Z"
+            }
+          ],
+          "utc": "2026-12-01T12:00:00Z"
+        }
+      },
+      "latest_utc": "2026-12-01T14:00:00Z",
+      "reports": 75,
       "dry_reports": 0,
       "lat": 39.29417,
       "lon": -7.42111,
       "history": {
-        "2026-12-01T12:00:00Z": {},
+        "2026-12-01T12:00:00Z": {
+          "6": {
+            "hours": 6,
+            "mm": 0,
+            "trace": false,
+            "contains_trace": false,
+            "method": "calculated",
+            "components": 6,
+            "lower_bound": false,
+            "uncertainty_mm": 3.0,
+            "quality": "VALID",
+            "provenance": [
+              {
+                "mm": 0.0,
+                "hours": 1,
+                "trace": false,
+                "method": "reported",
+                "group": "60005",
+                "section": 3,
+                "resolution_mm": 1.0,
+                "uncertainty_mm": 0.5,
+                "start_utc": "2026-12-01T06:00:00Z",
+                "end_utc": "2026-12-01T07:00:00Z"
+              },
+              {
+                "mm": 0.0,
+                "hours": 1,
+                "trace": false,
+                "method": "reported",
+                "group": "60005",
+                "section": 3,
+                "resolution_mm": 1.0,
+                "uncertainty_mm": 0.5,
+                "start_utc": "2026-12-01T07:00:00Z",
+                "end_utc": "2026-12-01T08:00:00Z"
+              },
+              {
+                "mm": 0.0,
+                "hours": 1,
+                "trace": false,
+                "method": "reported",
+                "group": "60005",
+                "section": 3,
+                "resolution_mm": 1.0,
+                "uncertainty_mm": 0.5,
+                "start_utc": "2026-12-01T08:00:00Z",
+                "end_utc": "2026-12-01T09:00:00Z"
+              },
+              {
+                "mm": 0.0,
+                "hours": 1,
+                "trace": false,
+                "method": "reported",
+                "group": "60005",
+                "section": 3,
+                "resolution_mm": 1.0,
+                "uncertainty_mm": 0.5,
+                "start_utc": "2026-12-01T09:00:00Z",
+                "end_utc": "2026-12-01T10:00:00Z"
+              },
+              {
+                "mm": 0.0,
+                "hours": 1,
+                "trace": false,
+                "method": "reported",
+                "group": "60005",
+                "section": 3,
+                "resolution_mm": 1.0,
+                "uncertainty_mm": 0.5,
+                "start_utc": "2026-12-01T10:00:00Z",
+                "end_utc": "2026-12-01T11:00:00Z"
+              },
+              {
+                "mm": 0.0,
+                "hours": 1,
+                "trace": false,
+                "method": "reported",
+                "group": "60005",
+                "section": 3,
+                "resolution_mm": 1.0,
+                "uncertainty_mm": 0.5,
+                "start_utc": "2026-12-01T11:00:00Z",
+                "end_utc": "2026-12-01T12:00:00Z"
+              }
+            ],
+            "utc": "2026-12-01T12:00:00Z"
+          },
+          "12": {
+            "mm": 0.0,
+            "hours": 12,
+            "trace": false,
+            "method": "reported",
+            "group": "60002",
+            "section": 1,
+            "resolution_mm": 1.0,
+            "uncertainty_mm": 0.5,
+            "quality": "VALID",
+            "provenance": [
+              {
+                "mm": 0.0,
+                "hours": 12,
+                "trace": false,
+                "method": "reported",
+                "group": "60002",
+                "section": 1,
+                "resolution_mm": 1.0,
+                "uncertainty_mm": 0.5,
+                "start_utc": "2026-12-01T00:00:00Z",
+                "end_utc": "2026-12-01T12:00:00Z"
+              }
+            ],
+            "utc": "2026-12-01T12:00:00Z"
+          },
+          "24": {
+            "mm": 0.0,
+            "hours": 24,
+            "trace": false,
+            "lower_bound": false,
+            "method": "reported",
+            "group": "70000",
+            "section": 3,
+            "resolution_mm": 0.1,
+            "uncertainty_mm": 0.05,
+            "quality": "VALID",
+            "provenance": [
+              {
+                "mm": 0.0,
+                "hours": 24,
+                "trace": false,
+                "lower_bound": false,
+                "method": "reported",
+                "group": "70000",
+                "section": 3,
+                "resolution_mm": 0.1,
+                "uncertainty_mm": 0.05,
+                "start_utc": "2026-11-30T12:00:00Z",
+                "end_utc": "2026-12-01T12:00:00Z"
+              }
+            ],
+            "utc": "2026-12-01T12:00:00Z"
+          }
+        },
         "2026-12-01T09:00:00Z": {
           "6": {
             "hours": 6,
@@ -49467,14 +54189,296 @@
     {
       "station": "08575",
       "name": "Bragança",
-      "periods": {},
-      "latest_utc": "2026-12-01T11:00:00Z",
-      "reports": 74,
+      "periods": {
+        "6": {
+          "hours": 6,
+          "mm": 0,
+          "trace": false,
+          "contains_trace": false,
+          "method": "calculated",
+          "components": 6,
+          "lower_bound": false,
+          "uncertainty_mm": 3.0,
+          "quality": "VALID",
+          "provenance": [
+            {
+              "mm": 0.0,
+              "hours": 1,
+              "trace": false,
+              "method": "reported",
+              "group": "60005",
+              "section": 3,
+              "resolution_mm": 1.0,
+              "uncertainty_mm": 0.5,
+              "start_utc": "2026-12-01T06:00:00Z",
+              "end_utc": "2026-12-01T07:00:00Z"
+            },
+            {
+              "mm": 0.0,
+              "hours": 1,
+              "trace": false,
+              "method": "reported",
+              "group": "60005",
+              "section": 3,
+              "resolution_mm": 1.0,
+              "uncertainty_mm": 0.5,
+              "start_utc": "2026-12-01T07:00:00Z",
+              "end_utc": "2026-12-01T08:00:00Z"
+            },
+            {
+              "mm": 0.0,
+              "hours": 1,
+              "trace": false,
+              "method": "reported",
+              "group": "60005",
+              "section": 3,
+              "resolution_mm": 1.0,
+              "uncertainty_mm": 0.5,
+              "start_utc": "2026-12-01T08:00:00Z",
+              "end_utc": "2026-12-01T09:00:00Z"
+            },
+            {
+              "mm": 0.0,
+              "hours": 1,
+              "trace": false,
+              "method": "reported",
+              "group": "60005",
+              "section": 3,
+              "resolution_mm": 1.0,
+              "uncertainty_mm": 0.5,
+              "start_utc": "2026-12-01T09:00:00Z",
+              "end_utc": "2026-12-01T10:00:00Z"
+            },
+            {
+              "mm": 0.0,
+              "hours": 1,
+              "trace": false,
+              "method": "reported",
+              "group": "60005",
+              "section": 3,
+              "resolution_mm": 1.0,
+              "uncertainty_mm": 0.5,
+              "start_utc": "2026-12-01T10:00:00Z",
+              "end_utc": "2026-12-01T11:00:00Z"
+            },
+            {
+              "mm": 0.0,
+              "hours": 1,
+              "trace": false,
+              "method": "reported",
+              "group": "60005",
+              "section": 3,
+              "resolution_mm": 1.0,
+              "uncertainty_mm": 0.5,
+              "start_utc": "2026-12-01T11:00:00Z",
+              "end_utc": "2026-12-01T12:00:00Z"
+            }
+          ],
+          "utc": "2026-12-01T12:00:00Z"
+        },
+        "12": {
+          "mm": 0.1,
+          "hours": 12,
+          "trace": false,
+          "method": "reported",
+          "group": "69912",
+          "section": 1,
+          "resolution_mm": 0.1,
+          "uncertainty_mm": 0.05,
+          "quality": "VALID",
+          "provenance": [
+            {
+              "mm": 0.1,
+              "hours": 12,
+              "trace": false,
+              "method": "reported",
+              "group": "69912",
+              "section": 1,
+              "resolution_mm": 0.1,
+              "uncertainty_mm": 0.05,
+              "start_utc": "2026-12-01T00:00:00Z",
+              "end_utc": "2026-12-01T12:00:00Z"
+            }
+          ],
+          "utc": "2026-12-01T12:00:00Z"
+        },
+        "24": {
+          "mm": 0.1,
+          "hours": 24,
+          "trace": false,
+          "lower_bound": false,
+          "method": "reported",
+          "group": "70001",
+          "section": 3,
+          "resolution_mm": 0.1,
+          "uncertainty_mm": 0.05,
+          "quality": "VALID",
+          "provenance": [
+            {
+              "mm": 0.1,
+              "hours": 24,
+              "trace": false,
+              "lower_bound": false,
+              "method": "reported",
+              "group": "70001",
+              "section": 3,
+              "resolution_mm": 0.1,
+              "uncertainty_mm": 0.05,
+              "start_utc": "2026-11-30T12:00:00Z",
+              "end_utc": "2026-12-01T12:00:00Z"
+            }
+          ],
+          "utc": "2026-12-01T12:00:00Z"
+        }
+      },
+      "latest_utc": "2026-12-01T14:00:00Z",
+      "reports": 75,
       "dry_reports": 0,
       "lat": 41.79972,
       "lon": -6.73306,
       "history": {
-        "2026-12-01T12:00:00Z": {},
+        "2026-12-01T12:00:00Z": {
+          "6": {
+            "hours": 6,
+            "mm": 0,
+            "trace": false,
+            "contains_trace": false,
+            "method": "calculated",
+            "components": 6,
+            "lower_bound": false,
+            "uncertainty_mm": 3.0,
+            "quality": "VALID",
+            "provenance": [
+              {
+                "mm": 0.0,
+                "hours": 1,
+                "trace": false,
+                "method": "reported",
+                "group": "60005",
+                "section": 3,
+                "resolution_mm": 1.0,
+                "uncertainty_mm": 0.5,
+                "start_utc": "2026-12-01T06:00:00Z",
+                "end_utc": "2026-12-01T07:00:00Z"
+              },
+              {
+                "mm": 0.0,
+                "hours": 1,
+                "trace": false,
+                "method": "reported",
+                "group": "60005",
+                "section": 3,
+                "resolution_mm": 1.0,
+                "uncertainty_mm": 0.5,
+                "start_utc": "2026-12-01T07:00:00Z",
+                "end_utc": "2026-12-01T08:00:00Z"
+              },
+              {
+                "mm": 0.0,
+                "hours": 1,
+                "trace": false,
+                "method": "reported",
+                "group": "60005",
+                "section": 3,
+                "resolution_mm": 1.0,
+                "uncertainty_mm": 0.5,
+                "start_utc": "2026-12-01T08:00:00Z",
+                "end_utc": "2026-12-01T09:00:00Z"
+              },
+              {
+                "mm": 0.0,
+                "hours": 1,
+                "trace": false,
+                "method": "reported",
+                "group": "60005",
+                "section": 3,
+                "resolution_mm": 1.0,
+                "uncertainty_mm": 0.5,
+                "start_utc": "2026-12-01T09:00:00Z",
+                "end_utc": "2026-12-01T10:00:00Z"
+              },
+              {
+                "mm": 0.0,
+                "hours": 1,
+                "trace": false,
+                "method": "reported",
+                "group": "60005",
+                "section": 3,
+                "resolution_mm": 1.0,
+                "uncertainty_mm": 0.5,
+                "start_utc": "2026-12-01T10:00:00Z",
+                "end_utc": "2026-12-01T11:00:00Z"
+              },
+              {
+                "mm": 0.0,
+                "hours": 1,
+                "trace": false,
+                "method": "reported",
+                "group": "60005",
+                "section": 3,
+                "resolution_mm": 1.0,
+                "uncertainty_mm": 0.5,
+                "start_utc": "2026-12-01T11:00:00Z",
+                "end_utc": "2026-12-01T12:00:00Z"
+              }
+            ],
+            "utc": "2026-12-01T12:00:00Z"
+          },
+          "12": {
+            "mm": 0.1,
+            "hours": 12,
+            "trace": false,
+            "method": "reported",
+            "group": "69912",
+            "section": 1,
+            "resolution_mm": 0.1,
+            "uncertainty_mm": 0.05,
+            "quality": "VALID",
+            "provenance": [
+              {
+                "mm": 0.1,
+                "hours": 12,
+                "trace": false,
+                "method": "reported",
+                "group": "69912",
+                "section": 1,
+                "resolution_mm": 0.1,
+                "uncertainty_mm": 0.05,
+                "start_utc": "2026-12-01T00:00:00Z",
+                "end_utc": "2026-12-01T12:00:00Z"
+              }
+            ],
+            "utc": "2026-12-01T12:00:00Z"
+          },
+          "24": {
+            "mm": 0.1,
+            "hours": 24,
+            "trace": false,
+            "lower_bound": false,
+            "method": "reported",
+            "group": "70001",
+            "section": 3,
+            "resolution_mm": 0.1,
+            "uncertainty_mm": 0.05,
+            "quality": "VALID",
+            "provenance": [
+              {
+                "mm": 0.1,
+                "hours": 24,
+                "trace": false,
+                "lower_bound": false,
+                "method": "reported",
+                "group": "70001",
+                "section": 3,
+                "resolution_mm": 0.1,
+                "uncertainty_mm": 0.05,
+                "start_utc": "2026-11-30T12:00:00Z",
+                "end_utc": "2026-12-01T12:00:00Z"
+              }
+            ],
+            "utc": "2026-12-01T12:00:00Z"
+          }
+        },
         "2026-12-01T09:00:00Z": {
           "6": {
             "hours": 6,
@@ -51750,7 +56754,7 @@
       }
     }
   ],
-  "checked_utc": "2026-12-01T12:33:44.560447Z",
+  "checked_utc": "2026-12-01T14:38:01.109155Z",
   "decoder_version": 6,
   "references_utc": [
     "2026-12-01T12:00:00Z",
