@@ -370,6 +370,51 @@ async function refresh(){
 function initialize(){
  if(!window.L){$('count').textContent='Biblioteca cartográfica indisponível';return;}
  appMap=L.map('largeMap',{preferCanvas:true,scrollWheelZoom:true,zoomControl:false,zoomSnap:0}).setView([37.5,-14.8],5);L.control.zoom({position:'bottomright'}).addTo(appMap);
+ // One-finger double-tap drag zoom; ordinary taps and pinch remain native Leaflet.
+ (function installDoubleTapDrag(map){
+   const container=map.getContainer();
+   let first=null, start=null, gesture=null, suppressUntil=0, raf=0;
+   const point=t=>L.point(t.clientX,t.clientY);
+   const excluded=e=>e.target.closest && e.target.closest('.leaflet-control,.leaflet-popup,.leaflet-marker-icon,button,input,label,select,#forecastPanel,#mapControlsPanel,#mfUnifiedTime');
+   function finish(){
+     if(raf){cancelAnimationFrame(raf);raf=0;}
+     if(gesture){
+       if(gesture.active){map.setZoomAround(gesture.anchor,gesture.target,{animate:false});suppressUntil=performance.now()+400;}
+       if(gesture.dragging)map.dragging.enable();
+     }
+     gesture=null;start=null;
+   }
+   container.addEventListener('touchstart',e=>{
+     if(e.touches.length!==1||excluded(e)){finish();first=null;return;}
+     const p=point(e.touches[0]),now=performance.now();
+     start={p,now};
+     if(first&&now-first.now<=320&&p.distanceTo(first.p)<=30){
+       gesture={p,anchor:map.mouseEventToContainerPoint(e.touches[0]),zoom:map.getZoom(),target:map.getZoom(),active:false,dragging:map.dragging.enabled()};
+       first=null;
+       if(gesture.dragging)map.dragging.disable();
+     }else first=null;
+   },{capture:true,passive:true});
+   container.addEventListener('touchmove',e=>{
+     if(e.touches.length!==1){finish();first=null;return;}
+     const p=point(e.touches[0]);
+     if(!gesture){if(start&&p.distanceTo(start.p)>10)start=null;return;}
+     const dy=p.y-gesture.p.y;
+     if(!gesture.active&&Math.abs(dy)<8)return;
+     gesture.active=true;
+     if(e.cancelable)e.preventDefault();
+     e.stopPropagation();
+     gesture.target=Math.max(map.getMinZoom(),Math.min(map.getMaxZoom(),gesture.zoom+dy/100));
+     if(!raf)raf=requestAnimationFrame(()=>{raf=0;if(gesture&&gesture.active)map.setZoomAround(gesture.anchor,gesture.target,{animate:false});});
+   },{capture:true,passive:false});
+   container.addEventListener('touchend',e=>{
+     if(gesture){if(gesture.active){if(e.cancelable)e.preventDefault();e.stopPropagation();}finish();first=null;return;}
+     if(start&&e.touches.length===0&&performance.now()-start.now<250&&e.changedTouches.length&&point(e.changedTouches[0]).distanceTo(start.p)<=10)first={p:start.p,now:performance.now()};
+     start=null;
+   },{capture:true,passive:false});
+   container.addEventListener('touchcancel',()=>{finish();first=null;},{capture:true,passive:true});
+   container.addEventListener('dblclick',e=>{if(performance.now()<suppressUntil){e.preventDefault();e.stopImmediatePropagation();}},true);
+ })(appMap);
+
  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:18,attribution:'© OpenStreetMap contributors'}).addTo(appMap);
  // Pane dedicado acima das fronteiras (550), incluindo quando o mapa prefere Canvas.
  const airportsPane=appMap.getPane('meteofoxAirports')||appMap.createPane('meteofoxAirports');
