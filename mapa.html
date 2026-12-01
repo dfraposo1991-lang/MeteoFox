@@ -38,7 +38,7 @@ header{flex:none;position:relative;z-index:1100}
 #closeLegends{border:1px solid #c3d7e5;border-radius:7px;background:white;color:#173e59;padding:7px 11px;cursor:pointer}
 .map-legends-panel .legend{margin:10px 0}
 .map-legends-panel .metar-table-grid{grid-template-columns:1fr 1fr}
-@media(max-width:850px){.map-overlays{top:7px;left:7px;right:7px;padding:8px;max-height:52%}.map-legends-panel{top:7px;right:7px;bottom:7px;width:calc(100% - 14px)}.map-legends-panel .metar-table-grid{grid-template-columns:1fr}#satTools .sat-status,#satTools .sat-attribution{flex-basis:100%}}
+@media (max-width:850px), (orientation:landscape) and (max-height:600px) and (pointer:coarse) and (hover:none){.map-overlays{top:7px;left:7px;right:7px;padding:8px;max-height:52%}.map-legends-panel{top:7px;right:7px;bottom:7px;width:calc(100% - 14px)}.map-legends-panel .metar-table-grid{grid-template-columns:1fr}#satTools .sat-status,#satTools .sat-attribution{flex-basis:100%}}
 @media(max-width:480px){header{padding:8px 10px}header strong{font-size:17px}header span{font-size:10px}.map-overlays .toolbar button{font-size:11px;padding:6px 8px}#satTools button{font-size:11px;padding:6px 8px}.map-overlays{max-height:54%}}
 </style><style id="meteofox-header-controls-v2">
 .map-header{display:flex;align-items:center;justify-content:space-between;gap:12px 20px;background:#f7fbff;color:#16466f;padding:11px 16px;box-shadow:0 1px 6px #103b5b1f;flex-wrap:wrap}
@@ -59,7 +59,7 @@ header{flex:none;position:relative;z-index:1100}
 #satTools a{color:#fff!important}
 .map-visually-hidden{position:absolute!important;width:1px!important;height:1px!important;overflow:hidden!important;clip:rect(0,0,0,0)!important;white-space:nowrap!important}
 @media(max-width:1250px){.map-header{justify-content:center}.map-brand{justify-content:center}.header-buttons{justify-content:center}}
-@media(max-width:650px){.map-header{padding:9px 7px;gap:7px}.map-brand strong{font-size:18px}.map-brand span{font-size:10px}.header-buttons{gap:4px}.header-buttons button{font-size:10px;padding:7px 8px}.map-overlays{top:7px;left:7px;right:7px;max-width:none;width:auto;padding:7px;max-height:45%}#satTools button{font-size:10px;padding:6px 8px}#satTools input[type=range]{max-width:125px}}
+@media (max-width:650px), (orientation:landscape) and (max-height:600px) and (pointer:coarse) and (hover:none){.map-header{padding:9px 7px;gap:7px}.map-brand strong{font-size:18px}.map-brand span{font-size:10px}.header-buttons{gap:4px}.header-buttons button{font-size:10px;padding:7px 8px}.map-overlays{top:7px;left:7px;right:7px;max-width:none;width:auto;padding:7px;max-height:45%}#satTools button{font-size:10px;padding:6px 8px}#satTools input[type=range]{max-width:125px}}
 </style><style id="meteofox-collapsible-overlay">
 /* O botão permanece no mapa mesmo quando o painel translúcido está oculto. */
 #toggleMapControls{position:absolute;top:14px;left:14px;z-index:1050;
@@ -86,7 +86,7 @@ background:rgba(19,55,84,.55);border:1px solid rgba(255,255,255,.48);border-radi
 backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);font:700 15px Inter,system-ui,sans-serif}
 #mapMiniTimeline button:disabled{opacity:.4;cursor:not-allowed}
 #mapMiniTimeline button:focus-visible{outline:2px solid #fff;outline-offset:2px}
-@media(max-width:650px){#mapMiniTimeline:not([hidden]){display:flex}#mapMiniTimeline{top:7px;left:46px}#mapMiniTimeline button{height:32px;width:33px}
+@media (max-width:650px), (orientation:landscape) and (max-height:600px) and (pointer:coarse) and (hover:none){#mapMiniTimeline:not([hidden]){display:flex}#mapMiniTimeline{top:7px;left:46px}#mapMiniTimeline button{height:32px;width:33px}
 #toggleMapControls{top:7px;left:7px;width:32px;height:32px}
 .map-overlays{top:45px;max-height:50%}
 #satTools .mf-opacity-controls{gap:5px 10px}
@@ -108,10 +108,10 @@ backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);font:700 15px Inter,
 #mapControlsPanel,#toggleMapControls{top:calc(var(--mf-header-height,80px) + 8px)}
 .map-legends-panel{top:calc(var(--mf-header-height,80px) + 8px)}
 #forecastPanel .fc-mobile-nav{display:none}
-@media(max-width:850px){#forecastPanel.is-collapsed{display:flex;align-items:center;gap:5px}#forecastPanel.is-collapsed .fc-mobile-nav{display:inline-flex;align-items:center;justify-content:center;min-width:36px;min-height:36px}}
+@media (max-width:850px), (orientation:landscape) and (max-height:600px) and (pointer:coarse) and (hover:none){#forecastPanel.is-collapsed{display:flex;align-items:center;gap:5px}#forecastPanel.is-collapsed .fc-mobile-nav{display:inline-flex;align-items:center;justify-content:center;min-width:36px;min-height:36px}}
 
 /* Mobile map: compact brand and adjacent independent satellite controls. */
-@media(max-width:650px){
+@media (max-width:650px), (orientation:landscape) and (max-height:600px) and (pointer:coarse) and (hover:none){
  :root{--mf-mobile-brand-width:128px;--mf-mobile-controls-left:143px}
  .map-header{inset:7px auto auto 7px;width:var(--mf-mobile-brand-width);padding:0;justify-content:flex-start;gap:0;flex-wrap:nowrap}
  .map-header .header-buttons{display:none!important}
