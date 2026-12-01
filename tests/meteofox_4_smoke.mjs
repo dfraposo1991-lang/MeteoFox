@@ -68,11 +68,11 @@ try{
  await page.locator('[data-tab="precipGust"]').click();
  await page.waitForFunction(()=>document.getElementById('ecmwfRain')?.getAttribute('src')?.includes('chuva_009.png'));
  const first=await page.locator('#ecmwfRain').getAttribute('src');
- const satValueBefore=await page.locator('#visSimSlider').inputValue();
+ assert.equal(await page.locator('#visSimSlider').count(),0,'SW Europe retirado dos Produtos');
  await page.locator('#ecmwfNext').click();
  const r=await page.locator('#ecmwfRain').getAttribute('src'),w=await page.locator('#ecmwfGust').getAttribute('src');
  assert.equal(first,expectedUrl('chuva','009'));assert.equal(r,expectedUrl('chuva','012'));assert.equal(w,expectedUrl('rajadas','012'));
- assert.equal(await page.locator('#visSimSlider').inputValue(),satValueBefore);
+ assert.equal(await page.locator('#visSimSlider').count(),0);
  // Testar os dezasseis prazos atuais (+9 a +54 h).
  for(let i=0;i<16;i++){
   await page.locator('#ecmwfSlider').fill(String(i));
@@ -282,11 +282,11 @@ try{
  assert.equal(await speedControl.innerText(),'Velocidade: 0.5×');
  await speedControl.click();
  assert.equal(await speedControl.innerText(),'Velocidade: 1×');
- const visButton=page.getByRole('button',{name:/VIS: ligado/});
+ const visButton=page.getByRole('checkbox',{name:'VIS / GeoColour',exact:true});
  assert.equal(await visButton.count(),1);
- assert.equal(await visButton.getAttribute('aria-pressed'),'true');
- assert.equal(await page.getByRole('button',{name:/RGB Fog: desligado/}).count(),1);
- await page.getByRole('button',{name:/Radar: desligado/}).click();
+ assert.equal(await visButton.isChecked(),true);
+ assert.equal(await page.getByRole('checkbox',{name:'RGB Fog',exact:true}).count(),1);
+ await page.getByRole('checkbox',{name:'Radar',exact:true}).check();
  await page.waitForFunction(()=>{const slider=document.querySelector('#satTools input[aria-label="Navegação temporal UTC"]');return slider&&!slider.disabled&&Number(slider.max)>=1;},{timeout:15000});
  // Esperar a conclusão de ambas as consultas e da transição inicial;
  // caso contrário refreshTimeline pode repor o último prazo durante o teste.
@@ -414,20 +414,23 @@ try{
  const endText=await page.locator('#satTools .sat-clock').last().innerText();
  assert.ok(endText.includes('Z'),endText);
  console.log('PASS desktop: Produtos, 16 passos +9..+54 chuva+rajadas, independência VIS, METAR, mapa radar/Meteosat');
- // Telemóvel: setas visíveis só quando o painel estiver recolhido.
+ // Telemóvel: cursor único, sem setas, independente da expansão.
  await page.setViewportSize({width:390,height:844});
  await togglePanel.click();
- assert.equal(await page.locator('#mapMiniTimeline').isVisible(),true,'Setas visíveis em telemóvel');
- await page.waitForFunction(()=>!document.querySelector('#mapMiniForward').disabled);
- await page.evaluate(()=>sat.select(1));
- const mobileStart=await page.evaluate(()=>sat.index);
- assert.equal(mobileStart,1,'Teste móvel deve partir de fotograma com anterior e seguinte');
- await page.locator('#mapMiniBack').click();
- assert.equal(await page.evaluate(()=>sat.index),Math.max(0,mobileStart-1));
- await page.locator('#mapMiniForward').click();
- assert.equal(await page.evaluate(()=>sat.index),mobileStart);
+ assert.equal(await page.locator('#mapMiniTimeline').isHidden(),true);
+ const unified=page.locator('#mfUnifiedSlider');
+ await unified.waitFor({state:'visible'});
+ await page.waitForFunction(()=>!document.querySelector('#mfUnifiedSlider').disabled);
+ assert.equal(await page.locator('#mfUnifiedSource').isHidden(),true);
+ await unified.fill('0');
+ assert.equal(await page.evaluate(()=>sat.index),0);
+ await unified.fill('1');
+ assert.equal(await page.evaluate(()=>sat.index),1);
  await togglePanel.click();
- assert.equal(await page.locator('#mapMiniTimeline').isHidden(),true,'Setas desaparecem ao expandir painel');
+ assert.equal(await unified.isVisible(),true);
+ assert.equal(await page.locator('#mapMiniTimeline').isHidden(),true);
+ await page.evaluate(async()=>{await sat.setSatellite(false);await sat.setRadar(false);});
+ await page.locator('#mfUnifiedTime').waitFor({state:'hidden'});
  await page.goto('http://127.0.0.1:8765/index.html',{waitUntil:'domcontentloaded',timeout:45000});
  const mobile=await page.evaluate(()=>({viewport:document.documentElement.clientWidth,pageWidth:document.documentElement.scrollWidth}));
  assert.ok(mobile.pageWidth<=mobile.viewport+3,'Overflow horizontal na página principal: '+JSON.stringify(mobile));
