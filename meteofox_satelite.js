@@ -6,6 +6,7 @@
 'use strict';
 const WMS='https://view.eumetsat.int/geoserver/wms';
 const SAT_MANIFEST='https://raw.githubusercontent.com/dfraposo1991-lang/MeteoFox/main/data/satellite_times.json';
+const ARCHIVE='https://raw.githubusercontent.com/dfraposo1991-lang/MeteoFox/main/';
 const LAYER='mtg_fd:rgb_geocolour';
 const FOG_LAYER='mtg_fd:rgb_fog';
 const BLANK_TILE='data:image/svg+xml,%3Csvg xmlns=%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22 width=%221%22 height=%221%22%2F%3E';
@@ -221,6 +222,40 @@ class MeteoFoxSatellite{
   }).catch(e=>{console.warn('MeteoFox: contornos de países indisponíveis:',e.message)})
   .finally(()=>{this.bordersRequest=null});
  }
+ async archiveTimes(mode){
+  const r=await fetch(ARCHIVE+'data/satellite_archive_disk/manifest.json',{cache:'no-store',signal:AbortSignal.timeout(8000)});
+  if(!r.ok)throw Error('archive manifest');
+  const d=await r.json();
+  if(JSON.stringify(d.bbox)!=='[-82,-82,82,82]')throw Error('archive bounds');
+  return new Map((d.layers[mode]||[]).filter(f=>/^data\/satellite_archive_disk\/(geo|fog)\/[\dTZ_-]+\.jpg$/.test(f.path)&&f.path.includes('/'+mode+'/')).map(f=>[DATE(f.time),ARCHIVE+f.path]));
+ }
+ async satelliteTile(layer,coords,time){
+  const url=new URL(layer.getTileUrl(coords));url.searchParams.set('time',new Date(time).toISOString().replace('.000Z','Z'));
+  if(layer.meteofoxMode!=='fog')return this.cachedTile(url.toString()).promise;
+  const archive=this.satMode==='fog'?this.archiveFrames?.get(time):null;
+  let timer;
+  try{
+   return await Promise.race([this.cachedTile(url.toString()).promise,new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('WMS timeout')),archive?3500:12000);})]);
+  }catch(e){
+   if(!archive)throw e;
+   const img=await Promise.race([this.cachedTile(archive).promise,new Promise((_,reject)=>setTimeout(()=>reject(Error('archive timeout')),10000))]);
+   const canvas=document.createElement('canvas');canvas.width=canvas.height=512;
+   const ctx=canvas.getContext('2d'),size=layer.getTileSize(),z=coords.z;
+   const west=this.map.unproject(L.point(coords.x*size.x,coords.y*size.y),z).lng;
+   const east=this.map.unproject(L.point((coords.x+1)*size.x,coords.y*size.y),z).lng;
+   const a=Math.max(-82,west),b=Math.min(82,east);
+   if(b<=a)return canvas;
+   for(let y=0;y<512;y++){
+    const lat=this.map.unproject(L.point(coords.x*size.x,coords.y*size.y+y*size.y/512),z).lat;
+    const next=this.map.unproject(L.point(coords.x*size.x,coords.y*size.y+(y+1)*size.y/512),z).lat;
+    if(next>=82||lat<=-82)continue;
+    const top=Math.min(82,lat),bottom=Math.max(-82,next);
+    ctx.drawImage(img,(a+82)/164*img.width,(82-top)/164*img.height,(b-a)/164*img.width,Math.max(.01,(top-bottom)/164*img.height),(a-west)/(east-west)*512,y,(b-a)/(east-west)*512,1);
+   }
+   layer.meteofoxArchiveUsed=true;
+   return canvas;
+  }finally{clearTimeout(timer);}
+ }
  async setSatellite(on,mode=this.satMode){
   this.stop();this.dropPrefetch();this.cancelTransition();
   const satRequest=Symbol('sat');this.satRequest=satRequest;
@@ -235,7 +270,7 @@ class MeteoFoxSatellite{
   if(changed){this.satKnown=false;this.satTimes=[];this.satRenderedMode=null;if(this.satLayer&&this.map.hasLayer(this.satLayer))this.map.removeLayer(this.satLayer);this.satLayer=null;this.satRenderedTime=null;}
   this.ensureRadarAbove();
   this.state('A consultar horários UTC '+(mode==='fog'?'RGB Fog':'GeoColour')+'…');
-  try{const confirmed=await actualSatelliteTimes(mode==='fog'?FOG_LAYER:LAYER);if(this.satRequest!==satRequest)return;this.satTimes=confirmed;this.satKnown=true;}
+  try{this.archiveFrames=new Map();if(mode!=='fog'){const confirmed=await actualSatelliteTimes(LAYER);if(this.satRequest!==satRequest)return;this.satTimes=confirmed;this.satKnown=true;}else{const [live,archive]=await Promise.all([actualSatelliteTimes(FOG_LAYER).catch(()=>[]),this.archiveTimes('fog').catch(()=>new Map())]);if(this.satRequest!==satRequest)return;this.archiveFrames=archive;this.satTimes=[...new Set([...live,...archive.keys()])].filter(t=>Number.isFinite(t)&&t<=Date.now()).sort((a,b)=>a-b);this.satKnown=this.satTimes.length>0;}}
   catch(e){if(this.satRequest!==satRequest)return;this.satKnown=false;this.satTimes=[];this.state('Horários indisponíveis: '+e.message);}
   if(this.satRequest===satRequest)this.refreshTimeline();
  }
@@ -337,7 +372,7 @@ class MeteoFoxSatellite{
    const url=layer.getTileUrl(coords),tile=document.createElement('canvas');
    tile.width=512;tile.height=512;
    tile.setAttribute('aria-hidden','true');tile.style.setProperty('transition','none','important');tile.style.setProperty('opacity','1','important');
-   this.cachedTile(url).promise.then(img=>{
+   this.satelliteTile(layer,coords,layer.meteofoxTime??time).then(img=>{
     tile.getContext('2d').drawImage(img,0,0,512,512);done(null,tile);
    }).catch(error=>done(error,tile));
    return tile;
@@ -474,13 +509,14 @@ class MeteoFoxSatellite{
    layer.once('add',()=>{const c=layer.getContainer();if(c)c.style.visibility='hidden';});
    layer.addTo(this.map);
   });
+  if(satLayer)satLayer.meteofoxArchiveUsed=false;
   const prepare=async()=>{
    if(!persistent)return [];
    const tiles=Object.values(satLayer._tiles||{}).filter(t=>t.current&&t.coords&&t.el);
    if(!tiles.length)throw Error('No visible tiles');
    return Promise.all(tiles.map(async t=>{
     const url=new URL(satLayer.getTileUrl(t.coords));url.searchParams.set('time',new Date(satTime).toISOString().replace('.000Z','Z'));
-    const img=await this.cachedTile(url.toString()).promise;
+    const img=await this.satelliteTile(satLayer,t.coords,satTime);
     const canvas=document.createElement('canvas');canvas.width=canvas.height=512;
     canvas.getContext('2d').drawImage(img,0,0,512,512);
     return {tile:t,canvas};
@@ -508,7 +544,7 @@ class MeteoFoxSatellite{
    this.transition=null;this.syncSatelliteBorders();this.syncLightning();
    const info=[];if(satLayer)info.push((mode==='fog'?'RGB Fog':'GeoColour RGB')+' · '+fmt(satTime)+' · idade '+Math.max(0,Math.round((Date.now()-satTime)/60000))+' min');
    if(radFrame)info.push('Radar '+fmt(radFrame.time*1000));
-   this.state(info.join(' · ')+' · carregado');if(satLayer)this.warmTiles(satLayer);return true;
+   this.state(info.join(' · ')+' · '+(satLayer?.meteofoxArchiveUsed?'Arquivo MeteoFox / WMS':'carregado'));if(satLayer)this.warmTiles(satLayer);return true;
   }catch(e){
    clearTimeout(job.timeout);if(!valid())return false;
    for(const layer of fresh)if(this.map.hasLayer(layer))this.map.removeLayer(layer);
