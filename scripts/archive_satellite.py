@@ -23,6 +23,10 @@ for mode,layer,key in [("geo","mtg_fd:rgb_geocolour","times_utc"),("fog","mtg_fd
         try:
             if dt(p.stem.replace("_",":"))<cutoff:p.unlink()
         except ValueError: continue
+    known=set()
+    for old in folder.glob("*.jpg"):
+        with Image.open(old) as prior:
+            known.add(hashlib.sha256(prior.convert("RGBA").tobytes()).digest())
     for stamp in sorted(source[key],reverse=True)[:25]:
         if not cutoff<=dt(stamp)<=now:continue
         p=folder/(stamp.replace(":","_")+".jpg")
@@ -40,15 +44,14 @@ for mode,layer,key in [("geo","mtg_fd:rgb_geocolour","times_utc"),("fog","mtg_fd
             with Image.open(io.BytesIO(raw)) as im:
                 im.load()
                 rgba=im.convert("RGBA")
-                if rgba.size!=(2048,2048) or not rgba.getchannel("A").getbbox():raise ValueError("invalid image")
+                if rgba.size!=(2048,2048) or all(lo==hi for lo,hi in im.convert("RGB").getextrema()):raise ValueError("invalid image")
                 digest=hashlib.sha256(rgba.tobytes()).digest()
-                for old in folder.glob("*.jpg"):
-                    with Image.open(old) as prior:
-                        if hashlib.sha256(prior.convert("RGBA").tobytes()).digest()==digest:raise ValueError("identical decoded pixels")
+                if digest in known:raise ValueError("identical decoded pixels")
                 if im.format!="JPEG":raise ValueError("server did not return JPEG")
                 tmp=p.with_suffix(".tmp")
                 tmp.write_bytes(raw)
                 tmp.replace(p)
+                known.add(digest)
                 print(mode,stamp,"saved",flush=True)
         except Exception as e:print(mode,stamp,e,flush=True)
         finally:signal.alarm(0)
