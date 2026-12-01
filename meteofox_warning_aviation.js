@@ -25,10 +25,18 @@ async function load(){if(cache&&Date.now()-fetched<30000)return cache;if(!pendin
 function attach(body,unit,r){
  const id=units[unit];if(!id)return;
  const host=document.createElement('mf-warning-aviation');host.style.display='block';body.append(host);
- let timer=null;
- async function render(){if(!host.isConnected)return;try{const d=await load();if(!host.isConnected)return;host.replaceChildren();for(const [kind,item] of select(d,id,r,Date.now())){const title=document.createElement('strong');title.textContent=kind+' · '+id;const pre=document.createElement('pre');pre.style.cssText='white-space:pre-wrap;overflow-wrap:anywhere;font:12px/1.4 monospace;margin:4px 0 8px';pre.textContent=kind.startsWith('TAF')?item.raw.replace(/\s+(?=(?:BECMG|PROB[34]0|FM\d{6}|TEMPO)\b)/g,(m,offset,s)=>/PROB[34]0$/.test(s.slice(0,offset))?' ':'\n'):item.raw;host.append(title,pre);}}catch(e){host.replaceChildren();} }
+ let timer=null,expanded=false;
+ const toggle=document.createElement('button'), panel=document.createElement('div');
+ host.style.display='none';
+ toggle.type='button';
+ toggle.style.cssText='display:block;margin:6px 0 0 auto;padding:2px 4px;border:0;background:transparent;color:#174568;font:600 10px/1.3 system-ui;cursor:pointer;';
+ toggle.setAttribute('aria-label','Mostrar ou ocultar boletins aeronáuticos');
+ function sync(){toggle.textContent=expanded?'SHOW':'HIDE';toggle.setAttribute('aria-expanded',String(expanded));panel.hidden=!expanded;panel.style.display=expanded?'block':'none';}
+ toggle.addEventListener('click',e=>{e.stopPropagation();expanded=!expanded;sync();});
+ host.append(toggle,panel);sync();
+ async function render(){if(!host.isConnected)return;try{const d=await load();if(!host.isConnected)return;const reports=select(d,id,r,Date.now());host.style.display=reports.length?'block':'none';panel.replaceChildren();if(!reports.length){expanded=false;sync();return;}for(const [kind,item] of reports){const title=document.createElement('strong');title.textContent=kind+' · '+id;const pre=document.createElement('pre');pre.style.cssText='white-space:pre-wrap;overflow-wrap:anywhere;font:12px/1.4 monospace;margin:4px 0 8px';pre.textContent=kind.startsWith('TAF')?item.raw.replace(/\s+(?=(?:BECMG|PROB[34]0|FM\d{6}|TEMPO)\b)/g,(m,offset,s)=>/PROB[34]0$/.test(s.slice(0,offset))?' ':'\n'):item.raw;panel.append(title,pre);}sync();}catch(e){host.style.display='none';panel.replaceChildren();} }
  host.startReports=()=>{clearInterval(timer);render();timer=setInterval(render,30000);};
- host.stopReports=()=>clearInterval(timer);
+ host.stopReports=()=>{clearInterval(timer);expanded=false;sync();};
  if(host.isConnected)host.startReports();
 }
 if(!customElements.get('mf-warning-aviation'))customElements.define('mf-warning-aviation',class extends HTMLElement{connectedCallback(){this.startReports?.();}disconnectedCallback(){this.stopReports?.();}});
