@@ -173,7 +173,7 @@ th{color:#536f84}th,td{border-bottom-color:#e2ebf2}
 .metar-table h3{font-size:13px;margin:0 0 9px;color:#1a3d5a}.metar-table table{width:100%;border-collapse:collapse;font-size:12px}.metar-table td,.metar-table th{padding:7px 5px;text-align:left;border-bottom:1px solid #e2e9ef;white-space:nowrap}.metar-chip{display:inline-block;min-width:62px;text-align:center;font-weight:800;border-radius:5px;padding:5px 7px}.metar-caveat{font-size:11px;color:#58778b;line-height:1.5}.metar-table-grid .metar-table{max-width:100%}
 @media(max-width:780px){.metar-table-grid{grid-template-columns:1fr}}
 </style><link rel="stylesheet" href="./meteofox_meteograma.css"><link rel="stylesheet" href="./fox_verified.css?v=lightbox20261119">
-</head>
+<style>#models .heading{flex-wrap:wrap}#models .heading>div{min-width:0;max-width:100%}#models .heading h2{white-space:nowrap}</style></head>
 <body>
 <div class="wrap">
 <header class="top">
@@ -253,12 +253,12 @@ th{color:#536f84}th,td{border-bottom-color:#e2ebf2}
 
 </section>
 <section id="models" class="section">
- <div class="heading"><div><h2>Comparação de modelos numéricos</h2><div class="sub">ECMWF IFS · NOAA GFS · DWD ICON · ECMWF AIFS, quando disponível</div></div><span class="status" id="modelStatus">Por carregar</span></div>
- <div class="card"><h3>Disponibilidade e referência temporal</h3><div id="modelRuns" class="legend">A aguardar consulta…</div><p class="note">A API pode não fornecer a hora de inicialização de cada execução. Nesse caso será indicada como não disponibilizada, nunca inferida.</p></div>
+ <div class="heading"><div><h2 style="white-space:nowrap;font-size:clamp(12px,4.2vw,22px)">Comparação de modelos numéricos</h2><div class="sub">ECMWF IFS · NOAA GFS · DWD ICON · ECMWF AIFS</div></div><span class="status" id="modelStatus">Por carregar</span></div>
+ <div class="card"><h3>Disponibilidade e referência temporal</h3><div id="modelRuns" class="legend">A aguardar consulta…</div></div>
  <div class="grid two" style="margin-top:13px"><div class="card"><h3>Temperatura a 2 m · °C</h3><div class="chartbox tall"><canvas id="modelTemp"></canvas></div></div><div class="card"><h3>Precipitação horária · mm</h3><div class="chartbox tall"><canvas id="modelRain"></canvas></div></div></div>
  <div class="grid two" style="margin-top:13px"><div class="card"><h3>Vento a 10 m · kt</h3><div class="chartbox"><canvas id="modelWind"></canvas></div></div><div class="card"><h3>Pressão MSL · hPa</h3><div class="chartbox"><canvas id="modelPressure"></canvas></div></div></div>
  <div class="card" style="margin-top:13px"><h3>Comparação diária por variável · próximos 3 dias</h3><div class="tablewrap"><table><thead><tr><th>Variável</th><th>Dia</th><th>ECMWF IFS</th><th>NOAA GFS</th><th>DWD ICON</th><th>ECMWF AIFS</th></tr></thead><tbody id="modelTable"></tbody></table></div></div>
- <p class="note">As curvas são alinhadas pela hora válida da previsão (UTC), não pelo índice da série. A hora de inicialização dos modelos deve ser verificada na fonte operacional antes de qualquer comparação rigorosa entre ciclos. Fonte: Open-Meteo.</p>
+ <p class="note">As curvas são alinhadas pela hora válida da previsão (UTC), não pelo índice da série.</p>
 </section>
 <section id="aerodromes" class="section">
  <div class="heading"><div><h2>Boletins aeronáuticos originais</h2><div class="sub">Portugal continental, Madeira e Açores</div></div><span class="status" id="aviationStatus">Por consultar</span></div>
