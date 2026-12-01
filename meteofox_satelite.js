@@ -231,7 +231,8 @@ class MeteoFoxSatellite{
  }
  async satelliteTile(layer,coords,time){
   const url=new URL(layer.getTileUrl(coords));url.searchParams.set('time',new Date(time).toISOString().replace('.000Z','Z'));
-  const archive=layer.meteofoxMode===this.satMode?this.archiveFrames?.get(time):null;
+  if(layer.meteofoxMode!=='fog')return this.cachedTile(url.toString()).promise;
+  const archive=this.satMode==='fog'?this.archiveFrames?.get(time):null;
   let timer;
   try{
    return await Promise.race([this.cachedTile(url.toString()).promise,new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('WMS timeout')),archive?3500:12000);})]);
@@ -269,7 +270,7 @@ class MeteoFoxSatellite{
   if(changed){this.satKnown=false;this.satTimes=[];this.satRenderedMode=null;if(this.satLayer&&this.map.hasLayer(this.satLayer))this.map.removeLayer(this.satLayer);this.satLayer=null;this.satRenderedTime=null;}
   this.ensureRadarAbove();
   this.state('A consultar horários UTC '+(mode==='fog'?'RGB Fog':'GeoColour')+'…');
-  try{this.archiveFrames=new Map();const [live,archive]=await Promise.all([actualSatelliteTimes(mode==='fog'?FOG_LAYER:LAYER).catch(()=>[]),this.archiveTimes(mode).catch(()=>new Map())]);if(this.satRequest!==satRequest)return;this.archiveFrames=archive;const available=[...new Set([...live,...archive.keys()])].filter(t=>Number.isFinite(t)&&t<=Date.now()).sort((a,b)=>a-b);const latest=available.at(-1);this.satTimes=available.filter(t=>t>=latest-4*3600000);this.satKnown=this.satTimes.length>0;}
+  try{this.archiveFrames=new Map();if(mode!=='fog'){const confirmed=await actualSatelliteTimes(LAYER);if(this.satRequest!==satRequest)return;this.satTimes=confirmed;this.satKnown=true;}else{const [live,archive]=await Promise.all([actualSatelliteTimes(FOG_LAYER).catch(()=>[]),this.archiveTimes('fog').catch(()=>new Map())]);if(this.satRequest!==satRequest)return;this.archiveFrames=archive;this.satTimes=[...new Set([...live,...archive.keys()])].filter(t=>Number.isFinite(t)&&t<=Date.now()).sort((a,b)=>a-b);this.satKnown=this.satTimes.length>0;}}
   catch(e){if(this.satRequest!==satRequest)return;this.satKnown=false;this.satTimes=[];this.state('Horários indisponíveis: '+e.message);}
   if(this.satRequest===satRequest)this.refreshTimeline();
  }
