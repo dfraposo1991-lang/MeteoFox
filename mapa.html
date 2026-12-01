@@ -527,15 +527,20 @@ const warningLocations={ER1:[37.32,-8.56],ER2:[41.28,-8.38],ER3:[39.18,-9.04],ER
 let warningGroup=null,warningSignature='',warningsOn=false,warningBase=0;
 function warningOnly(){return warningsOn&&!mode;}
 function setupWarningTime(){warningBase=Math.floor(Date.now()/3600000)*3600000;time.max=48;time.value=0;draw();}
-function warningPopup(id,active){
+function warningPopup(id,active,planned=false){
  const make=(tag,txt,cls)=>{const e=document.createElement(tag);if(txt!==undefined)e.textContent=txt;if(cls)e.className=cls;return e;};
  const date=t=>{const d=new Date(t);return String(d.getUTCDate()).padStart(2,'0')+' '+['JAN','FEV','MAR','ABR','MAI','JUN','JUL','AGO','SET','OUT','NOV','DEZ'][d.getUTCMonth()]+' · '+String(d.getUTCHours()).padStart(2,'0')+(d.getUTCMinutes()?':'+String(d.getUTCMinutes()).padStart(2,'0'):'')+'Z';};
- const root=make('div',undefined,'mf-warning-card');const head=make('div',undefined,'mf-warning-head');head.append(make('strong',id),make('small','Aviso meteorológico'));root.append(head);
+ const root=make('div',undefined,'mf-warning-card');const head=make('div',undefined,'mf-warning-head');head.append(make('strong',id),make('small',planned?'Aviso meteorológico planeado':'Aviso meteorológico'));root.append(head);
  if(!active.length){root.append(make('div','Sem aviso ativo à hora selecionada','mf-warning-body'));return root;}
  for(const r of [...active].sort((a,b)=>Number(b.type==='Gravoso')-Number(a.type==='Gravoso'))){const body=make('div',undefined,'mf-warning-body');const level=make('strong',r.type.toUpperCase(),'mf-warning-level');level.style.color=r.type==='Gravoso'?'#c52222':'#856000';body.append(level);const phen=make('div',undefined,'mf-warning-phen');for(const p of String(r.phen||'').split(/[;,\n]+/).map(x=>x.trim()).filter(Boolean)){const item=make('span');const i=p.indexOf(' ');item.append(make('b',i>0?p.slice(0,i):p),make('small',i>0?p.slice(i+1):''));phen.append(item);}body.append(phen);const dates=make('div',undefined,'mf-warning-dates');for(const [label,t] of [['Início da validade',r.start],['Fim da validade',r.end]]){const cell=make('div');cell.append(make('small',label),make('strong',date(t)));dates.append(cell);}body.append(dates);if(r.note){body.append(make('strong','Descrição do aviso'),make('div',r.note,'mf-warning-note'));}root.append(body);}return root;
 }
 
 // Adapt warning labels to zoom without moving geographic anchors.
+function mfWarningLegend(map){
+ const control=L.control({position:'bottomleft'});
+ control.onAdd=()=>{const el=L.DomUtil.create('div');el.style.cssText='background:rgba(255,255,255,.92);color:#16466f;padding:6px 9px;border-radius:8px;font:11px/1.5 system-ui;box-shadow:0 1px 4px #0003;margin-bottom:58px';el.setAttribute('aria-label','Legenda de avisos');for(const [color,planned,label] of [['#dc2626',false,'Gravoso em vigor'],['#eab308',false,'Bandeira em vigor'],['#dc2626',true,'Gravoso planeado'],['#eab308',true,'Bandeira planeado'],['#89939e',false,'Sem aviso']]){const row=document.createElement('div');row.style.cssText='display:flex;align-items:center;gap:6px';const dot=document.createElement('span');dot.style.cssText='width:12px;height:12px;box-sizing:border-box;border-radius:50%;background:'+(planned?'transparent':color)+';border:2px '+(planned?'dashed':'solid')+' '+color;row.append(dot,document.createTextNode(label));el.append(row);}L.DomEvent.disableClickPropagation(el);return el;};return control.addTo(map);
+}
+
 function mfSpreadWarnings(map,entries,lines){
  lines.clearLayers();
  const z=map.getZoom();
@@ -544,29 +549,30 @@ function mfSpreadWarnings(map,entries,lines){
   marker.setLatLng(entry.coords);
   if(!el||!el.firstElementChild)continue;
   const dot=el.firstElementChild;
-  const active=marker.options.zIndexOffset>=1000000;
-  const [lat,lon]=entry.coords;
-  const lisbon=lat>=38.3&&lat<=39.2&&lon>=-9.6&&lon<=-8.6;
-  const full=active||!lisbon||z>=8;
-  const size=z<6?8:11;
+  const full=marker.options.zIndexOffset>=1000000;
+  const planned=marker.options.zIndexOffset>0&&!full;
+  const size=planned?14:z<6?8:11;
+  const color=dot.dataset.warningColor||dot.style.backgroundColor;
+  dot.dataset.warningColor=color;
   el.style.display='flex';el.style.alignItems='center';
   el.style.background=full?'white':'transparent';
   el.style.border=full?'1px solid #b9d2e2':'0';
   el.style.padding=full?'3px 6px':'0';
   el.style.boxShadow=full?'0 1px 4px #0003':'none';
   el.style.transform=full?'translate(-'+(size/2+6)+'px,-50%)':'translate(-50%,-50%)';
-  dot.style.cssText+=';flex:none;width:'+size+'px;height:'+size+'px;border-radius:50%;border:1px solid white;box-sizing:border-box;';
+  dot.style.cssText+=';flex:none;width:'+size+'px;height:'+size+'px;border-radius:50%;box-sizing:border-box;';dot.style.background=planned?'transparent':color;dot.style.border=planned?'2px dashed '+color:'1px solid white';
   for(const n of [...el.childNodes])if(n.nodeType===3){const span=document.createElement('span');span.textContent=n.textContent;n.replaceWith(span);}
   for(const child of [...el.children].slice(1))child.style.display=full?'':'none';
  }
 }
 
-let warningLayoutEntries=[],warningLinks=null;function layoutWarnings(){if(warningLinks)mfSpreadWarnings(appMap,warningLayoutEntries,warningLinks);}
+let warningLegend=null;let warningLayoutEntries=[],warningLinks=null;function layoutWarnings(){if(warningLinks)mfSpreadWarnings(appMap,warningLayoutEntries,warningLinks);}
 function refreshWarnings(){
  if(!appMap)return;
- if(!warningsOn){warningLayoutEntries=[];if(warningLinks)warningLinks.clearLayers();if(warningGroup)warningGroup.clearLayers();warningSignature='';return;}
+ if(!warningsOn){if(warningLegend){warningLegend.remove();warningLegend=null;}warningLayoutEntries=[];if(warningLinks)warningLinks.clearLayers();if(warningGroup)warningGroup.clearLayers();warningSignature='';return;}
  let records;try{records=JSON.parse(sessionStorage.getItem('meteofox.warning.records.v1')||'null');}catch(e){return;}
  if(!Array.isArray(records)){warningLayoutEntries=[];if(warningLinks)warningLinks.clearLayers();if(warningGroup){warningGroup.clearLayers();warningSignature='';}return;}
+ if(!warningLegend)warningLegend=mfWarningLegend(appMap);
  const raw=mode&&grid?grid.frames?.[+time.value]?.valid_utc:null;
  const frame=mode&&grid?grid.frames?.[+time.value]:null;
  const stamp=raw||frame?.valid||null;
@@ -574,11 +580,11 @@ function refreshWarnings(){
  const observation=sat&&(sat.satOn||sat.radarOn)?sat.timeline?.[sat.index]:null;
  const t=mode&&grid?(Number.isFinite(forecastTime)?forecastTime:Date.parse(grid.run_utc)+Number(frame?.step)*3600000):warningOnly()?warningBase+Number(time.value)*3600000:Number.isFinite(observation)?observation:Date.now();
  if(!Number.isFinite(t))return;
- const states=Object.entries(warningLocations).map(([id,coords])=>{const active=records.filter(r=>r.id===id&&r.start<=t&&t<r.end);return {id,coords,active,color:active.some(r=>r.type==='Gravoso')?'#dc2626':active.length?'#eab308':'#89939e',symbols:[...new Set(active.flatMap(r=>r.symbols||[]))].join(' ')};});
+ const states=Object.entries(warningLocations).map(([id,coords])=>{const active=records.filter(r=>r.id===id&&r.start<=t&&t<r.end);const future=records.filter(r=>r.id===id&&r.start>t);const planned=!active.length&&future.length>0;const shown=active.length?active:future;return {id,coords,active,future,planned,color:shown.some(r=>r.type==='Gravoso')?'#dc2626':shown.length?'#eab308':'#89939e',symbols:[...new Set(active.flatMap(r=>r.symbols||[]))].join(' ')};});
  const sig=JSON.stringify(states);if(sig===warningSignature)return;warningSignature=sig;
  if(!warningGroup){const pane=appMap.getPane('warningUnits')||appMap.createPane('warningUnits');pane.style.zIndex='690';warningGroup=L.layerGroup().addTo(appMap);warningLinks=L.layerGroup().addTo(appMap);appMap.on('zoomend resize',layoutWarnings);}
  warningGroup.clearLayers();warningLayoutEntries=[];
- for(const s of states){const label=document.createElement('div');label.style.cssText='display:flex;align-items:center;gap:4px;white-space:nowrap;background:white;color:#16466f;border:1px solid #b9d2e2;border-radius:12px;padding:3px 6px;width:max-content;box-shadow:0 1px 4px #0003';const dot=document.createElement('span');dot.style.cssText='width:12px;height:12px;border-radius:50%;background:'+s.color;label.append(dot,document.createTextNode(s.id+' '+s.symbols));const marker=L.marker(s.coords,{pane:'warningUnits',zIndexOffset:s.color==='#dc2626'?2000000:s.color==='#eab308'?1000000:0,icon:L.divIcon({className:'warning-unit-marker',html:label,iconSize:[1,1],iconAnchor:[0,0]})}).addTo(warningGroup);marker.bindPopup(warningPopup(s.id,s.active),{className:'mf-warning-popup',maxWidth:400,minWidth:0});warningLayoutEntries.push({coords:s.coords,marker});}
+ for(const s of states){const label=document.createElement('div');label.style.cssText='display:flex;align-items:center;gap:4px;white-space:nowrap;background:white;color:#16466f;border:1px solid #b9d2e2;border-radius:12px;padding:3px 6px;width:max-content;box-shadow:0 1px 4px #0003';const dot=document.createElement('span');dot.style.cssText='width:12px;height:12px;border-radius:50%;background:'+s.color;label.append(dot,document.createTextNode(s.id+' '+s.symbols));const marker=L.marker(s.coords,{pane:'warningUnits',zIndexOffset:s.planned?(s.color==='#dc2626'?2000:1000):s.color==='#dc2626'?2000000:s.color==='#eab308'?1000000:0,icon:L.divIcon({className:'warning-unit-marker',html:label,iconSize:[1,1],iconAnchor:[0,0]})}).addTo(warningGroup);marker.bindPopup(warningPopup(s.id,s.planned?s.future:s.active,s.planned),{className:'mf-warning-popup',maxWidth:400,minWidth:0});warningLayoutEntries.push({coords:s.coords,marker});}
  layoutWarnings();
 }
 const warningButton=document.getElementById('warningToggle');warningButton.addEventListener('click',()=>{warningsOn=!warningsOn;warningButton.setAttribute('aria-pressed',String(warningsOn));warningButton.textContent=warningsOn?'− Avisos':'+ Avisos';try{if(warningsOn&&!sessionStorage.getItem('meteofox.warning.records.v1')){warningsOn=false;warningButton.setAttribute('aria-pressed','false');warningButton.textContent='+ Avisos';alert('Importa primeiro o Excel no separador Avisos, nesta mesma janela.');}}catch(e){}if(warningOnly()){stop();setupWarningTime();}else if(!mode){stop();valid.textContent='';status.textContent='';}refreshWarnings();});setInterval(()=>{if(warningsOn)refreshWarnings();},300);window.addEventListener('pageshow',refreshWarnings);
