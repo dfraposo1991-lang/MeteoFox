@@ -47,29 +47,27 @@ if(typeof L==='undefined'){document.getElementById('status').textContent='Erro: 
 const locations={ER1:[37.32,-8.56],ER2:[41.28,-8.38],ER3:[39.18,-9.04],ER4:[32.73,-16.93],BA8:[40.86,-8.63],BA5:[39.85,-8.86],CFMTFA:[39.12,-8.99],UAL:[38.73,-9.22],CA:[38.72,-9.19],DGMFA:[38.90,-9.04],CT:[38.76,-8.96],BA1:[38.80,-9.38],BA6:[38.71,-8.97],BA11:[38.02,-7.86],BA4:[38.76,-27.10],PS:[33.06,-16.34]};
 const markers={};
 for(const id of ids)markers[id]=L.marker(locations[id]).addTo(map);
-// Layout labels in screen pixels; geographic anchors are never changed.
+// Adapt warning labels to zoom without moving geographic anchors.
 function mfSpreadWarnings(map,entries,lines){
  lines.clearLayers();
- const placed=[];
+ const z=map.getZoom();
  for(const entry of entries){
-  const origin=map.latLngToLayerPoint(entry.coords);
-  const el=entry.marker.getElement()?.firstElementChild;
-  const w=Math.max(42,el?.offsetWidth||65),h=Math.max(22,el?.offsetHeight||26);
-  const free=p=>placed.every(q=>p.x+w+5<=q.x||q.x+q.w+5<=p.x||p.y+h+5<=q.y||q.y+q.h+5<=p.y);
-  let p=origin;
-  if(!free(p)){
-   outer:for(let radius=12;radius<=360;radius+=12){
-    const count=Math.max(8,Math.ceil(2*Math.PI*radius/12));
-    for(let i=0;i<count;i++){const a=2*Math.PI*i/count;const candidate=origin.add(L.point(Math.round(radius*Math.cos(a)),Math.round(radius*Math.sin(a))));if(free(candidate)){p=candidate;break outer;}}
-   }
-  }
-  placed.push({x:p.x,y:p.y,w,h});
-  const target=map.layerPointToLatLng(p);
-  entry.marker.setLatLng(target);
-  if(p.distanceTo(origin)>1){
-   L.polyline([entry.coords,target],{color:'#526775',weight:1,opacity:.8,interactive:false}).addTo(lines);
-   L.circleMarker(entry.coords,{radius:2,color:'#526775',weight:1,fillOpacity:1,interactive:false}).addTo(lines);
-  }
+  const marker=entry.marker, el=marker.getElement()?.firstElementChild;
+  marker.setLatLng(entry.coords);
+  if(!el||!el.firstElementChild)continue;
+  const dot=el.firstElementChild;
+  const active=marker.options.zIndexOffset>=1000000;
+  const full=z>=10||(z>=7&&active);
+  const size=z<7?8:11;
+  el.style.display='flex';el.style.alignItems='center';
+  el.style.background=full?'white':'transparent';
+  el.style.border=full?'1px solid #b9d2e2':'0';
+  el.style.padding=full?'3px 6px':'0';
+  el.style.boxShadow=full?'0 1px 4px #0003':'none';
+  el.style.transform=full?'translate(-'+(size/2+6)+'px,-50%)':'translate(-50%,-50%)';
+  dot.style.cssText+=';flex:none;width:'+size+'px;height:'+size+'px;border-radius:50%;border:1px solid white;box-sizing:border-box;';
+  for(const n of [...el.childNodes])if(n.nodeType===3){const span=document.createElement('span');span.textContent=n.textContent;n.replaceWith(span);}
+  for(const child of [...el.children].slice(1))child.style.display=full?'':'none';
  }
 }
 
