@@ -17,7 +17,7 @@ METEOGRAM_STEPS = list(range(3, 91, 3))
 LEVELS = [1000, 925, 850, 700, 600, 500, 400, 300, 250, 200]
 CITIES = {"Lisboa", "Porto", "Beja"}
 BASE = "https://dfraposo1991-lang.github.io/MeteoFox/"
-VIS = "https://raw.githubusercontent.com/dfraposo1991-lang/MeteoFox/main/data/satellite_vis/manifest.json"
+VIS = "https://raw.githubusercontent.com/dfraposo1991-lang/MeteoFox/main/data/satellite_times.json"
 LAB = "https://raw.githubusercontent.com/dfraposo1991-lang/MeteoFox/main/produtos_experimentais/previsao_ecmwf.json"
 
 
@@ -59,21 +59,7 @@ def step_series(rows, steps, cycle, source, errors):
     return rows
 
 
-def audit(maps, vis, lab, now=None):
-    now = now or datetime.now(timezone.utc)
-    errors, warnings = [], []
-    cycles = {}
-    # Cartas publicadas: 16 chuva + 16 rajadas, todas do mesmo ciclo.
-    try:
-        cycle = utc(maps["cycle_utc"])
-        cycles["cartas"] = cycle.isoformat()
-        files = set(maps["images"])
-        expected = {f"{kind}_{step:03d}.png" for kind in ("chuva", "rajadas") for step in STEPS}
-        if files != expected:
-            errors.append(f"Cartas: {len(files & expected)}/32 ficheiros esperados; faltam {sorted(expected-files)}; extra {sorted(files-expected)}")
-    except (KeyError, TypeError, ValueError) as exc:
-        errors.append(f"Manifesto cartas inválido: {exc}")
-    # Satélite VIS: run comum, 16 prazos e validade UTC verificável.
+def audit_legacy_vis(vis, cycles, errors):
     try:
         cycle = utc(vis["run_utc"])
         cycles["vis"] = cycle.isoformat()
@@ -92,6 +78,49 @@ def audit(maps, vis, lab, now=None):
             errors.append("VIS: projeção inesperada")
     except (KeyError, TypeError, ValueError) as exc:
         errors.append(f"Manifesto VIS inválido: {exc}")
+
+
+def audit(maps, vis, lab, now=None):
+    now = now or datetime.now(timezone.utc)
+    errors, warnings = [], []
+    cycles = {}
+    # Cartas publicadas: 16 chuva + 16 rajadas, todas do mesmo ciclo.
+    try:
+        cycle = utc(maps["cycle_utc"])
+        cycles["cartas"] = cycle.isoformat()
+        files = set(maps["images"])
+        expected = {f"{kind}_{step:03d}.png" for kind in ("chuva", "rajadas") for step in STEPS}
+        if files != expected:
+            errors.append(f"Cartas: {len(files & expected)}/32 ficheiros esperados; faltam {sorted(expected-files)}; extra {sorted(files-expected)}")
+    except (KeyError, TypeError, ValueError) as exc:
+        errors.append(f"Manifesto cartas inválido: {exc}")
+    # Satélite observado: manifesto EUMETSAT usado pelo mapa atual.
+    if "times_utc" in vis:
+        try:
+            if vis.get("layer") != "mtg_fd:rgb_geocolour":
+                errors.append("Satélite: layer GeoColour inesperada")
+            checked = utc(vis["checked_utc"])
+            for key in ("times_utc", "fog_times_utc", "lightning_times_utc"):
+                values = vis.get(key, [])
+                if not isinstance(values, list):
+                    errors.append(f"Satélite: {key} inválido")
+                    continue
+                times = [utc(t) for t in values]
+                if not times:
+                    (errors if key == "times_utc" else warnings).append(f"Satélite: {key} sem dados")
+                    continue
+                if times != sorted(set(times)):
+                    errors.append(f"Satélite: {key} fora de ordem ou duplicado")
+                if times[-1] > now + timedelta(minutes=10):
+                    errors.append(f"Satélite: {key} no futuro")
+                if now - times[-1] > timedelta(hours=2):
+                    warnings.append(f"Satélite: {key} desatualizado")
+            if now - checked > timedelta(hours=2):
+                warnings.append("Satélite: manifesto desatualizado")
+        except (KeyError, TypeError, ValueError) as exc:
+            errors.append(f"Manifesto satélite inválido: {exc}")
+    else:
+        audit_legacy_vis(vis, cycles, errors)
     # Laboratório: meteograma superfície 3-90h e Skew-T 9-54h para três cidades.
     try:
         cycle = utc(lab["run_utc"])
@@ -162,20 +191,22 @@ def main():
     parser.add_argument("--output", default="relatorios/qualidade_meteofox.json")
     parser.add_argument("--local", action="store_true", help="Dados disponíveis no checkout, para testes isolados")
     opts = parser.parse_args()
-    try:
-        if opts.local:
-            data = [
-                json.loads(Path(p).read_text()) for p in (
-                    "meteofox_ecmwf_manifest.json",
-                    "data/satellite_vis/manifest.json",
-                    "produtos_experimentais/previsao_ecmwf.json")]
-        else:
-            data = [fetch_json(BASE+"meteofox_ecmwf_manifest.json"),
-                    fetch_json(VIS), fetch_json(LAB)]
-        result = audit(*data)
-    except Exception as exc:
-        result = {"status": "ERRO", "checked_utc": datetime.now(timezone.utc).isoformat(),
-                  "errors": [f"Não foi possível consultar os produtos: {exc}"], "warnings": [], "runs": {}}
+    sources = [
+        ("cartas", "meteofox_ecmwf_manifest.json", BASE+"meteofox_ecmwf_manifest.json"),
+        ("satélite", "data/satellite_times.json", VIS),
+        ("laboratório", "produtos_experimentais/previsao_ecmwf.json", LAB),
+    ]
+    data, failures = [], []
+    for name, local, url in sources:
+        try:
+            data.append(json.loads(Path(local).read_text()) if opts.local else fetch_json(url))
+        except Exception as exc:
+            failures.append(f"{name}: {local if opts.local else url}: {exc}")
+            data.append({})
+    result = audit(*data)
+    if failures:
+        result["errors"] = failures + result["errors"]
+        result["status"] = "ERRO"
     path = Path(opts.output)
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(result, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
