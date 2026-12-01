@@ -59,7 +59,7 @@ function mfSpreadWarnings(map,entries,lines){
   const active=marker.options.zIndexOffset>=1000000;
   const [lat,lon]=entry.coords;
   const lisbon=lat>=38.3&&lat<=39.2&&lon>=-9.6&&lon<=-8.6;
-  const full=active||z>=(lisbon?4:2);
+  const full=active||!lisbon||z>=4;
   const size=z<6?8:11;
   el.style.display='flex';el.style.alignItems='center';
   el.style.background=full?'white':'transparent';
