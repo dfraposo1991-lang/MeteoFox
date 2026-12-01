@@ -287,7 +287,7 @@ th{color:#536f84}th,td{border-bottom-color:#e2ebf2}
  <div class="card aviation-panel">
   <div class="aviation-toolbar">
    <div class="aviation-field"><label for="airportSearch">Pesquisar aeródromo</label><input id="airportSearch" type="search" placeholder="Ex.: EGLL LFPG KJFK LPPT" autocomplete="off"></div>
-   <div class="aviation-field"><label for="airportRegion">Região</label><select id="airportRegion"><option value="portugal" selected>Portugal e Ilhas</option><option value="local">Associados à localidade</option><option value="continental">Portugal continental</option><option value="madeira">Madeira</option><option value="acores">Açores</option><option value="mundo">Mundo · ICAO</option></select></div>
+   <div class="aviation-field"><label for="airportRegion">Região</label><select id="airportRegion"><option value="portugal" selected>Portugal e Ilhas</option><option value="continental">Portugal continental</option><option value="madeira">Madeira</option><option value="acores">Açores</option><option value="mundo">Mundo · ICAO</option></select></div>
    <button type="button" class="action" id="refreshAviation">↻ Consultar dados</button>
   </div>
   <div class="aviation-summary"><strong id="airportHeading">Portugal e Ilhas</strong><span class="status" id="airportCount">—</span></div>
@@ -649,11 +649,11 @@ function aviationRender(){
  const search=$('airportSearch').value.trim().normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
  const city=$('place').value;
  let airports=AVIATION_AIRPORTS.filter(a=>{
-    const inRegion=region==='portugal'||(region==='local'?(AIRPORTS[city]||[]).includes(a.id):a.region===region);
+    const inRegion=region==='portugal'||a.region===region;
     const text=(a.id+' '+a.name).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
     return inRegion&&text.includes(search);
  });
- const regionLabel={portugal:'Portugal e Ilhas',local:'Associados a '+city,continental:'Portugal continental',madeira:'Madeira',acores:'Açores'}[region];
+ const regionLabel={portugal:'Portugal e Ilhas',continental:'Portugal continental',madeira:'Madeira',acores:'Açores'}[region];
  $('airportHeading').textContent=regionLabel;
  $('airportCount').textContent=airports.length+' aeródromo'+(airports.length===1?'':'s');
  if(!airports.length){$('airportReports').innerHTML='<p class="aviation-empty">Nenhum aeródromo corresponde à pesquisa ou à região selecionada.</p>';return;}
@@ -982,7 +982,7 @@ function renderAviationMap(){
  const m=ensureObsMap('aviationMap');if(!m)return;
  obsAviationLayer.clearLayers();
  const region=$('airportRegion').value,city=$('place').value;
- const list=AVIATION_AIRPORTS.filter(a=>region==='mundo'?false:region==='portugal'?true:region==='local'?(AIRPORTS[city]||[]).includes(a.id):a.region===region);
+ const list=AVIATION_AIRPORTS.filter(a=>region==='mundo'?false:region==='portugal'?true:a.region===region);
  const points=[];
  for(const a of list){
   const pos=OBS_AIRPORT_POS[a.id];if(!pos)continue;
