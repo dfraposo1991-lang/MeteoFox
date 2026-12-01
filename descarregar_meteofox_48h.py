@@ -65,6 +65,7 @@ def descarregar():
         "pasta": pasta_run.name,
         "passos": PASSOS,
         "parametros": PARAMETROS,
+        "parametros_93h": ["tp", "10fg3", "10u", "10v"],
         "licenca": "ECMWF IFS Open Data, CC BY 4.0",
     }
     (RAIZ / "ultimo_run.json").write_text(
@@ -89,7 +90,7 @@ def descarregar():
                     date=ciclo.strftime("%Y%m%d"),
                     time=ciclo.hour,
                     stream="oper", type="fc", levtype="sfc",
-                    step=passo, param=PARAMETROS, target=str(temporario),
+                    step=passo, param=PARAMETROS if passo <= 90 else ['tp','10fg3','10u','10v'], target=str(temporario),
                 )
                 if not temporario.exists() or temporario.stat().st_size < 100000:
                     raise RuntimeError("GRIB vazio ou incompleto")

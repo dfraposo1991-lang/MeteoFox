@@ -47,7 +47,7 @@ def cycle_ready(client, expected):
     """False se qualquer um dos 29 prazos ainda aponta para outro ciclo."""
     for step in STEPS:
         result = client.latest(stream="oper", type="fc", levtype="sfc",
-                               step=step, param=list(PARAMETERS if step <= 90 else ('tp','10u','10v')))
+                               step=step, param=list(PARAMETERS if step <= 90 else ('tp','10fg3','10u','10v')))
         found = normalize_date(result)
         print(f"  +{step:02d} h: último run {found:%Y-%m-%d %HZ}", flush=True)
         if found != expected:

@@ -52,6 +52,10 @@ def ler_passo(path, bounds=(-40, 0, 25, 50)):
             try:
                 name = str(codes_get(gid, "shortName"))
                 inventory.append((name, str(codes_get(gid, "paramId")), str(codes_get(gid, "stepRange"))))
+                if name == "10fg3":
+                    if int(codes_get(gid, "endStep")) != 93 or int(codes_get(gid, "startStep")) != 90 or codes_get(gid, "stepType") != "max":
+                        raise RuntimeError(f"Intervalo inesperado de 10fg3 em {path.name}")
+                    name = "10fg"
                 if name not in CAMPOS:
                     continue
                 unit = str(codes_get(gid, "units"))
@@ -100,7 +104,7 @@ def ler_passo(path, bounds=(-40, 0, 25, 50)):
     missing = CAMPOS - dados.keys()
     if missing:
         print(f"Inventário GRIB {path.name}: {inventory}", flush=True)
-        if not (path.stem.endswith("_025") and missing == {"10fg"}):
+        if not (path.stem.endswith("_025") and missing == {"10fg"} and "093" not in path.stem):
             raise RuntimeError(f"Faltam parâmetros em {path.name}: {sorted(missing)}")
         print(f"Rajadas indisponíveis em {path.name}; sem substituição", flush=True)
     first = dados["tp"]
