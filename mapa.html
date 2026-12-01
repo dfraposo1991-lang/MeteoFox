@@ -369,7 +369,7 @@ async function refresh(){
 }
 function initialize(){
  if(!window.L){$('count').textContent='Biblioteca cartográfica indisponível';return;}
- appMap=L.map('largeMap',{preferCanvas:true,scrollWheelZoom:true,zoomControl:false,zoomSnap:0}).setView([37.5,-14.8],5);L.control.zoom({position:'bottomright'}).addTo(appMap);
+ appMap=L.map('largeMap',{preferCanvas:true,scrollWheelZoom:true,zoomControl:false,zoomSnap:0}).setView([37.5,-14.8],5);
  // One-finger double-tap drag zoom; ordinary taps and pinch remain native Leaflet.
  (function installDoubleTapDrag(map){
    const container=map.getContainer();
