@@ -183,7 +183,7 @@ jobs:
                   print('Conservado:', name)
 
           # Preservar a identificação do ciclo ECMWF ao republicar a interface.
-          # Sites antigos sem manifesto continuam a funcionar normalmente.
+          # Nunca republicar cartas sem o manifesto correspondente e hashes verificados.
           from urllib.error import HTTPError
           import hashlib
           metadata_url = base + 'meteofox_ecmwf_manifest.json'
@@ -204,7 +204,7 @@ jobs:
               print('Conservado manifesto do ciclo ECMWF:', metadata['cycle_utc'])
           except HTTPError as exc:
               if exc.code == 404:
-                  print('Manifesto ainda não disponível: aguardamos nova produção ECMWF')
+                  raise RuntimeError('Manifesto ECMWF ausente: executar produção ECMWF ou recuperação de uma produção válida antes de republicar a interface') from exc
               else:
                   raise
 
