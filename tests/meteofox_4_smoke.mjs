@@ -287,7 +287,7 @@ try{
  assert.equal(await visButton.isChecked(),true);
  assert.equal(await page.getByRole('checkbox',{name:'RGB Fog',exact:true}).count(),1);
  await page.getByRole('checkbox',{name:'Radar',exact:true}).check();
- await page.waitForFunction(()=>{const slider=document.querySelector('#satTools input[aria-label="Navegação temporal UTC"]');return slider&&!slider.disabled&&Number(slider.max)>=1;},{timeout:15000});
+ await page.waitForFunction(()=>{const slider=document.querySelector('#mfUnifiedSlider');return slider&&!slider.disabled&&Number(slider.max)>=1;},{timeout:15000});
  // Esperar a conclusão de ambas as consultas e da transição inicial;
  // caso contrário refreshTimeline pode repor o último prazo durante o teste.
  await page.waitForFunction(()=>sat.satKnown && sat.radarFrames.length>0 && !sat.transition,{timeout:15000});
@@ -302,12 +302,13 @@ try{
  await page.keyboard.press('ArrowRight');
  assert.equal(await page.evaluate(()=>sat.index),miniStarting,'Teclado deve avançar com painel recolhido');
  await togglePanel.click();
- const mapTimeline=page.locator('#satTools input[aria-label="Navegação temporal UTC"]');
+ const mapTimeline=page.locator('#mfUnifiedSlider');
  await mapTimeline.fill('0');
  await page.locator('#showLegends').focus();
  await page.keyboard.press('Home');
+ await page.waitForFunction(()=>document.querySelector('#mfUnifiedSlider').value==='0');
  const keyboardState=await page.evaluate(()=>{
-  const range=document.querySelector('#satTools input[aria-label="Navegação temporal UTC"]');
+  const range=document.querySelector('#mfUnifiedSlider');
   const p=document.querySelector('#satTools');
   return {value:range.value,max:range.max,disabled:range.disabled,
     rangeVisible:getComputedStyle(range).display,hostVisible:getComputedStyle(p).display,
@@ -315,6 +316,7 @@ try{
  });
  assert.equal(await mapTimeline.inputValue(),'0','Mapa Home deve selecionar a primeira imagem: '+JSON.stringify(keyboardState));
  await page.keyboard.press('ArrowRight');
+ await page.waitForFunction(()=>document.querySelector('#mfUnifiedSlider').value==='1');
  assert.equal(await mapTimeline.inputValue(),'1','Mapa com radar/Meteosat deve navegar pelo teclado sem cursor focado');
 
  // Sample every animation frame, including tile opacity and actual coverage.
