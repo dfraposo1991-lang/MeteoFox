@@ -1,4 +1,4 @@
-name: MeteoFox | Arquivo satélite 3h
+name: MeteoFox | Arquivo satélite 4h
 on:
   workflow_dispatch:
   push:
@@ -24,7 +24,7 @@ jobs:
       - run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add data/satellite_archive
+          git add data/satellite_archive_disk
           git diff --cached --quiet && exit 0
           git commit -m "Update rolling satellite archive"
           for attempt in 1 2 3; do
