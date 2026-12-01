@@ -1,5 +1,8 @@
 """Collect full-disk WMS snapshots; keep only valid images in a rolling UTC window."""
-import io,json,hashlib
+import io,json,hashlib,time,signal
+started=time.monotonic()
+def deadline(signum,frame): raise TimeoutError('total request deadline exceeded')
+signal.signal(signal.SIGALRM,deadline)
 from datetime import datetime,timezone,timedelta
 from pathlib import Path
 from urllib.parse import urlencode
@@ -16,16 +19,18 @@ result={"bbox":[-82,-82,82,82],"checked_utc":now.isoformat(),"layers":{}}
 for mode,layer,key in [("geo","mtg_fd:rgb_geocolour","times_utc"),("fog","mtg_fd:rgb_fog","fog_times_utc")]:
     folder=root/mode
     folder.mkdir(exist_ok=True)
-    for p in folder.glob("*.png"):
+    for p in folder.glob("*.jpg"):
         try:
             if dt(p.stem.replace("_",":"))<cutoff:p.unlink()
         except ValueError: continue
-    for stamp in sorted(source[key])[-25:]:
+    for stamp in sorted(source[key],reverse=True)[:25]:
         if not cutoff<=dt(stamp)<=now:continue
-        p=folder/(stamp.replace(":","_")+".png")
+        p=folder/(stamp.replace(":","_")+".jpg")
         if p.exists():continue
+        if time.monotonic()-started> (220 if mode=="geo" else 440): break
         try:
-            q=urlencode(dict(service="WMS",version="1.1.1",request="GetMap",layers=layer,styles="",format="image/png",transparent="true",srs="EPSG:4326",bbox=bbox,width=2048,height=2048,time=stamp,exceptions="application/vnd.ogc.se_xml"))
+            signal.alarm(40)
+            q=urlencode(dict(service="WMS",version="1.1.1",request="GetMap",layers=layer,styles="",format="image/jpeg",transparent="false",srs="EPSG:4326",bbox=bbox,width=2048,height=2048,time=stamp,exceptions="application/vnd.ogc.se_xml"))
             with urlopen(Request("https://view.eumetsat.int/geoserver/wms?"+q,headers={"User-Agent":"MeteoFox archive","Cache-Control":"no-cache"}),timeout=15) as r:
                 raw=r.read(64*1024*1024+1)
                 print(mode,stamp,"HTTP",r.status,"bytes",len(raw),"Content-Length",r.headers.get("Content-Length"),flush=True)
@@ -40,8 +45,9 @@ for mode,layer,key in [("geo","mtg_fd:rgb_geocolour","times_utc"),("fog","mtg_fd
                 for old in folder.glob("*.png"):
                     with Image.open(old) as prior:
                         if hashlib.sha256(prior.convert("RGBA").tobytes()).digest()==digest:raise ValueError("identical pixels")
-                rgba.save(p,format="PNG")
+                im.convert("RGB").save(p,format="JPEG",quality=90)
                 print(mode,stamp,"saved",flush=True)
         except Exception as e:print(mode,stamp,e,flush=True)
+        finally:signal.alarm(0)
     result["layers"][mode]=[{"time":p.stem.replace("_",":"),"path":str(p)} for p in sorted(folder.glob("*.png"))]
 (root/"manifest.json").write_text(json.dumps(result,indent=2))
