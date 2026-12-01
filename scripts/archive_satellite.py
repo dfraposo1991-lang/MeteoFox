@@ -11,13 +11,16 @@ from PIL import Image
 root=Path("data/satellite_archive_disk")
 root.mkdir(parents=True,exist_ok=True)
 now=datetime.now(timezone.utc)
-cutoff=now-timedelta(hours=4)
 source=json.loads(Path("data/satellite_times.json").read_text())
 bbox="-82,-82,82,82"
 def dt(s): return datetime.fromisoformat(s.replace("Z","+00:00"))
 result={"bbox":[-82,-82,82,82],"checked_utc":now.isoformat(),"layers":{}}
 for mode,layer,key in [("geo","mtg_fd:rgb_geocolour","times_utc"),("fog","mtg_fd:rgb_fog","fog_times_utc")]:
+    available=[dt(stamp) for stamp in source[key] if dt(stamp)<=now]
     folder=root/mode
+    existing=[dt(p.stem.replace("_",":")) for p in folder.glob("*.jpg")]
+    latest=max(available+existing,default=None)
+    cutoff=latest-timedelta(hours=4) if latest else now-timedelta(hours=4)
     folder.mkdir(exist_ok=True)
     for p in folder.glob("*.jpg"):
         try:
