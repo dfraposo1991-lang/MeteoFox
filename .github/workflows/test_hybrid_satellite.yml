@@ -1,0 +1,35 @@
+name: MeteoFox | Teste híbrido satélite
+on:
+  push:
+    branches: ['test/hybrid-satellite-4h']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --check meteofox_satelite.js
+      - run: |
+          node <<'JS'
+          const assert=require('node:assert/strict');
+          global.window={};
+          require('./meteofox_satelite.js');
+          const p=window.MeteoFoxSatellite.prototype;
+          const time=Date.now()-600000;
+          global.fetch=async()=>({ok:true,json:async()=>({bbox:[-82,-82,82,82],layers:{geo:[{time:new Date(time).toISOString(),path:'data/satellite_archive_disk/geo/2026-12-01T12_20_00Z.jpg'},{time:new Date(time).toISOString(),path:'data/satellite_archive_disk/fog/2026-12-01T12_20_00Z.jpg'}]}})});
+          (async()=>{
+            const frames=await p.archiveTimes.call({},'geo');
+            assert.equal(frames.size,1);
+            assert.match(frames.get(time),/\/geo\//);
+            const image={};
+            const layer={meteofoxMode:'geo',getTileUrl:()=> 'https://example.com/wms'};
+            const result=await p.satelliteTile.call({satMode:'geo',archiveFrames:frames,cachedTile:()=>({promise:Promise.resolve(image)})},layer,{},time);
+            assert.equal(result,image);
+            console.log('Manifest filtering and WMS priority passed');
+          })().catch(e=>{console.error(e);process.exitCode=1;});
+          JS
