@@ -1,0 +1,39 @@
+name: MeteoFox | Validar rajadas 90-93h
+on:
+  push:
+    paths: ['.github/workflows/test_ecmwf_gust_decode.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  decode:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - run: pip install ecmwf-opendata eccodes numpy
+      - run: |
+          python - <<'PY'
+          from ecmwf.opendata import Client
+          from eccodes import codes_grib_new_from_file,codes_get,codes_get_values,codes_release
+          import numpy as np
+          from datetime import datetime,timezone,timedelta
+          now=datetime.now(timezone.utc)
+          date=(now-timedelta(days=1)).strftime('%Y%m%d')
+          client=Client(source='ecmwf',model='ifs',resol='0p25')
+          for hour in (0,6,12,18):
+              for step,param in [(90,'10fg'),(93,'10fg3')]:
+                  path=f'gust-{hour}-{step}.grib2'
+                  client.retrieve(date=date,time=hour,stream='oper',type='fc',levtype='sfc',step=step,param=param,target=path)
+                  with open(path,'rb') as f:
+                      gid=codes_grib_new_from_file(f)
+                      assert gid is not None
+                      try:
+                          meta={k:codes_get(gid,k) for k in ('shortName','paramId','dataDate','dataTime','startStep','endStep','stepType','units','Ni','Nj')}
+                          v=codes_get_values(gid)
+                          assert meta['shortName']==param and meta['endStep']==step and meta['stepType']=='max'
+                          assert meta['dataDate']==int(date) and meta['dataTime']==hour*100
+                          assert np.isfinite(v).all() and v.min()>=0
+                          if step==93: assert meta['startStep']==90
+                          print(hour,step,meta,'range_kt',float(v.min()*1.9438444924406),float(v.max()*1.9438444924406),flush=True)
+                      finally: codes_release(gid)
+          PY
