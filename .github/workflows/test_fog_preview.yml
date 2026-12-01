@@ -1,0 +1,54 @@
+name: MeteoFox | Preview Fog e testes browser
+on:
+  push:
+    branches: ['test/hybrid-satellite-4h']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  preview:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Preparar cópia local do mapa
+        run: |
+          mkdir preview
+          cp mapa.html *.js preview/
+          if [ -d data ]; then mkdir -p preview/data; find data -maxdepth 1 -type f -exec cp {} preview/data/ \; ; fi
+          printf '@echo off\r\ncd /d "%%~dp0"\r\nstart "" http://localhost:8765/mapa.html\r\npy -m http.server 8765 --bind 127.0.0.1\r\n' > preview/ABRIR.cmd
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MeteoFox-Fog-preview
+          path: preview/
+          retention-days: 7
+      - run: npm install --no-save playwright
+      - run: npx playwright install --with-deps chromium
+      - name: Testar Canvas e isolamento VIS
+        run: |
+          node <<'JS'
+          const {chromium}=require('playwright');
+          const assert=require('node:assert/strict');
+          (async()=>{
+            const browser=await chromium.launch();
+            try {
+              for(const viewport of [{width:1280,height:800},{width:390,height:844}]){
+                const page=await browser.newPage({viewport});
+                await page.addScriptTag({path:'meteofox_satelite.js'});
+                const result=await page.evaluate(async()=>{
+                  const p=window.MeteoFoxSatellite.prototype;
+                  const image=document.createElement('canvas');image.width=image.height=2048;
+                  const ctx=image.getContext('2d');ctx.fillStyle='#ff0000';ctx.fillRect(0,0,2048,2048);
+                  window.L={point:(x,y)=>({x,y})};
+                  const time=Date.now()-600000;
+                  const layer={meteofoxMode:'fog',getTileUrl:()=> 'https://example.com/wms',getTileSize:()=>({x:512,y:512})};
+                  const self={satMode:'fog',archiveFrames:new Map([[time,'https://example.com/archive.jpg']]),cachedTile:url=>({promise:url.includes('archive')?Promise.resolve(image):Promise.reject(Error('WMS failure'))}),map:{unproject:p=>({lng:-20+p.x/512*10,lat:45-p.y/512*10})}};
+                  const out=await p.satelliteTile.call(self,layer,{x:0,y:0,z:3},time);
+                  let visRejected=false;try{await p.satelliteTile.call(self,{...layer,meteofoxMode:'geo'},{},time);}catch(e){visRejected=true;}
+                  return {pixel:[...out.getContext('2d').getImageData(256,256,1,1).data],fallback:layer.meteofoxArchiveUsed,visRejected};
+                });
+                assert.deepEqual(result.pixel,[255,0,0,255]);assert.equal(result.fallback,true);assert.equal(result.visRejected,true);
+                console.log(viewport,result);await page.close();
+              }
+            }finally{await browser.close();}
+          })().catch(e=>{console.error(e);process.exitCode=1;});
+          JS
