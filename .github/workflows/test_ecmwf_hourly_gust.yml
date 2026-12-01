@@ -1,0 +1,31 @@
+name: MeteoFox | Validar rajadas horárias
+on:
+  push:
+    paths: ['.github/workflows/test_ecmwf_hourly_gust.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - run: pip install ecmwf-opendata
+      - run: |
+          python - <<'PY'
+          from ecmwf.opendata import Client
+          from datetime import datetime,timezone,timedelta
+          from concurrent.futures import ThreadPoolExecutor
+          date=(datetime.now(timezone.utc)-timedelta(days=1)).strftime('%Y%m%d')
+          def check(task):
+              res,h,step=task
+              try:
+                  c=Client(source='ecmwf',model='ifs',resol=res)
+                  c.retrieve(date=date,time=h,stream='oper',type='fc',levtype='sfc',step=step,param='10fg',target=f'/tmp/gust-{res}-{h}-{step}.grib2')
+                  return (res,h,step,'OK')
+              except Exception as e:
+                  return (res,h,step,str(e))
+          tasks=[(r,h,s) for r in ('0p25','0p1') for h in (0,6,12,18) for s in ([7,8,9,52,53,54,88,89,90] if r=='0p25' else [7,8,9,52,53,54])]
+          with ThreadPoolExecutor(max_workers=4) as pool:
+              for row in pool.map(check,tasks): print('HOURLY',row,flush=True)
+          PY
