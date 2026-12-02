@@ -46,7 +46,15 @@ function validityDiagnostic(){
  const a=make("TAF LPOV 021701Z 0218/0318 07005KT","2026-12-02T17:01:00Z");
  const b=make("TAF LPPT 312300Z 0100/0124 07005KT","2026-12-31T23:00:00Z");
  const tests={future:tafValidity(a,Date.parse("2026-12-02T17:30:00Z")).status==="future",valid:tafValidity(a,Date.parse("2026-12-02T21:00:00Z")).status==="valid",expired:tafValidity(a,Date.parse("2026-12-03T18:00:00Z")).status==="expired",month_rollover:tafValidity(b,Date.parse("2027-01-01T12:00:00Z")).end_utc==="2027-01-02T00:00:00.000Z",nil:tafValidity({...a,nil:true},Date.now()).status==="nil",cancelled:tafValidity({...a,raw:a.raw+" CNL"},Date.now()).status==="cancelled"};
- return Response.json({phase:"taf-validity-test",tests,ok:Object.values(tests).every(Boolean)},{headers:{"Cache-Control":"no-store"}});
+ const now=Date.parse("2026-12-02T22:19:00Z");
+ const old={...a,station:"LPOV",kind:"TAF",nil:false};
+ const cnl={...old,raw:"TAF AMD LPOV 022148Z 0222/0318 CNL",issued_ms:Date.parse("2026-12-02T21:48:00Z"),amendment:true};
+ const newer={...old,raw:"TAF LPOV 022210Z 0222/0318 CAVOK",issued_ms:Date.parse("2026-12-02T22:10:00Z")};
+ tests.cancellation_supersedes_old=selectReport([old,cnl],"LPOV","TAF",now)===cnl;
+ tests.cancellation_wins_same_issue=selectReport([{...old,issued_ms:cnl.issued_ms},cnl],"LPOV","TAF",now)===cnl;
+ tests.newer_forecast_restores=selectReport([old,cnl,newer],"LPOV","TAF",now)===newer;
+ tests.cancelled_period=tafValidity(cnl,now).status==="cancelled"&&tafValidity(cnl,now).start_utc==="2026-12-02T22:00:00.000Z";
+ return Response.json({phase:"taf-validity-test",revision:2,tests,ok:Object.values(tests).every(Boolean)},{headers:{"Cache-Control":"no-store"}});
 }
 
 
@@ -222,7 +230,6 @@ async function collectBatches(onBatch=null) {
  }
  async function collect(...args) {
   const b=await fetchBatch(...args);
-  if(b.source==="OGIMET"&&b.product==="TAF"){b.diagnostic_only=true;return b;}
   if(onBatch)await onBatch(b,Date.now());
   return b;
  }
@@ -283,7 +290,7 @@ const SCHEMA = [
 const MILITARY = new Set(["LPLA","LPBJ","LPOV","LPMR","LPAR","LPST","LPMT"]);
 function selectReport(records,station,kind,now) {
  const eligible=records.filter(r=>r.station===station&&r.kind===kind&&r.issued_ms<=now&&r.issued_ms>=now-86400000&&!(kind==="METAR"&&MILITARY.has(station)&&new Date(r.issued_ms).getUTCMinutes()!==0));
- const rank=(a,b)=>b.issued_ms-a.issued_ms||Number(a.nil)-Number(b.nil)||Number(Boolean(b.correction))-Number(Boolean(a.correction))||Number(Boolean(b.amendment))-Number(Boolean(a.amendment));
+ const rank=(a,b)=>b.issued_ms-a.issued_ms||(kind==="TAF"?Number(/\bCNL\b/.test(b.raw||""))-Number(/\bCNL\b/.test(a.raw||"")):0)||Number(a.nil)-Number(b.nil)||Number(Boolean(b.correction))-Number(Boolean(a.correction))||Number(Boolean(b.amendment))-Number(Boolean(a.amendment));
  const byTime=new Map();
  for(const r of eligible.sort(rank))if(!byTime.has(r.issued_ms))byTime.set(r.issued_ms,r);
  const ordered=[...byTime.values()];
