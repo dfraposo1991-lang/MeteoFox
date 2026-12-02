@@ -1,5 +1,6 @@
 """Uncalibrated moisture visibility proxy and conditional LCL proxy; not operational aviation forecasts."""
 import json
+import time
 from pathlib import Path
 from datetime import datetime,timedelta
 from tempfile import TemporaryDirectory
@@ -59,7 +60,14 @@ def main():
                     path=Path(tmp)/"fields.grib2"
                     try:
                         path.unlink(missing_ok=True)
-                        client.retrieve(date=run.strftime("%Y%m%d"),time=run.hour,stream="oper",type="fc",levtype="sfc",step=step,param=list(params),target=str(path))
+                        for attempt in range(3 if region=="B" else 1):
+                            try:
+                                path.unlink(missing_ok=True)
+                                client.retrieve(date=run.strftime("%Y%m%d"),time=run.hour,stream="oper",type="fc",levtype="sfc",step=step,param=list(params),target=str(path))
+                                break
+                            except Exception:
+                                if attempt== (2 if region=="B" else 0): raise
+                                time.sleep(5*(attempt+1))
                         for p in params: fields[p]=read(path,run,step,p,bounds,h)
                     except Exception as exc:
                         print(region,step,params,repr(exc),flush=True)
