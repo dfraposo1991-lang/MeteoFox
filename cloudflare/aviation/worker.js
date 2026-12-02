@@ -126,6 +126,14 @@ async function controlledCollection(request,env) {
  return runCollection(env);
 }
 
+async function usageEndpoint(request,env){
+ const headers={"Cache-Control":"no-store"};
+ if(!env.COLLECTION_TEST_SECRET||request.headers.get("Authorization")!=="Bearer "+env.COLLECTION_TEST_SECRET)return Response.json({ok:false,error:"Unauthorized"},{status:401,headers});
+ await env.DB.prepare("CREATE TABLE IF NOT EXISTS aviation_daily_usage(day TEXT PRIMARY KEY,cycles INTEGER NOT NULL,rows_read INTEGER NOT NULL,rows_written INTEGER NOT NULL)").run();
+ const day=new Date().toISOString().slice(0,10);
+ const usage=await env.DB.prepare("SELECT * FROM aviation_daily_usage WHERE day=?").bind(day).first();
+ return Response.json({ok:true,day,usage:usage||{day,cycles:0,rows_read:0,rows_written:0},scope:"successful collection storage and cleanup only; excludes API reads, schema, locks and counter overhead",collection_enabled:env.AVIATION_AUTO_ENABLED==="true"},{headers});
+}
 async function runCollection(env) {
  const headers={"Cache-Control":"no-store"};
  const owner=crypto.randomUUID();
@@ -143,9 +151,13 @@ async function runCollection(env) {
    b.persisted_ms=Date.now()-start;
    b.available_utc=new Date().toISOString();
   });
-  await env.DB.batch([env.DB.prepare("DELETE FROM aviation_reports WHERE issued_ms<?").bind(now-86400000),env.DB.prepare("DELETE FROM aviation_source_checks WHERE checked_ms<?").bind(now-86400000)]);
+  const cleanup=await env.DB.batch([env.DB.prepare("DELETE FROM aviation_reports WHERE issued_ms<?").bind(now-86400000),env.DB.prepare("DELETE FROM aviation_source_checks WHERE checked_ms<?").bind(now-86400000)]);
+  const usage={rows_read:batches.reduce((n,b)=>n+(b.d1_rows_read||0),0)+cleanup.reduce((n,r)=>n+(r.meta?.rows_read||0),0),rows_written:batches.reduce((n,b)=>n+(b.d1_rows_written||0),0)+cleanup.reduce((n,r)=>n+(r.meta?.rows_written||0),0)};
+  const day=new Date(now).toISOString().slice(0,10);
+  await env.DB.prepare("CREATE TABLE IF NOT EXISTS aviation_daily_usage(day TEXT PRIMARY KEY,cycles INTEGER NOT NULL,rows_read INTEGER NOT NULL,rows_written INTEGER NOT NULL)").run();
+  await env.DB.prepare("INSERT INTO aviation_daily_usage VALUES(?,1,?,?) ON CONFLICT(day) DO UPDATE SET cycles=cycles+1,rows_read=rows_read+excluded.rows_read,rows_written=rows_written+excluded.rows_written").bind(day,usage.rows_read,usage.rows_written).run();
   const status=await (await operationalStatus(env)).json();
-  return Response.json({...status,phase:"controlled-collection",ok:batches.filter(b=>!b.diagnostic_only).every(b=>b.ok),database_written:true,checks:batches.map(({records,...b})=>({...b,stored_candidates:b.diagnostic_only?0:records.length}))},{headers});
+  return Response.json({...status,phase:"controlled-collection",ok:batches.filter(b=>!b.diagnostic_only).every(b=>b.ok),database_written:true,usage,checks:batches.map(({records,...b})=>({...b,stored_candidates:b.diagnostic_only?0:records.length}))},{headers});
  }catch(e){return Response.json({phase:"controlled-collection",ok:false,error:String(e.message||e).slice(0,200),database_written:"possibly partial"},{status:503,headers});}
  finally {if(locked)try{await env.DB.prepare("DELETE FROM aviation_collection_lock WHERE id=1 AND owner=?").bind(owner).run();}catch(e){console.error("Lock release failed",String(e));}}
 }
@@ -410,6 +422,7 @@ export default {
   if (["/api/aviation/latest","/api/aviation/history"].includes(url.pathname)) return aviationRead(request,env,url);
   if (url.pathname === "/test/collection-preview") return previewCollection(url);
   if (url.pathname === "/test/persistence") return persistenceDiagnostic(env);
+  if (url.pathname === "/test/usage") return usageEndpoint(request,env);
   if (url.pathname === "/test/operational-status") return operationalStatus(env);
   if (url.pathname === "/test/taf-validity") return validityDiagnostic();
   if (url.pathname === "/test/storage") return storageDiagnostic(env);
