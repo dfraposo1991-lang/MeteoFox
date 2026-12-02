@@ -117,9 +117,16 @@ def descarregar():
         destino = pasta_run / f"step_{passo:03d}_01.grib2"
         temp = destino.with_suffix(".part")
         try:
-            high.retrieve(date=ciclo.strftime("%Y%m%d"), time=ciclo.hour,
-                stream="oper", type="fc", levtype="sfc", step=passo,
-                param=PARAMETROS, target=str(temp))
+            for tentativa in range(3):
+                try:
+                    temp.unlink(missing_ok=True)
+                    high.retrieve(date=ciclo.strftime("%Y%m%d"), time=ciclo.hour,
+                        stream="oper", type="fc", levtype="sfc", step=passo,
+                        param=PARAMETROS, target=str(temp))
+                    break
+                except Exception:
+                    if tentativa == 2: raise
+                    time.sleep(5*(tentativa+1))
             if temp.stat().st_size < 100000:
                 raise RuntimeError("GRIB incompleto")
             temp.replace(destino)
