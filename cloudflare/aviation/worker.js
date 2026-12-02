@@ -1,4 +1,33 @@
 
+async function persistBatches(env,now,batches) {
+ const db=env.DB;
+ await db.batch(SCHEMA.map(sql=>db.prepare(sql)));
+ for(const b of batches) {
+  const records=b.records||[];
+  for(let i=0;i<records.length;i+=40) {
+   const statements=[];
+   for(const r of records.slice(i,i+40)) {
+    statements.push(db.prepare("INSERT INTO aviation_reports(station,kind,issued_ms,raw,nil,correction,amendment,first_seen_ms) VALUES(?,?,?,?,?,?,?,?) ON CONFLICT(station,kind,issued_ms,raw) DO NOTHING").bind(r.station,r.kind,r.issued_ms,r.raw,+r.nil,+r.correction,+r.amendment,now));
+    statements.push(db.prepare("INSERT INTO aviation_report_sources(report_id,source,first_seen_ms,last_seen_ms) SELECT id,?,?,? FROM aviation_reports WHERE station=? AND kind=? AND issued_ms=? AND raw=? ON CONFLICT(report_id,source) DO UPDATE SET last_seen_ms=MAX(last_seen_ms,excluded.last_seen_ms)").bind(b.source,now,now,r.station,r.kind,r.issued_ms,r.raw));
+   }
+   await db.batch(statements);
+  }
+  await db.prepare("INSERT INTO aviation_source_checks(source,product,checked_ms,success,http_status,elapsed_ms,report_count,error) VALUES(?,?,?,?,?,?,?,?)").bind(b.source,b.product,now,+Boolean(b.ok),b.status??null,b.elapsed_ms??null,records.length,b.error??null).run();
+ }
+ await db.batch([db.prepare("DELETE FROM aviation_reports WHERE issued_ms<?").bind(now-86400000),db.prepare("DELETE FROM aviation_source_checks WHERE checked_ms<?").bind(now-86400000)]);
+}
+async function operationalStatus(env) {
+ const now=Date.now();
+ try {
+  const [counts,checks]=await Promise.all([
+   env.DB.prepare("SELECT kind,COUNT(*) AS count FROM aviation_reports WHERE issued_ms>=? GROUP BY kind").bind(now-86400000).all(),
+   env.DB.prepare("SELECT source,product,MAX(checked_ms) AS last_check_ms,MAX(CASE WHEN success=1 THEN checked_ms END) AS last_success_ms FROM aviation_source_checks GROUP BY source,product").all()
+  ]);
+  return Response.json({phase:"operational-readiness",revision:1,collection_enabled:false,storage_counts:counts.results,source_checks:checks.results,utc:new Date(now).toISOString()},{headers:{"Cache-Control":"no-store"}});
+ }catch(e){return Response.json({phase:"operational-readiness",ok:false,error:String(e.message||e).slice(0,160)},{status:503,headers:{"Cache-Control":"no-store"}});}
+}
+
+
 async function persistenceDiagnostic(env) {
  const db=env.DB, run=crypto.randomUUID(), now=Date.now(), hour=3600000;
  const headers={"Cache-Control":"no-store"};
@@ -37,9 +66,7 @@ function normalizeReport(raw, fallback, source, now) {
  if(kind==="METAR"&&MILITARY.has(d.station)&&m!==0)return null;
  return {station:d.station,kind,issued_ms,raw:clean,nil:d.nil,correction:d.cor,amendment:d.amd,source};
 }
-async function previewCollection(url) {
- const key=new Request(url.origin+"/test/collection-preview-cache-v2");
- const cached=await caches.default.match(key);if(cached)return cached;
+async function collectBatches() {
  const now=Date.now(),ids=AIRPORTS.join(",");
  const fmt=d=>d.toISOString().slice(0,16).replace(/\D/g,"");
  const noaa=k=>"https://aviationweather.gov/api/data/"+k+"?"+new URLSearchParams({ids,format:"json",...(k==="metar"?{hours:"6"}:{})});
@@ -72,6 +99,12 @@ async function previewCollection(url) {
 
  return records.map(r=>({raw:r.text,kind:r.kind}));})
  ]);
+ return {now,batches};
+}
+async function previewCollection(url) {
+ const key=new Request(url.origin+"/test/collection-preview-cache-v2");
+ const cached=await caches.default.match(key);if(cached)return cached;
+ const {now,batches}=await collectBatches();
  const unique=new Map();
  for(const r of batches.flatMap(b=>b.records)){const k=JSON.stringify([r.station,r.kind,r.issued_ms,r.raw]);if(!unique.has(k))unique.set(k,{...r,sources:[]});const v=unique.get(k);if(!v.sources.includes(r.source))v.sources.push(r.source);}
  const records=[...unique.values()];
@@ -180,6 +213,7 @@ export default {
   if (request.method !== "GET") return new Response("Method not allowed", {status:405});
   if (url.pathname === "/test/collection-preview") return previewCollection(url);
   if (url.pathname === "/test/persistence") return persistenceDiagnostic(env);
+  if (url.pathname === "/test/operational-status") return operationalStatus(env);
   if (url.pathname === "/test/storage") return storageDiagnostic(env);
   if (url.pathname === "/test/sources") return sourcesDiagnostic(url);
   if (url.pathname === "/test/ipma") {
