@@ -74,27 +74,34 @@ def observation_data():
         raise RuntimeError('OGIMET sem METAR nem SPECI no período consultado')
     return metar,speci
 
-def update_aviation():
+def update_aviation(mode='aviation'):
     data=load('aviation.json')
     data.setdefault('metar',{});data.setdefault('speci',{});data.setdefault('taf',{})
     data['metar_source']='OGIMET getmetar'
     data['speci_source']='OGIMET getmetar'
     data['taf_source']='NOAA Aviation Weather Center'
     successes=0
-    try:
-        metar,speci=observation_data()
-        data['metar']=merge_records(data['metar'],metar,filter_hourly_nil=True)
-        data['speci']=merge_records(data['speci'],speci)
-        data['metar_checked_utc']=data['speci_checked_utc']=stamp()
-        successes+=1
-    except Exception as exc:print('Aviso OGIMET METAR/SPECI:',exc,file=sys.stderr)
-    try:
-        taf=server.taf_data()
-        if not taf:raise RuntimeError('NOAA devolveu lista TAF vazia')
-        data['taf']=merge_records(data['taf'],taf)
-        data['taf_checked_utc']=stamp()
-        successes+=1
-    except Exception as exc:print('Aviso NOAA TAF/AMD:',exc,file=sys.stderr)
+    if mode in ('aviation','metar'):
+        try:
+            metar,speci=observation_data()
+            before=(dict(data['metar']),dict(data['speci']))
+            data['metar']=merge_records(data['metar'],metar,filter_hourly_nil=True)
+            data['speci']=merge_records(data['speci'],speci)
+            data['speci']={s:r for s,r in data['speci'].items() if r.get('utc','') > data['metar'].get(s,{}).get('utc','')}
+            if before!=(data['metar'],data['speci']):
+                data['metar_checked_utc']=data['speci_checked_utc']=stamp()
+            successes+=1
+        except Exception as exc:print('Aviso OGIMET METAR/SPECI:',exc,file=sys.stderr)
+    if mode in ('aviation','taf'):
+        try:
+            taf=server.taf_data()
+            if not taf:raise RuntimeError('NOAA devolveu lista TAF vazia')
+            merged=merge_records(data['taf'],taf)
+            if merged!=data['taf']:
+                data['taf']=merged
+                data['taf_checked_utc']=stamp()
+            successes+=1
+        except Exception as exc:print('Aviso NOAA TAF/AMD:',exc,file=sys.stderr)
     # O TAF AMD está no próprio relatório atual, quando houver emenda.
     # Não mantemos separadamente um AMD já substituído por um TAF normal.
     save('aviation.json',data)
@@ -115,8 +122,8 @@ def update_synop():
 
 if __name__=='__main__':
     mode=sys.argv[1] if len(sys.argv)>1 else 'all'
-    if mode not in ('all','aviation','synop'): raise SystemExit('Modo inválido')
-    count=(update_aviation() if mode in ('all','aviation') else 0)+(update_synop() if mode in ('all','synop') else 0)
+    if mode not in ('all','aviation','synop','metar','taf'): raise SystemExit('Modo inválido')
+    count=(update_aviation('aviation' if mode=='all' else mode) if mode in ('all','aviation','metar','taf') else 0)+(update_synop() if mode in ('all','synop') else 0)
     if count==0:
         print('Nenhuma fonte disponível; últimos relatórios mantidos.')
         # Sem falhar deliberadamente o workflow quando não há novas mensagens.
