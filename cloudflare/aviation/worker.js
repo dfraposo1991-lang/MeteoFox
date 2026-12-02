@@ -1,4 +1,29 @@
 
+async function persistPriorityBatch(env,now,b) {
+ const db=env.DB;
+ const records=b.records||[];
+ const latest=new Map();
+ for(const r of records){
+  const k=r.station+":"+r.kind;
+  latest.set(k,Math.max(latest.get(k)??0,r.issued_ms));
+ }
+ const priority=records.filter(r=>r.issued_ms===latest.get(r.station+":"+r.kind));
+ const history=records.filter(r=>r.issued_ms!==latest.get(r.station+":"+r.kind));
+ async function store(rows){
+  if(!rows.length)return;
+  const payload=JSON.stringify(rows);
+  await db.batch([
+   db.prepare("INSERT INTO aviation_reports(station,kind,issued_ms,raw,nil,correction,amendment,first_seen_ms) SELECT json_extract(value,'$.station'),json_extract(value,'$.kind'),json_extract(value,'$.issued_ms'),json_extract(value,'$.raw'),json_extract(value,'$.nil'),json_extract(value,'$.correction'),json_extract(value,'$.amendment'),? FROM json_each(?) WHERE 1 ON CONFLICT(station,kind,issued_ms,raw) DO NOTHING").bind(now,payload),
+   db.prepare("INSERT INTO aviation_report_sources(report_id,source,first_seen_ms,last_seen_ms) SELECT r.id,?,?,? FROM json_each(?) j JOIN aviation_reports r ON r.station=json_extract(j.value,'$.station') AND r.kind=json_extract(j.value,'$.kind') AND r.issued_ms=json_extract(j.value,'$.issued_ms') AND r.raw=json_extract(j.value,'$.raw') WHERE 1 ON CONFLICT(report_id,source) DO UPDATE SET last_seen_ms=MAX(last_seen_ms,excluded.last_seen_ms)").bind(b.source,now,now,payload)
+  ]);
+ }
+ await store(priority);
+ b.priority_available_utc=new Date().toISOString();
+ b.priority_count=priority.length;
+ for(let i=0;i<history.length;i+=40)await store(history.slice(i,i+40));
+ await db.prepare("INSERT INTO aviation_source_checks(source,product,checked_ms,success,http_status,elapsed_ms,report_count,error) VALUES(?,?,?,?,?,?,?,?)").bind(b.source,b.product,now,+Boolean(b.ok),b.status??null,b.elapsed_ms??null,records.length,b.error??null).run();
+}
+
 function tafValidity(r,now) {
  if(!r)return null;
  const m=r.raw.match(/\b\d{6}Z\s+(\d{2})(\d{2})\/(\d{2})(\d{2})\b/);
@@ -88,8 +113,14 @@ async function controlledCollection(request,env) {
  if(!env.COLLECTION_TEST_SECRET)return Response.json({ok:false,error:"Manual collection not configured"},{status:503,headers});
  if(request.headers.get("Authorization")!=="Bearer "+env.COLLECTION_TEST_SECRET)return Response.json({ok:false,error:"Unauthorized"},{status:401,headers});
  try {
-  const {now,batches}=await collectBatches();
-  await persistBatches(env,now,batches);
+  await env.DB.batch(SCHEMA.map(sql=>env.DB.prepare(sql)));
+  const {now,batches}=await collectBatches(async(b,seen)=>{
+   const start=Date.now();
+   await persistPriorityBatch(env,seen,b);
+   b.persisted_ms=Date.now()-start;
+   b.available_utc=new Date().toISOString();
+  });
+  await env.DB.batch([env.DB.prepare("DELETE FROM aviation_reports WHERE issued_ms<?").bind(now-86400000),env.DB.prepare("DELETE FROM aviation_source_checks WHERE checked_ms<?").bind(now-86400000)]);
   const status=await (await operationalStatus(env)).json();
   return Response.json({...status,phase:"controlled-collection",ok:batches.every(b=>b.ok),database_written:true,checks:batches.map(({records,...b})=>({...b,stored_candidates:records.length}))},{headers});
  }catch(e){return Response.json({phase:"controlled-collection",ok:false,error:String(e.message||e).slice(0,200),database_written:"possibly partial"},{status:503,headers});}
@@ -163,11 +194,11 @@ function normalizeReport(raw, fallback, source, now) {
  if(kind==="METAR"&&MILITARY.has(d.station)&&m!==0)return null;
  return {station:d.station,kind,issued_ms,raw:clean,nil:d.nil,correction:d.cor,amendment:d.amd,source};
 }
-async function collectBatches() {
+async function collectBatches(onBatch=null) {
  const now=Date.now(),ids=AIRPORTS.join(",");
  const fmt=d=>d.toISOString().slice(0,16).replace(/\D/g,"");
  const noaa=k=>"https://aviationweather.gov/api/data/"+k+"?"+new URLSearchParams({ids,format:"json",...(k==="metar"?{hours:"6"}:{})});
- async function collect(source,product,address,options,parse) {
+ async function fetchBatch(source,product,address,options,parse) {
   const start=Date.now();
   try {
    const res=await fetch(address,{...options,signal:AbortSignal.timeout(20000)});
@@ -176,6 +207,11 @@ async function collectBatches() {
    const records=input.map(x=>normalizeReport(x.raw,x.kind,source,now)).filter(Boolean);
    return {source,product,status:res.status,ok:records.length>0,received:input.length,accepted:records.length,rejected:input.length-records.length,decoded_label_count:input.filter(x=>/View\s*Decoded/i.test(String(x.raw))).length,elapsed_ms:Date.now()-start,records};
   }catch(e){return {source,product,ok:false,error:String(e.message||e).slice(0,160),records:[]};}
+ }
+ async function collect(...args) {
+  const b=await fetchBatch(...args);
+  if(onBatch)await onBatch(b,Date.now());
+  return b;
  }
  const batches=await Promise.all([
  collect("NOAA","METAR",noaa("metar"),{},b=>JSON.parse(b).map(x=>({raw:x.rawOb,kind:"metar"}))),
