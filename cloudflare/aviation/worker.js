@@ -215,8 +215,9 @@ async function collectBatches(onBatch=null) {
    const input=await parse(await res.text());
    const rejection_reasons={};
    const missing_issue_samples=[];
-   const records=input.map(x=>normalizeReport(x.raw,x.kind,source,now,reason=>{rejection_reasons[reason]=(rejection_reasons[reason]||0)+1;if(reason==="missing_issue"&&source==="OGIMET"&&missing_issue_samples.length<20)missing_issue_samples.push({raw:String(x.raw||"").slice(0,500),csv_station:x.csv_station||null,csv_time_fields:x.csv_time_fields||null});},x)).filter(Boolean);
-   return {source,product,status:res.status,ok:records.length>0,received:input.length,accepted:records.length,rejected:input.length-records.length,rejection_reasons,missing_issue_samples,csv_nil_recovered:records.filter(r=>r.csv_time_used).length,decoded_label_count:input.filter(x=>/View\s*Decoded/i.test(String(x.raw))).length,elapsed_ms:Date.now()-start,records};
+   const temporal_rejection_samples=[];
+   const records=input.map(x=>normalizeReport(x.raw,x.kind,source,now,reason=>{rejection_reasons[reason]=(rejection_reasons[reason]||0)+1;if(reason==="outside_24h_or_future"&&temporal_rejection_samples.length<20){const d=inspect(cleanBulletin(x.raw),x.kind);temporal_rejection_samples.push({station:d?.station||null,issue:d?.issue||null,kind:d?.kind||null,raw:source==="IPMA"?String(x.raw||"").slice(0,500):null,collection_utc:new Date(now).toISOString()});}if(reason==="missing_issue"&&source==="OGIMET"&&missing_issue_samples.length<20)missing_issue_samples.push({raw:String(x.raw||"").slice(0,500),csv_station:x.csv_station||null,csv_time_fields:x.csv_time_fields||null});},x)).filter(Boolean);
+   return {source,product,status:res.status,ok:records.length>0,received:input.length,accepted:records.length,rejected:input.length-records.length,rejection_reasons,missing_issue_samples,temporal_rejection_samples,csv_nil_recovered:records.filter(r=>r.csv_time_used).length,decoded_label_count:input.filter(x=>/View\s*Decoded/i.test(String(x.raw))).length,elapsed_ms:Date.now()-start,records};
   }catch(e){return {source,product,ok:false,error:String(e.message||e).slice(0,160),records:[]};}
  }
  async function collect(...args) {
@@ -253,7 +254,7 @@ async function previewCollection(url) {
  for(const r of batches.flatMap(b=>b.records)){const k=JSON.stringify([r.station,r.kind,r.issued_ms,r.raw]);if(!unique.has(k))unique.set(k,{...r,sources:[]});const v=unique.get(k);if(!v.sources.includes(r.source))v.sources.push(r.source);}
  const records=[...unique.values()];
  const selected=AIRPORTS.map(station=>({station,...Object.fromEntries(["METAR","SPECI","TAF"].map(kind=>{const r=selectReport(records,station,kind,now);return [kind,r?{utc:new Date(r.issued_ms).toISOString(),nil:r.nil,cor:r.correction,amd:r.amendment,sources:r.sources}:null];}))}));
- const result={phase:"collection-preview",revision:2,utc:new Date(now).toISOString(),collection_enabled:false,database_written:false,unique_reports:records.length,duplicates:batches.reduce((n,b)=>n+b.records.length,0)-records.length,checks:batches.map(({records,missing_issue_samples,...b})=>({...b,kinds:Object.fromEntries(["METAR","SPECI","TAF"].map(k=>[k,records.filter(r=>r.kind===k).length]))})),selected};
+ const result={phase:"collection-preview",revision:2,utc:new Date(now).toISOString(),collection_enabled:false,database_written:false,unique_reports:records.length,duplicates:batches.reduce((n,b)=>n+b.records.length,0)-records.length,checks:batches.map(({records,missing_issue_samples,temporal_rejection_samples,...b})=>({...b,kinds:Object.fromEntries(["METAR","SPECI","TAF"].map(k=>[k,records.filter(r=>r.kind===k).length]))})),selected};
  const response=Response.json(result,{headers:{"Cache-Control":"no-store"}});
  const cacheResponse=Response.json(result,{headers:{"Cache-Control":"public,max-age=300"}});
  await caches.default.put(key,cacheResponse);return response;
