@@ -1,4 +1,33 @@
 
+async function aviationRead(request,env,url) {
+ const headers={"Cache-Control":"no-store"};
+ const reply=(data,status=200)=>Response.json(data,{status,headers});
+ if(!env.COLLECTION_TEST_SECRET)return reply({ok:false,error:"Not configured"},503);
+ if(request.headers.get("Authorization")!=="Bearer "+env.COLLECTION_TEST_SECRET)return reply({ok:false,error:"Unauthorized"},401);
+ const now=Date.now(),cutoff=now-86400000;
+ const station=(url.searchParams.get("station")||"").trim().toUpperCase();
+ if(station&&!AIRPORTS.includes(station))return reply({ok:false,error:"Unknown station"},400);
+ if(url.pathname==="/api/aviation/history"&&!station)return reply({ok:false,error:"Station required"},400);
+ try {
+  const query="SELECT r.*, (SELECT json_group_array(json_object('source',s.source,'first_seen_ms',s.first_seen_ms,'last_seen_ms',s.last_seen_ms)) FROM aviation_report_sources s WHERE s.report_id=r.id) AS provenance FROM aviation_reports r WHERE r.issued_ms BETWEEN ? AND ?"+(station?" AND r.station=?":"")+" ORDER BY r.issued_ms DESC,r.id DESC";
+  const result=await env.DB.prepare(query).bind(...(station?[cutoff,now,station]:[cutoff,now])).all();
+  const records=result.results.map(r=>({...r,provenance:JSON.parse(r.provenance||"[]")}));
+  const iso=n=>n==null?null:new Date(n).toISOString();
+  const format=r=>r?{station:r.station,kind:r.kind,raw:r.raw,issued_utc:iso(r.issued_ms),first_seen_utc:iso(r.first_seen_ms),nil:!!r.nil,correction:!!r.correction,amendment:!!r.amendment,sources:r.provenance.map(s=>({source:s.source,first_seen_utc:iso(s.first_seen_ms),last_seen_utc:iso(s.last_seen_ms)}))}:null;
+  const checks=await env.DB.prepare("SELECT c.*,(SELECT MAX(s.checked_ms) FROM aviation_source_checks s WHERE s.source=c.source AND s.product=c.product AND s.success=1) AS last_success_ms FROM aviation_source_checks c WHERE c.id=(SELECT x.id FROM aviation_source_checks x WHERE x.source=c.source AND x.product=c.product ORDER BY x.checked_ms DESC,x.id DESC LIMIT 1) ORDER BY c.source,c.product").all();
+  const source_checks=checks.results.map(c=>({source:c.source,product:c.product,last_check_utc:iso(c.checked_ms),last_success_utc:iso(c.last_success_ms),success:!!c.success,http_status:c.http_status,elapsed_ms:c.elapsed_ms,report_count:c.report_count,error:c.error}));
+  const base={ok:true,revision:1,utc:iso(now),window_hours:24,source_checks};
+  if(url.pathname==="/api/aviation/history")return reply({...base,station,count:records.length,reports:records.map(format)});
+  const stations=(station?[station]:AIRPORTS).map(station=>{
+   const metar=selectReport(records,station,"METAR",now),speci=selectReport(records,station,"SPECI",now),taf=selectReport(records,station,"TAF",now);
+   const observation=speci&&(!metar||speci.issued_ms>metar.issued_ms)?speci:metar;
+   return {station,metar:format(metar),speci:format(speci),taf:format(taf),observation:format(observation)};
+  });
+  return reply({...base,stations});
+ }catch(e){return reply({ok:false,error:String(e.message||e).slice(0,160)},503);}
+}
+
+
 async function controlledCollection(request,env) {
  const headers={"Cache-Control":"no-store"};
  if(!env.COLLECTION_TEST_SECRET)return Response.json({ok:false,error:"Manual collection not configured"},{status:503,headers});
@@ -225,6 +254,7 @@ export default {
   const url = new URL(request.url);
   if (url.pathname === "/test/collect" && request.method === "POST") return controlledCollection(request,env);
   if (request.method !== "GET") return new Response("Method not allowed", {status:405});
+  if (["/api/aviation/latest","/api/aviation/history"].includes(url.pathname)) return aviationRead(request,env,url);
   if (url.pathname === "/test/collection-preview") return previewCollection(url);
   if (url.pathname === "/test/persistence") return persistenceDiagnostic(env);
   if (url.pathname === "/test/operational-status") return operationalStatus(env);
