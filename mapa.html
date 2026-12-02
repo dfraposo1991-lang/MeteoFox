@@ -339,6 +339,12 @@ function mfMetarAge(item){
  const nil=/\bNIL\s*=?$/.test(raw.trim());
  return '<span style="font-weight:600;color:'+(old||nil?'#b45309':'inherit')+'">'+(nil?'NIL · ':old?'Desatualizado · ':'')+Math.floor(mins/60)+'h '+String(mins%60).padStart(2,'0')+'min</span>';
 }
+function mfCheckSummary(d){
+ const hm=v=>{const t=new Date(v||'');return Number.isFinite(t.getTime())?t.toISOString().slice(11,16)+' UTC ('+t.toISOString().slice(0,10)+')':'sem registo'};
+ const part=(kind)=>{const a=d?.[kind+'_attempt_utc'],ok=d?.[kind+'_checked_utc'];return (kind==='metar'?'METAR/SPECI':'TAF/AMD')+': '+hm(ok)+(a&&a!==ok?' · tentativa '+hm(a):'')};
+ const status=d?.metar_sources_status;
+ return part('metar')+' | '+part('taf')+(status?' | '+Object.entries(status).map(([k,v])=>k+': '+(v.ok?'dados recebidos':'sem dados / falha')).join(' · '):'')+(d?.taf_source_ok===false?' | TAF: sem dados / falha':'');
+}
 function reportBlock(label,item){
  if(!item?.raw?.trim())return '';
  return '<section class="aviation-map-report"><p><b>'+safe(label)+'</b> · '+safe(aviationDateUTC(item.utc))+
@@ -370,7 +376,7 @@ function paintMarkers(){
    return '<div class="popup"><h3>'+safe(a.id)+' · '+safe(a.name)+'</h3>'+
      '<div><span class="cat" style="border-left:5px solid '+c.color+'">'+safe(c.code)+'</span> <span class="cat">'+safe(c.flight)+'</span></div>'+
      (!m?.raw?'<p>Sem METAR disponível</p>':'')+
-     reportBlock('METAR',m)+(s?.raw?reportBlock('SPECI',s):'')+reportBlock(/\bAMD\b/.test(t?.raw||'')?'TAF AMD':'TAF',t)+
+     reportBlock('METAR',m)+(data?.metar_nil?.[a.id]&&data.metar_nil[a.id].utc>m?.utc?'<p style="color:#b45309">NIL recebido: '+safe(aviationDateUTC(data.metar_nil[a.id].utc))+' · último METAR válido preservado</p>':'')+(s?.raw?reportBlock('SPECI',s):'')+reportBlock(/\bAMD\b/.test(t?.raw||'')?'TAF AMD':'TAF',t)+
      (!m?.raw&&!t?.raw?'<p>Sem boletins disponíveis.</p>':'')+'</div>';
   },{maxWidth:960});n++;
  }
@@ -393,7 +399,7 @@ async function refresh(){
    }
   }
   data=v;paintMarkers();
-  $('source').textContent='Dados MeteoFox · '+aviationDateUTC(v.metar_checked_utc||v.taf_checked_utc||v.checked_utc);
+  $('source').textContent=mfCheckSummary(v);
  }catch(err){$('count').textContent='Sem dados novos · marcadores mantidos';$('source').textContent='Falha na consulta: '+err.message;}
 }
 function initialize(){
