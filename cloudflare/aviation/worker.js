@@ -183,15 +183,15 @@ async function persistenceDiagnostic(env) {
 }
 
 
-function normalizeReport(raw, fallback, source, now) {
+function normalizeReport(raw, fallback, source, now, reject=()=>{}) {
  const clean=cleanBulletin(raw);
- const d=inspect(clean,fallback);if(!d||/View Decoded/i.test(clean))return null;
+ const d=inspect(clean,fallback);if(!d||/View Decoded/i.test(clean)){reject(!d?(!AIRPORTS.some(s=>clean.toUpperCase().split(/\s+/).includes(s))?"station_not_configured":"missing_issue"):"html_residue");return null;}
  const day=+d.issue.slice(0,2),h=+d.issue.slice(2,4),m=+d.issue.slice(4,6),date=new Date(now);
- if(h>23||m>59)return null;
+ if(h>23||m>59){reject("invalid_issue_time");return null;}
  const issued_ms=Math.max(...[-1,0,1].map(o=>new Date(Date.UTC(date.getUTCFullYear(),date.getUTCMonth()+o,day,h,m))).filter(x=>x.getUTCDate()===day&&+x<=now).map(Number));
- if(!Number.isFinite(issued_ms)||issued_ms<now-86400000)return null;
+ if(!Number.isFinite(issued_ms)||issued_ms<now-86400000){reject("outside_24h_or_future");return null;}
  const kind=d.kind==="taf"?"TAF":d.speci?"SPECI":"METAR";
- if(kind==="METAR"&&MILITARY.has(d.station)&&m!==0)return null;
+ if(kind==="METAR"&&MILITARY.has(d.station)&&m!==0){reject("military_off_hour_metar");return null;}
  return {station:d.station,kind,issued_ms,raw:clean,nil:d.nil,correction:d.cor,amendment:d.amd,source};
 }
 async function collectBatches(onBatch=null) {
@@ -204,8 +204,9 @@ async function collectBatches(onBatch=null) {
    const res=await fetch(address,{...options,signal:AbortSignal.timeout(20000)});
    if(!res.ok||res.status===204)return {source,product,status:res.status,ok:false,records:[],elapsed_ms:Date.now()-start};
    const input=await parse(await res.text());
-   const records=input.map(x=>normalizeReport(x.raw,x.kind,source,now)).filter(Boolean);
-   return {source,product,status:res.status,ok:records.length>0,received:input.length,accepted:records.length,rejected:input.length-records.length,decoded_label_count:input.filter(x=>/View\s*Decoded/i.test(String(x.raw))).length,elapsed_ms:Date.now()-start,records};
+   const rejection_reasons={};
+   const records=input.map(x=>normalizeReport(x.raw,x.kind,source,now,reason=>{rejection_reasons[reason]=(rejection_reasons[reason]||0)+1;})).filter(Boolean);
+   return {source,product,status:res.status,ok:records.length>0,received:input.length,accepted:records.length,rejected:input.length-records.length,rejection_reasons,decoded_label_count:input.filter(x=>/View\s*Decoded/i.test(String(x.raw))).length,elapsed_ms:Date.now()-start,records};
   }catch(e){return {source,product,ok:false,error:String(e.message||e).slice(0,160),records:[]};}
  }
  async function collect(...args) {
