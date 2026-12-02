@@ -590,6 +590,12 @@ function mfMetarAge(item){
  const nil=/\bNIL\s*=?$/.test(raw.trim());
  return '<span style="font-weight:600;color:'+(old||nil?'#b45309':'inherit')+'">'+(nil?'NIL · ':old?'Desatualizado · ':'')+Math.floor(mins/60)+'h '+String(mins%60).padStart(2,'0')+'min</span>';
 }
+function mfCheckSummary(d){
+ const hm=v=>{const t=new Date(v||'');return Number.isFinite(t.getTime())?t.toISOString().slice(11,16)+' UTC ('+t.toISOString().slice(0,10)+')':'sem registo'};
+ const part=(kind)=>{const a=d?.[kind+'_attempt_utc'],ok=d?.[kind+'_checked_utc'];return (kind==='metar'?'METAR/SPECI':'TAF/AMD')+': '+hm(ok)+(a&&a!==ok?' · tentativa '+hm(a):'')};
+ const status=d?.metar_sources_status;
+ return part('metar')+' | '+part('taf')+(status?' | '+Object.entries(status).map(([k,v])=>k+': '+(v.ok?'dados recebidos':'sem dados / falha')).join(' · '):'')+(d?.taf_source_ok===false?' | TAF: sem dados / falha':'');
+}
 function aviationAge(item,kind){
  if(kind==='METAR'||kind==='SPECI')return mfMetarAge(item)||'<span class="aviation-age unknown">Hora não verificável</span>';
  if(!item?.utc)return '<span class="aviation-age unknown">Hora não indicada</span>';
@@ -692,7 +698,7 @@ async function loadAerodromes(force=false){
      const d=await fetchMeteoFoxData('aviation');
      aviationData=d;
      renderAviationMap();
-     $('aviationStatus').textContent='Consulta concluída · '+aviationDateUTC(d.checked_utc||d.metar_updated_utc||d.taf_updated_utc||'');
+     $('aviationStatus').textContent=mfCheckSummary(d);
      aviationRender();
      renderAviationMap();
    }catch(e){
