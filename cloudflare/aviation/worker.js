@@ -123,7 +123,19 @@ async function controlledCollection(request,env) {
  const headers={"Cache-Control":"no-store"};
  if(!env.COLLECTION_TEST_SECRET)return Response.json({ok:false,error:"Manual collection not configured"},{status:503,headers});
  if(request.headers.get("Authorization")!=="Bearer "+env.COLLECTION_TEST_SECRET)return Response.json({ok:false,error:"Unauthorized"},{status:401,headers});
+ return runCollection(env);
+}
+
+async function runCollection(env) {
+ const headers={"Cache-Control":"no-store"};
+ const owner=crypto.randomUUID();
+ let locked=false;
  try {
+  await env.DB.prepare("CREATE TABLE IF NOT EXISTS aviation_collection_lock (id INTEGER PRIMARY KEY CHECK(id=1),owner TEXT NOT NULL,expires_ms INTEGER NOT NULL)").run();
+  const nowLock=Date.now();
+  const acquired=await env.DB.prepare("INSERT INTO aviation_collection_lock(id,owner,expires_ms) VALUES(1,?,?) ON CONFLICT(id) DO UPDATE SET owner=excluded.owner,expires_ms=excluded.expires_ms WHERE aviation_collection_lock.expires_ms<=?").bind(owner,nowLock+240000,nowLock).run();
+  locked=acquired.meta?.changes===1;
+  if(!locked)return Response.json({ok:false,skipped:true,reason:"Collection already running"},{status:409,headers});
   await env.DB.batch(SCHEMA.map(sql=>env.DB.prepare(sql)));
   const {now,batches}=await collectBatches(async(b,seen)=>{
    const start=Date.now();
@@ -135,6 +147,7 @@ async function controlledCollection(request,env) {
   const status=await (await operationalStatus(env)).json();
   return Response.json({...status,phase:"controlled-collection",ok:batches.filter(b=>!b.diagnostic_only).every(b=>b.ok),database_written:true,checks:batches.map(({records,...b})=>({...b,stored_candidates:b.diagnostic_only?0:records.length}))},{headers});
  }catch(e){return Response.json({phase:"controlled-collection",ok:false,error:String(e.message||e).slice(0,200),database_written:"possibly partial"},{status:503,headers});}
+ finally {if(locked)try{await env.DB.prepare("DELETE FROM aviation_collection_lock WHERE id=1 AND owner=?").bind(owner).run();}catch(e){console.error("Lock release failed",String(e));}}
 }
 
 
@@ -385,6 +398,10 @@ async function sourcesDiagnostic(url) {
 }
 
 export default {
+ async scheduled(controller,env,ctx){
+  if(env.AVIATION_AUTO_ENABLED!=="true")return;
+  ctx.waitUntil(runCollection(env).then(async response=>{console.log("aviation scheduled collection",response.status);if(!response.ok&&response.status!==409)throw Error("Scheduled collection failed: "+response.status);}));
+ },
  async fetch(request, env) {
   const url = new URL(request.url);
   if (url.pathname === "/test/repair" && request.method === "POST") return repairEndpoint(request,env);
