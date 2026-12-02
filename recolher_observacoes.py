@@ -119,7 +119,7 @@ def update_aviation(mode='aviation'):
         data['taf_attempt_utc']=stamp()
         data['taf_source_ok']=False
         try:
-            url='https://aviationweather.gov/api/data/taf?'+server.urlencode({'ids':','.join(server.AIRPORTS),'format':'json','hours':24})
+            url='https://aviationweather.gov/api/data/taf?'+server.urlencode({'ids':','.join(server.AIRPORTS),'format':'json'})
             rows=json.loads(server.fetch(url))
             for r in rows:
                 if r.get('icaoId') in server.AIRPORTS and r.get('rawTAF') and r.get('issueTime'):add(r['icaoId'],'taf',{'raw':r['rawTAF'],'utc':r['issueTime']})
