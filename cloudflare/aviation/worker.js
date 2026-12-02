@@ -296,6 +296,11 @@ function selectReport(records,station,kind,now) {
  const ordered=[...byTime.values()];
  const latest=ordered[0];if(!latest)return null;
  if(kind!=="METAR"||!latest.nil)return latest;
+ const taf=selectReport(records,station,"TAF",now);
+ if(taf&&/\bAMD\b/.test(taf.raw||"")&&/\bCNL\b/.test(taf.raw||"")&&latest.issued_ms>taf.issued_ms){
+  const period=tafValidity(taf,now);
+  if(period?.end_utc&&latest.issued_ms<Date.parse(period.end_utc))return latest;
+ }
  const cadence=(MILITARY.has(station)?60:30)*60000;
  let first=latest.issued_ms;
  for(const r of ordered.slice(1)){if(!r.nil||first-r.issued_ms!==cadence)break;first=r.issued_ms;}
@@ -309,7 +314,14 @@ async function storageDiagnostic(env) {
   const now=Date.UTC(2026,11,2,20,0),h=3600000;
   const make=(offset,nil,extra={})=>({station:"LPOV",kind:"METAR",issued_ms:now+offset*h,nil,...extra});
   const valid=make(-3,false),n1=make(-2,true),n2=make(-1,true),n3=make(0,true);
+  const cancel={station:"LPOV",kind:"TAF",issued_ms:now-1800000,raw:"TAF AMD LPOV 021930Z 0220/0318 CNL",amendment:true,nil:false};
+  const renewed={...cancel,issued_ms:now-600000,raw:"TAF LPOV 021950Z 0220/0318 CAVOK",amendment:false};
   const tests={
+   nil_immediate_after_cnl:selectReport([valid,n3,cancel],"LPOV","METAR",now)===n3,
+   cnl_alone_preserves_metar:selectReport([valid,cancel],"LPOV","METAR",now)===valid,
+   new_taf_restores_nil_wait:selectReport([valid,n3,cancel,renewed],"LPOV","METAR",now)===valid,
+   valid_metar_after_cnl:selectReport([valid,n3,cancel,make(0,false)],"LPOV","METAR",now)?.nil===false,
+   nil_before_cnl_waits:selectReport([valid,n2,cancel],"LPOV","METAR",now)===valid,
    preserve_valid_before_two_hours:selectReport([valid,n1,n2],"LPOV","METAR",now)===valid,
    nil_after_two_hours:selectReport([valid,n1,n2,n3],"LPOV","METAR",now)===n3,
    valid_over_same_time_nil:selectReport([n3,make(0,false)],"LPOV","METAR",now)?.nil===false,
