@@ -90,6 +90,33 @@ async function repairEndpoint(request,env) {
 }
 
 
+// Private cache pilot: collection and existing API remain unchanged.
+async function cachedLatestPilot(request,env,url) {
+ const headers={"Cache-Control":"no-store"};
+ if(!env.COLLECTION_TEST_SECRET||request.headers.get("Authorization")!=="Bearer "+env.COLLECTION_TEST_SECRET)
+  return Response.json({ok:false,error:"Unauthorized"},{status:401,headers});
+ if(url.search)return Response.json({ok:false,error:"Pilot returns all stations; no query parameters accepted"},{status:400,headers});
+ const key=new Request(url.origin+"/__internal/aviation-latest-pilot-v1");
+ const respond=(body,state)=>new Response(body,{headers:{...headers,"Content-Type":"application/json","X-MeteoFox-Cache":state}});
+ try {
+  const hit=await caches.default.match(key);
+  if(hit){
+   const data=await hit.json(),age=Date.now()-Date.parse(data.utc);
+   if(data.ok===true&&Array.isArray(data.stations)&&data.stations.length===AIRPORTS.length&&age>=0&&age<30000)
+    return respond(JSON.stringify(data),"HIT");
+  }
+ }catch(e){console.warn("Aviation cache read failed");}
+ const fresh=await aviationRead(request,env,new URL("/api/aviation/latest",url.origin));
+ if(!fresh.ok)return fresh;
+ const data=await fresh.json();
+ if(data.ok!==true||!Array.isArray(data.stations)||data.stations.length!==AIRPORTS.length)
+  return Response.json({ok:false,error:"Invalid snapshot"},{status:503,headers});
+ const body=JSON.stringify(data);
+ try {await caches.default.put(key,new Response(body,{headers:{"Content-Type":"application/json","Cache-Control":"public,max-age=30"}}));}
+ catch(e){console.warn("Aviation cache write failed");}
+ return respond(body,"MISS");
+}
+
 async function aviationRead(request,env,url) {
  const headers={"Cache-Control":"no-store"};
  const reply=(data,status=200)=>Response.json(data,{status,headers});
@@ -419,6 +446,7 @@ export default {
   if (url.pathname === "/test/repair" && request.method === "POST") return repairEndpoint(request,env);
   if (url.pathname === "/test/collect" && request.method === "POST") return controlledCollection(request,env);
   if (request.method !== "GET") return new Response("Method not allowed", {status:405});
+  if (url.pathname === "/test/cache-latest") return cachedLatestPilot(request,env,url);
   if (["/api/aviation/latest","/api/aviation/history"].includes(url.pathname)) return aviationRead(request,env,url);
   if (url.pathname === "/test/collection-preview") return previewCollection(url);
   if (url.pathname === "/test/persistence") return persistenceDiagnostic(env);
