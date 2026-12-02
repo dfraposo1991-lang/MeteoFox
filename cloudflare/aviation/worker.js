@@ -3,14 +3,14 @@ export default {
   const url = new URL(request.url);
   if (request.method !== "GET") return new Response("Method not allowed", {status:405});
   if (url.pathname === "/test/ipma") {
-   const key = new Request(url.origin + "/test/ipma?v=2");
+   const key = new Request(url.origin + "/test/ipma?v=3");
    const cached = await caches.default.match(key);
    if (cached) return cached;
    const start = Date.now();
    try {
     const upstream = await fetch("https://brief-ng.ipma.pt/pages/query/opmet_query.php?hash_link=%23showColourMetars", {
      method:"POST", headers:{"Content-Type":"application/x-www-form-urlencoded","Accept":"text/html"},
-     body:new URLSearchParams({icaos:"lppr lpov lpmr lppt lpmt lpst lpar lpbj lpfr",type:"",colour:"true",_page_hash:"showColourMetars"}).toString(),
+     body:new URLSearchParams({icaos:"lpfr lppt lpar lpst lpcs lpmt lpbj lppr lpov lpmr lpla lpma lpps lppd lphr lpfl lppi lpsj lpgr lpcr lpaz",type:"",colour:"true",_page_hash:"showColourMetars"}).toString(),
      redirect:"manual", signal:AbortSignal.timeout(15000)
     });
     const html = await upstream.text();
@@ -21,13 +21,13 @@ export default {
      let current = null;
      const flush = () => { if(current) records.push({kind,text:current.parts.join("").replace(/\s+/g," ").trim()}); current=null; };
      const rewriter = new HTMLRewriter().on(".js-"+kind,{
-      element(){flush();current={parts:[]};},
+      element(e){flush();current={parts:[]};e.onEndTag(()=>flush());},
       text(t){if(current)current.parts.push(t.text);}
-     });
+     }).on(".js-"+kind+" a", {element(e){e.remove();}}).on(".js-"+kind+" br", {element(){if(current)current.parts.push(" ");}}).on(".js-"+kind+" div", {element(e){if(current)current.parts.push(" ");e.onEndTag(()=>{if(current)current.parts.push(" ");});}});
      await rewriter.transform(new Response(html,{headers:{"Content-Type":"text/html; charset=utf-8"}})).text();
      flush();
     }
-    const stations = "LPPR LPOV LPMR LPPT LPMT LPST LPAR LPBJ LPFR".split(" ");
+    const stations = "LPFR LPPT LPAR LPST LPCS LPMT LPBJ LPPR LPOV LPMR LPLA LPMA LPPS LPPD LPHR LPFL LPPI LPSJ LPGR LPCR LPAZ".split(" ");
     const diagnostics = records.map(({kind,text})=>{
      const tokens=text.toUpperCase().split(/\s+/);
      const station=tokens.find(t=>stations.includes(t))||null;
@@ -35,8 +35,10 @@ export default {
      return {kind,station,issue,characters:text.length,terminator:text.endsWith("="),nil:tokens.some(t=>/^NIL=?$/.test(t)),amd:tokens.includes("AMD"),cor:tokens.includes("COR"),speci:tokens.includes("SPECI"),rmk:tokens.includes("RMK")};
     });
     const coverage=Object.fromEntries(["metar","taf"].map(k=>[k,stations.filter(s=>diagnostics.some(d=>d.kind===k&&d.station===s&&d.issue))]));
-    const extraction_ok=coverage.metar.length===stations.length&&coverage.taf.length===stations.length;
-    const result = Response.json({source:"IPMA",phase:"isolated-test",utc:new Date().toISOString(),upstream_status:upstream.status,elapsed_ms:Date.now()-start,metar_elements:metar,taf_elements:taf,expected_elements_found:upstream.ok && metar>0 && taf>0,extraction_ok,coverage,diagnostics,collection_enabled:false},{headers:{"Cache-Control":"public, max-age=300"}});
+    const missing=Object.fromEntries(["metar","taf"].map(k=>[k,stations.filter(s=>!coverage[k].includes(s))]));
+    const extraction_ok=upstream.ok&&diagnostics.length>0&&diagnostics.every(d=>d.station&&d.issue&&d.terminator);
+    const complete_coverage=missing.metar.length===0&&missing.taf.length===0;
+    const result = Response.json({source:"IPMA",phase:"isolated-test",utc:new Date().toISOString(),upstream_status:upstream.status,elapsed_ms:Date.now()-start,metar_elements:metar,taf_elements:taf,expected_elements_found:upstream.ok && metar>0 && taf>0,extraction_ok,complete_coverage,missing,coverage,diagnostics,collection_enabled:false},{headers:{"Cache-Control":"public, max-age=300"}});
     await caches.default.put(key,result.clone());
     return result;
    } catch {
