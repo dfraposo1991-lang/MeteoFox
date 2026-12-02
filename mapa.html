@@ -330,10 +330,19 @@ function formatOriginalTAF(raw){
  if(line.length)lines.push(line.join(' '));
  return lines.join('\n');
 }
+function mfMetarAge(item){
+ const raw=String(item?.raw||'');
+ const mins=Math.floor((Date.now()-Date.parse(item?.utc))/60000);
+ if(!Number.isFinite(mins)||mins<0)return '';
+ const military=/\b(LPOV|LPMR|LPAR|LPST|LPMT|LPBJ|LPLA)\b/.test(raw);
+ const old=mins>(military?75:45);
+ const nil=/\bNIL\s*=?$/.test(raw.trim());
+ return '<span style="font-weight:600;color:'+(old||nil?'#b45309':'inherit')+'">'+(nil?'NIL · ':old?'Desatualizado · ':'')+Math.floor(mins/60)+'h '+String(mins%60).padStart(2,'0')+'min</span>';
+}
 function reportBlock(label,item){
  if(!item?.raw?.trim())return '';
  return '<section class="aviation-map-report"><p><b>'+safe(label)+'</b> · '+safe(aviationDateUTC(item.utc))+
-  '</p><pre>'+safe(label.startsWith('TAF')?formatOriginalTAF(item.raw):item.raw)+'</pre></section>';
+  (label==='METAR'||label==='SPECI'?' · '+mfMetarAge(item):'')+'</p><pre>'+safe(label.startsWith('TAF')?formatOriginalTAF(item.raw):item.raw)+'</pre></section>';
 }
 function russianReportBlock(kind,item){
  if(!item?.raw?.trim())return '<p lang="ru">'+(kind.startsWith('TAF')?'Прогноз TAF недоступен.':'Сводка '+kind+' недоступна.')+'</p>';
