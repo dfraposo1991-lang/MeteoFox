@@ -1,4 +1,30 @@
 
+function tafValidity(r,now) {
+ if(!r)return null;
+ const m=r.raw.match(/\b\d{6}Z\s+(\d{2})(\d{2})\/(\d{2})(\d{2})\b/);
+ if(!m)return {status:r.nil?"nil":"unknown",start_utc:null,end_utc:null};
+ const issue=new Date(r.issued_ms);
+ function candidates(day,hour) {
+  if(day<1||day>31||hour>24)return [];
+  return [-1,0,1,2].flatMap(o=>{
+   const d=new Date(Date.UTC(issue.getUTCFullYear(),issue.getUTCMonth()+o,day));
+   return d.getUTCDate()===day?[+d+hour*3600000]:[];
+  });
+ }
+ const start=candidates(+m[1],+m[2]).sort((a,b)=>Math.abs(a-r.issued_ms)-Math.abs(b-r.issued_ms))[0];
+ const end=candidates(+m[3],+m[4]).filter(t=>t>start).sort((a,b)=>a-b)[0];
+ if(!Number.isFinite(start)||!Number.isFinite(end)||end-start>30*3600000)return {status:"unknown",start_utc:null,end_utc:null};
+ return {status:r.nil?"nil":/\bCNL\b/.test(r.raw)?"cancelled":now<start?"future":now>=end?"expired":"valid",start_utc:new Date(start).toISOString(),end_utc:new Date(end).toISOString()};
+}
+function validityDiagnostic(){
+ const make=(raw,issued)=>({raw,issued_ms:Date.parse(issued)});
+ const a=make("TAF LPOV 021701Z 0218/0318 07005KT","2026-12-02T17:01:00Z");
+ const b=make("TAF LPPT 312300Z 0100/0124 07005KT","2026-12-31T23:00:00Z");
+ const tests={future:tafValidity(a,Date.parse("2026-12-02T17:30:00Z")).status==="future",valid:tafValidity(a,Date.parse("2026-12-02T21:00:00Z")).status==="valid",expired:tafValidity(a,Date.parse("2026-12-03T18:00:00Z")).status==="expired",month_rollover:tafValidity(b,Date.parse("2027-01-01T12:00:00Z")).end_utc==="2027-01-02T00:00:00.000Z",nil:tafValidity({...a,nil:true},Date.now()).status==="nil",cancelled:tafValidity({...a,raw:a.raw+" CNL"},Date.now()).status==="cancelled"};
+ return Response.json({phase:"taf-validity-test",tests,ok:Object.values(tests).every(Boolean)},{headers:{"Cache-Control":"no-store"}});
+}
+
+
 function cleanBulletin(raw) {
  return String(raw||"").replace(/View\s*Decoded/gi,"").replace(/(?:&(?:amp;)*nbsp;|&#0*160;|&#x0*a0;)/gi," ").replace(/\s+/g," ").trim().replace(/\s*=\s*$/,"");
 }
@@ -42,7 +68,7 @@ async function aviationRead(request,env,url) {
   const result=await env.DB.prepare(query).bind(...(station?[cutoff,now,station]:[cutoff,now])).all();
   const records=result.results.map(r=>({...r,provenance:JSON.parse(r.provenance||"[]")}));
   const iso=n=>n==null?null:new Date(n).toISOString();
-  const format=r=>r?{station:r.station,kind:r.kind,raw:r.raw,issued_utc:iso(r.issued_ms),first_seen_utc:iso(r.first_seen_ms),nil:!!r.nil,correction:!!r.correction,amendment:!!r.amendment,sources:r.provenance.map(s=>({source:s.source,first_seen_utc:iso(s.first_seen_ms),last_seen_utc:iso(s.last_seen_ms)}))}:null;
+  const format=r=>r?{station:r.station,kind:r.kind,raw:r.raw,issued_utc:iso(r.issued_ms),first_seen_utc:iso(r.first_seen_ms),nil:!!r.nil,correction:!!r.correction,amendment:!!r.amendment,...(r.kind==="TAF"?{validity:tafValidity(r,now)}:{}),sources:r.provenance.map(s=>({source:s.source,first_seen_utc:iso(s.first_seen_ms),last_seen_utc:iso(s.last_seen_ms)}))}:null;
   const checks=await env.DB.prepare("SELECT c.*,(SELECT MAX(s.checked_ms) FROM aviation_source_checks s WHERE s.source=c.source AND s.product=c.product AND s.success=1) AS last_success_ms FROM aviation_source_checks c WHERE c.id=(SELECT x.id FROM aviation_source_checks x WHERE x.source=c.source AND x.product=c.product ORDER BY x.checked_ms DESC,x.id DESC LIMIT 1) ORDER BY c.source,c.product").all();
   const source_checks=checks.results.map(c=>({source:c.source,product:c.product,last_check_utc:iso(c.checked_ms),last_success_utc:iso(c.last_success_ms),success:!!c.success,http_status:c.http_status,elapsed_ms:c.elapsed_ms,report_count:c.report_count,error:c.error}));
   const base={ok:true,revision:1,utc:iso(now),window_hours:24,source_checks};
@@ -288,6 +314,7 @@ export default {
   if (url.pathname === "/test/collection-preview") return previewCollection(url);
   if (url.pathname === "/test/persistence") return persistenceDiagnostic(env);
   if (url.pathname === "/test/operational-status") return operationalStatus(env);
+  if (url.pathname === "/test/taf-validity") return validityDiagnostic();
   if (url.pathname === "/test/storage") return storageDiagnostic(env);
   if (url.pathname === "/test/sources") return sourcesDiagnostic(url);
   if (url.pathname === "/test/ipma") {
