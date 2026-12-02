@@ -231,9 +231,12 @@ async function collectBatches(onBatch=null) {
  collect("NOAA","TAF",noaa("taf"),{},b=>JSON.parse(b).map(x=>({raw:x.rawTAF,kind:"taf"}))),
  collect("OGIMET","mixed","https://www.ogimet.com/cgi-bin/getmetar?"+new URLSearchParams({icao:"LP",begin:fmt(new Date(now-21600000)),end:fmt(new Date(now)),header:"yes"}),{},b=>b.split(/\r?\n/).flatMap(l=>{const m=l.match(/^\s*"?([A-Z]{4})"?\s*,\s*(\d{4})\s*,\s*(\d{1,2})\s*,\s*(\d{1,2})\s*,\s*(\d{1,2})\s*,\s*(\d{1,2})\s*,(.*)$/i);return m?[{raw:m[7].replace(/^"|"$/g,""),kind:"metar",csv_station:m[1],csv_time_fields:m.slice(2,7).map(Number)}]:[];})),
 
- collect("OGIMET","TAF","https://www.ogimet.com/ultimos_tafs2.php?lang=en&estado=Port&fmt=html&iord=yes&Send=Send",{},async html=>{
- const records=[];let current=null;
- await new HTMLRewriter().on("pre",{element(e){current=[];e.onEndTag(()=>{const raw=current.join("");if(/^\s*TAF\b/i.test(raw))records.push({raw,kind:"taf"});current=null;});},text(t){if(current)current.push(t.text);}}).transform(new Response(html,{headers:{"Content-Type":"text/html; charset=utf-8"}})).text();
+ collect("OGIMET","TAF","https://www.ogimet.com/ultimos_tafs2.php?lang=en&estado=Port&fmt=txt&iord=yes&Send=Send",{},body=>{
+ const records=[];
+ for(const m of body.matchAll(/^\s*(\d{12})[ \t]+(TAF\b[^=]*=)/gmi)){
+  const raw=m[2],d=inspect(cleanBulletin(raw),"taf");
+  if(d&&d.issue.slice(0,6)===m[1].slice(6))records.push({raw,kind:"taf"});
+ }
  return records;
  }),
  collect("IPMA","mixed","https://brief-ng.ipma.pt/pages/query/opmet_query.php?hash_link=%23showColourMetars",{method:"POST",headers:{"Content-Type":"application/x-www-form-urlencoded","Accept":"text/html"},body:new URLSearchParams({icaos:AIRPORTS.join(" ").toLowerCase(),type:"",colour:"true",_page_hash:"showColourMetars"}).toString(),redirect:"manual"},async html=>{ 
