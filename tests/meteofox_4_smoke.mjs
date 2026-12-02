@@ -175,7 +175,9 @@ try{
  assert.equal(await page.locator('#aerodromes .metar-table:first-child tbody tr').count(),7);
  assert.equal(await page.locator('#aerodromes .metar-table:nth-child(2) tbody tr').count(),4);
  await page.goto('http://127.0.0.1:8765/mapa.html',{waitUntil:'domcontentloaded',timeout:45000});
- await page.waitForSelector('#satTools button',{timeout:25000});
+ await page.waitForSelector('#satTools button',{state:'attached',timeout:25000});
+ if(await page.locator('#toggleMapControls').getAttribute('aria-expanded')==='false') await page.locator('#toggleMapControls').click();
+ await page.locator('#satTools button').first().waitFor({state:'visible',timeout:25000});
  await page.waitForFunction(()=>data?.metar?.LEVC?.raw&&data?.taf?.LEVC?.raw,{timeout:20000});
  assert.equal(await page.locator('header #valencia').count(),1,'Atalho Valência no mapa');
  const reports=await page.evaluate(()=>{
