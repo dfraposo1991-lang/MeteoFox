@@ -12,16 +12,19 @@ async function persistPriorityBatch(env,now,b) {
  async function store(rows){
   if(!rows.length)return;
   const payload=JSON.stringify(rows);
-  await db.batch([
+  const results=await db.batch([
    db.prepare("INSERT INTO aviation_reports(station,kind,issued_ms,raw,nil,correction,amendment,first_seen_ms) SELECT json_extract(value,'$.station'),json_extract(value,'$.kind'),json_extract(value,'$.issued_ms'),json_extract(value,'$.raw'),json_extract(value,'$.nil'),json_extract(value,'$.correction'),json_extract(value,'$.amendment'),? FROM json_each(?) WHERE 1 ON CONFLICT(station,kind,issued_ms,raw) DO NOTHING").bind(now,payload),
-   db.prepare("INSERT INTO aviation_report_sources(report_id,source,first_seen_ms,last_seen_ms) SELECT r.id,?,?,? FROM json_each(?) j JOIN aviation_reports r ON r.station=json_extract(j.value,'$.station') AND r.kind=json_extract(j.value,'$.kind') AND r.issued_ms=json_extract(j.value,'$.issued_ms') AND r.raw=json_extract(j.value,'$.raw') WHERE 1 ON CONFLICT(report_id,source) DO UPDATE SET last_seen_ms=MAX(last_seen_ms,excluded.last_seen_ms)").bind(b.source,now,now,payload)
+   db.prepare("INSERT INTO aviation_report_sources(report_id,source,first_seen_ms,last_seen_ms) SELECT r.id,?,?,? FROM json_each(?) j JOIN aviation_reports r ON r.station=json_extract(j.value,'$.station') AND r.kind=json_extract(j.value,'$.kind') AND r.issued_ms=json_extract(j.value,'$.issued_ms') AND r.raw=json_extract(j.value,'$.raw') WHERE 1 ON CONFLICT(report_id,source) DO UPDATE SET first_seen_ms=MIN(first_seen_ms,excluded.first_seen_ms),last_seen_ms=MAX(last_seen_ms,excluded.last_seen_ms) WHERE excluded.last_seen_ms>=last_seen_ms+3600000 OR excluded.first_seen_ms<first_seen_ms").bind(b.source,now,now,payload)
   ]);
+  for(const result of results){b.d1_rows_written=(b.d1_rows_written||0)+(result.meta?.rows_written||0);b.d1_rows_read=(b.d1_rows_read||0)+(result.meta?.rows_read||0);}
  }
  await store(priority);
  b.priority_available_utc=new Date().toISOString();
  b.priority_count=priority.length;
  for(let i=0;i<history.length;i+=40)await store(history.slice(i,i+40));
- await db.prepare("INSERT INTO aviation_source_checks(source,product,checked_ms,success,http_status,elapsed_ms,report_count,error) VALUES(?,?,?,?,?,?,?,?)").bind(b.source,b.product,now,+Boolean(b.ok),b.status??null,b.elapsed_ms??null,records.length,b.error??null).run();
+ const check=await db.prepare("INSERT INTO aviation_source_checks(source,product,checked_ms,success,http_status,elapsed_ms,report_count,error) VALUES(?,?,?,?,?,?,?,?)").bind(b.source,b.product,now,+Boolean(b.ok),b.status??null,b.elapsed_ms??null,records.length,b.error??null).run();
+ b.d1_rows_written=(b.d1_rows_written||0)+(check.meta?.rows_written||0);
+ b.d1_rows_read=(b.d1_rows_read||0)+(check.meta?.rows_read||0);
 }
 
 function tafValidity(r,now) {
