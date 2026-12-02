@@ -1,0 +1,44 @@
+name: MeteoFox | TAF AMD 5 min
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'server.py'
+      - 'recolher_observacoes.py'
+      - '.github/workflows/meteofox_taf.yml'
+  schedule:
+    - cron: '4-59/5 * * * *'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: meteofox-taf
+  cancel-in-progress: false
+
+jobs:
+  consultar:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Consultar e publicar sobre a versão mais recente
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          for attempt in 1 2 3; do
+            git fetch origin main || exit 1
+            git reset --hard origin/main || exit 1
+            python recolher_observacoes.py taf || exit 1
+            git add data/aviation.json
+            if git diff --cached --quiet; then exit 0; fi
+            git commit -m "Atualizar TAF MeteoFox [skip ci]" || exit 1
+            if git push origin HEAD:main; then exit 0; fi
+            sleep 3
+          done
+          exit 1
