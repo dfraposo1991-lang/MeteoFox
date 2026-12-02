@@ -1,4 +1,17 @@
 
+async function controlledCollection(request,env) {
+ const headers={"Cache-Control":"no-store"};
+ if(!env.COLLECTION_TEST_SECRET)return Response.json({ok:false,error:"Manual collection not configured"},{status:503,headers});
+ if(request.headers.get("Authorization")!=="Bearer "+env.COLLECTION_TEST_SECRET)return Response.json({ok:false,error:"Unauthorized"},{status:401,headers});
+ try {
+  const {now,batches}=await collectBatches();
+  await persistBatches(env,now,batches);
+  const status=await (await operationalStatus(env)).json();
+  return Response.json({...status,phase:"controlled-collection",ok:batches.every(b=>b.ok),database_written:true,checks:batches.map(({records,...b})=>({...b,stored_candidates:records.length}))},{headers});
+ }catch(e){return Response.json({phase:"controlled-collection",ok:false,error:String(e.message||e).slice(0,200),database_written:"possibly partial"},{status:503,headers});}
+}
+
+
 async function persistBatches(env,now,batches) {
  const db=env.DB;
  await db.batch(SCHEMA.map(sql=>db.prepare(sql)));
@@ -210,6 +223,7 @@ async function sourcesDiagnostic(url) {
 export default {
  async fetch(request, env) {
   const url = new URL(request.url);
+  if (url.pathname === "/test/collect" && request.method === "POST") return controlledCollection(request,env);
   if (request.method !== "GET") return new Response("Method not allowed", {status:405});
   if (url.pathname === "/test/collection-preview") return previewCollection(url);
   if (url.pathname === "/test/persistence") return persistenceDiagnostic(env);
