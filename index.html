@@ -289,11 +289,11 @@ th{color:#536f84}th,td{border-bottom-color:#e2ebf2}
   <div class="aviation-toolbar">
    <div class="aviation-field"><label for="airportSearch">Pesquisar aeródromo</label><input id="airportSearch" type="search" placeholder="Ex.: EGLL LFPG KJFK LPPT" autocomplete="off"></div>
    <div class="aviation-field"><label for="airportRegion">Região</label><select id="airportRegion"><option value="portugal" selected>Portugal e Ilhas</option><option value="continental">Portugal continental</option><option value="madeira">Madeira</option><option value="acores">Açores</option><option value="mundo">Mundo · ICAO</option></select></div>
-   <button type="button" class="action" id="refreshAviation">↻ Consultar dados</button>
+   <button type="button" class="action" id="refreshAviation">↻ Consultar dados</button><button type="button" class="action" id="aviHistoryOpen">Histórico</button>
   </div>
   <div class="aviation-summary"><strong id="airportHeading">Portugal e Ilhas</strong><span class="status" id="airportCount">—</span></div>
   <div id="airportReports" class="aviation-results" aria-live="polite"><p class="note">Seleciona o separador para consultar os boletins.</p></div>
-  <p class="note">Portugal: METAR e SPECI do OGIMET, TAF da NOAA.</p>
+  <p class="note">Portugal: METAR e SPECI do OGIMET e NOAA, TAF da NOAA.</p>
  </div>
 </section>
 <section id="spaceWeather" class="section" aria-label="Space Weather">
@@ -1176,4 +1176,19 @@ document.querySelectorAll('[data-synop-hours]').forEach(btn=>btn.addEventListene
 </script>
 
 <script src="./fox_verified.js?v=synop20261124" defer></script>
+<dialog id="aviHistory" style="width:min(900px,92vw);max-height:85vh;overflow:auto;background:var(--card,#fff);color:inherit;border:1px solid #8799ad;border-radius:12px;padding:16px">
+<div style="display:flex;justify-content:space-between;align-items:center"><h3>Histórico aeronáutico · 24 h UTC</h3><button class="action" id="aviHistoryClose">Fechar</button></div>
+<label>Pesquisar aeródromo <input type="search" id="aviHistorySearch" placeholder="ICAO ou nome"></label>
+<select id="aviHistoryStation" aria-label="Aeródromo"></select>
+<select id="aviHistoryType" aria-label="Tipo"><option value="">Todos</option><option>METAR</option><option>SPECI</option><option>TAF</option><option>TAF AMD</option><option>TAF COR</option></select>
+<div id="aviHistoryRows" aria-live="polite"></div></dialog>
+<script>
+(()=>{const el=id=>document.getElementById(id);let records={};
+function type(r){return r.type==='taf'?( /\bAMD\b/.test(r.raw.split(/\d{6}Z/)[0])?'TAF AMD':/\bCOR\b/.test(r.raw.split(/\d{6}Z/)[0])?'TAF COR':'TAF'):r.type.toUpperCase()}
+function render(){const root=el('aviHistoryRows');root.replaceChildren();const rows=(records[el('aviHistoryStation').value]||[]).filter(r=>Date.parse(r.utc)>=Date.now()-86400000&&(!el('aviHistoryType').value||type(r)===el('aviHistoryType').value)).sort((a,b)=>b.utc.localeCompare(a.utc));if(!rows.length)root.textContent='Sem boletins disponíveis nas últimas 24 horas.';for(const r of rows){const p=document.createElement('p');p.style.whiteSpace='pre-wrap';p.textContent=r.utc.replace('T',' ').replace('Z',' UTC')+' · '+type(r)+'\n'+r.raw;root.append(p)}}
+function options(){const s=el('aviHistoryStation'),old=s.value,q=el('aviHistorySearch').value.toLowerCase();s.replaceChildren();for(const id of Object.keys(records).sort()){const a=typeof AVIATION_AIRPORTS!=='undefined'?AVIATION_AIRPORTS.find(x=>x.id===id):null;const label=id+(a?' — '+a.name:'');if(label.toLowerCase().includes(q))s.add(new Option(label,id))}if([...s.options].some(o=>o.value===old))s.value=old;render()}
+el('aviHistoryOpen').onclick=async()=>{el('aviHistory').showModal();el('aviHistoryRows').textContent='A carregar…';try{const r=await fetch('https://raw.githubusercontent.com/dfraposo1991-lang/MeteoFox/main/data/aviation.json?t='+Date.now(),{cache:'no-store'});if(!r.ok)throw Error(r.status);records=(await r.json()).history||{};options()}catch(e){el('aviHistoryRows').textContent='Histórico temporariamente indisponível.'}};
+el('aviHistoryClose').onclick=()=>el('aviHistory').close();el('aviHistorySearch').oninput=options;el('aviHistoryStation').onchange=render;el('aviHistoryType').onchange=render;
+})();
+</script>
 </body></html>
