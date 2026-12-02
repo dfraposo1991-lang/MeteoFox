@@ -183,8 +183,17 @@ async function persistenceDiagnostic(env) {
 }
 
 
-function normalizeReport(raw, fallback, source, now, reject=()=>{}) {
+function normalizeReport(raw, fallback, source, now, reject=()=>{}, metadata={}) {
  const clean=cleanBulletin(raw);
+ const nilMatch=clean.match(/^METAR ([A-Z]{4}) NIL$/i);
+ if(source==="OGIMET"&&nilMatch&&AIRPORTS.includes(nilMatch[1])&&metadata.csv_station===nilMatch[1]&&Array.isArray(metadata.csv_time_fields)&&metadata.csv_time_fields.length===5){
+  const [y,mo,day,h,m]=metadata.csv_time_fields;
+  const issued_ms=Date.UTC(y,mo-1,day,h,m),d=new Date(issued_ms);
+  if(![y,mo,day,h,m].every(Number.isInteger)||d.getUTCFullYear()!==y||d.getUTCMonth()!==mo-1||d.getUTCDate()!==day||d.getUTCHours()!==h||d.getUTCMinutes()!==m){reject("invalid_csv_time");return null;}
+  if(issued_ms>now||issued_ms<now-86400000){reject("outside_24h_or_future");return null;}
+  if(MILITARY.has(nilMatch[1])&&m!==0){reject("military_off_hour_metar");return null;}
+  return {station:nilMatch[1],kind:"METAR",issued_ms,raw:clean,nil:true,correction:false,amendment:false,source,csv_time_used:true};
+ }
  const d=inspect(clean,fallback);if(!d||/View Decoded/i.test(clean)){reject(!d?(!AIRPORTS.some(s=>clean.toUpperCase().split(/\s+/).includes(s))?"station_not_configured":"missing_issue"):"html_residue");return null;}
  const day=+d.issue.slice(0,2),h=+d.issue.slice(2,4),m=+d.issue.slice(4,6),date=new Date(now);
  if(h>23||m>59){reject("invalid_issue_time");return null;}
@@ -206,8 +215,8 @@ async function collectBatches(onBatch=null) {
    const input=await parse(await res.text());
    const rejection_reasons={};
    const missing_issue_samples=[];
-   const records=input.map(x=>normalizeReport(x.raw,x.kind,source,now,reason=>{rejection_reasons[reason]=(rejection_reasons[reason]||0)+1;if(reason==="missing_issue"&&source==="OGIMET"&&missing_issue_samples.length<20)missing_issue_samples.push({raw:String(x.raw||"").slice(0,500),csv_station:x.csv_station||null,csv_time_fields:x.csv_time_fields||null});})).filter(Boolean);
-   return {source,product,status:res.status,ok:records.length>0,received:input.length,accepted:records.length,rejected:input.length-records.length,rejection_reasons,missing_issue_samples,decoded_label_count:input.filter(x=>/View\s*Decoded/i.test(String(x.raw))).length,elapsed_ms:Date.now()-start,records};
+   const records=input.map(x=>normalizeReport(x.raw,x.kind,source,now,reason=>{rejection_reasons[reason]=(rejection_reasons[reason]||0)+1;if(reason==="missing_issue"&&source==="OGIMET"&&missing_issue_samples.length<20)missing_issue_samples.push({raw:String(x.raw||"").slice(0,500),csv_station:x.csv_station||null,csv_time_fields:x.csv_time_fields||null});},x)).filter(Boolean);
+   return {source,product,status:res.status,ok:records.length>0,received:input.length,accepted:records.length,rejected:input.length-records.length,rejection_reasons,missing_issue_samples,csv_nil_recovered:records.filter(r=>r.csv_time_used).length,decoded_label_count:input.filter(x=>/View\s*Decoded/i.test(String(x.raw))).length,elapsed_ms:Date.now()-start,records};
   }catch(e){return {source,product,ok:false,error:String(e.message||e).slice(0,160),records:[]};}
  }
  async function collect(...args) {
