@@ -64,18 +64,27 @@ def utc(v):
     return datetime.fromisoformat(v.replace('Z','+00:00')).astimezone(timezone.utc)
 def nil(r):
     return bool(re.search(r'\bNIL\s*=?$',r['raw'],re.I))
-def observation_data():
+def observation_data(status):
     rows=[]
-    try:rows.extend(server.parse_csv(server.ogimet('metar',hours=24)))
-    except Exception as e:print('OGIMET:',e)
+    try:
+        incoming=server.parse_csv(server.ogimet('metar',hours=24))
+        rows.extend(incoming)
+        status['OGIMET']={'utc':stamp(),'ok':bool(incoming)}
+    except Exception as e:
+        status['OGIMET']={'utc':stamp(),'ok':False}
+        print('OGIMET:',e)
     try:
         url='https://aviationweather.gov/api/data/metar?'+server.urlencode({'ids':','.join(server.AIRPORTS),'format':'json','hours':24})
-        for r in json.loads(server.fetch(url)):
+        incoming=json.loads(server.fetch(url))
+        status['NOAA']={'utc':stamp(),'ok':bool(incoming)}
+        for r in incoming:
             if r.get('rawOb') and r.get('obsTime'):
                 raw=r['rawOb']
                 if r.get('metarType')=='SPECI' and not raw.startswith('SPECI'):raw='SPECI '+raw
                 rows.append({'id':r['icaoId'],'raw':raw,'utc':utc(r['obsTime']).isoformat().replace('+00:00','Z')})
-    except Exception as e:print('NOAA METAR:',e)
+    except Exception as e:
+        status['NOAA']={'utc':stamp(),'ok':False}
+        print('NOAA METAR:',e)
     return rows
 
 def update_aviation(mode='aviation'):
@@ -98,17 +107,25 @@ def update_aviation(mode='aviation'):
         for s,r in data.setdefault(k,{}).items():add(s,k,r)
     successes=0
     if mode in ('aviation','metar'):
-        rows=observation_data()
+        status={}
+        rows=observation_data(status)
+        data['metar_attempt_utc']=stamp()
+        data['metar_sources_status']=status
+        if rows:data['metar_checked_utc']=data['speci_checked_utc']=stamp()
         for r in rows:
             if r['id'] in server.AIRPORTS:add(r['id'],'speci' if re.match(r'^SPECI\b',r['raw'],re.I) else 'metar',r)
         successes+=bool(rows)
     if mode in ('aviation','taf'):
+        data['taf_attempt_utc']=stamp()
+        data['taf_source_ok']=False
         try:
             url='https://aviationweather.gov/api/data/taf?'+server.urlencode({'ids':','.join(server.AIRPORTS),'format':'json','hours':24})
             rows=json.loads(server.fetch(url))
             for r in rows:
                 if r.get('icaoId') in server.AIRPORTS and r.get('rawTAF') and r.get('issueTime'):add(r['icaoId'],'taf',{'raw':r['rawTAF'],'utc':r['issueTime']})
             successes+=bool(rows)
+            data['taf_source_ok']=bool(rows)
+            if rows:data['taf_checked_utc']=stamp()
         except Exception as e:print('NOAA TAF:',e)
     for s,bucket in list(history.items()):
         bucket[:]=sorted([r for r in bucket if utc(r['utc'])>=cutoff],key=lambda r:r['utc'])
@@ -139,9 +156,6 @@ def update_aviation(mode='aviation'):
     data['metar_source']='OGIMET + NOAA Aviation Weather Center'
     data['speci_source']=data['metar_source']
     data['taf_source']='NOAA Aviation Weather Center'
-    if json.dumps(data,sort_keys=True)!=before:
-        if mode in ('aviation','metar'):data['metar_checked_utc']=data['speci_checked_utc']=stamp()
-        if mode in ('aviation','taf'):data['taf_checked_utc']=stamp()
     save('aviation.json',data)
     return successes
 
