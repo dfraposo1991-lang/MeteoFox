@@ -1,7 +1,55 @@
+
+const AIRPORTS = "LPFR LPPT LPAR LPST LPCS LPMT LPBJ LPPR LPOV LPMR LPLA LPMA LPPS LPPD LPHR LPFL LPPI LPSJ LPGR LPCR LPAZ".split(" ");
+function inspect(raw, fallbackKind) {
+ const t=String(raw||"").trim().toUpperCase().split(/\s+/);
+ const station=t.find(x=>AIRPORTS.includes(x));
+ const issue=t.find(x=>/^\d{6}Z$/.test(x));
+ if(!station||!issue)return null;
+ const kind=t.includes("TAF")?"taf":t.includes("METAR")||t.includes("SPECI")?"metar":fallbackKind;
+ return {station,issue,kind,speci:t.includes("SPECI"),amd:t.includes("AMD"),cor:t.includes("COR"),nil:t.some(x=>/^NIL=?$/.test(x))};
+}
+async function probe(source,kind,url,parse) {
+ const start=Date.now();
+ try {
+  const response=await fetch(url,{signal:AbortSignal.timeout(20000),redirect:"follow"});
+  const body=await response.text();
+  const records=response.ok&&response.status!==204?parse(body):[];
+  const valid=records.filter(Boolean);
+  const latest={};
+  for(const d of valid) {
+   const now=new Date();
+   const day=Number(d.issue.slice(0,2)),h=Number(d.issue.slice(2,4)),m=Number(d.issue.slice(4,6));
+   const candidates=[-1,0,1].map(offset=>new Date(Date.UTC(now.getUTCFullYear(),now.getUTCMonth()+offset,day,h,m))).filter(x=>x.getUTCDate()===day&&x.getTime()<=now.getTime()+600000);
+   const stamp=Math.max(...candidates.map(x=>x.getTime()));
+   if(!Number.isFinite(stamp)||h>23||m>59)continue;
+   const key=d.station+":"+d.kind;
+   if(!latest[key]||stamp>latest[key].stamp||(stamp===latest[key].stamp&&latest[key].nil&&!d.nil))latest[key]={...d,stamp};
+  }
+  return {source,kind,status:response.status,elapsed_ms:Date.now()-start,parsed:valid.length,latest:Object.values(latest),missing:AIRPORTS.filter(s=>!Object.values(latest).some(d=>d.station===s)),ok:response.ok&&valid.length>0};
+ } catch(e){return {source,kind,ok:false,elapsed_ms:Date.now()-start,error:String(e.message||e).slice(0,160)};}
+}
+async function sourcesDiagnostic(url) {
+ const key=new Request(url.origin+"/test/sources?revision=1");
+ const cached=await caches.default.match(key);if(cached)return cached;
+ const ids=AIRPORTS.join(",");
+ const fmt=d=>d.toISOString().slice(0,16).replace(/\D/g,"");
+ const now=new Date(),begin=new Date(now.getTime()-6*3600000);
+ const og="https://www.ogimet.com/cgi-bin/getmetar?"+new URLSearchParams({icao:"LP",begin:fmt(begin),end:fmt(now),header:"yes"});
+ const noaa=(kind)=>"https://aviationweather.gov/api/data/"+kind+"?"+new URLSearchParams({ids,format:"json",...(kind==="metar"?{hours:"6"}:{})});
+ const result=await Promise.all([
+  probe("NOAA","metar",noaa("metar"),body=>JSON.parse(body).map(x=>inspect(x.rawOb,"metar"))),
+  probe("NOAA","taf",noaa("taf"),body=>JSON.parse(body).map(x=>inspect(x.rawTAF,"taf"))),
+  probe("OGIMET","mixed",og,body=>body.split(/\r?\n/).map(line=>{const m=line.match(/^\s*"?([A-Z]{4})"?\s*,(?:\s*\d+\s*,){5}(.*)$/i);return m?inspect(m[2].replace(/^"|"$/g,""),"metar"):null;}))
+ ]);
+ const response=Response.json({phase:"source-diagnostic",utc:new Date().toISOString(),collection_enabled:false,results:result},{headers:{"Cache-Control":"public,max-age=300"}});
+ await caches.default.put(key,response.clone());return response;
+}
+
 export default {
  async fetch(request, env) {
   const url = new URL(request.url);
   if (request.method !== "GET") return new Response("Method not allowed", {status:405});
+  if (url.pathname === "/test/sources") return sourcesDiagnostic(url);
   if (url.pathname === "/test/ipma") {
    const key = new Request(url.origin + "/test/ipma?v=3");
    const cached = await caches.default.match(key);
