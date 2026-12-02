@@ -11,7 +11,7 @@ const SCHEMA = [
 const MILITARY = new Set(["LPLA","LPBJ","LPOV","LPMR","LPAR","LPST","LPMT"]);
 function selectReport(records,station,kind,now) {
  const eligible=records.filter(r=>r.station===station&&r.kind===kind&&r.issued_ms<=now&&r.issued_ms>=now-86400000&&!(kind==="METAR"&&MILITARY.has(station)&&new Date(r.issued_ms).getUTCMinutes()!==0));
- const rank=(a,b)=>b.issued_ms-a.issued_ms||Number(a.nil)-Number(b.nil)||Number(b.correction)-Number(a.correction)||Number(b.amendment)-Number(a.amendment);
+ const rank=(a,b)=>b.issued_ms-a.issued_ms||Number(a.nil)-Number(b.nil)||Number(Boolean(b.correction))-Number(Boolean(a.correction))||Number(Boolean(b.amendment))-Number(Boolean(a.amendment));
  const byTime=new Map();
  for(const r of eligible.sort(rank))if(!byTime.has(r.issued_ms))byTime.set(r.issued_ms,r);
  const ordered=[...byTime.values()];
@@ -39,7 +39,7 @@ async function storageDiagnostic(env) {
    correction_preferred:selectReport([make(0,false),make(0,false,{correction:true})],"LPOV","METAR",now)?.correction===true,
    old_history_excluded:selectReport([make(-25,false)],"LPOV","METAR",now)===null
   };
-  return Response.json({phase:"storage-test",schema_version:1,tables:tables.results.map(r=>r.name),tests,ok:tables.results.length===3&&Object.values(tests).every(Boolean),collection_enabled:false,utc:new Date().toISOString()},{headers:{"Cache-Control":"no-store"}});
+  return Response.json({phase:"storage-test",schema_version:1,diagnostic_revision:2,tables:tables.results.map(r=>r.name),tests,ok:tables.results.length===3&&Object.values(tests).every(Boolean),collection_enabled:false,utc:new Date().toISOString()},{headers:{"Cache-Control":"no-store"}});
  }catch(e){return Response.json({phase:"storage-test",ok:false,error:String(e.message||e).slice(0,200),collection_enabled:false},{status:503,headers:{"Cache-Control":"no-store"}});}
 }
 
