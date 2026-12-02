@@ -114,7 +114,9 @@ def update_synop():
         return 0
 
 if __name__=='__main__':
-    count=update_aviation()+update_synop()
+    mode=sys.argv[1] if len(sys.argv)>1 else 'all'
+    if mode not in ('all','aviation','synop'): raise SystemExit('Modo inválido')
+    count=(update_aviation() if mode in ('all','aviation') else 0)+(update_synop() if mode in ('all','synop') else 0)
     if count==0:
         print('Nenhuma fonte disponível; últimos relatórios mantidos.')
         # Sem falhar deliberadamente o workflow quando não há novas mensagens.
