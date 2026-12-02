@@ -1,4 +1,33 @@
 
+function cleanBulletin(raw) {
+ return String(raw||"").replace(/View\s*Decoded/gi,"").replace(/(?:&(?:amp;)*nbsp;|&#0*160;|&#x0*a0;)/gi," ").replace(/\s+/g," ").trim().replace(/\s*=\s*$/,"");
+}
+async function repairBulletins(env) {
+ const db=env.DB;
+ const rows=(await db.prepare("SELECT * FROM aviation_reports WHERE instr(raw,'&')>0").all()).results;
+ let repaired=0;
+ for(const r of rows) {
+  const clean=cleanBulletin(r.raw);
+  if(clean===r.raw)continue;
+  await db.batch([
+   db.prepare("INSERT INTO aviation_reports(station,kind,issued_ms,raw,nil,correction,amendment,first_seen_ms) VALUES(?,?,?,?,?,?,?,?) ON CONFLICT(station,kind,issued_ms,raw) DO UPDATE SET first_seen_ms=MIN(first_seen_ms,excluded.first_seen_ms)").bind(r.station,r.kind,r.issued_ms,clean,r.nil,r.correction,r.amendment,r.first_seen_ms),
+   db.prepare("INSERT INTO aviation_report_sources(report_id,source,first_seen_ms,last_seen_ms) SELECT t.id,s.source,s.first_seen_ms,s.last_seen_ms FROM aviation_report_sources s JOIN aviation_reports t ON t.station=? AND t.kind=? AND t.issued_ms=? AND t.raw=? WHERE s.report_id=? ON CONFLICT(report_id,source) DO UPDATE SET first_seen_ms=MIN(first_seen_ms,excluded.first_seen_ms),last_seen_ms=MAX(last_seen_ms,excluded.last_seen_ms)").bind(r.station,r.kind,r.issued_ms,clean,r.id),
+   db.prepare("DELETE FROM aviation_reports WHERE id=?").bind(r.id)
+  ]);
+  repaired++;
+ }
+ return repaired;
+}
+async function repairEndpoint(request,env) {
+ const headers={"Cache-Control":"no-store"};
+ if(!env.COLLECTION_TEST_SECRET||request.headers.get("Authorization")!=="Bearer "+env.COLLECTION_TEST_SECRET)return Response.json({ok:false,error:"Unauthorized"},{status:401,headers});
+ try {
+  const repaired=await repairBulletins(env);
+  return Response.json({ok:true,phase:"normalization-repair",repaired,collection_enabled:false,utc:new Date().toISOString()},{headers});
+ }catch(e){return Response.json({ok:false,error:String(e.message||e).slice(0,160)},{status:503,headers});}
+}
+
+
 async function aviationRead(request,env,url) {
  const headers={"Cache-Control":"no-store"};
  const reply=(data,status=200)=>Response.json(data,{status,headers});
@@ -98,7 +127,7 @@ async function persistenceDiagnostic(env) {
 
 
 function normalizeReport(raw, fallback, source, now) {
- const clean=String(raw||"").replace(/View\s*Decoded/gi,"").replace(/\s+/g," ").trim().replace(/\s*=\s*$/,"");
+ const clean=cleanBulletin(raw);
  const d=inspect(clean,fallback);if(!d||/View Decoded/i.test(clean))return null;
  const day=+d.issue.slice(0,2),h=+d.issue.slice(2,4),m=+d.issue.slice(4,6),date=new Date(now);
  if(h>23||m>59)return null;
@@ -252,6 +281,7 @@ async function sourcesDiagnostic(url) {
 export default {
  async fetch(request, env) {
   const url = new URL(request.url);
+  if (url.pathname === "/test/repair" && request.method === "POST") return repairEndpoint(request,env);
   if (url.pathname === "/test/collect" && request.method === "POST") return controlledCollection(request,env);
   if (request.method !== "GET") return new Response("Method not allowed", {status:405});
   if (["/api/aviation/latest","/api/aviation/history"].includes(url.pathname)) return aviationRead(request,env,url);
