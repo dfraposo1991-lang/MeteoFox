@@ -4,7 +4,7 @@ Mantém a última mensagem por aeródromo/tipo quando nenhuma mais recente chego
 Um ficheiro de estado por categoria, sem séries temporais de consultas.
 """
 from pathlib import Path
-from datetime import datetime, timezone
+from datetime import datetime, timezone, timedelta
 import json, re, sys
 import server
 
@@ -31,7 +31,7 @@ def save(name, data):
 
 def hourly_intermediate_nil(station, report):
     """LPLA/LPBJ: NIL at minute 30 is not a scheduled observation."""
-    if station not in ('LPLA', 'LPBJ'):
+    if station not in ('LPLA','LPBJ','LPOV','LPMR','LPAR','LPST','LPMT'):
         return False
     raw = (report or {}).get('raw', '').strip().upper()
     return bool(re.fullmatch(r'(?:METAR\s+)?'+station+r'\s+\d{4}30Z\s+(?:AUTO\s+)?NIL\s*=?', raw))
@@ -58,52 +58,90 @@ def merge_records(old, new, filter_hourly_nil=False):
         if candidate:result[station]=candidate
     return result
 
+MILITARY={'LPLA','LPBJ','LPOV','LPMR','LPAR','LPST','LPMT'}
+def utc(v):
+    if isinstance(v,(int,float)):return datetime.fromtimestamp(v,timezone.utc)
+    return datetime.fromisoformat(v.replace('Z','+00:00')).astimezone(timezone.utc)
+def nil(r):
+    return bool(re.search(r'\bNIL\s*=?$',r['raw'],re.I))
 def observation_data():
-    """OGIMET getmetar inclui METAR e SPECI; distinguir pelo prefixo da mensagem."""
-    rows=server.parse_csv(server.ogimet('metar',hours=12))
-    metar={}; speci={}
-    for r in sorted(rows,key=lambda item:item['utc'],reverse=True):
-        station=r['id']; raw=r['raw'].strip()
-        if station not in server.AIRPORTS:continue
-        if re.match(r'^SPECI\b',raw,re.I):target=speci
-        else:
-            if hourly_intermediate_nil(station, {'raw':raw}):continue
-            target=metar
-        if station not in target:target[station]={'raw':raw,'utc':r['utc']}
-    if not metar and not speci:
-        raise RuntimeError('OGIMET sem METAR nem SPECI no período consultado')
-    return metar,speci
+    rows=[]
+    try:rows.extend(server.parse_csv(server.ogimet('metar',hours=24)))
+    except Exception as e:print('OGIMET:',e)
+    try:
+        url='https://aviationweather.gov/api/data/metar?'+server.urlencode({'ids':','.join(server.AIRPORTS),'format':'json','hours':24})
+        for r in json.loads(server.fetch(url)):
+            if r.get('rawOb') and r.get('obsTime'):
+                raw=r['rawOb']
+                if r.get('metarType')=='SPECI' and not raw.startswith('SPECI'):raw='SPECI '+raw
+                rows.append({'id':r['icaoId'],'raw':raw,'utc':utc(r['obsTime']).isoformat().replace('+00:00','Z')})
+    except Exception as e:print('NOAA METAR:',e)
+    return rows
 
 def update_aviation(mode='aviation'):
     data=load('aviation.json')
-    data.setdefault('metar',{});data.setdefault('speci',{});data.setdefault('taf',{})
-    data['metar_source']='OGIMET getmetar'
-    data['speci_source']='OGIMET getmetar'
-    data['taf_source']='NOAA Aviation Weather Center'
+    before=json.dumps(data,sort_keys=True)
+    now=datetime.now(timezone.utc)
+    cutoff=now-timedelta(hours=24)
+    history=data.setdefault('history',{})
+    def add(s,k,r):
+        try:
+            t=utc(r['utc']);raw=r['raw'].strip()
+            if not raw or not cutoff<=t<=now+timedelta(minutes=5):return
+            if k=='metar' and s in MILITARY and t.minute!=0:return
+            item={'type':k,'utc':t.isoformat().replace('+00:00','Z'),'raw':raw}
+            bucket=history.setdefault(s,[])
+            key=lambda x:(x['type'],x['utc'],' '.join(x['raw'].rstrip('=').split()))
+            if not any(key(x)==key(item) for x in bucket):bucket.append(item)
+        except (ValueError,TypeError,KeyError,AttributeError):return
+    for k in ('metar','speci','taf'):
+        for s,r in data.setdefault(k,{}).items():add(s,k,r)
     successes=0
     if mode in ('aviation','metar'):
-        try:
-            metar,speci=observation_data()
-            before=(dict(data['metar']),dict(data['speci']))
-            data['metar']=merge_records(data['metar'],metar,filter_hourly_nil=True)
-            data['speci']=merge_records(data['speci'],speci)
-            data['speci']={s:r for s,r in data['speci'].items() if r.get('utc','') > data['metar'].get(s,{}).get('utc','')}
-            if before!=(data['metar'],data['speci']):
-                data['metar_checked_utc']=data['speci_checked_utc']=stamp()
-            successes+=1
-        except Exception as exc:print('Aviso OGIMET METAR/SPECI:',exc,file=sys.stderr)
+        rows=observation_data()
+        for r in rows:
+            if r['id'] in server.AIRPORTS:add(r['id'],'speci' if re.match(r'^SPECI\b',r['raw'],re.I) else 'metar',r)
+        successes+=bool(rows)
     if mode in ('aviation','taf'):
         try:
-            taf=server.taf_data()
-            if not taf:raise RuntimeError('NOAA devolveu lista TAF vazia')
-            merged=merge_records(data['taf'],taf)
-            if merged!=data['taf']:
-                data['taf']=merged
-                data['taf_checked_utc']=stamp()
-            successes+=1
-        except Exception as exc:print('Aviso NOAA TAF/AMD:',exc,file=sys.stderr)
-    # O TAF AMD está no próprio relatório atual, quando houver emenda.
-    # Não mantemos separadamente um AMD já substituído por um TAF normal.
+            url='https://aviationweather.gov/api/data/taf?'+server.urlencode({'ids':','.join(server.AIRPORTS),'format':'json','hours':24})
+            rows=json.loads(server.fetch(url))
+            for r in rows:
+                if r.get('icaoId') in server.AIRPORTS and r.get('rawTAF') and r.get('issueTime'):add(r['icaoId'],'taf',{'raw':r['rawTAF'],'utc':r['issueTime']})
+            successes+=bool(rows)
+        except Exception as e:print('NOAA TAF:',e)
+    for s,bucket in list(history.items()):
+        bucket[:]=sorted([r for r in bucket if utc(r['utc'])>=cutoff],key=lambda r:r['utc'])
+        if not bucket:del history[s];continue
+        if mode in ('aviation','metar'):
+            slots={}
+            for r in bucket:
+                if r['type']=='metar' and (r['utc'] not in slots or not nil(r)):slots[r['utc']]=r
+            reports=list(slots.values())
+            if reports:
+                last=reports[-1];chosen=last
+                valid=next((r for r in reversed(reports) if not nil(r)),None)
+                if nil(last):
+                    run=[];interval=60 if s in MILITARY else 30
+                    for r in reversed(reports):
+                        if not nil(r) or (run and (utc(run[-1]['utc'])-utc(r['utc'])).total_seconds()!=interval*60):break
+                        run.append(r)
+                    if valid and (utc(last['utc'])-utc(run[-1]['utc'])).total_seconds()<7200:chosen=valid
+                    data.setdefault('metar_nil',{})[s]={'utc':last['utc'],'raw':last['raw']}
+                else:data.setdefault('metar_nil',{}).pop(s,None)
+                data['metar'][s]={k:chosen[k] for k in ('raw','utc')}
+            special=[r for r in bucket if r['type']=='speci' and r['utc']>data['metar'].get(s,{}).get('utc','')]
+            if special:data['speci'][s]={k:special[-1][k] for k in ('raw','utc')}
+            else:data['speci'].pop(s,None)
+        if mode in ('aviation','taf'):
+            taf=[r for r in bucket if r['type']=='taf']
+            if taf:data['taf'][s]=latest(data['taf'].get(s),{k:taf[-1][k] for k in ('raw','utc')})
+    data['metar_source']='OGIMET + NOAA Aviation Weather Center'
+    data['speci_source']=data['metar_source']
+    data['taf_source']='NOAA Aviation Weather Center'
+    if json.dumps(data,sort_keys=True)!=before:
+        if mode in ('aviation','metar'):data['metar_checked_utc']=data['speci_checked_utc']=stamp()
+        if mode in ('aviation','taf'):data['taf_checked_utc']=stamp()
     save('aviation.json',data)
     return successes
 
