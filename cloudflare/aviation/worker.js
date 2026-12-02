@@ -122,7 +122,7 @@ async function controlledCollection(request,env) {
   });
   await env.DB.batch([env.DB.prepare("DELETE FROM aviation_reports WHERE issued_ms<?").bind(now-86400000),env.DB.prepare("DELETE FROM aviation_source_checks WHERE checked_ms<?").bind(now-86400000)]);
   const status=await (await operationalStatus(env)).json();
-  return Response.json({...status,phase:"controlled-collection",ok:batches.every(b=>b.ok),database_written:true,checks:batches.map(({records,...b})=>({...b,stored_candidates:records.length}))},{headers});
+  return Response.json({...status,phase:"controlled-collection",ok:batches.filter(b=>!b.diagnostic_only).every(b=>b.ok),database_written:true,checks:batches.map(({records,...b})=>({...b,stored_candidates:b.diagnostic_only?0:records.length}))},{headers});
  }catch(e){return Response.json({phase:"controlled-collection",ok:false,error:String(e.message||e).slice(0,200),database_written:"possibly partial"},{status:503,headers});}
 }
 
@@ -230,7 +230,7 @@ async function collectBatches(onBatch=null) {
  collect("NOAA","METAR",noaa("metar"),{},b=>JSON.parse(b).map(x=>({raw:x.rawOb,kind:"metar"}))),
  collect("NOAA","TAF",noaa("taf"),{},b=>JSON.parse(b).map(x=>({raw:x.rawTAF,kind:"taf"}))),
  collect("OGIMET","mixed","https://www.ogimet.com/cgi-bin/getmetar?"+new URLSearchParams({icao:"LP",begin:fmt(new Date(now-21600000)),end:fmt(new Date(now)),header:"yes"}),{},b=>b.split(/\r?\n/).flatMap(l=>{const m=l.match(/^\s*"?([A-Z]{4})"?\s*,\s*(\d{4})\s*,\s*(\d{1,2})\s*,\s*(\d{1,2})\s*,\s*(\d{1,2})\s*,\s*(\d{1,2})\s*,(.*)$/i);return m?[{raw:m[7].replace(/^"|"$/g,""),kind:"metar",csv_station:m[1],csv_time_fields:m.slice(2,7).map(Number)}]:[];})),
- collect("OGIMET","TAF","https://www.ogimet.com/cgi-bin/gettaf?"+new URLSearchParams({icao:"LP",begin:fmt(new Date(now-86400000)),end:fmt(new Date(now)),header:"yes"}),{},b=>b.split(/\r?\n/).flatMap(l=>{const m=l.match(/^\s*"?([A-Z]{4})"?\s*,\s*(\d{4})\s*,\s*(\d{1,2})\s*,\s*(\d{1,2})\s*,\s*(\d{1,2})\s*,\s*(\d{1,2})\s*,(.*)$/i);return m?[{raw:m[7].replace(/^"|"$/g,""),kind:"taf",csv_station:m[1],csv_time_fields:m.slice(2,7).map(Number)}]:[];})),
+
  collect("IPMA","mixed","https://brief-ng.ipma.pt/pages/query/opmet_query.php?hash_link=%23showColourMetars",{method:"POST",headers:{"Content-Type":"application/x-www-form-urlencoded","Accept":"text/html"},body:new URLSearchParams({icaos:AIRPORTS.join(" ").toLowerCase(),type:"",colour:"true",_page_hash:"showColourMetars"}).toString(),redirect:"manual"},async html=>{ 
     const records = [];
     for (const kind of ["metar","taf"]) {
