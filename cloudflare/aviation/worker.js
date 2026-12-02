@@ -1,4 +1,49 @@
 
+const SCHEMA = [
+ "CREATE TABLE IF NOT EXISTS aviation_reports (id INTEGER PRIMARY KEY, station TEXT NOT NULL, kind TEXT NOT NULL CHECK(kind IN ('METAR','SPECI','TAF')), issued_ms INTEGER NOT NULL, raw TEXT NOT NULL, nil INTEGER NOT NULL CHECK(nil IN (0,1)), correction INTEGER NOT NULL DEFAULT 0, amendment INTEGER NOT NULL DEFAULT 0, first_seen_ms INTEGER NOT NULL, UNIQUE(station,kind,issued_ms,raw))",
+ "CREATE INDEX IF NOT EXISTS aviation_reports_lookup ON aviation_reports(station,kind,issued_ms DESC)",
+ "CREATE INDEX IF NOT EXISTS aviation_reports_expiry ON aviation_reports(issued_ms)",
+ "CREATE TABLE IF NOT EXISTS aviation_report_sources (report_id INTEGER NOT NULL REFERENCES aviation_reports(id) ON DELETE CASCADE, source TEXT NOT NULL, first_seen_ms INTEGER NOT NULL, last_seen_ms INTEGER NOT NULL, PRIMARY KEY(report_id,source))",
+ "CREATE TABLE IF NOT EXISTS aviation_source_checks (id INTEGER PRIMARY KEY, source TEXT NOT NULL, product TEXT NOT NULL, checked_ms INTEGER NOT NULL, success INTEGER NOT NULL, http_status INTEGER, elapsed_ms INTEGER, report_count INTEGER, error TEXT)",
+ "CREATE INDEX IF NOT EXISTS aviation_checks_lookup ON aviation_source_checks(source,product,checked_ms DESC)",
+ "CREATE INDEX IF NOT EXISTS aviation_checks_expiry ON aviation_source_checks(checked_ms)"
+];
+const MILITARY = new Set(["LPLA","LPBJ","LPOV","LPMR","LPAR","LPST","LPMT"]);
+function selectReport(records,station,kind,now) {
+ const eligible=records.filter(r=>r.station===station&&r.kind===kind&&r.issued_ms<=now&&r.issued_ms>=now-86400000&&!(kind==="METAR"&&MILITARY.has(station)&&new Date(r.issued_ms).getUTCMinutes()!==0));
+ const rank=(a,b)=>b.issued_ms-a.issued_ms||Number(a.nil)-Number(b.nil)||Number(b.correction)-Number(a.correction)||Number(b.amendment)-Number(a.amendment);
+ const byTime=new Map();
+ for(const r of eligible.sort(rank))if(!byTime.has(r.issued_ms))byTime.set(r.issued_ms,r);
+ const ordered=[...byTime.values()];
+ const latest=ordered[0];if(!latest)return null;
+ if(kind!=="METAR"||!latest.nil)return latest;
+ const cadence=(MILITARY.has(station)?60:30)*60000;
+ let first=latest.issued_ms;
+ for(const r of ordered.slice(1)){if(!r.nil||first-r.issued_ms!==cadence)break;first=r.issued_ms;}
+ if(latest.issued_ms-first>=7200000)return latest;
+ return ordered.find(r=>!r.nil)||null;
+}
+async function storageDiagnostic(env) {
+ try {
+  await env.DB.batch(SCHEMA.map(sql=>env.DB.prepare(sql)));
+  const tables=await env.DB.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name IN ('aviation_reports','aviation_report_sources','aviation_source_checks') ORDER BY name").all();
+  const now=Date.UTC(2026,11,2,20,0),h=3600000;
+  const make=(offset,nil,extra={})=>({station:"LPOV",kind:"METAR",issued_ms:now+offset*h,nil,...extra});
+  const valid=make(-3,false),n1=make(-2,true),n2=make(-1,true),n3=make(0,true);
+  const tests={
+   preserve_valid_before_two_hours:selectReport([valid,n1,n2],"LPOV","METAR",now)===valid,
+   nil_after_two_hours:selectReport([valid,n1,n2,n3],"LPOV","METAR",now)===n3,
+   valid_over_same_time_nil:selectReport([n3,make(0,false)],"LPOV","METAR",now)?.nil===false,
+   military_half_hour_ignored:selectReport([valid,make(-0.5,false)],"LPOV","METAR",now)===valid,
+   gap_not_counted_as_continuous:selectReport([valid,n1,n3],"LPOV","METAR",now)===valid,
+   correction_preferred:selectReport([make(0,false),make(0,false,{correction:true})],"LPOV","METAR",now)?.correction===true,
+   old_history_excluded:selectReport([make(-25,false)],"LPOV","METAR",now)===null
+  };
+  return Response.json({phase:"storage-test",schema_version:1,tables:tables.results.map(r=>r.name),tests,ok:tables.results.length===3&&Object.values(tests).every(Boolean),collection_enabled:false,utc:new Date().toISOString()},{headers:{"Cache-Control":"no-store"}});
+ }catch(e){return Response.json({phase:"storage-test",ok:false,error:String(e.message||e).slice(0,200),collection_enabled:false},{status:503,headers:{"Cache-Control":"no-store"}});}
+}
+
+
 const AIRPORTS = "LPFR LPPT LPAR LPST LPCS LPMT LPBJ LPPR LPOV LPMR LPLA LPMA LPPS LPPD LPHR LPFL LPPI LPSJ LPGR LPCR LPAZ".split(" ");
 function inspect(raw, fallbackKind) {
  const t=String(raw||"").trim().toUpperCase().split(/\s+/);
@@ -49,6 +94,7 @@ export default {
  async fetch(request, env) {
   const url = new URL(request.url);
   if (request.method !== "GET") return new Response("Method not allowed", {status:405});
+  if (url.pathname === "/test/storage") return storageDiagnostic(env);
   if (url.pathname === "/test/sources") return sourcesDiagnostic(url);
   if (url.pathname === "/test/ipma") {
    const key = new Request(url.origin + "/test/ipma?v=3");
