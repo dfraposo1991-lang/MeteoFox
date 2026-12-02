@@ -1,4 +1,31 @@
 
+async function persistenceDiagnostic(env) {
+ const db=env.DB, run=crypto.randomUUID(), now=Date.now(), hour=3600000;
+ const headers={"Cache-Control":"no-store"};
+ try {
+  await db.batch([
+   db.prepare("CREATE TABLE IF NOT EXISTS aviation_test_reports (run TEXT NOT NULL, station TEXT NOT NULL, kind TEXT NOT NULL, issued_ms INTEGER NOT NULL, raw TEXT NOT NULL, first_seen_ms INTEGER NOT NULL, PRIMARY KEY(run,station,kind,issued_ms,raw))"),
+   db.prepare("CREATE TABLE IF NOT EXISTS aviation_test_sources (run TEXT NOT NULL, station TEXT NOT NULL, kind TEXT NOT NULL, issued_ms INTEGER NOT NULL, raw TEXT NOT NULL, source TEXT NOT NULL, first_seen_ms INTEGER NOT NULL,last_seen_ms INTEGER NOT NULL, PRIMARY KEY(run,station,kind,issued_ms,raw,source), FOREIGN KEY(run,station,kind,issued_ms,raw) REFERENCES aviation_test_reports(run,station,kind,issued_ms,raw) ON DELETE CASCADE)"),
+   db.prepare("CREATE TABLE IF NOT EXISTS aviation_test_checks (run TEXT NOT NULL, source TEXT NOT NULL, checked_ms INTEGER NOT NULL, success INTEGER NOT NULL, PRIMARY KEY(run,source,checked_ms))")
+  ]);
+  const raw="SYNTHETIC TEST ONLY", station="TEST", kind="METAR", issued=now-hour;
+  const report=(time,seen)=>db.prepare("INSERT INTO aviation_test_reports VALUES (?,?,?,?,?,?) ON CONFLICT DO NOTHING").bind(run,station,kind,time,raw,seen);
+  const source=(time,name,seen)=>db.prepare("INSERT INTO aviation_test_sources VALUES (?,?,?,?,?,?,?,?) ON CONFLICT(run,station,kind,issued_ms,raw,source) DO UPDATE SET last_seen_ms=MAX(last_seen_ms,excluded.last_seen_ms)").bind(run,station,kind,time,raw,name,seen,seen);
+  await db.batch([report(issued,now-1000),source(issued,"NOAA",now-1000),report(issued,now),source(issued,"NOAA",now),source(issued,"IPMA",now),source(issued,"OGIMET",now),report(now-25*hour,now),source(now-25*hour,"NOAA",now),db.prepare("INSERT INTO aviation_test_checks VALUES (?,?,?,?)").bind(run,"NOAA",now-1000,1),db.prepare("INSERT INTO aviation_test_checks VALUES (?,?,?,?)").bind(run,"NOAA",now,0)]);
+  const reports=await db.prepare("SELECT * FROM aviation_test_reports WHERE run=? AND issued_ms=?").bind(run,issued).all();
+  const sources=await db.prepare("SELECT * FROM aviation_test_sources WHERE run=? AND issued_ms=?").bind(run,issued).all();
+  const last=await db.prepare("SELECT MAX(checked_ms) AS stamp FROM aviation_test_checks WHERE run=? AND success=1").bind(run).first();
+  await db.prepare("DELETE FROM aviation_test_reports WHERE run=? AND issued_ms<?").bind(run,now-24*hour).run();
+  const old=await db.prepare("SELECT COUNT(*) AS n FROM aviation_test_sources WHERE run=? AND issued_ms<?").bind(run,now-24*hour).first();
+  const remaining=await db.prepare("SELECT COUNT(*) AS n FROM aviation_test_reports WHERE run=?").bind(run).first();
+  const noaa=sources.results.find(s=>s.source==="NOAA");
+  const tests={persistent_deduplication:reports.results.length===1,three_source_provenance:sources.results.length===3,first_seen_preserved:reports.results[0]?.first_seen_ms===now-1000&&noaa?.first_seen_ms===now-1000,last_seen_updated:noaa?.last_seen_ms===now,last_success_preserved_on_failure:last?.stamp===now-1000,expiry_24h:remaining?.n===1,expired_source_cascade:old?.n===0};
+  return Response.json({phase:"persistence-test",revision:1,tests,ok:Object.values(tests).every(Boolean),operational_reports_written:false,collection_enabled:false,utc:new Date().toISOString()},{headers});
+ }catch(e){return Response.json({phase:"persistence-test",ok:false,error:String(e.message||e).slice(0,200),collection_enabled:false},{status:503,headers});}
+ finally {try{await db.batch(["aviation_test_sources","aviation_test_reports","aviation_test_checks"].map(t=>db.prepare("DELETE FROM "+t+" WHERE run=?").bind(run)));}catch(e){console.error("Synthetic test cleanup failed",run);}}
+}
+
+
 function normalizeReport(raw, fallback, source, now) {
  const clean=String(raw||"").replace(/View\s*Decoded/gi,"").replace(/\s+/g," ").trim().replace(/\s*=\s*$/,"");
  const d=inspect(clean,fallback);if(!d||/View Decoded/i.test(clean))return null;
@@ -152,6 +179,7 @@ export default {
   const url = new URL(request.url);
   if (request.method !== "GET") return new Response("Method not allowed", {status:405});
   if (url.pathname === "/test/collection-preview") return previewCollection(url);
+  if (url.pathname === "/test/persistence") return persistenceDiagnostic(env);
   if (url.pathname === "/test/storage") return storageDiagnostic(env);
   if (url.pathname === "/test/sources") return sourcesDiagnostic(url);
   if (url.pathname === "/test/ipma") {
