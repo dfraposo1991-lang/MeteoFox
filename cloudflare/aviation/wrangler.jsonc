@@ -8,5 +8,13 @@
       "database_name": "meteofox-aviation-db",
       "database_id": "95fc10d8-7898-419b-9380-dde38866c150"
     }
-  ]
+  ],
+  "triggers": {
+    "crons": [
+      "2-57/5 * * * *"
+    ]
+  },
+  "vars": {
+    "AVIATION_AUTO_ENABLED": "false"
+  }
 }
