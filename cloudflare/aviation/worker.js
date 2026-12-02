@@ -1,4 +1,61 @@
 
+function normalizeReport(raw, fallback, source, now) {
+ const clean=String(raw||"").replace(/\s+/g," ").trim().replace(/\s*=\s*$/,"");
+ const d=inspect(clean,fallback);if(!d||/View Decoded/i.test(clean))return null;
+ const day=+d.issue.slice(0,2),h=+d.issue.slice(2,4),m=+d.issue.slice(4,6),date=new Date(now);
+ if(h>23||m>59)return null;
+ const issued_ms=Math.max(...[-1,0,1].map(o=>new Date(Date.UTC(date.getUTCFullYear(),date.getUTCMonth()+o,day,h,m))).filter(x=>x.getUTCDate()===day&&+x<=now).map(Number));
+ if(!Number.isFinite(issued_ms)||issued_ms<now-86400000)return null;
+ const kind=d.kind==="taf"?"TAF":d.speci?"SPECI":"METAR";
+ if(kind==="METAR"&&MILITARY.has(d.station)&&m!==0)return null;
+ return {station:d.station,kind,issued_ms,raw:clean,nil:d.nil,correction:d.cor,amendment:d.amd,source};
+}
+async function previewCollection(url) {
+ const key=new Request(url.origin+"/test/collection-preview-cache-v1");
+ const cached=await caches.default.match(key);if(cached)return cached;
+ const now=Date.now(),ids=AIRPORTS.join(",");
+ const fmt=d=>d.toISOString().slice(0,16).replace(/\D/g,"");
+ const noaa=k=>"https://aviationweather.gov/api/data/"+k+"?"+new URLSearchParams({ids,format:"json",...(k==="metar"?{hours:"6"}:{})});
+ async function collect(source,product,address,options,parse) {
+  const start=Date.now();
+  try {
+   const res=await fetch(address,{...options,signal:AbortSignal.timeout(20000)});
+   if(!res.ok||res.status===204)return {source,product,status:res.status,ok:false,records:[],elapsed_ms:Date.now()-start};
+   const input=await parse(await res.text());
+   const records=input.map(x=>normalizeReport(x.raw,x.kind,source,now)).filter(Boolean);
+   return {source,product,status:res.status,ok:records.length>0,received:input.length,accepted:records.length,elapsed_ms:Date.now()-start,records};
+  }catch(e){return {source,product,ok:false,error:String(e.message||e).slice(0,160),records:[]};}
+ }
+ const batches=await Promise.all([
+ collect("NOAA","METAR",noaa("metar"),{},b=>JSON.parse(b).map(x=>({raw:x.rawOb,kind:"metar"}))),
+ collect("NOAA","TAF",noaa("taf"),{},b=>JSON.parse(b).map(x=>({raw:x.rawTAF,kind:"taf"}))),
+ collect("OGIMET","mixed","https://www.ogimet.com/cgi-bin/getmetar?"+new URLSearchParams({icao:"LP",begin:fmt(new Date(now-21600000)),end:fmt(new Date(now)),header:"yes"}),{},b=>b.split(/\r?\n/).flatMap(l=>{const m=l.match(/^\s*"?([A-Z]{4})"?\s*,(?:\s*\d+\s*,){5}(.*)$/i);return m?[{raw:m[2].replace(/^"|"$/g,""),kind:"metar"}]:[];})),
+ collect("IPMA","mixed","https://brief-ng.ipma.pt/pages/query/opmet_query.php?hash_link=%23showColourMetars",{method:"POST",headers:{"Content-Type":"application/x-www-form-urlencoded","Accept":"text/html"},body:new URLSearchParams({icaos:AIRPORTS.join(" ").toLowerCase(),type:"",colour:"true",_page_hash:"showColourMetars"}).toString(),redirect:"manual"},async html=>{ 
+    const records = [];
+    for (const kind of ["metar","taf"]) {
+     let current = null;
+     const flush = () => { if(current) records.push({kind,text:current.parts.join("").replace(/\s+/g," ").trim()}); current=null; };
+     const rewriter = new HTMLRewriter().on(".js-"+kind,{
+      element(e){flush();current={parts:[]};e.onEndTag(()=>flush());},
+      text(t){if(current)current.parts.push(t.text);}
+     }).on(".js-"+kind+" a", {element(e){e.remove();}}).on(".js-"+kind+" br", {element(){if(current)current.parts.push(" ");}}).on(".js-"+kind+" div", {element(e){if(current)current.parts.push(" ");e.onEndTag(()=>{if(current)current.parts.push(" ");});}});
+     await rewriter.transform(new Response(html,{headers:{"Content-Type":"text/html; charset=utf-8"}})).text();
+     flush();
+    }
+
+ return records.map(r=>({raw:r.text,kind:r.kind}));})
+ ]);
+ const unique=new Map();
+ for(const r of batches.flatMap(b=>b.records)){const k=JSON.stringify([r.station,r.kind,r.issued_ms,r.raw]);if(!unique.has(k))unique.set(k,{...r,sources:[]});const v=unique.get(k);if(!v.sources.includes(r.source))v.sources.push(r.source);}
+ const records=[...unique.values()];
+ const selected=AIRPORTS.map(station=>({station,...Object.fromEntries(["METAR","SPECI","TAF"].map(kind=>{const r=selectReport(records,station,kind,now);return [kind,r?{utc:new Date(r.issued_ms).toISOString(),nil:r.nil,cor:r.correction,amd:r.amendment,sources:r.sources}:null];}))}));
+ const result={phase:"collection-preview",revision:1,utc:new Date(now).toISOString(),collection_enabled:false,database_written:false,unique_reports:records.length,duplicates:batches.reduce((n,b)=>n+b.records.length,0)-records.length,checks:batches.map(({records,...b})=>({...b,kinds:Object.fromEntries(["METAR","SPECI","TAF"].map(k=>[k,records.filter(r=>r.kind===k).length]))})),selected};
+ const response=Response.json(result,{headers:{"Cache-Control":"no-store"}});
+ const cacheResponse=Response.json(result,{headers:{"Cache-Control":"public,max-age=300"}});
+ await caches.default.put(key,cacheResponse);return response;
+}
+
+
 const SCHEMA = [
  "CREATE TABLE IF NOT EXISTS aviation_reports (id INTEGER PRIMARY KEY, station TEXT NOT NULL, kind TEXT NOT NULL CHECK(kind IN ('METAR','SPECI','TAF')), issued_ms INTEGER NOT NULL, raw TEXT NOT NULL, nil INTEGER NOT NULL CHECK(nil IN (0,1)), correction INTEGER NOT NULL DEFAULT 0, amendment INTEGER NOT NULL DEFAULT 0, first_seen_ms INTEGER NOT NULL, UNIQUE(station,kind,issued_ms,raw))",
  "CREATE INDEX IF NOT EXISTS aviation_reports_lookup ON aviation_reports(station,kind,issued_ms DESC)",
@@ -94,6 +151,7 @@ export default {
  async fetch(request, env) {
   const url = new URL(request.url);
   if (request.method !== "GET") return new Response("Method not allowed", {status:405});
+  if (url.pathname === "/test/collection-preview") return previewCollection(url);
   if (url.pathname === "/test/storage") return storageDiagnostic(env);
   if (url.pathname === "/test/sources") return sourcesDiagnostic(url);
   if (url.pathname === "/test/ipma") {
