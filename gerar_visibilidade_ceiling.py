@@ -33,7 +33,7 @@ def read(path,run,step,param,bounds,h):
                     assert unit=="m"
                     assert a.min()>=0
                     if param=="ceil": a=a*3.280839895
-                elif param in ("tcc","lcc"):
+                elif param in ("tcc","lcc","mcc","hcc"):
                     assert unit in ("(0 - 1)","0-1","1","%")
                     if unit!="%": a=a*100
                     assert a.min()>=-.01 and a.max()<=100.01
@@ -51,11 +51,11 @@ def main():
     out=Path("MeteoFox_48h_"+run.strftime("%Y%m%d_%HUTC"))
     for region,h,res,bounds,last in [("A",.25,"0p25",(-40,0,25,50),93),("B",.1,"0p1",(-10,-6,36.9,42.2),54)]:
         client=Client(source="ecmwf",model="ifs",resol=res)
-        indexes={"visibility":[],"ceiling":[]}
+        indexes={"visibility":[],"ceiling":[],"cloud_rgb":[]}
         with TemporaryDirectory() as tmp:
             for step in range(9,last+1,3):
                 fields={}
-                for params in [("2t","2d"),("lcc",)]:
+                for params in [("2t","2d"),("lcc",),("mcc","hcc")]:
                     path=Path(tmp)/"fields.grib2"
                     try:
                         path.unlink(missing_ok=True)
@@ -63,6 +63,17 @@ def main():
                         for p in params: fields[p]=read(path,run,step,p,bounds,h)
                     except Exception as exc:
                         print(region,step,params,repr(exc),flush=True)
+                if all(p in fields for p in ("lcc","mcc","hcc")):
+                    x,y,low,_=fields["lcc"]
+                    if all(np.array_equal(x,fields[p][0]) and np.array_equal(y,fields[p][1]) for p in ("mcc","hcc")):
+                        valid=(run+timedelta(hours=step)).isoformat()
+                        name=f"forecast_{region}_cloud_rgb_{step:03d}.json"
+                        frame=dict(step=step,resolution=h,valid_utc=valid,x=x.tolist(),y=y.tolist(),experimental=False)
+                        for p in ("lcc","mcc","hcc"):
+                            frame[p]=np.round(fields[p][2],1).tolist()
+                        frame["cloud_rgb"]=frame["lcc"]
+                        (out/name).write_text(json.dumps(dict(run_utc=run.isoformat(),frame=frame),separators=(",",":"),allow_nan=False))
+                        indexes["cloud_rgb"].append(dict(step=step,valid_utc=valid,file=name))
                 if not all(p in fields for p in ("2t","2d")): continue
                 x,y,t,_=fields["2t"]
                 xd,yd,td,_=fields["2d"]
@@ -88,5 +99,5 @@ def main():
                     (out/name).write_text(json.dumps(dict(run_utc=run.isoformat(),frame=frame),separators=(",",":"),allow_nan=False))
                     indexes[product].append(dict(step=step,valid_utc=valid,file=name))
         for product,frames in indexes.items():
-            (out/f"forecast_{region}_{product}_index.json").write_text(json.dumps(dict(run_utc=run.isoformat(),frames=frames,experimental=True)))
+            (out/f"forecast_{region}_{product}_index.json").write_text(json.dumps(dict(run_utc=run.isoformat(),frames=frames,experimental=product!="cloud_rgb")))
 if __name__=="__main__": main()
