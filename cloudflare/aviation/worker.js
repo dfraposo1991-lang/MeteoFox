@@ -1,6 +1,6 @@
 
 function normalizeReport(raw, fallback, source, now) {
- const clean=String(raw||"").replace(/\s+/g," ").trim().replace(/\s*=\s*$/,"");
+ const clean=String(raw||"").replace(/View\s*Decoded/gi,"").replace(/\s+/g," ").trim().replace(/\s*=\s*$/,"");
  const d=inspect(clean,fallback);if(!d||/View Decoded/i.test(clean))return null;
  const day=+d.issue.slice(0,2),h=+d.issue.slice(2,4),m=+d.issue.slice(4,6),date=new Date(now);
  if(h>23||m>59)return null;
@@ -11,7 +11,7 @@ function normalizeReport(raw, fallback, source, now) {
  return {station:d.station,kind,issued_ms,raw:clean,nil:d.nil,correction:d.cor,amendment:d.amd,source};
 }
 async function previewCollection(url) {
- const key=new Request(url.origin+"/test/collection-preview-cache-v1");
+ const key=new Request(url.origin+"/test/collection-preview-cache-v2");
  const cached=await caches.default.match(key);if(cached)return cached;
  const now=Date.now(),ids=AIRPORTS.join(",");
  const fmt=d=>d.toISOString().slice(0,16).replace(/\D/g,"");
@@ -23,7 +23,7 @@ async function previewCollection(url) {
    if(!res.ok||res.status===204)return {source,product,status:res.status,ok:false,records:[],elapsed_ms:Date.now()-start};
    const input=await parse(await res.text());
    const records=input.map(x=>normalizeReport(x.raw,x.kind,source,now)).filter(Boolean);
-   return {source,product,status:res.status,ok:records.length>0,received:input.length,accepted:records.length,elapsed_ms:Date.now()-start,records};
+   return {source,product,status:res.status,ok:records.length>0,received:input.length,accepted:records.length,rejected:input.length-records.length,decoded_label_count:input.filter(x=>/View\s*Decoded/i.test(String(x.raw))).length,elapsed_ms:Date.now()-start,records};
   }catch(e){return {source,product,ok:false,error:String(e.message||e).slice(0,160),records:[]};}
  }
  const batches=await Promise.all([
@@ -49,7 +49,7 @@ async function previewCollection(url) {
  for(const r of batches.flatMap(b=>b.records)){const k=JSON.stringify([r.station,r.kind,r.issued_ms,r.raw]);if(!unique.has(k))unique.set(k,{...r,sources:[]});const v=unique.get(k);if(!v.sources.includes(r.source))v.sources.push(r.source);}
  const records=[...unique.values()];
  const selected=AIRPORTS.map(station=>({station,...Object.fromEntries(["METAR","SPECI","TAF"].map(kind=>{const r=selectReport(records,station,kind,now);return [kind,r?{utc:new Date(r.issued_ms).toISOString(),nil:r.nil,cor:r.correction,amd:r.amendment,sources:r.sources}:null];}))}));
- const result={phase:"collection-preview",revision:1,utc:new Date(now).toISOString(),collection_enabled:false,database_written:false,unique_reports:records.length,duplicates:batches.reduce((n,b)=>n+b.records.length,0)-records.length,checks:batches.map(({records,...b})=>({...b,kinds:Object.fromEntries(["METAR","SPECI","TAF"].map(k=>[k,records.filter(r=>r.kind===k).length]))})),selected};
+ const result={phase:"collection-preview",revision:2,utc:new Date(now).toISOString(),collection_enabled:false,database_written:false,unique_reports:records.length,duplicates:batches.reduce((n,b)=>n+b.records.length,0)-records.length,checks:batches.map(({records,...b})=>({...b,kinds:Object.fromEntries(["METAR","SPECI","TAF"].map(k=>[k,records.filter(r=>r.kind===k).length]))})),selected};
  const response=Response.json(result,{headers:{"Cache-Control":"no-store"}});
  const cacheResponse=Response.json(result,{headers:{"Cache-Control":"public,max-age=300"}});
  await caches.default.put(key,cacheResponse);return response;
