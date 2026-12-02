@@ -1,0 +1,32 @@
+name: Diagnostico ECMWF indices nebulosidade
+on:
+  push:
+    paths:
+      - '.github/workflows/test_cloud_index_availability.yml'
+  workflow_dispatch:
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Test public indexes
+        run: |
+          python - <<'PY'
+          import urllib.request, json, concurrent.futures
+          from datetime import datetime, timezone, timedelta
+          now=datetime.now(timezone.utc)
+          cycles=[now.replace(hour=now.hour//6*6,minute=0,second=0,microsecond=0)-timedelta(hours=6*i) for i in range(1,6)]
+          def probe(task):
+              dt,res,step,suffix=task
+              d=dt.strftime('%Y%m%d'); h=dt.strftime('%H')
+              url=f'https://data.ecmwf.int/forecasts/{d}/{h}z/ifs/{res}/oper/{d}{h}0000-{step}h-oper-fc{suffix}.index'
+              try:
+                  with urllib.request.urlopen(url,timeout=20) as f:
+                      rows=[json.loads(line) for line in f if line.strip()]
+                  params={r.get('param') for r in rows}
+                  return f'{dt.isoformat()} {res} +{step} {suffix or "legacy"} HTTP200 fields={sorted(params & {"lcc","mcc","hcc","tp","10fg","10u","10v","2t","2d"})}'
+              except Exception as e:
+                  return f'{dt.isoformat()} {res} +{step} {suffix or "legacy"} {e}'
+          tasks=[(dt,res,step,suffix) for dt in cycles for res in ('0p1','0p25') for step in (9,54) for suffix in ('','-sfc')]
+          with concurrent.futures.ThreadPoolExecutor(max_workers=8) as ex:
+              for result in ex.map(probe,tasks): print(result,flush=True)
+          PY
