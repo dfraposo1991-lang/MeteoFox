@@ -581,7 +581,17 @@ function aviationDateUTC(value){
  const d=new Date(value);
  return Number.isNaN(d.getTime()) ? String(value) : d.toLocaleString('pt-PT',{timeZone:'UTC',day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'})+' UTC';
 }
+function mfMetarAge(item){
+ const raw=String(item?.raw||'');
+ const mins=Math.floor((Date.now()-Date.parse(item?.utc))/60000);
+ if(!Number.isFinite(mins)||mins<0)return '';
+ const military=/\b(LPOV|LPMR|LPAR|LPST|LPMT|LPBJ|LPLA)\b/.test(raw);
+ const old=mins>(military?75:45);
+ const nil=/\bNIL\s*=?$/.test(raw.trim());
+ return '<span style="font-weight:600;color:'+(old||nil?'#b45309':'inherit')+'">'+(nil?'NIL · ':old?'Desatualizado · ':'')+Math.floor(mins/60)+'h '+String(mins%60).padStart(2,'0')+'min</span>';
+}
 function aviationAge(item,kind){
+ if(kind==='METAR'||kind==='SPECI')return mfMetarAge(item)||'<span class="aviation-age unknown">Hora não verificável</span>';
  if(!item?.utc)return '<span class="aviation-age unknown">Hora não indicada</span>';
  const millis=Date.parse(item.utc),hours=(Date.now()-millis)/3600000;
  if(!Number.isFinite(hours)||hours<0)return '<span class="aviation-age unknown">Hora não verificável</span>';
@@ -1098,7 +1108,7 @@ function obsAviationPopup(a,d){
  return '<div class="obs-popup"><h4>'+safe(id)+' · '+safe(a.name)+'</h4>'+
   '<span class="cat" style="border-left:5px solid '+cat.color+'">Cor: '+safe(cat.code)+'</span>'+
   '<span class="cat">Voo: '+safe(cat.flight)+'</span>'+
-  '<p>'+safe((sp||m)?.raw?((sp?'SPECI · ':'METAR · ')+obsFreshness(sp||m)):'Sem METAR disponível')+'</p>'+
+  '<p>'+safe((sp||m)?.raw?((sp?'SPECI · ':'METAR · ')+obsFreshness(sp||m)):'Sem METAR disponível')+'</p>'+mfMetarAge(sp||m)+
   (p?.complete?'<p>Visibilidade: '+(p.visibility>=10000?'≥ 10 km':p.visibility.toFixed(0)+' m')+
   ' · Teto: '+(Number.isFinite(p.ceiling)?p.ceiling+' ft':'sem teto limitativo reportado')+'</p>':'<p>Classificação indisponível por dados insuficientes</p>')+
   rawReport('METAR original',m)+rawReport('TAF original',t)+rawReport('SPECI original',sp)+
