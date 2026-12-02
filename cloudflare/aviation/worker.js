@@ -3,7 +3,7 @@ export default {
   const url = new URL(request.url);
   if (request.method !== "GET") return new Response("Method not allowed", {status:405});
   if (url.pathname === "/test/ipma") {
-   const key = new Request(url.origin + "/test/ipma");
+   const key = new Request(url.origin + "/test/ipma?v=2");
    const cached = await caches.default.match(key);
    if (cached) return cached;
    const start = Date.now();
@@ -16,7 +16,27 @@ export default {
     const html = await upstream.text();
     const count = (name) => [...html.matchAll(/class\s*=\s*["']([^"']*)["']/gi)].filter(m=>m[1].split(/\s+/).includes(name)).length;
     const metar = count("js-metar"), taf = count("js-taf");
-    const result = Response.json({source:"IPMA",phase:"isolated-test",utc:new Date().toISOString(),upstream_status:upstream.status,elapsed_ms:Date.now()-start,metar_elements:metar,taf_elements:taf,expected_elements_found:upstream.ok && metar>0 && taf>0,collection_enabled:false},{headers:{"Cache-Control":"public, max-age=300"}});
+    const records = [];
+    for (const kind of ["metar","taf"]) {
+     let current = null;
+     const flush = () => { if(current) records.push({kind,text:current.parts.join("").replace(/\s+/g," ").trim()}); current=null; };
+     const rewriter = new HTMLRewriter().on(".js-"+kind,{
+      element(){flush();current={parts:[]};},
+      text(t){if(current)current.parts.push(t.text);}
+     });
+     await rewriter.transform(new Response(html,{headers:{"Content-Type":"text/html; charset=utf-8"}})).text();
+     flush();
+    }
+    const stations = "LPPR LPOV LPMR LPPT LPMT LPST LPAR LPBJ LPFR".split(" ");
+    const diagnostics = records.map(({kind,text})=>{
+     const tokens=text.toUpperCase().split(/\s+/);
+     const station=tokens.find(t=>stations.includes(t))||null;
+     const issue=tokens.find(t=>/^\d{6}Z$/.test(t))||null;
+     return {kind,station,issue,characters:text.length,terminator:text.endsWith("="),nil:tokens.some(t=>/^NIL=?$/.test(t)),amd:tokens.includes("AMD"),cor:tokens.includes("COR"),speci:tokens.includes("SPECI"),rmk:tokens.includes("RMK")};
+    });
+    const coverage=Object.fromEntries(["metar","taf"].map(k=>[k,stations.filter(s=>diagnostics.some(d=>d.kind===k&&d.station===s&&d.issue))]));
+    const extraction_ok=coverage.metar.length===stations.length&&coverage.taf.length===stations.length;
+    const result = Response.json({source:"IPMA",phase:"isolated-test",utc:new Date().toISOString(),upstream_status:upstream.status,elapsed_ms:Date.now()-start,metar_elements:metar,taf_elements:taf,expected_elements_found:upstream.ok && metar>0 && taf>0,extraction_ok,coverage,diagnostics,collection_enabled:false},{headers:{"Cache-Control":"public, max-age=300"}});
     await caches.default.put(key,result.clone());
     return result;
    } catch {
