@@ -96,25 +96,43 @@ async function cachedLatestPilot(request,env,url) {
  if(!env.COLLECTION_TEST_SECRET||request.headers.get("Authorization")!=="Bearer "+env.COLLECTION_TEST_SECRET)
   return Response.json({ok:false,error:"Unauthorized"},{status:401,headers});
  if(url.search)return Response.json({ok:false,error:"Pilot returns all stations; no query parameters accepted"},{status:400,headers});
- const key=new Request(url.origin+"/__internal/aviation-latest-pilot-v2");
- const respond=(body,state)=>new Response(body,{headers:{...headers,"Content-Type":"application/json","X-MeteoFox-Cache":state}});
+ const key=new Request(url.origin+"/__internal/aviation-latest-pilot-v3");
+ const valid=d=>d?.ok===true&&Array.isArray(d.stations)&&d.stations.length===AIRPORTS.length&&new Set(d.stations.map(s=>s.station)).size===AIRPORTS.length&&AIRPORTS.every(s=>d.stations.some(x=>x.station===s));
+ const age=d=>Date.now()-Date.parse(d.utc);
+ const fresh=d=>valid(d)&&age(d)>=0&&age(d)<15000;
+ const usable=d=>valid(d)&&age(d)>=0&&age(d)<300000;
+ const respond=(d,state)=>Response.json({...d,cache_stale:!fresh(d)},{headers:{...headers,"X-MeteoFox-Cache":state,"X-MeteoFox-Snapshot-Age-Ms":String(age(d))}});
+ const fail=()=>Response.json({ok:false,error:"Snapshot temporarily unavailable"},{status:503,headers:{...headers,"Retry-After":"5"}});
+ const save=async d=>{const ttl=Math.floor((15000-age(d))/1000);if(ttl<1)return;try{await caches.default.put(key,Response.json(d,{headers:{"Cache-Control":"public,max-age="+ttl}}));}catch(e){console.warn("Aviation cache write failed");}};
+ let stale=null,locked=false;
+ const owner=crypto.randomUUID();
  try {
-  const hit=await caches.default.match(key);
-  if(hit){
-   const data=await hit.json(),age=Date.now()-Date.parse(data.utc);
-   if(data.ok===true&&Array.isArray(data.stations)&&data.stations.length===AIRPORTS.length&&age>=0&&age<15000)
-    return respond(JSON.stringify(data),"HIT");
+  try{const hit=await caches.default.match(key);if(hit){const d=await hit.json();if(fresh(d))return respond(d,"HIT");}}catch(e){console.warn("Aviation cache read failed");}
+  await env.DB.prepare("CREATE TABLE IF NOT EXISTS aviation_snapshot_pilot(id INTEGER PRIMARY KEY CHECK(id=1),body TEXT,owner TEXT,expires_ms INTEGER NOT NULL DEFAULT 0)").run();
+  const read=async()=>{const row=await env.DB.prepare("SELECT body FROM aviation_snapshot_pilot WHERE id=1").first();return row?.body?JSON.parse(row.body):null;};
+  stale=await read();
+  if(fresh(stale)){await save(stale);return respond(stale,"SHARED");}
+  const now=Date.now();
+  const lock=await env.DB.prepare("INSERT INTO aviation_snapshot_pilot(id,owner,expires_ms) VALUES(1,?,?) ON CONFLICT(id) DO UPDATE SET owner=excluded.owner,expires_ms=excluded.expires_ms WHERE aviation_snapshot_pilot.expires_ms<=?").bind(owner,now+30000,now).run();
+  locked=lock.meta?.changes===1;
+  if(!locked){
+   if(usable(stale))return respond(stale,"STALE");
+   for(let i=0;i<5;i++){await new Promise(resolve=>setTimeout(resolve,200*(i+1)));const d=await read();if(fresh(d)){await save(d);return respond(d,"SHARED");}if(usable(d))return respond(d,"STALE");}
+   return fail();
   }
- }catch(e){console.warn("Aviation cache read failed");}
- const fresh=await aviationRead(request,env,new URL("/api/aviation/latest",url.origin));
- if(!fresh.ok)return fresh;
- const data=await fresh.json();
- if(data.ok!==true||!Array.isArray(data.stations)||data.stations.length!==AIRPORTS.length)
-  return Response.json({ok:false,error:"Invalid snapshot"},{status:503,headers});
- const body=JSON.stringify(data);
- try {await caches.default.put(key,new Response(body,{headers:{"Content-Type":"application/json","Cache-Control":"public,max-age=15"}}));}
- catch(e){console.warn("Aviation cache write failed");}
- return respond(body,"MISS");
+  stale=await read();
+  if(fresh(stale)){await save(stale);return respond(stale,"SHARED");}
+  const response=await aviationRead(request,env,new URL("/api/aviation/latest",url.origin));
+  if(!response.ok)return usable(stale)?respond(stale,"STALE"):fail();
+  const d=await response.json();
+  if(!usable(d))return usable(stale)?respond(stale,"STALE"):fail();
+  const written=await env.DB.prepare("UPDATE aviation_snapshot_pilot SET body=?,owner=NULL,expires_ms=0 WHERE id=1 AND owner=?").bind(JSON.stringify(d),owner).run();
+  if(written.meta?.changes!==1)return usable(stale)?respond(stale,"STALE"):fail();
+  locked=false;
+  await save(d);
+  return respond(d,"MISS");
+ }catch(e){console.warn("Aviation snapshot pilot failed",String(e.message||e).slice(0,160));return usable(stale)?respond(stale,"STALE"):fail();}
+ finally{if(locked){try{await env.DB.prepare("UPDATE aviation_snapshot_pilot SET owner=NULL,expires_ms=0 WHERE id=1 AND owner=?").bind(owner).run();}catch(e){console.warn("Aviation snapshot lease release failed");}}}
 }
 
 async function aviationRead(request,env,url) {
