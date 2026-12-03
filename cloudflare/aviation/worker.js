@@ -96,13 +96,13 @@ async function cachedLatestPilot(request,env,url) {
  if(!env.COLLECTION_TEST_SECRET||request.headers.get("Authorization")!=="Bearer "+env.COLLECTION_TEST_SECRET)
   return Response.json({ok:false,error:"Unauthorized"},{status:401,headers});
  if(url.search)return Response.json({ok:false,error:"Pilot returns all stations; no query parameters accepted"},{status:400,headers});
- const key=new Request(url.origin+"/__internal/aviation-latest-pilot-v1");
+ const key=new Request(url.origin+"/__internal/aviation-latest-pilot-v2");
  const respond=(body,state)=>new Response(body,{headers:{...headers,"Content-Type":"application/json","X-MeteoFox-Cache":state}});
  try {
   const hit=await caches.default.match(key);
   if(hit){
    const data=await hit.json(),age=Date.now()-Date.parse(data.utc);
-   if(data.ok===true&&Array.isArray(data.stations)&&data.stations.length===AIRPORTS.length&&age>=0&&age<30000)
+   if(data.ok===true&&Array.isArray(data.stations)&&data.stations.length===AIRPORTS.length&&age>=0&&age<15000)
     return respond(JSON.stringify(data),"HIT");
   }
  }catch(e){console.warn("Aviation cache read failed");}
@@ -112,7 +112,7 @@ async function cachedLatestPilot(request,env,url) {
  if(data.ok!==true||!Array.isArray(data.stations)||data.stations.length!==AIRPORTS.length)
   return Response.json({ok:false,error:"Invalid snapshot"},{status:503,headers});
  const body=JSON.stringify(data);
- try {await caches.default.put(key,new Response(body,{headers:{"Content-Type":"application/json","Cache-Control":"public,max-age=30"}}));}
+ try {await caches.default.put(key,new Response(body,{headers:{"Content-Type":"application/json","Cache-Control":"public,max-age=15"}}));}
  catch(e){console.warn("Aviation cache write failed");}
  return respond(body,"MISS");
 }
