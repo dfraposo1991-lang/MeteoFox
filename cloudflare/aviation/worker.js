@@ -91,12 +91,17 @@ async function repairEndpoint(request,env) {
 
 
 // Private cache pilot: collection and existing API remain unchanged.
+function aviationReadAuthorized(request,env){
+ const auth=request.headers.get("Authorization");
+ return Boolean((env.COLLECTION_TEST_SECRET&&auth==="Bearer "+env.COLLECTION_TEST_SECRET)||(env.AVIATION_READ_SECRET&&auth==="Bearer "+env.AVIATION_READ_SECRET));
+}
+
 async function cachedLatestPilot(request,env,url) {
  const started=Date.now(), metrics={cache:0,db:0,refresh:0};
  const timed=async(k,fn)=>{const t=Date.now();try{return await fn();}finally{metrics[k]+=Date.now()-t;}};
  const headers={"Cache-Control":"no-store"};
  const timing=()=>({"Server-Timing":`worker;dur=${Date.now()-started}, cache;dur=${metrics.cache}, db;dur=${metrics.db}, refresh;dur=${metrics.refresh}`,"X-MeteoFox-Worker-Ms":String(Date.now()-started)});
- if(!env.COLLECTION_TEST_SECRET||request.headers.get("Authorization")!=="Bearer "+env.COLLECTION_TEST_SECRET)
+ if(!aviationReadAuthorized(request,env))
   return Response.json({ok:false,error:"Unauthorized"},{status:401,headers});
  if(url.search)return Response.json({ok:false,error:"Pilot returns all stations; no query parameters accepted"},{status:400,headers});
  const key=new Request(url.origin+"/__internal/aviation-latest-pilot-v3");
@@ -147,8 +152,8 @@ async function cachedLatestPilot(request,env,url) {
 async function aviationRead(request,env,url) {
  const headers={"Cache-Control":"no-store"};
  const reply=(data,status=200)=>Response.json(data,{status,headers});
- if(!env.COLLECTION_TEST_SECRET)return reply({ok:false,error:"Not configured"},503);
- if(request.headers.get("Authorization")!=="Bearer "+env.COLLECTION_TEST_SECRET)return reply({ok:false,error:"Unauthorized"},401);
+ if(!env.COLLECTION_TEST_SECRET&&!env.AVIATION_READ_SECRET)return reply({ok:false,error:"Not configured"},503);
+ if(!aviationReadAuthorized(request,env))return reply({ok:false,error:"Unauthorized"},401);
  const now=Date.now(),cutoff=now-86400000;
  const station=(url.searchParams.get("station")||"").trim().toUpperCase();
  if(station&&!AIRPORTS.includes(station))return reply({ok:false,error:"Unknown station"},400);
@@ -474,6 +479,7 @@ export default {
   if (url.pathname === "/test/collect" && request.method === "POST") return controlledCollection(request,env);
   if (request.method !== "GET") return new Response("Method not allowed", {status:405});
   if (url.pathname === "/test/cache-latest") return cachedLatestPilot(request,env,url);
+  if (url.pathname === "/api/aviation/snapshot") return cachedLatestPilot(request,env,url);
   if (["/api/aviation/latest","/api/aviation/history"].includes(url.pathname)) return aviationRead(request,env,url);
   if (url.pathname === "/test/collection-preview") return previewCollection(url);
   if (url.pathname === "/test/persistence") return persistenceDiagnostic(env);
