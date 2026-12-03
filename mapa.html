@@ -358,14 +358,15 @@ function russianReportBlock(kind,item){
  return '<section lang="ru"><h4>'+safe(kind)+' · '+safe(aviationDateUTC(item.utc))+
   '</h4><p class="ru-decoded-report">'+safe(decoded)+'</p></section>';
 }
+const mfMainAirportMarkers=new Map();
 function paintMarkers(){
- markers.clearLayers();let n=0;
+ let n=0;
  for(const a of AVIATION_AIRPORTS){
   const latlng=OBS_AIRPORT_POS[a.id];if(!latlng)continue;
   const c=obsClasses(currentObservation(data,a.id));
-  const marker=L.circleMarker(latlng,{pane:'meteofoxAirports',renderer:airportRenderer,radius:9,weight:2,color:'#203a55',fillColor:c.color,fillOpacity:.96}).addTo(markers);
-  marker.bindTooltip(a.id+' · '+c.code+' · '+c.flight);
-  marker.bindPopup(()=>{
+  let marker=mfMainAirportMarkers.get(a.id);const fresh=!marker;const tooltip=a.id+' · '+c.code+' · '+c.flight;
+  if(fresh){marker=L.circleMarker(latlng,{pane:'meteofoxAirports',renderer:airportRenderer,radius:9,weight:2,color:'#203a55',fillColor:c.color,fillOpacity:.96}).addTo(markers);mfMainAirportMarkers.set(a.id,marker);marker.bindTooltip(tooltip);}else{marker.setStyle({fillColor:c.color});marker.setTooltipContent(tooltip);}
+  const content=()=>{
    const m=data?.metar?.[a.id],t=data?.taf?.[a.id],s=currentSpeci(m,data?.speci?.[a.id]);
    if(a.id==='LEVC'){
     return '<div class="popup" lang="ru"><h3>LEVC · Аэропорт Валенсии</h3>'+
@@ -379,7 +380,7 @@ function paintMarkers(){
      (!m?.raw?'<p>Sem METAR disponível</p>':'')+
      reportBlock('METAR',m)+(data?.metar_nil?.[a.id]&&data.metar_nil[a.id].utc>m?.utc?'<p style="color:#b45309">NIL recebido: '+safe(aviationDateUTC(data.metar_nil[a.id].utc))+' · último METAR válido preservado</p>':'')+(s?.raw?reportBlock('SPECI',s):'')+reportBlock(/\bAMD\b/.test(t?.raw||'')?'TAF AMD':'TAF',t)+
      (!m?.raw&&!t?.raw?'<p>Sem boletins disponíveis.</p>':'')+'</div>';
-  },{maxWidth:960});n++;
+  };if(fresh)marker.bindPopup(content,{maxWidth:960,autoPan:false});else if(marker.isPopupOpen()){const html=content();if(marker._mfLastHtml!==html){marker._mfLastHtml=html;marker.getPopup().setContent(html);marker.getPopup().getElement()?.dispatchEvent(new Event('mf-popup-resize',{bubbles:true}));}}else marker.getPopup().setContent(content);n++;
  }
  $('count').textContent=n+' aeródromos no mapa · '+(data?'boletins consultados':'a aguardar boletins');
 }

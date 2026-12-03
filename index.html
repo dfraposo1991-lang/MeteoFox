@@ -1123,24 +1123,26 @@ function obsAviationPopup(a,d){
   rawReport('METAR original',m)+rawReport('TAF original',t)+rawReport('SPECI original',sp)+
   (!m?.raw&&!t?.raw?'<p>Sem boletins disponíveis.</p>':'')+'</div>';
 }
+const mfAirportMarkers=new Map();let mfAirportRegion=null;
 function renderAviationMap(){
  if(!$('aerodromes').classList.contains('active'))return;
  const m=ensureObsMap('aviationMap');if(!m)return;
- obsAviationLayer.clearLayers();
+ const wanted=new Set();
  const region=$('airportRegion').value,city=$('place').value;
  const list=AVIATION_AIRPORTS.filter(a=>region==='mundo'?false:region==='portugal'?true:a.region===region);
  const points=[];
  for(const a of list){
   const pos=OBS_AIRPORT_POS[a.id];if(!pos)continue;
   const category=obsClasses(currentObservation(aviationData,a.id));
-  const marker=obsCircle(pos,category.color).addTo(obsAviationLayer);
-  marker.bindTooltip(a.id+' · '+category.code+' · '+category.flight);
-  marker.bindPopup(()=>obsAviationPopup(a,aviationData),{minWidth:150,maxWidth:930,autoPan:false});
+  wanted.add(a.id);let marker=mfAirportMarkers.get(a.id);const tooltip=a.id+' · '+category.code+' · '+category.flight;
+  if(!marker){marker=obsCircle(pos,category.color).addTo(obsAviationLayer);mfAirportMarkers.set(a.id,marker);marker.bindTooltip(tooltip);marker.bindPopup(()=>obsAviationPopup(a,aviationData),{minWidth:150,maxWidth:930,autoPan:false});}else{marker.setStyle({fillColor:category.color});marker.setTooltipContent(tooltip);if(marker.isPopupOpen()){const html=obsAviationPopup(a,aviationData);if(marker._mfLastHtml!==html){marker._mfLastHtml=html;marker.getPopup().setContent(html);marker.getPopup().getElement()?.dispatchEvent(new Event('mf-popup-resize',{bubbles:true}));}}else marker.getPopup().setContent(()=>obsAviationPopup(a,aviationData));}
   points.push(pos);
  }
- if(points.length){
+ for(const [id,marker] of mfAirportMarkers)if(!wanted.has(id)){obsAviationLayer.removeLayer(marker);mfAirportMarkers.delete(id);}
+ if(points.length&&mfAirportRegion!==region){
   const bounds=L.latLngBounds(points);m.fitBounds(bounds.pad(0.18),{maxZoom:9,animate:false});
  }
+ mfAirportRegion=region;
  $('aviMapStatus').textContent=region==='mundo'?'Mapa: seleciona Portugal e Ilhas ou outra região':points.length+' aeródromos · '+(aviationData?'METAR consultados':'a aguardar METAR');
 }
 function obsSynopCoords(st){
