@@ -111,19 +111,25 @@ async function cachedLatestPilot(request,env,url) {
  const owner=crypto.randomUUID();
  try {
   try{const hit=await timed("cache",()=>caches.default.match(key));if(hit){const d=await hit.json();if(fresh(d))return respond(d,"HIT");}}catch(e){console.warn("Aviation cache read failed");}
-  await timed("db",()=>env.DB.prepare("CREATE TABLE IF NOT EXISTS aviation_snapshot_pilot(id INTEGER PRIMARY KEY CHECK(id=1),body TEXT,owner TEXT,expires_ms INTEGER NOT NULL DEFAULT 0)").run());
-  const read=async()=>{const row=await timed("db",()=>env.DB.prepare("SELECT body FROM aviation_snapshot_pilot WHERE id=1").first());return row?.body?JSON.parse(row.body):null;};
-  stale=await read();
+  const read=async()=>{const row=await timed("db",()=>env.DB.prepare("SELECT body,expires_ms FROM aviation_snapshot_pilot WHERE id=1").first());return {data:row?.body?JSON.parse(row.body):null,expires:row?.expires_ms||0};};
+  let initial;
+  try{initial=await read();}catch(e){
+   if(!String(e.message||e).includes("no such table"))throw e;
+   await timed("db",()=>env.DB.prepare("CREATE TABLE IF NOT EXISTS aviation_snapshot_pilot(id INTEGER PRIMARY KEY CHECK(id=1),body TEXT,owner TEXT,expires_ms INTEGER NOT NULL DEFAULT 0)").run());
+   initial=await read();
+  }
+  stale=initial.data;
+  if(initial.expires>Date.now()&&usable(stale)&&!fresh(stale))return respond(stale,"STALE");
   if(fresh(stale)){await save(stale);return respond(stale,"SHARED");}
   const now=Date.now();
   const lock=await timed("db",()=>env.DB.prepare("INSERT INTO aviation_snapshot_pilot(id,owner,expires_ms) VALUES(1,?,?) ON CONFLICT(id) DO UPDATE SET owner=excluded.owner,expires_ms=excluded.expires_ms WHERE aviation_snapshot_pilot.expires_ms<=?").bind(owner,now+30000,now).run());
   locked=lock.meta?.changes===1;
   if(!locked){
    if(usable(stale))return respond(stale,"STALE");
-   for(let i=0;i<5;i++){await new Promise(resolve=>setTimeout(resolve,200*(i+1)));const d=await read();if(fresh(d)){await save(d);return respond(d,"SHARED");}if(usable(d))return respond(d,"STALE");}
+   for(let i=0;i<5;i++){await new Promise(resolve=>setTimeout(resolve,200*(i+1)));const {data:d}=await read();if(fresh(d)){await save(d);return respond(d,"SHARED");}if(usable(d))return respond(d,"STALE");}
    return fail();
   }
-  stale=await read();
+  stale=(await read()).data;
   if(fresh(stale)){await save(stale);return respond(stale,"SHARED");}
   const response=await timed("refresh",()=>aviationRead(request,env,new URL("/api/aviation/latest",url.origin)));
   if(!response.ok)return usable(stale)?respond(stale,"STALE"):fail();
