@@ -476,7 +476,7 @@ export default {
  async fetch(request, env) {
   const url = new URL(request.url);
   if(url.pathname.startsWith("/test/")&&url.pathname!=="/test/cache-latest"){
-   if(!env.COLLECTION_TEST_SECRET||request.headers.get("Authorization")!=="Bearer "+env.COLLECTION_TEST_SECRET")
+   if(!env.COLLECTION_TEST_SECRET||request.headers.get("Authorization")!=="Bearer "+env.COLLECTION_TEST_SECRET)
     return Response.json({ok:false,error:"Unauthorized"},{status:401,headers:{"Cache-Control":"no-store"}});
   }
   if (url.pathname === "/test/repair" && request.method === "POST") return repairEndpoint(request,env);
