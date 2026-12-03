@@ -1223,7 +1223,7 @@ function render(){
  for(const [heading,group] of [['METAR',rows.filter(r=>r.type!=='taf')],['TAF',rows.filter(r=>r.type==='taf')]]){
   if(!group.length)continue;
   const h=document.createElement('h3');h.textContent=heading;root.append(h);
-  for(const r of group){const p=document.createElement('p');p.style.whiteSpace='pre-wrap';const d=new Date(r.utc);const stamp=d.toISOString();p.textContent=stamp.slice(8,10)+'/'+stamp.slice(5,7)+'/'+stamp.slice(0,4)+' '+stamp.slice(11,16)+' UTC · '+type(r)+'\n'+(r.type==='taf'?format(r):r.raw);root.append(p);}
+  for(const r of group){const p=document.createElement('p');p.style.whiteSpace='pre-wrap';const d=new Date(r.utc);const stamp=d.toISOString();p.textContent=stamp.slice(8,10)+'/'+stamp.slice(5,7)+'/'+stamp.slice(0,4)+' '+stamp.slice(11,16)+' UTC\n'+(r.type==='taf'?format(r):r.raw);root.append(p);}
  }
  if(!rows.length)root.textContent='Sem boletins disponíveis nas últimas 24 horas.';
 }
