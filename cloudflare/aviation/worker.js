@@ -481,10 +481,22 @@ export default {
   }
   if (url.pathname === "/test/repair" && request.method === "POST") return repairEndpoint(request,env);
   if (url.pathname === "/test/collect" && request.method === "POST") return controlledCollection(request,env);
+  if (["/api/aviation/snapshot","/api/aviation/latest","/api/aviation/history"].includes(url.pathname)) {
+   const origin=request.headers.get("Origin");
+   const allowed=origin==="http://127.0.0.1:8765"||origin==="http://localhost:8765";
+   if(origin&&!allowed)return new Response("Origin not allowed",{status:403,headers:{"Vary":"Origin","Cache-Control":"no-store"}});
+   const cors={"Vary":"Origin","Cache-Control":"no-store"};
+   if(allowed){cors["Access-Control-Allow-Origin"]=origin;cors["Access-Control-Allow-Methods"]="GET, OPTIONS";cors["Access-Control-Allow-Headers"]="Authorization";cors["Access-Control-Expose-Headers"]="X-MeteoFox-Cache, X-MeteoFox-Snapshot-Age-Ms";}
+   if(request.method==="OPTIONS")return new Response(null,{status:allowed?204:403,headers:cors});
+   if(request.method!=="GET")return new Response("Method not allowed",{status:405,headers:cors});
+   const response=await (url.pathname==="/api/aviation/snapshot"?cachedLatestPilot(request,env,url):aviationRead(request,env,url));
+   const headers=new Headers(response.headers);
+   for(const [key,value] of Object.entries(cors))headers.set(key,value);
+   return new Response(response.body,{status:response.status,headers});
+  }
   if (request.method !== "GET") return new Response("Method not allowed", {status:405});
   if (url.pathname === "/test/cache-latest") return cachedLatestPilot(request,env,url);
-  if (url.pathname === "/api/aviation/snapshot") return cachedLatestPilot(request,env,url);
-  if (["/api/aviation/latest","/api/aviation/history"].includes(url.pathname)) return aviationRead(request,env,url);
+
   if (url.pathname === "/test/collection-preview") return previewCollection(url);
   if (url.pathname === "/test/persistence") return persistenceDiagnostic(env);
   if (url.pathname === "/test/usage") return usageEndpoint(request,env);
