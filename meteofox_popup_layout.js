@@ -3,7 +3,7 @@
 if(!window.L)return;
 L.Popup.mergeOptions({autoPan:false});const style=document.createElement('style');style.textContent='.mf-warning-popup .leaflet-popup-content{width:max-content!important;min-width:min(280px,calc(100vw - 64px));max-width:calc(100vw - 64px)!important;margin:0!important}.mf-warning-popup .mf-warning-card{width:max-content;max-width:100%;max-height:70dvh;overflow:auto}.mf-warning-popup .mf-warning-body{max-width:100%;box-sizing:border-box}.mf-warning-popup pre{width:max-content;max-width:100%;overflow-x:auto;white-space:pre!important;overflow-wrap:normal!important}';style.textContent+='.leaflet-popup-content{max-width:calc(100vw - 64px)}.leaflet-popup-content pre{white-space:pre!important;overflow-x:auto;max-width:100%;overflow-wrap:normal!important}';document.head.append(style);
 L.Map.addInitHook(function(){
- const map=this;let active=null,observer=null,frame=0,busy=false,attempt=0;
+ const map=this;let active=null,observer=null,frame=0,busy=false,attempt=0,original=null,adjusted=false,restoreFrame=0;
  const selectors='#mapControlsPanel,#forecastPanel,#fcBody,#mfUnifiedTime,#mapLegends,#mfObsCompact,#mapMiniTimeline,.map-header,.leaflet-control,[aria-label="Legenda de avisos"],#toggleMapControls';
  const overlap=(a,b)=>a.left<b.right&&a.right>b.left&&a.top<b.bottom&&a.bottom>b.top;
  function schedule(){if(!active||busy)return;cancelAnimationFrame(frame);frame=requestAnimationFrame(place);}
@@ -17,13 +17,13 @@ L.Map.addInitHook(function(){
   const anchor=map.latLngToContainerPoint(active.getLatLng());
   const candidates=[];for(const x of xs)for(const y of ys){const b={left:x,top:y,right:x+w,bottom:y+h};if(b.left<area.left||b.right>area.right||b.top<area.top||b.bottom>area.bottom||obstacles.some(o=>overlap(b,o)))continue;const dx=x-p.left,dy=y-p.top;if(anchor.x+dx<8||anchor.x+dx>bounds.width-8||anchor.y+dy<8||anchor.y+dy>bounds.height-8)continue;candidates.push({dx,dy,cost:dx*dx+dy*dy});}
   candidates.sort((a,b)=>a.cost-b.cost);
-  if(candidates.length){const {dx,dy}=candidates[0];if(Math.abs(dx)+Math.abs(dy)>2){busy=true;map.panBy([-dx,-dy],{animate:false});busy=false;}return;}
-  if(attempt<3&&map.getZoom()>map.getMinZoom()){attempt++;busy=true;map.setZoom(Math.max(map.getMinZoom(),map.getZoom()-.5),{animate:false});busy=false;schedule();return;}
+  if(candidates.length){const {dx,dy}=candidates[0];if(Math.abs(dx)+Math.abs(dy)>2){adjusted=true;busy=true;map.panBy([-dx,-dy],{animate:false});busy=false;}return;}
+  if(attempt<3&&map.getZoom()>map.getMinZoom()){attempt++;adjusted=true;busy=true;map.setZoom(Math.max(map.getMinZoom(),map.getZoom()-.5),{animate:false});busy=false;schedule();return;}
   const card=node.querySelector('.mf-warning-card,.obs-popup,.popup')||node.querySelector('.leaflet-popup-content');if(card){const top=Math.max(area.top,...obstacles.filter(b=>b.top<=area.top+80).map(b=>b.bottom+8));const available=Math.max(100,area.bottom-top-24);if(card.style.maxHeight!==available+'px'){card.style.maxHeight=available+'px';schedule();return;}}
-  const dx=Math.max(area.left-p.left,Math.min(0,area.right-p.right)),dy=Math.max(area.top-p.top,Math.min(0,area.bottom-p.bottom));if(Math.abs(dx)+Math.abs(dy)>2){busy=true;map.panBy([-dx,-dy],{animate:false});busy=false;}
+  const dx=Math.max(area.left-p.left,Math.min(0,area.right-p.right)),dy=Math.max(area.top-p.top,Math.min(0,area.bottom-p.bottom));if(Math.abs(dx)+Math.abs(dy)>2){adjusted=true;busy=true;map.panBy([-dx,-dy],{animate:false});busy=false;}
  }
- map.on('popupopen',e=>{active=e.popup;attempt=0;active.options.autoPan=false;const node=active.getElement();observer?.disconnect();if(node){observer=new ResizeObserver(schedule);observer.observe(node);node.addEventListener('mf-popup-resize',()=>{attempt=0;schedule();});}schedule();});
- map.on('popupclose',e=>{if(e.popup!==active)return;observer?.disconnect();active=null;cancelAnimationFrame(frame);});
+ map.on('popupopen',e=>{cancelAnimationFrame(restoreFrame);if(!original){original={center:map.getCenter(),zoom:map.getZoom()};adjusted=false;}active=e.popup;attempt=0;active.options.autoPan=false;const node=active.getElement();observer?.disconnect();if(node){observer=new ResizeObserver(schedule);observer.observe(node);node.addEventListener('mf-popup-resize',()=>{attempt=0;schedule();});}schedule();});
+ map.on('popupclose',e=>{if(e.popup!==active)return;observer?.disconnect();active=null;cancelAnimationFrame(frame);restoreFrame=requestAnimationFrame(()=>{if(active)return;const saved=original,changed=adjusted;original=null;adjusted=false;if(saved&&changed){map.stop();map.setView(saved.center,saved.zoom,{animate:true});}});});
  map.on('resize',()=>{attempt=0;schedule();});
 });
 })();
