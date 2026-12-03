@@ -458,7 +458,7 @@ function initialize(){
  markers=L.layerGroup().addTo(appMap);
  if(window.MeteoFoxSatellite){
   sat=new MeteoFoxSatellite(appMap,$('satTools'));
-  const metarToggle=document.createElement('button');metarToggle.type='button';metarToggle.textContent='METAR/TAF';metarToggle.setAttribute('aria-pressed','true');metarToggle.addEventListener('click',()=>{const visible=appMap.hasLayer(markers);if(visible){appMap.removeLayer(markers);}else{markers.addTo(appMap);}metarToggle.setAttribute('aria-pressed',String(!visible));});$('satTools').append(metarToggle);
+  const metarLabel=document.createElement('label');metarLabel.style.cssText='display:inline-flex;align-items:center;gap:4px;white-space:nowrap';const metarToggle=document.createElement('input');metarToggle.type='checkbox';metarToggle.checked=appMap.hasLayer(markers);metarToggle.addEventListener('change',()=>{if(metarToggle.checked){markers.addTo(appMap);}else{appMap.removeLayer(markers);}});metarLabel.append(metarToggle,document.createTextNode('METAR/TAF'));$('satTools').prepend(metarLabel);
 
   // Restaurar a camada VIS / FOG Auto na abertura; os contornos (pane 550) ficam abaixo dos aeródromos (pane 680).
   sat.setSatellite(true).catch(error=>console.warn('MeteoFox: falha ao iniciar satélite:',error));
