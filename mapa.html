@@ -1,4 +1,4 @@
-<!doctype html><html lang="pt-PT"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="theme-color" content="#07518b"><link rel="icon" type="image/png" sizes="32x32" href="./meteofox-favicon-32.png?v=20261122-stable"><link rel="shortcut icon" type="image/png" href="./meteofox-favicon-32.png?v=20261122-stable"><link rel="apple-touch-icon" href="./meteofox-logo.png"><title>MeteoFox — Mapa Meteorológico Interativo</title>
+<!doctype html><html lang="pt-PT"><head><script src="./meteofox_aviation_pilot.js"></script><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="theme-color" content="#07518b"><link rel="icon" type="image/png" sizes="32x32" href="./meteofox-favicon-32.png?v=20261122-stable"><link rel="shortcut icon" type="image/png" href="./meteofox-favicon-32.png?v=20261122-stable"><link rel="apple-touch-icon" href="./meteofox-logo.png"><title>MeteoFox — Mapa Meteorológico Interativo</title>
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"><style>
 *{box-sizing:border-box}body{margin:0;font:14px Inter,system-ui,sans-serif;background:#edf4fa;color:#163c55}
 header{display:flex;align-items:center;justify-content:space-between;gap:15px;flex-wrap:wrap;background:#07518b;color:white;padding:13px 20px}
@@ -340,6 +340,7 @@ function mfMetarAge(item){
  return '<span style="font-weight:600;color:'+(old||nil?'#b45309':'inherit')+'">'+(nil?'NIL · ':old?'Desatualizado · ':'')+Math.floor(mins/60)+'h '+String(mins%60).padStart(2,'0')+'min</span>';
 }
 function mfCheckSummary(d){
+ if(d?.cloudflare)return MFAviation.summary(d);
  const hm=v=>{const t=new Date(v||'');return Number.isFinite(t.getTime())?t.toISOString().slice(11,16)+' UTC ('+t.toISOString().slice(0,10)+')':'sem registo'};
  const part=(kind)=>{const a=d?.[kind+'_attempt_utc'],ok=d?.[kind+'_checked_utc'];return (kind==='metar'?'METAR/SPECI':'TAF/AMD')+': '+hm(ok)+(a&&a!==ok?' · tentativa '+hm(a):'')};
  const status=d?.metar_sources_status;
@@ -385,9 +386,7 @@ function paintMarkers(){
 async function refresh(){
  $('count').textContent='A atualizar METAR e TAF…';
  try{
-  const r=await fetch(DATA_URL+'?t='+Date.now(),{cache:'no-store'});
-  if(!r.ok)throw Error('HTTP '+r.status);
-  const v=await r.json();if(!v.metar||!v.taf)throw Error('Formato de aviação inválido');
+  const v=window.MFAviation?structuredClone(await MFAviation.latest()):await fetch(DATA_URL+'?t='+Date.now(),{cache:'no-store'}).then(r=>{if(!r.ok)throw Error('HTTP '+r.status);return r.json();});if(!v.metar||!v.taf)throw Error('Formato de aviação inválido');
   // A recolha espanhola é independente: falhas LEVC não escondem Portugal.
   let valencia=null;
   try{const response=await fetch(VALENCIA_DATA_URL+'?t='+Date.now(),{cache:'no-store'});
@@ -466,7 +465,7 @@ function initialize(){
   new MutationObserver(sync).observe(sat.forward,{attributes:true,attributeFilter:['disabled']});
  }
  else{$('satTools').textContent='Os controlos de satélite estão indisponíveis: confirma se meteofox_satelite.js foi publicado.';}
- paintMarkers();refresh();
+ paintMarkers();refresh();if(window.MFAviation)setInterval(()=>{if(!document.hidden)refresh();},30000);
  $('refresh').addEventListener('click',refresh);
  // Fit the complete selected domain, hiding only geographic space outside it.
  let selectedDomain=null;

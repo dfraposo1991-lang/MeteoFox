@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="pt">
-<head>
+<head><script src="./meteofox_aviation_pilot.js"></script>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#07111f">
@@ -511,6 +511,7 @@ function highlightConvection(raw){return safe(raw).replace(/CB|TS/gi,match=>`<sp
 // No servidor local, preferir o /api original como alternativa.
 const METEOFOX_REPO_RAW='https://raw.githubusercontent.com/dfraposo1991-lang/MeteoFox/main/data/';
 async function fetchMeteoFoxData(kind){
+ if(kind==='aviation'&&window.MFAviation)return MFAviation.latest();
  const isLocal=['localhost','127.0.0.1'].includes(location.hostname);
  const filename=kind==='aviation'?'aviation.json':'synop.json';
  const query='?t='+Date.now(); // evita que um resultado antigo fique em cache no navegador
@@ -591,6 +592,7 @@ function mfMetarAge(item){
  return '<span style="font-weight:600;color:'+(old||nil?'#b45309':'inherit')+'">'+(nil?'NIL · ':old?'Desatualizado · ':'')+Math.floor(mins/60)+'h '+String(mins%60).padStart(2,'0')+'min</span>';
 }
 function mfCheckSummary(d){
+ if(d?.cloudflare)return MFAviation.summary(d);
  const hm=v=>{const t=new Date(v||'');return Number.isFinite(t.getTime())?t.toISOString().slice(11,16)+' UTC ('+t.toISOString().slice(0,10)+')':'sem registo'};
  const part=(kind)=>{const a=d?.[kind+'_attempt_utc'],ok=d?.[kind+'_checked_utc'];return (kind==='metar'?'METAR/SPECI':'TAF/AMD')+': '+hm(ok)+(a&&a!==ok?' · tentativa '+hm(a):'')};
  const status=d?.metar_sources_status;
@@ -690,7 +692,7 @@ function aviationRender(){
 async function loadAerodromes(force=false){
  if($('airportRegion').value==='mundo'){if(force)worldAviation=null;requestWorldAviation();return;}
  if(aviationData&&!force){aviationRender();return;}
- if(aviationLoading&&!force)return aviationLoading;
+ if(aviationLoading)return aviationLoading;
  $('aviationStatus').textContent='A consultar…';
  aviationRender();
  aviationLoading=(async()=>{
@@ -703,7 +705,7 @@ async function loadAerodromes(force=false){
      renderAviationMap();
    }catch(e){
      $('aviationStatus').textContent='Dados indisponíveis';
-     $('airportReports').innerHTML='<p class="aviation-empty error">Não foi possível consultar os boletins no GitHub: '+safe(e.message)+'</p>';
+     if(!aviationData)$('airportReports').innerHTML='<p class="aviation-empty error">Não foi possível consultar os boletins: '+safe(e.message)+'</p>';else $('aviationStatus').textContent='Falha de comunicação · últimos boletins mantidos';
    }finally{aviationLoading=null;}
  })();
  return aviationLoading;
@@ -711,6 +713,7 @@ async function loadAerodromes(force=false){
 $('airportSearch').addEventListener('input',()=>{aviationRender();requestWorldAviation();renderAviationMap();});
 $('airportRegion').addEventListener('change',()=>{aviationRender();requestWorldAviation();renderAviationMap();});
 $('refreshAviation').addEventListener('click',()=>loadAerodromes(true));
+if(window.MFAviation)setInterval(()=>{if(!document.hidden&&aviationData&&$('airportRegion').value!=='mundo')loadAerodromes(true);},30000);
 $('airportReports').addEventListener('click',async(event)=>{
  const button=event.target.closest('[data-copy-kind]');
  if(!button)return;
@@ -1199,12 +1202,13 @@ document.querySelectorAll('[data-synop-hours]').forEach(btn=>btn.addEventListene
 <select id="aviHistoryType" aria-label="Tipo"><option value="">Todos</option><option>METAR</option><option>SPECI</option><option>TAF</option><option>TAF AMD</option><option>TAF COR</option></select>
 <div id="aviHistoryRows" aria-live="polite"></div></dialog>
 <script>
-(()=>{const el=id=>document.getElementById(id);let records={};
+(()=>{const el=id=>document.getElementById(id);let records={},historySeq=0;
+async function pilotHistory(){const id=el('aviHistoryStation').value,seq=++historySeq;if(!id)return;el('aviHistoryRows').textContent='A carregar…';try{const rows=await MFAviation.history(id);if(seq!==historySeq)return;records[id]=rows;render();}catch(e){if(seq===historySeq)el('aviHistoryRows').textContent='Histórico indisponível: '+e.message;}}
 function type(r){return r.type==='taf'?( /\bAMD\b/.test(r.raw.split(/\d{6}Z/)[0])?'TAF AMD':/\bCOR\b/.test(r.raw.split(/\d{6}Z/)[0])?'TAF COR':'TAF'):r.type.toUpperCase()}
 function render(){const root=el('aviHistoryRows');root.replaceChildren();const rows=(records[el('aviHistoryStation').value]||[]).filter(r=>Date.parse(r.utc)>=Date.now()-86400000&&(!el('aviHistoryType').value||type(r)===el('aviHistoryType').value)).sort((a,b)=>b.utc.localeCompare(a.utc));if(!rows.length)root.textContent='Sem boletins disponíveis nas últimas 24 horas.';for(const r of rows){const p=document.createElement('p');p.style.whiteSpace='pre-wrap';p.textContent=r.utc.replace('T',' ').replace('Z',' UTC')+' · '+type(r)+'\n'+r.raw;root.append(p)}}
-function options(){const s=el('aviHistoryStation'),old=s.value,q=el('aviHistorySearch').value.toLowerCase();s.replaceChildren();for(const id of Object.keys(records).sort()){const a=typeof AVIATION_AIRPORTS!=='undefined'?AVIATION_AIRPORTS.find(x=>x.id===id):null;const label=id+(a?' — '+a.name:'');if(label.toLowerCase().includes(q))s.add(new Option(label,id))}if([...s.options].some(o=>o.value===old))s.value=old;render()}
-el('aviHistoryOpen').onclick=async()=>{el('aviHistory').showModal();el('aviHistoryRows').textContent='A carregar…';try{const r=await fetch('https://raw.githubusercontent.com/dfraposo1991-lang/MeteoFox/main/data/aviation.json?t='+Date.now(),{cache:'no-store'});if(!r.ok)throw Error(r.status);records=(await r.json()).history||{};options()}catch(e){el('aviHistoryRows').textContent='Histórico temporariamente indisponível.'}};
-el('aviHistoryClose').onclick=()=>el('aviHistory').close();el('aviHistorySearch').oninput=options;el('aviHistoryStation').onchange=render;el('aviHistoryType').onchange=render;
+function options(){const s=el('aviHistoryStation'),old=s.value,q=el('aviHistorySearch').value.toLowerCase();s.replaceChildren();for(const id of Object.keys(records).sort()){const a=typeof AVIATION_AIRPORTS!=='undefined'?AVIATION_AIRPORTS.find(x=>x.id===id):null;const label=id+(a?' — '+a.name:'');if(label.toLowerCase().includes(q))s.add(new Option(label,id))}if([...s.options].some(o=>o.value===old))s.value=old;if(window.MFAviation)pilotHistory();else render()}
+el('aviHistoryOpen').onclick=async()=>{el('aviHistory').showModal();el('aviHistoryRows').textContent='A carregar…';if(window.MFAviation){records=Object.fromEntries(MFAviation.stations.map(id=>[id,[]]));options();return;}try{const r=await fetch('https://raw.githubusercontent.com/dfraposo1991-lang/MeteoFox/main/data/aviation.json?t='+Date.now(),{cache:'no-store'});if(!r.ok)throw Error(r.status);records=(await r.json()).history||{};options()}catch(e){el('aviHistoryRows').textContent='Histórico temporariamente indisponível.'}};
+el('aviHistoryClose').onclick=()=>el('aviHistory').close();el('aviHistorySearch').oninput=options;el('aviHistoryStation').onchange=()=>window.MFAviation?pilotHistory():render();el('aviHistoryType').onchange=render;
 })();
 </script>
 </body></html>

@@ -1,0 +1,13 @@
+(()=>{"use strict";
+if(!["127.0.0.1","localhost"].includes(location.hostname)||location.port!=="8765")return;
+const base="https://meteofox-aviationtion.dfraposo1991.workers.dev/api/aviation/";
+let key=sessionStorage.getItem("mf.pilot.read")||"",pending=null,last=null,received=0;
+function credentials(){if(!key){key=prompt("MeteoFox privado: introduz a chave de leitura")||"";if(key)sessionStorage.setItem("mf.pilot.read",key);}if(!key)throw Error("Chave de leitura necessária");return key;}
+async function request(path){const r=await fetch(base+path,{headers:{Authorization:"Bearer "+credentials()},cache:"no-store",signal:AbortSignal.timeout(12000)});if(r.status===401){key="";sessionStorage.removeItem("mf.pilot.read");}if(!r.ok)throw Error("Cloudflare HTTP "+r.status);const d=await r.json();if(!d.ok)throw Error("Resposta inválida");return d;}
+const item=r=>r?{...r,utc:r.issued_utc,type:r.kind.toLowerCase()}:null;
+function adapt(d){if(!Array.isArray(d.stations)||d.stations.length!==21||new Set(d.stations.map(s=>s.station)).size!==21)throw Error("Cobertura incompleta");const out={metar:{},speci:{},taf:{},metar_source:"Cloudflare",speci_source:"Cloudflare",taf_source:"Cloudflare",checked_utc:d.utc,cloudflare:true,cache_stale:!!d.cache_stale,source_checks:d.source_checks||[]};for(const s of d.stations)for(const k of ["metar","speci","taf"])if(s[k])out[k][s.station]=item(s[k]);for(const k of ["metar","taf"]){const checks=out.source_checks.filter(c=>String(c.product).toLowerCase().includes(k));out[k+"_checked_utc"]=checks.map(c=>c.last_success_utc).filter(Boolean).sort().pop();out[k+"_attempt_utc"]=checks.map(c=>c.last_check_utc).filter(Boolean).sort().pop();}return out;}
+async function latest(){if(last&&Date.now()-received<29000)return last;if(!pending)pending=request("snapshot").then(d=>{last=adapt(d);received=Date.now();return last;}).finally(()=>pending=null);return pending;}
+async function history(id){const d=await request("history?station="+encodeURIComponent(id));return d.reports.map(item);}
+function summary(d){const hm=x=>x?new Date(x).toISOString().slice(11,16)+" UTC":"sem registo";return "Cloudflare · snapshot "+hm(d.checked_utc)+" · METAR "+hm(d.metar_checked_utc)+" · TAF "+hm(d.taf_checked_utc)+(d.cache_stale?" · cache anterior":"")+(d.source_checks.some(c=>!c.success)?" · falha numa fonte":"");}
+window.MFAviation={latest,history,summary,stations:["LPFR","LPPT","LPAR","LPST","LPCS","LPMT","LPBJ","LPPR","LPOV","LPMR","LPLA","LPMA","LPPS","LPPD","LPHR","LPFL","LPPI","LPSJ","LPGR","LPCR","LPAZ"]};
+})();
