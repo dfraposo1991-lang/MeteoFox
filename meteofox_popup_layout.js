@@ -34,8 +34,7 @@ L.Map.addInitHook(function(){
   adjusted=true;busy=true;map.once('moveend',()=>{busy=false;});
   const large=Math.abs(dx)>bounds.width*.45||Math.abs(dy)>bounds.height*.45;
   const nextZoom=Math.max(map.getMinZoom(),zoom-Math.max(.5,map.options.zoomSnap||0));
-  if(large&&nextZoom<zoom){const desired=anchor.add(L.point(dx,dy));const nextCenter=map.unproject(map.project(active.getLatLng(),nextZoom).subtract(desired.subtract(map.getSize().divideBy(2))),nextZoom);map.flyTo(nextCenter,nextZoom,{duration:.45});}
-  else map.panTo(target,{animate:true,duration:.45,easeLinearity:.35});
+  map.panTo(target,{animate:true,duration:.45,easeLinearity:.35});
 
  }
  map.on('popupopen',e=>{cancelAnimationFrame(restoreFrame);if(!original){original=beforeOpen.get(e.popup)||{center:map.getCenter(),zoom:map.getZoom()};adjusted=false;}active=e.popup;attempt=0;active.options.autoPan=false;const node=active.getElement();observer?.disconnect();if(node){observer=new ResizeObserver(schedule);observer.observe(node);node.addEventListener('mf-popup-resize',()=>{attempt=0;schedule();});}schedule();});

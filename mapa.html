@@ -204,7 +204,7 @@ backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);font:700 15px Inter,
 </tbody></table></section></div><p class="metar-caveat">Categoria determinada pela condição mais restritiva de visibilidade e teto. SM = milha terrestre. Classificação indicativa baseada no METAR disponível; não substitui informação aeronáutica oficial.</p>
 
 </aside>
-</main><script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script><script src="./meteofox_popup_layout.js?v=4"></script><script src="./meteofox_fog_mask.js"></script><script src="./meteofox_satelite.js?v=20261125-forecast-borders"></script><script src="./meteofox_ru_aviation.js"></script><script src="./meteofox_warning_aviation.js?v=2"></script><script>
+</main><script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script><script src="./meteofox_popup_layout.js?v=5"></script><script src="./meteofox_fog_mask.js"></script><script src="./meteofox_satelite.js?v=20261125-forecast-borders"></script><script src="./meteofox_ru_aviation.js"></script><script src="./meteofox_warning_aviation.js?v=2"></script><script>
 const $=id=>document.getElementById(id);
 let airportRenderer=null;
 const DATA_URL='https://raw.githubusercontent.com/dfraposo1991-lang/MeteoFox/main/data/aviation.json';
@@ -562,7 +562,7 @@ function mfSpreadWarnings(map,entries,lines){
  const z=map.getZoom();
  for(const entry of entries){
   const marker=entry.marker, el=marker.getElement()?.firstElementChild;
-  marker.setLatLng(entry.coords);
+  if(!marker.getLatLng().equals(L.latLng(entry.coords)))marker.setLatLng(entry.coords);
   if(!el||!el.firstElementChild)continue;
   const dot=el.firstElementChild;
   const full=marker.options.zIndexOffset>=1000000;
@@ -576,7 +576,7 @@ function mfSpreadWarnings(map,entries,lines){
   el.style.padding=full?'3px 6px':'0';
   el.style.boxShadow=full?'0 1px 4px #0003':'none';
   el.style.transform=full||planned?'translate(-'+(size/2+6)+'px,-50%)':'translate(-50%,-50%)';
-  dot.style.cssText+=';flex:none;width:'+size+'px;height:'+size+'px;border-radius:50%;box-sizing:border-box;';dot.style.background=planned?'transparent':color;dot.style.border=planned?'2px dashed '+color:'1px solid white';
+  Object.assign(dot.style,{flex:'none',width:size+'px',height:size+'px',borderRadius:'50%',boxSizing:'border-box'});dot.style.background=planned?'transparent':color;dot.style.border=planned?'2px dashed '+color:'1px solid white';
   for(const n of [...el.childNodes])if(n.nodeType===3){const span=document.createElement('span');span.textContent=n.textContent;n.replaceWith(span);}
   for(const child of [...el.children].slice(1))child.style.display=full||planned?'':'none';
  }
