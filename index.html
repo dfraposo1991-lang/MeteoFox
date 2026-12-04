@@ -1326,7 +1326,11 @@ el('aviHistoryClose').onclick=()=>el('aviHistory').close();el('aviHistorySearch'
 .mf-wp-chart{min-width:630px}
 .mf-wp-row{display:grid;grid-template-columns:80px minmax(0,1fr);align-items:center;min-height:29px;gap:8px}
 
-.mf-wp-rows{position:relative}
+.mf-wp-table,.mf-wp-rows{position:relative}
+.mf-wp-day-lines{position:absolute;inset:2.5px 0 2.5px 88px;pointer-events:none}
+.mf-wp-day-lines .warning-day-line{top:0;bottom:0}
+.mf-wp-axis{z-index:2}
+.mf-wp-axis span[data-tick]{background:#fff}
 .mf-wp-track{position:relative;height:24px;background:#edf3f8;border-radius:4px}
 .mf-wp-bar{position:absolute;height:20px;top:2px;box-sizing:border-box;padding:0 4px;border-radius:4px;color:#fff;background:#dc2626;overflow:hidden;white-space:nowrap;font-size:12px;display:grid;place-items:center}
 .mf-wp-bar[data-planned]{background:#dc262620;border:1px dashed #dc2626}
@@ -1420,7 +1424,8 @@ function warningAxis(axis,lo,hi,days,format){
   const days=warningDays(lo,hi);
   warningAxis(axis,lo,hi,days,stamp);
   axisRow.append(make('span','UTC'),axis);
-  chart.append(axisRow);
+  const table=make('div','','mf-wp-table');
+  table.append(axisRow);
   const rowGroup=make('div','','mf-wp-rows');
   let previousUnit='';
   for(const r of rows){
@@ -1442,10 +1447,12 @@ function warningAxis(axis,lo,hi,days,format){
   }
   const lines=make('div','','mf-wp-lines'),footer=make('div','','mf-wp-footer');
   lines.setAttribute('aria-hidden','true');
+  const dayLines=make('div','','mf-wp-day-lines');
+  dayLines.setAttribute('aria-hidden','true');
   for(const ms of days){
    const line=make('span','','warning-day-line');
    line.style.left=position(ms);
-   lines.append(line);
+   dayLines.append(line);
   }
   const labels=[];
   for(const ms of boundaryTimes(rows,lo,hi)){
@@ -1456,8 +1463,9 @@ function warningAxis(axis,lo,hi,days,format){
    lines.append(line);
    footer.append(label);
   }
-  rowGroup.append(lines);
-  chart.append(rowGroup,footer);
+  rowGroup.append(dayLines);
+  table.append(rowGroup,lines);
+  chart.append(table,footer);
   scroller.append(chart);
   body.append(scroller);
   function alignLabels(){
