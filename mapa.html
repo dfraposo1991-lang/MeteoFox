@@ -195,7 +195,7 @@ backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);font:700 15px Inter,
 <button id="mapMiniForward" type="button" aria-label="Imagem seguinte" title="Imagem seguinte" disabled>▶</button>
 </div>
 <section id="forecastPanel" class="is-collapsed" aria-label="Produtos de previsão"><button type="button" class="fc-mobile-nav" id="fcMobileBack" aria-label="Prazo anterior">‹</button><button id="fcToggle" aria-expanded="false" aria-controls="fcBody">+ Produtos</button><button id="warningToggle" type="button" aria-pressed="false">+ Avisos</button><button type="button" class="fc-mobile-nav" id="fcMobileNext" aria-label="Prazo seguinte">›</button><div id="mfForecastCompact" class="mf-compact-time" hidden></div><div id="fcBody" hidden><div class="fc-row"><label class="mf-layer-check"><input type="checkbox" id="fcRain">Precipitação</label><label class="mf-layer-check"><input type="checkbox" id="fcGust">Rajadas + vento</label><label class="mf-layer-check"><input type="checkbox" id="fcTheta">Theta-E 850 hPa</label><label class="mf-layer-check"><input type="checkbox" data-fc-product="vis_sim">Satélite simulado</label><label class="mf-layer-check"><input type="checkbox" data-fc-product="visibility">Visibilidade</label><label class="mf-layer-check"><input type="checkbox" data-fc-product="ceiling">Ceiling</label><label class="mf-layer-check"><input type="checkbox" data-fc-product="tcucb">TCU/CB</label><label class="mf-layer-check"><input type="checkbox" data-fc-product="lightning">Lightning</label><label class="mf-layer-check"><input type="checkbox" data-fc-product="cloud_rgb">Nebulosidade RGB</label><button id="fcBack">◀</button><input id="fcTime" type="range" min="0" max="15" value="0" aria-label="Prazo de previsão"><button id="fcNext">▶</button><span id="fcValid"></span></div><div class="fc-row"><button id="fcPlay">▶ Animar</button><span id="fcStatus" role="status"></span></div><div id="fcLegend" class="fc-row"></div></div></section><div id="mfUnifiedTime" hidden><div><select id="mfUnifiedSource" aria-label="Fonte temporal"><option value="satellite">Satélite / radar</option><option value="forecast">Previsão / avisos</option></select><span id="mfUnifiedRun"></span><span id="mfUnifiedStamp">—</span></div><input id="mfUnifiedSlider" type="range" min="0" max="0" value="0" aria-label="Cursor temporal UTC" disabled></div><div class="map-overlays" id="mapControlsPanel"><div id="satTools" aria-label="Controlos Meteosat e radar"></div></div>
-<div class="map-visually-hidden" aria-live="polite"><span id="count">A carregar mapa…</span><span id="source">METAR/SPECI OGIMET · TAF NOAA, recolhidos pelo MeteoFox</span></div>
+<div class="map-visually-hidden" aria-live="polite"><span id="count">A carregar mapa…</span><span id="source"></span></div>
 <aside id="mapLegends" class="map-legends-panel" hidden aria-label="Tabelas de cores METAR e categorias de voo">
 <div class="map-legends-head"><strong>Legendas meteorológicas</strong><button id="closeLegends" type="button" aria-label="Fechar legendas">✕</button></div>
 <div class="metar-table-grid">
@@ -216,7 +216,7 @@ backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);font:700 15px Inter,
 </tbody></table></section></div><p class="metar-caveat">Categoria determinada pela condição mais restritiva de visibilidade e teto. SM = milha terrestre. Classificação indicativa baseada no METAR disponível; não substitui informação aeronáutica oficial.</p>
 
 </aside>
-</main><script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script><script src="./meteofox_popup_layout.js?v=5"></script><script src="./meteofox_fog_mask.js"></script><script src="./meteofox_satelite.js?v=20261125-forecast-borders"></script><script src="./meteofox_ru_aviation.js"></script><script src="./meteofox_warning_aviation.js?v=20261204-map-stable"></script><script>
+</main><script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script><script src="./meteofox_popup_layout.js?v=5"></script><script src="./meteofox_fog_mask.js"></script><script src="./meteofox_satelite.js?v=20261125-forecast-borders"></script><script src="./meteofox_ru_aviation.js"></script><script src="./meteofox_warning_aviation.js?v=20261204-freshness"></script><script>
 const $=id=>document.getElementById(id);
 let airportRenderer=null;
 const DATA_URL='https://raw.githubusercontent.com/dfraposo1991-lang/MeteoFox/main/data/aviation.json';
@@ -352,11 +352,7 @@ function mfMetarAge(item){
  return '<span style="font-weight:600;color:'+(old||nil?'#b45309':'inherit')+'">'+(nil?'NIL · ':old?'Desatualizado · ':'')+Math.floor(mins/60)+'h '+String(mins%60).padStart(2,'0')+'min</span>';
 }
 function mfCheckSummary(d){
- if(d?.trialStatus||d?.cloudflare)return MFAviation.summary(d);
- const hm=v=>{const t=new Date(v||'');return Number.isFinite(t.getTime())?t.toISOString().slice(11,16)+' UTC ('+t.toISOString().slice(0,10)+')':'sem registo'};
- const part=(kind)=>{const a=d?.[kind+'_attempt_utc'],ok=d?.[kind+'_checked_utc'];return (kind==='metar'?'METAR/SPECI':'TAF/AMD')+': '+hm(ok)+(a&&a!==ok?' · tentativa '+hm(a):'')};
- const status=d?.metar_sources_status;
- return part('metar')+' | '+part('taf')+(status?' | '+Object.entries(status).map(([k,v])=>k+': '+(v.ok?'dados recebidos':'sem dados / falha')).join(' · '):'')+(d?.taf_source_ok===false?' | TAF: sem dados / falha':'');
+ return d?.cache_stale?'Boletins desatualizados · última cópia disponível':'';
 }
 function reportBlock(label,item){
  if(!item?.raw?.trim())return '';
@@ -388,7 +384,7 @@ function paintMarkers(){
      '<p class="ru-disclaimer">Автоматическая расшифровка на русском языке. Для полётов используйте официальные сообщения.</p></div>';
    }
    return '<div class="popup"><h3>'+safe(a.id)+' · '+safe(a.name)+'</h3>'+
-     (data?.trialStatus?'<p style="font-size:11px;color:#425b70;overflow-wrap:anywhere">'+safe(data.trialStatus)+'</p>':'')+
+     (data?.cache_stale?'<p style="color:#b45309">Boletins desatualizados · última cópia disponível</p>':'')+
      '<div><span class="cat" style="border-left:5px solid '+c.color+'">'+safe(c.code)+'</span> <span class="cat">'+safe(c.flight)+'</span></div>'+
      (!m?.raw?'<p>Sem METAR disponível</p>':'')+
      reportBlock('METAR',m)+(data?.metar_nil?.[a.id]&&data.metar_nil[a.id].utc>m?.utc?'<p style="color:#b45309">NIL recebido: '+safe(aviationDateUTC(data.metar_nil[a.id].utc))+' · último METAR válido preservado</p>':'')+(s?.raw?reportBlock('SPECI',s):'')+reportBlock(/\bAMD\b/.test(t?.raw||'')?'TAF AMD':'TAF',t)+
@@ -413,7 +409,7 @@ async function refresh(){
   }
   data=v;paintMarkers();
   $('source').textContent=mfCheckSummary(v);
- }catch(err){$('count').textContent='Sem dados novos · marcadores mantidos';$('source').textContent='Falha na consulta: '+err.message;}
+ }catch(err){if(data){paintMarkers();$('source').textContent=mfCheckSummary(data);}else $('count').textContent='Boletins indisponíveis';}
 }
 function initialize(){
  if(!window.L){$('count').textContent='Biblioteca cartográfica indisponível';return;}

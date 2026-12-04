@@ -18,10 +18,6 @@
 .wx-alert{color:#ff657b;font-weight:800;background:rgba(255,101,123,.14);border-radius:3px;padding:0 2px}.zone-row td{text-align:left!important;background:#18354a;color:#8fe4f5;font-weight:700;letter-spacing:.04em;padding:12px 10px;border-top:1px solid #35536b}
 /* MeteoFox — Mapas observacionais interativos */
 .obs-map-wrap{margin:0 0 16px}
-#aerodromes .heading:has(#aviationStatus[data-trial]){min-height:64px}
-@media(max-width:650px){
- #aerodromes .heading:has(#aviationStatus[data-trial]){min-height:112px}
-}
 .obs-map-head{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:11px}
 .obs-map-head h3{margin:0;font-size:15px}
 .obs-map{height:460px;border-radius:11px;border:1px solid var(--line);background:#0a1724;overflow:hidden}
@@ -654,12 +650,7 @@ function mfMetarAge(item){
  return '<span style="font-weight:600;color:'+(old||nil?'#b45309':'inherit')+'">'+(nil?'NIL · ':old?'Desatualizado · ':'')+Math.floor(mins/60)+'h '+String(mins%60).padStart(2,'0')+'min</span>';
 }
 function mfCheckSummary(d){
- if(d?.trialStatus)return d.trialStatus;
- if(d?.cloudflare)return MFAviation.summary(d);
- const hm=v=>{const t=new Date(v||'');return Number.isFinite(t.getTime())?t.toISOString().slice(11,16)+' UTC ('+t.toISOString().slice(0,10)+')':'sem registo'};
- const part=(kind)=>{const a=d?.[kind+'_attempt_utc'],ok=d?.[kind+'_checked_utc'];return (kind==='metar'?'METAR/SPECI':'TAF/AMD')+': '+hm(ok)+(a&&a!==ok?' · tentativa '+hm(a):'')};
- const status=d?.metar_sources_status;
- return part('metar')+' | '+part('taf')+(status?' | '+Object.entries(status).map(([k,v])=>k+': '+(v.ok?'dados recebidos':'sem dados / falha')).join(' · '):'')+(d?.taf_source_ok===false?' | TAF: sem dados / falha':'');
+ return d?.cache_stale?'Boletins desatualizados · última cópia disponível':'';
 }
 function aviationAge(item,kind){
  if(kind==='METAR'||kind==='SPECI')return mfMetarAge(item)||'<span class="aviation-age unknown">Hora não verificável</span>';
@@ -670,12 +661,12 @@ function aviationAge(item,kind){
  const cutoff=kind==='TAF'?24:3;
  return hours>cutoff ? '<span class="aviation-age old">Emissão há '+Math.floor(hours)+' h</span>' : '<span class="aviation-age">Emissão recente</span>';
 }
-function aviationReport(kind,item,source,isAmd=false){
+function aviationReport(kind,item,isAmd=false){
  const raw=String(item?.raw||'');
  const empty=!raw.trim();
  const title=isAmd?'TAF AMD':kind;
  return `<div class="aviation-report ${empty?'aviation-report-empty':''}">
-   <div class="aviation-report-head"><strong class="${isAmd?'taf-amd':''}">${title} <span class="aviation-report-meta">· ${safe(source)}</span></strong>${empty?'<span class="aviation-age unknown">Sem dados</span>':aviationAge(item,kind)}
+   <div class="aviation-report-head"><strong class="${isAmd?'taf-amd':''}">${title}</strong>${empty?'<span class="aviation-age unknown">Sem dados</span>':aviationAge(item,kind)}
     ${empty?'':`<button type="button" class="aviation-copy" data-copy-kind="${kind}">Copiar</button>`}
    </div>
    <div class="aviation-report-meta" style="margin-bottom:6px">${empty?'':safe(aviationDateUTC(item.utc))}</div>
@@ -704,9 +695,9 @@ function aviationRenderWorld(){
   const isAmd=/\bAMD\b/i.test(t?.raw||'');
   return `<article class="aviation-card" data-icao="${id}"><div class="aviation-card-head"><div><h3>${id} · Consulta mundial</h3><small>Última recolha: ${safe(aviationDateUTC(worldAviation.checked_utc))} · A cobertura depende da NOAA</small></div></div>
   <div class="aviation-bulletins">
-  ${aviationReport('METAR',m,origin)}
-  ${sp?.raw?.trim()?aviationReport('SPECI',sp,origin):''}
-  ${aviationReport('TAF',t,origin,isAmd)}
+  ${aviationReport('METAR',m)}
+  ${sp?.raw?.trim()?aviationReport('SPECI',sp):''}
+  ${aviationReport('TAF',t,isAmd)}
   </div></article>`;
  });
  $('airportReports').innerHTML=notices.join('')+results.join('');
@@ -718,7 +709,7 @@ function requestWorldAviation(){
  if(!codes.length||worldAviation)return;
  $('aviationStatus').textContent='A obter dados internacionais…';
  loadWorldAviation().then(()=>{
-  $('aviationStatus').textContent='NOAA · '+aviationDateUTC(worldAviation.checked_utc);
+  $('aviationStatus').textContent='';
   if($('airportRegion').value==='mundo')aviationRenderWorld();
  }).catch(e=>{
   $('aviationStatus').textContent='Consulta internacional indisponível';
@@ -746,14 +737,13 @@ function aviationRender(){
    const isAmd=/\bAMD\b/i.test(t?.raw||'');
    return `<article class="aviation-card" data-icao="${a.id}"><div class="aviation-card-head"><div><h3>${safe(a.id)} · ${safe(a.name)}</h3><small>${a.region==='continental'?'Portugal continental':a.region==='madeira'?'Madeira':'Açores'}</small></div></div>
     <div class="aviation-bulletins">
-    ${aviationReport('METAR',m,d.metar_source||'OGIMET')}
-    ${sp?.raw?.trim()?aviationReport('SPECI',sp,d.speci_source||'OGIMET'):''}
-    ${aviationReport('TAF',t,d.taf_source||'NOAA',isAmd)}
+    ${aviationReport('METAR',m)}
+    ${sp?.raw?.trim()?aviationReport('SPECI',sp):''}
+    ${aviationReport('TAF',t,isAmd)}
     </div></article>`;
  }).join('');
 }
 async function loadAerodromes(force=false){
- if(aviationTrialEnabled)$('aviationStatus').dataset.trial='true';
  if($('airportRegion').value==='mundo'){if(force)worldAviation=null;requestWorldAviation();return;}
  if(aviationData&&!force){aviationRender();return;}
  if(aviationLoading)return aviationLoading;
@@ -770,7 +760,12 @@ async function loadAerodromes(force=false){
      renderAviationMap();
    }catch(e){
      $('aviationStatus').textContent='Dados indisponíveis';
-     if(!aviationData)$('airportReports').innerHTML='<p class="aviation-empty error">Não foi possível consultar os boletins: '+safe(e.message)+'</p>';else $('aviationStatus').textContent='Falha de comunicação · últimos boletins mantidos';
+     if(!aviationData)$('airportReports').innerHTML='<p class="aviation-empty error">Não foi possível consultar os boletins.</p>';
+     else{
+      $('aviationStatus').textContent=mfCheckSummary(aviationData);
+      aviationRender();
+      renderAviationMap();
+     }
    }finally{aviationLoading=null;}
  })();
  return aviationLoading;
