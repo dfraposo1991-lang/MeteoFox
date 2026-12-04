@@ -459,6 +459,18 @@ function initialize(){
  markers=L.layerGroup().addTo(appMap);
  if(window.MeteoFoxSatellite){
   sat=new MeteoFoxSatellite(appMap,$('satTools'));
+  const metarLabel=document.createElement('label');
+  metarLabel.className='mf-layer-check';
+  const metarToggle=document.createElement('input');
+  metarToggle.type='checkbox';
+  metarToggle.checked=appMap.hasLayer(markers);
+  metarToggle.addEventListener('change',()=>{
+   if(metarToggle.checked)markers.addTo(appMap);
+   else appMap.removeLayer(markers);
+  });
+  metarLabel.append(metarToggle,document.createTextNode('METAR/TAF'));
+  sat.sat.before(metarLabel);
+
   // Restaurar a camada VIS / FOG Auto na abertura; os contornos (pane 550) ficam abaixo dos aeródromos (pane 680).
   sat.setSatellite(true).catch(error=>console.warn('MeteoFox: falha ao iniciar satélite:',error));
   const sync=()=>syncMiniTimeline();
