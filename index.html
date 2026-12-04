@@ -1308,8 +1308,8 @@ el('aviHistoryClose').onclick=()=>el('aviHistory').close();el('aviHistorySearch'
 <style>
 #mfWarningPreview{width:calc(100% - 24px);max-height:calc(100dvh - 24px);box-sizing:border-box;padding:0;border:1px solid var(--line,#bfd3e2);border-radius:14px;background:#fff;color:#16466f}
 #mfWarningPreview::backdrop{background:#10263d99}
-.mf-wp-header{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding:12px 16px;border-bottom:1px solid #d5e4ed}
-.mf-wp-header h2{margin:0;font-size:16px}
+.mf-wp-header{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding:6px 16px;border-bottom:1px solid #d5e4ed}
+
 .mf-wp-actions{display:flex;align-items:center;gap:8px;margin-left:auto}
 .mf-wp-actions a{font-size:13px;font-weight:700;color:#07518b}
 .mf-wp-actions button{width:32px;height:32px;border:0;border-radius:6px;background:#edf5fa;color:#16466f;font-size:20px}
@@ -1322,6 +1322,22 @@ el('aviHistoryClose').onclick=()=>el('aviHistory').close();el('aviHistorySearch'
 .mf-wp-axis[data-overlap],.chartAxis[data-overlap]{min-height:33px}
 .mf-wp-axis span[data-overlap],.chartAxis span[data-overlap]{top:16px}
 .warning-day-line{position:absolute;top:-3px;bottom:-3px;border-left:1px solid #718a9f;pointer-events:none;z-index:1}
+
+.mf-wp-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr));gap:14px;margin-bottom:16px}
+.mf-wp-card{height:340px;display:grid;grid-template-rows:auto minmax(0,1fr);min-width:0;border:1px solid #dfe7ed;border-radius:11px;overflow:hidden}
+.mf-wp-card h3{margin:0;padding:7px 14px;background:#16446a;color:white;font-size:19px;line-height:1.35}
+.mf-wp-card-content{overflow:auto;overscroll-behavior:contain}
+.mf-wp-report{padding:10px 13px;border-bottom:1px solid #dfe7ed;overflow-wrap:anywhere}
+.mf-wp-report:last-child{border-bottom:0}
+.mf-wp-phenomena{display:flex;flex-wrap:wrap;justify-content:space-evenly;gap:8px;text-align:center;margin:5px 0}
+.mf-wp-icon{display:block;font-size:17px}
+.mf-wp-dates{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:6px 0 8px;padding:8px 0;border-block:1px solid #dfe7ed}
+.mf-wp-dates small,.mf-wp-dates time{display:block}
+.mf-wp-dates small{color:#546372}
+.mf-wp-dates time{font-weight:700}
+.mf-wp-note{margin:4px 0 0;white-space:pre-wrap}
+.mf-wp-chart-title{margin:0 12px 10px;font-size:16px}
+@media(max-width:470px){.mf-wp-cards{grid-template-columns:1fr}}
 .mf-wp-scroll{overflow-x:auto;padding:0 12px}
 .mf-wp-chart{min-width:630px}
 .mf-wp-row{display:grid;grid-template-columns:80px minmax(0,1fr);align-items:center;min-height:29px;gap:8px}
@@ -1339,9 +1355,8 @@ el('aviHistoryClose').onclick=()=>el('aviHistory').close();el('aviHistorySearch'
 .mf-wp-line{position:absolute;top:0;bottom:0;border-left:1px dashed #16466f}
 .mf-wp-label{position:absolute;transform:translateX(-50%);white-space:nowrap;font-variant-numeric:tabular-nums}
 </style>
-<dialog id="mfWarningPreview" aria-labelledby="mfWarningPreviewTitle">
+<dialog id="mfWarningPreview" aria-label="Avisos">
  <header class="mf-wp-header">
-  <h2 id="mfWarningPreviewTitle">Cronograma de avisos · UTC</h2>
   <div class="mf-wp-actions"><a href="./avisos.html">Mais informações</a><button type="button" aria-label="Fechar">×</button></div>
  </header>
  <div id="mfWarningPreviewBody" aria-live="polite"></div>
@@ -1410,6 +1425,66 @@ function warningAxis(axis,lo,hi,days,format){
   });
   return {lanes,count:rightEdges.length};
  }
+
+ function cardGroups(rows){
+  const identical=new Map();
+  for(const row of rows){
+   const phenomena=String(row.phen).split(/[;,\n]+/).map(x=>x.trim().toLowerCase()).sort();
+   const key=JSON.stringify([row.type,row.start,row.end,phenomena,row.note.trim()]);
+   if(!identical.has(key))identical.set(key,{...row,units:new Set()});
+   identical.get(key).units.add(row.id);
+  }
+  const groups=[];
+  for(const report of identical.values()){
+   const matching=groups.filter(group=>[...report.units].some(id=>group.units.has(id)));
+   const group={units:new Set(report.units),reports:[report]};
+   for(const match of matching){
+    groups.splice(groups.indexOf(match),1);
+    for(const id of match.units)group.units.add(id);
+    group.reports.push(...match.reports);
+   }
+   groups.push(group);
+  }
+  const units=[...new Set(rows.map(r=>r.id))];
+  const order=id=>units.indexOf(id);
+  for(const group of groups){
+   group.ids=[...group.units].sort((a,b)=>order(a)-order(b));
+   group.reports.sort((a,b)=>a.start-b.start||a.end-b.end);
+  }
+  return groups.sort((a,b)=>order(a.ids[0])-order(b.ids[0]));
+ }
+ function renderCards(rows,now){
+  const cards=make('div','','mf-wp-cards');
+  for(const group of cardGroups(rows)){
+   const card=make('article','','mf-wp-card');
+   const content=make('div','','mf-wp-card-content');
+   for(const report of group.reports){
+    const block=make('section','','mf-wp-report');
+    if(report.units.size!==group.ids.length)block.append(make('strong',group.ids.filter(id=>report.units.has(id)).join(' · ')));
+    block.append(make('div',report.start>now?'Planeado':'Em vigor'));
+    const phenomena=make('div','','mf-wp-phenomena');
+    const names=String(report.phen).split(/[;,\n]+/).map(x=>x.trim()).filter(Boolean);
+    report.symbols.forEach((icon,index)=>{
+     const item=make('div');
+     item.append(make('span',icon,'mf-wp-icon'),make('span',(names[index]||'').replace(icon,'').trim()));
+     phenomena.append(item);
+    });
+    const dates=make('div','','mf-wp-dates');
+    for(const [label,ms] of [['Início da validade',report.start],['Fim da validade',report.end]]){
+     const column=make('div'),time=make('time',stamp(ms));
+     time.dateTime=new Date(ms).toISOString();
+     column.append(make('small',label),time);
+     dates.append(column);
+    }
+    block.append(phenomena,dates);
+    if(report.note.trim())block.append(make('strong','Descrição do aviso'),make('p',report.note,'mf-wp-note'));
+    content.append(block);
+   }
+   card.append(make('h3',group.ids.join(' · ')),content);
+   cards.append(card);
+  }
+  return cards;
+ }
  let labelResize;
  function render(records){
   labelResize?.disconnect();
@@ -1418,6 +1493,7 @@ function warningAxis(axis,lo,hi,days,format){
   const position=ms=>(ms-lo)/(hi-lo)*100+'%';
   body.replaceChildren();
   if(!rows.length){body.textContent='Sem avisos em vigor ou planeados nas próximas 48 horas.';return;}
+  body.append(renderCards(rows,now),make('h2','Cronograma temporal · UTC','mf-wp-chart-title'));
   const scroller=make('div','','mf-wp-scroll');
   const chart=make('div','','mf-wp-chart');
   const axisRow=make('div','','mf-wp-row'),axis=make('div','','mf-wp-axis');
