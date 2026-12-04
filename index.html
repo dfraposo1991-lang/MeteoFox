@@ -517,13 +517,12 @@ const METEOFOX_REPO_RAW='https://raw.githubusercontent.com/dfraposo1991-lang/Met
 // Local trial for the public snapshot and the existing GitHub fallback.
 const aviationTrial=['localhost','127.0.0.1'].includes(location.hostname)
  ? new URLSearchParams(location.search).get('aviation-test') : null;
-const aviationTrialEnabled=['fresh','stale','unavailable','incomplete','cycle'].includes(aviationTrial);
+const aviationTrialEnabled=['fresh','stale','unavailable','incomplete','cycle','outage','public'].includes(aviationTrial);
+const publicAviationUrl='https://meteofox-aviationtion.dfraposo1991.workers.dev/api/aviation/public-snapshot';
 let aviationTrialPoll=0;
-function simulatedAviationSnapshot(){
- const modes=['fresh','stale','unavailable','incomplete'];
- const mode=aviationTrial==='cycle'?modes[aviationTrialPoll++%modes.length]:aviationTrial;
+function simulatedAviationSnapshot(mode){
  const now=Date.now(),utc=new Date(now).toISOString();
- if(mode==='unavailable')return new Response(null,{status:503});
+ if(mode==='unavailable'||mode==='outage')return new Response(null,{status:503});
  const stamp=new Date(Math.floor(now/1800000)*1800000);
  const issue=stamp.toISOString().slice(8,16).replace(/[^0-9]/g,'')+'Z';
  const validityHour=d=>d.toISOString().slice(8,13).replace('T','');
@@ -537,14 +536,19 @@ function simulatedAviationSnapshot(){
  if(mode==='incomplete')stations.pop();
  return Response.json({ok:true,revision:1,utc:mode==='stale'?new Date(now-16*60000).toISOString():utc,stations});
 }
-async function loadSimulatedAviation(){
- const response=simulatedAviationSnapshot();
+async function loadAviationSnapshot(mode){
+ const real=mode==='public';
+ const response=real
+  ? await fetch(publicAviationUrl,{signal:AbortSignal.timeout(8000)})
+  : simulatedAviationSnapshot(mode);
  if(!response.ok)throw Error('HTTP '+response.status);
  const snapshot=await response.json(),age=Date.now()-Date.parse(snapshot.utc);
  if(!snapshot.ok||snapshot.revision!==1||!Number.isFinite(age)||age<0||age>15*60000)throw Error('snapshot desatualizado');
  const expected=new Set(AVIATION_AIRPORTS.map(a=>a.id));
  if(!Array.isArray(snapshot.stations)||snapshot.stations.length!==expected.size)throw Error('cobertura incompleta');
- const data={metar:{},speci:{},taf:{},metar_source:'Simulação Cloudflare',taf_source:'Simulação Cloudflare',trialStatus:'Cloudflare simulado · boletins de teste'};
+ const source=real?'Cloudflare':'Simulação Cloudflare';
+ const data={metar:{},speci:{},taf:{},metar_source:source,taf_source:source,
+  trialStatus:real?'Cloudflare · snapshot '+snapshot.utc.slice(11,16)+' UTC':'Cloudflare simulado · boletins de teste'};
  for(const station of snapshot.stations){
   if(!expected.delete(station?.station))throw Error('cobertura incompleta');
   for(const kind of ['metar','speci','taf']){
@@ -561,8 +565,14 @@ async function fetchMeteoFoxData(kind){
  const trial=kind==='aviation'&&aviationTrialEnabled;
  let trialError;
  if(trial){
-  try{return await loadSimulatedAviation();}
-  catch(error){trialError=error.message;}
+  const modes=aviationTrial==='cycle'?['fresh','stale','unavailable','incomplete']
+   : aviationTrial==='outage'?['fresh','outage','fresh']:null;
+  const mode=modes?modes[aviationTrialPoll++%modes.length]:aviationTrial;
+  try{return await loadAviationSnapshot(mode);}
+  catch(error){
+   if(mode==='outage')throw Error('Cloudflare e GitHub indisponíveis (teste)');
+   trialError=error.message;
+  }
  }else if(kind==='aviation'&&window.MFAviation)return MFAviation.latest();
  const isLocal=['localhost','127.0.0.1'].includes(location.hostname);
  const filename=kind==='aviation'?'aviation.json':'synop.json';
@@ -573,12 +583,12 @@ async function fetchMeteoFoxData(kind){
  let lastError=null;
  for(const url of urls){
    try{
-     const response=await fetch(url,{cache:'no-store'});
+     const response=await fetch(url,{cache:'no-store',...(trial?{signal:AbortSignal.timeout(8000)}:{})});
      if(!response.ok)throw Error('HTTP '+response.status);
      const data=await response.json();
      if(kind==='aviation'&&(!data.metar||!data.taf))throw Error('Dados de aviação incompletos');
      if(kind==='synop'&&!Array.isArray(data.stations))throw Error('SYNOP incompleto');
-     return trial?{...data,trialStatus:'GitHub · alternativa ao Cloudflare simulado ('+trialError+')'}:data;
+     return trial?{...data,trialStatus:'GitHub · alternativa ao Cloudflare'+(aviationTrial==='public'?'':' simulado')+' ('+trialError+')'}:data;
    }catch(err){lastError=err;}
  }
  throw Error('Não foi possível consultar os dados horários do GitHub: '+(lastError?.message||'erro'));
