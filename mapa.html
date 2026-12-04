@@ -340,7 +340,7 @@ function mfMetarAge(item){
  return '<span style="font-weight:600;color:'+(old||nil?'#b45309':'inherit')+'">'+(nil?'NIL · ':old?'Desatualizado · ':'')+Math.floor(mins/60)+'h '+String(mins%60).padStart(2,'0')+'min</span>';
 }
 function mfCheckSummary(d){
- if(d?.cloudflare)return MFAviation.summary(d);
+ if(d?.trialStatus||d?.cloudflare)return MFAviation.summary(d);
  const hm=v=>{const t=new Date(v||'');return Number.isFinite(t.getTime())?t.toISOString().slice(11,16)+' UTC ('+t.toISOString().slice(0,10)+')':'sem registo'};
  const part=(kind)=>{const a=d?.[kind+'_attempt_utc'],ok=d?.[kind+'_checked_utc'];return (kind==='metar'?'METAR/SPECI':'TAF/AMD')+': '+hm(ok)+(a&&a!==ok?' · tentativa '+hm(a):'')};
  const status=d?.metar_sources_status;
@@ -385,7 +385,7 @@ function paintMarkers(){
  $('count').textContent=n+' aeródromos no mapa · '+(data?'boletins consultados':'a aguardar boletins');
 }
 async function refresh(){
- $('count').textContent='A atualizar METAR e TAF…';
+ if(!data)$('count').textContent='A atualizar METAR e TAF…';
  try{
   const v=window.MFAviation?structuredClone(await MFAviation.latest()):await fetch(DATA_URL+'?t='+Date.now(),{cache:'no-store'}).then(r=>{if(!r.ok)throw Error('HTTP '+r.status);return r.json();});if(!v.metar||!v.taf)throw Error('Formato de aviação inválido');
   // A recolha espanhola é independente: falhas LEVC não escondem Portugal.
