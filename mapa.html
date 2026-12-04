@@ -1,4 +1,4 @@
-<!doctype html><html lang="pt-PT"><head><script src="./meteofox_aviation_pilot.js"></script><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="theme-color" content="#07518b"><link rel="icon" type="image/png" sizes="32x32" href="./meteofox-favicon-32.png?v=20261122-stable"><link rel="shortcut icon" type="image/png" href="./meteofox-favicon-32.png?v=20261122-stable"><link rel="apple-touch-icon" href="./meteofox-logo.png"><title>MeteoFox — Mapa Meteorológico Interativo</title>
+<!doctype html><html lang="pt-PT"><head><script src="./meteofox_aviation_pilot.js?v=20261204-map-trial"></script><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="theme-color" content="#07518b"><link rel="icon" type="image/png" sizes="32x32" href="./meteofox-favicon-32.png?v=20261122-stable"><link rel="shortcut icon" type="image/png" href="./meteofox-favicon-32.png?v=20261122-stable"><link rel="apple-touch-icon" href="./meteofox-logo.png"><title>MeteoFox — Mapa Meteorológico Interativo</title>
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"><style>
 *{box-sizing:border-box}body{margin:0;font:14px Inter,system-ui,sans-serif;background:#edf4fa;color:#163c55}
 header{display:flex;align-items:center;justify-content:space-between;gap:15px;flex-wrap:wrap;background:#07518b;color:white;padding:13px 20px}
@@ -204,7 +204,7 @@ backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);font:700 15px Inter,
 </tbody></table></section></div><p class="metar-caveat">Categoria determinada pela condição mais restritiva de visibilidade e teto. SM = milha terrestre. Classificação indicativa baseada no METAR disponível; não substitui informação aeronáutica oficial.</p>
 
 </aside>
-</main><script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script><script src="./meteofox_popup_layout.js?v=5"></script><script src="./meteofox_fog_mask.js"></script><script src="./meteofox_satelite.js?v=20261125-forecast-borders"></script><script src="./meteofox_ru_aviation.js"></script><script src="./meteofox_warning_aviation.js?v=2"></script><script>
+</main><script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script><script src="./meteofox_popup_layout.js?v=5"></script><script src="./meteofox_fog_mask.js"></script><script src="./meteofox_satelite.js?v=20261125-forecast-borders"></script><script src="./meteofox_ru_aviation.js"></script><script src="./meteofox_warning_aviation.js?v=20261204-map-trial"></script><script>
 const $=id=>document.getElementById(id);
 let airportRenderer=null;
 const DATA_URL='https://raw.githubusercontent.com/dfraposo1991-lang/MeteoFox/main/data/aviation.json';
@@ -376,6 +376,7 @@ function paintMarkers(){
      '<p class="ru-disclaimer">Автоматическая расшифровка на русском языке. Для полётов используйте официальные сообщения.</p></div>';
    }
    return '<div class="popup"><h3>'+safe(a.id)+' · '+safe(a.name)+'</h3>'+
+     (data?.trialStatus?'<p style="font-size:11px;color:#425b70;overflow-wrap:anywhere">'+safe(data.trialStatus)+'</p>':'')+
      '<div><span class="cat" style="border-left:5px solid '+c.color+'">'+safe(c.code)+'</span> <span class="cat">'+safe(c.flight)+'</span></div>'+
      (!m?.raw?'<p>Sem METAR disponível</p>':'')+
      reportBlock('METAR',m)+(data?.metar_nil?.[a.id]&&data.metar_nil[a.id].utc>m?.utc?'<p style="color:#b45309">NIL recebido: '+safe(aviationDateUTC(data.metar_nil[a.id].utc))+' · último METAR válido preservado</p>':'')+(s?.raw?reportBlock('SPECI',s):'')+reportBlock(/\bAMD\b/.test(t?.raw||'')?'TAF AMD':'TAF',t)+
