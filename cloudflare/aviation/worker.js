@@ -159,21 +159,33 @@ async function aviationRead(request,env,url) {
  if(station&&!AIRPORTS.includes(station))return reply({ok:false,error:"Unknown station"},400);
  if(url.pathname==="/api/aviation/history"&&!station)return reply({ok:false,error:"Station required"},400);
  try {
-  const query="SELECT r.*, (SELECT json_group_array(json_object('source',s.source,'first_seen_ms',s.first_seen_ms,'last_seen_ms',s.last_seen_ms)) FROM aviation_report_sources s WHERE s.report_id=r.id) AS provenance FROM aviation_reports r WHERE r.issued_ms BETWEEN ? AND ?"+(station?" AND r.station=?":"")+" ORDER BY r.issued_ms DESC,r.id DESC";
+  const history=url.pathname==="/api/aviation/history";
+  const reportFields=history?"r.*, (SELECT json_group_array(json_object('source',s.source,'first_seen_ms',s.first_seen_ms,'last_seen_ms',s.last_seen_ms)) FROM aviation_report_sources s WHERE s.report_id=r.id) AS provenance":"r.*";
+  const query="SELECT "+reportFields+" FROM aviation_reports r WHERE r.issued_ms BETWEEN ? AND ?"+(station?" AND r.station=?":"")+" ORDER BY r.issued_ms DESC,r.id DESC";
   const result=await env.DB.prepare(query).bind(...(station?[cutoff,now,station]:[cutoff,now])).all();
-  const records=result.results.map(r=>({...r,provenance:JSON.parse(r.provenance||"[]")}));
+  const records=result.results;
+  const provenance=new Map();
+  if(history)for(const report of records)provenance.set(report.id,JSON.parse(report.provenance||"[]"));
   const iso=n=>n==null?null:new Date(n).toISOString();
-  const format=r=>r?{station:r.station,kind:r.kind,raw:r.raw,issued_utc:iso(r.issued_ms),first_seen_utc:iso(r.first_seen_ms),nil:!!r.nil,correction:!!r.correction,amendment:!!r.amendment,...(r.kind==="TAF"?{validity:tafValidity(r,now)}:{}),sources:r.provenance.map(s=>({source:s.source,first_seen_utc:iso(s.first_seen_ms),last_seen_utc:iso(s.last_seen_ms)}))}:null;
-  const checks=await env.DB.prepare("SELECT c.*,(SELECT MAX(s.checked_ms) FROM aviation_source_checks s WHERE s.source=c.source AND s.product=c.product AND s.success=1) AS last_success_ms FROM aviation_source_checks c WHERE c.id=(SELECT x.id FROM aviation_source_checks x WHERE x.source=c.source AND x.product=c.product ORDER BY x.checked_ms DESC,x.id DESC LIMIT 1) ORDER BY c.source,c.product").all();
+  const format=r=>r?{station:r.station,kind:r.kind,raw:r.raw,issued_utc:iso(r.issued_ms),first_seen_utc:iso(r.first_seen_ms),nil:!!r.nil,correction:!!r.correction,amendment:!!r.amendment,...(r.kind==="TAF"?{validity:tafValidity(r,now)}:{}),sources:(provenance.get(r.id)||[]).map(s=>({source:s.source,first_seen_utc:iso(s.first_seen_ms),last_seen_utc:iso(s.last_seen_ms)}))}:null;
+  const checks=await env.DB.prepare("WITH groups AS (SELECT source,product,MAX(CASE WHEN success=1 THEN checked_ms END) AS last_success_ms FROM aviation_source_checks GROUP BY source,product) SELECT c.*,g.last_success_ms FROM groups g JOIN aviation_source_checks c ON c.id=(SELECT x.id FROM aviation_source_checks x WHERE x.source=g.source AND x.product=g.product ORDER BY x.checked_ms DESC,x.id DESC LIMIT 1) ORDER BY g.source,g.product").all();
   const source_checks=checks.results.map(c=>({source:c.source,product:c.product,last_check_utc:iso(c.checked_ms),last_success_utc:iso(c.last_success_ms),success:!!c.success,http_status:c.http_status,elapsed_ms:c.elapsed_ms,report_count:c.report_count,error:c.error}));
   const base={ok:true,revision:1,utc:iso(now),window_hours:24,source_checks};
-  if(url.pathname==="/api/aviation/history")return reply({...base,station,count:records.length,reports:records.map(format)});
+  if(history)return reply({...base,station,count:records.length,reports:records.map(format)});
   const stations=(station?[station]:AIRPORTS).map(station=>{
    const metar=selectReport(records,station,"METAR",now),speci=selectReport(records,station,"SPECI",now),taf=selectReport(records,station,"TAF",now);
    const observation=speci&&(!metar||speci.issued_ms>metar.issued_ms)?speci:metar;
-   return {station,metar:format(metar),speci:format(speci),taf:format(taf),observation:format(observation)};
+   return {station,metar,speci,taf,observation};
   });
-  return reply({...base,stations});
+  const selectedIds=[...new Set(stations.flatMap(({metar,speci,taf})=>[metar?.id,speci?.id,taf?.id]).filter(id=>id!=null))];
+  if(selectedIds.length){
+   const selectedSources=await env.DB.prepare("SELECT report_id,source,first_seen_ms,last_seen_ms FROM aviation_report_sources WHERE report_id IN (SELECT value FROM json_each(?)) ORDER BY report_id,source").bind(JSON.stringify(selectedIds)).all();
+   for(const source of selectedSources.results){
+    if(!provenance.has(source.report_id))provenance.set(source.report_id,[]);
+    provenance.get(source.report_id).push(source);
+   }
+  }
+  return reply({...base,stations:stations.map(({station,metar,speci,taf,observation})=>({station,metar:format(metar),speci:format(speci),taf:format(taf),observation:format(observation)}))});
  }catch(e){return reply({ok:false,error:String(e.message||e).slice(0,160)},503);}
 }
 
