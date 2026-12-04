@@ -2,8 +2,120 @@
 (function(){
 if(!window.L)return;
 const beforeOpen=new WeakMap();const originalOnAdd=L.Popup.prototype.onAdd;L.Popup.include({onAdd:function(map){beforeOpen.set(this,{center:map.getCenter(),zoom:map.getZoom()});this.options.autoPan=false;return originalOnAdd.call(this,map);}});L.Popup.mergeOptions({autoPan:false,closeOnClick:true});const style=document.createElement('style');style.textContent='.mf-warning-popup .leaflet-popup-content{width:max-content!important;min-width:min(280px,calc(100vw - 64px));max-width:calc(100vw - 64px)!important;margin:0!important}.mf-warning-popup .mf-warning-card{width:max-content;max-width:100%;max-height:70dvh;overflow:auto}.mf-warning-popup .mf-warning-body{max-width:100%;box-sizing:border-box}.mf-warning-popup pre{width:max-content;max-width:100%;overflow-x:auto;white-space:pre!important;overflow-wrap:normal!important}';style.textContent+='.leaflet-popup-content{max-width:calc(100vw - 64px)}.leaflet-popup-content pre{white-space:pre!important;overflow-x:auto;max-width:100%;overflow-wrap:normal!important}';style.textContent+="\n.mf-compact-popup .leaflet-popup-content-wrapper,\n.mf-compact-popup .leaflet-popup-content,\n.mf-compact-popup .mf-warning-card,\n.mf-compact-popup .obs-popup,\n.mf-compact-popup .obs-report {\n box-sizing:border-box;\n min-width:0!important;\n max-width:100%;\n}\n.mf-compact-popup .leaflet-popup-content-wrapper {\n max-width:var(--mf-popup-width)!important;\n}\n.mf-compact-popup .leaflet-popup-content {\n width:max-content!important;\n max-width:var(--mf-popup-width)!important;\n max-height:var(--mf-popup-height)!important;\n margin:0!important;\n padding:28px 12px 10px;\n overflow:auto!important;\n overscroll-behavior:contain;\n}\n.mf-compact-popup .mf-warning-card {\n max-height:none!important;\n overflow:visible!important;\n}\n.mf-compact-popup .leaflet-popup-content pre {\n box-sizing:border-box;\n width:auto!important;\n max-width:100%!important;\n white-space:pre-wrap!important;\n overflow-wrap:anywhere!important;\n}\n.mf-compact-popup .leaflet-popup-tip-container {display:none}\n.mf-compact-popup a.leaflet-popup-close-button {\n width:32px!important;\n height:28px!important;\n line-height:28px!important;\n z-index:1;\n}\n";document.head.append(style);
+
+const fullscreenStyle=document.createElement('style');
+fullscreenStyle.textContent=`
+html.mf-map-fullscreen-open {overflow:hidden;overscroll-behavior:none}
+.leaflet-container.mf-map-fullscreen {
+ position:fixed!important; inset:0!important; z-index:2147483647;
+ width:100%!important; height:100dvh!important; min-width:0!important;
+ min-height:0!important; max-width:none!important; max-height:none!important;
+ margin:0!important; border:0!important; border-radius:0!important;
+ box-sizing:border-box; background:#a7cad8;
+}
+.leaflet-container.mf-map-fullscreen:fullscreen {height:100%!important}
+.leaflet-container .mf-map-fullscreen-toggle {
+ display:grid;place-items:center; box-sizing:border-box; width:34px;height:34px;
+ padding:0;margin-bottom:5px;border:1px solid #9db5c4;border-radius:7px;
+ background:#fff;color:#16466f;cursor:pointer;font:23px/1 system-ui,sans-serif;
+ box-shadow:0 1px 5px #0003; touch-action:manipulation;
+}
+.leaflet-container.mf-map-fullscreen .leaflet-bottom {
+ bottom:env(safe-area-inset-bottom,0px);
+}
+.leaflet-container.mf-map-fullscreen .leaflet-right {
+ right:env(safe-area-inset-right,0px);
+}
+@media (pointer:coarse) {
+ .leaflet-container .mf-map-fullscreen-toggle {width:44px;height:44px}
+}
+`;
+document.head.append(fullscreenStyle);
+
+let expandedMap=null;
+window.addEventListener('keydown',event=>{
+ if(event.key!=='Escape'||!expandedMap)return;
+ event.preventDefault();
+ event.stopImmediatePropagation();
+ expandedMap.exit();
+},true);
+
+function addFullscreenControl(map){
+ const container=map.getContainer();
+ if(!['synopMap','aviationMap'].includes(container.id)&&
+    !(container.id==='map'&&location.pathname.endsWith('/avisos.html')))return;
+ const control=L.control({position:'bottomright'});
+ const button=L.DomUtil.create('button','mf-map-fullscreen-toggle');
+ button.type='button';
+ control.onAdd=()=>button;
+ L.DomEvent.disableClickPropagation(button);
+ L.DomEvent.disableScrollPropagation(button);
+ control.addTo(map);
+ let active=false,native=false,pending=false,scroll=null;
+ const session={exit};
+ function render(){
+  const label=active?'Sair do ecrã inteiro':'Abrir mapa em ecrã inteiro';
+  button.textContent=active?'↙':'⛶';
+  button.title=label;
+  button.setAttribute('aria-label',label);
+  button.setAttribute('aria-pressed',String(active));
+ }
+ function resizeMap(){
+  requestAnimationFrame(()=>map.invalidateSize({pan:true,animate:false}));
+ }
+ function finish(){
+  if(!active)return;
+  active=false;
+  native=false;
+  if(expandedMap===session)expandedMap=null;
+  container.classList.remove('mf-map-fullscreen');
+  document.documentElement.classList.remove('mf-map-fullscreen-open');
+  window.scrollTo(scroll.x,scroll.y);
+  render();
+  resizeMap();
+ }
+ async function exit(){
+  if(pending)return;
+  if(native&&document.fullscreenElement===container){
+   try{await document.exitFullscreen();}catch{return;}
+  }
+  finish();
+ }
+ async function enter(){
+  if(active||pending||expandedMap)return;
+  scroll={x:window.scrollX,y:window.scrollY};
+  active=true;
+  expandedMap=session;
+  container.classList.add('mf-map-fullscreen');
+  document.documentElement.classList.add('mf-map-fullscreen-open');
+  render();
+  resizeMap();
+  pending=true;
+  try{
+   if(document.fullscreenEnabled&&container.requestFullscreen){
+    await container.requestFullscreen();
+    native=true;
+    resizeMap();
+   }
+  }catch{
+   // Android WebViews can reject native fullscreen. The fixed map already fills the viewport.
+  }finally{pending=false;}
+ }
+ function onFullscreenChange(){
+  if(native&&document.fullscreenElement!==container)finish();
+ }
+ button.addEventListener('click',()=>active?exit():enter());
+ document.addEventListener('fullscreenchange',onFullscreenChange);
+ map.on('unload',()=>{
+  document.removeEventListener('fullscreenchange',onFullscreenChange);
+  if(native&&document.fullscreenElement===container)document.exitFullscreen().catch(()=>{});
+  finish();
+ });
+ render();
+}
+
 L.Map.addInitHook(function(){
- const map=this;let active=null,observer=null,frame=0,busy=false,attempt=0,original=null,adjusted=false,restoreFrame=0;
+ const map=this;addFullscreenControl(map);let active=null,observer=null,frame=0,busy=false,attempt=0,original=null,adjusted=false,restoreFrame=0;
  const compactScreen=window.matchMedia('(pointer:coarse), (max-width:680px), (max-height:480px)');
  let compact=false;
  const selectors='#mapControlsPanel,#forecastPanel,#fcBody,#mfUnifiedTime,#mapLegends,#mfObsCompact,#mapMiniTimeline,.map-header,.leaflet-control,[aria-label="Legenda de avisos"],#toggleMapControls';
