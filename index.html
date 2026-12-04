@@ -182,7 +182,7 @@ th{color:#536f84}th,td{border-bottom-color:#e2ebf2}
 </header>
 <nav class="tabs">
  <button class="tab active" data-tab="overview">▦ Síntese</button><button class="tab" data-tab="precipGust">▤ Produtos</button><button class="tab" data-tab="models">⌁ Comparação de modelos</button><button class="tab" data-tab="aerodromes">✈ Aeródromos</button><button class="tab" data-tab="synop">◈ Precipitação SYNOP</button>
- <button class="tab" id="openAvisos" type="button" onclick="location.href='./avisos.html'">⚠ Avisos</button>
+ <button class="tab" id="openAvisos" type="button" aria-haspopup="dialog" aria-controls="mfWarningPreview">⚠ Avisos</button>
  <button class="tab" data-tab="spaceWeather">☀ Space Weather</button>
 </nav>
 <div id="mfPlaceBar" style="margin:12px 0;display:flex;align-items:center;gap:10px"><label for="place" style="font-weight:600">Localidade</label><select id="place" class="select" aria-label="Localidade">
@@ -1207,4 +1207,5 @@ el('aviHistoryOpen').onclick=async()=>{el('aviHistory').showModal();el('aviHisto
 el('aviHistoryClose').onclick=()=>el('aviHistory').close();el('aviHistorySearch').oninput=options;el('aviHistoryStation').onchange=render;el('aviHistoryType').onchange=render;
 })();
 </script>
+<script src="./meteofox_warning_preview.js?v=20261204"></script>
 </body></html>

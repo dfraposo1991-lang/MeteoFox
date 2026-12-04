@@ -20,6 +20,7 @@ on:
       - 'meteofox_keyboard.js'
       - 'meteofox_warning_aviation.js'
       - 'meteofox_popup_layout.js'
+      - 'meteofox_warning_preview.js'
       - 'meteofox_meteograma.js'
       - 'meteofox_meteograma.css'
       - 'mapa.html'
@@ -81,7 +82,7 @@ jobs:
           public.mkdir(exist_ok=True)
 
           # Publicar todas as paginas e o JavaScript do mapa grande.
-          for name in ('avisos.html', 'index.html', 'mapa.html', 'space-weather.html', 'meteofox_satelite.js', 'meteofox_fog_mask.js', 'meteofox_ru_aviation.js', 'laboratorio.html', 'meteofox_conveccao.js', 'fox-verified-skewt.html', 'meteofox_meteograma.js', 'meteofox_meteograma.css', 'meteofox_keyboard.js', 'meteofox_warning_aviation.js', 'meteofox_popup_layout.js', 'fox_verified.js', 'fox_verified.css'):
+          for name in ('avisos.html', 'index.html', 'mapa.html', 'space-weather.html', 'meteofox_satelite.js', 'meteofox_fog_mask.js', 'meteofox_ru_aviation.js', 'laboratorio.html', 'meteofox_conveccao.js', 'fox-verified-skewt.html', 'meteofox_meteograma.js', 'meteofox_meteograma.css', 'meteofox_keyboard.js', 'meteofox_warning_aviation.js', 'meteofox_popup_layout.js', 'meteofox_warning_preview.js', 'fox_verified.js', 'fox_verified.css'):
               source = Path(name)
               assert source.is_file() and source.stat().st_size > 0, f'{name} nao encontrado ou vazio'
               if name.endswith('.html'):
