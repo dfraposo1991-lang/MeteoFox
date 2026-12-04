@@ -778,7 +778,7 @@ const header=document.querySelector('.map-header');if(header){const resize=()=>d
 for(const b of document.querySelectorAll('[data-fc-product]'))b.onclick=()=>select(b.dataset.fcProduct);appMap.on('moveend zoomend',refreshBarbs);el('fcTheta').onclick=()=>select('thetae');el('fcRain').onclick=()=>select('rain');el('fcGust').onclick=()=>select('gust');time.oninput=()=>{stop();draw();};el('fcBack').onclick=()=>{stop();time.value=Math.max(0,+time.value-1);draw();};el('fcNext').onclick=()=>{stop();time.value=Math.min(+time.max,+time.value+1);draw();};el('fcPlay').onclick=()=>{if(timer){stop();return;}if(!warningOnly()&&(!grid||!mode))return;el('fcPlay').textContent='⏸ Pausar';let busy=false;timer=setInterval(async()=>{if(busy||(!warningOnly()&&(!grid||!mode)))return;busy=true;try{time.value=(+time.value+1)%(Number(time.max)+1);await draw();}finally{busy=false;}},900);};
 })();
 </script>
-<script src="./meteofox_warning_preview.js?v=20261204"></script>
+<script src="./meteofox_warning_preview.js?v=20261204-scroll"></script>
 </body></html>
 
 <!-- Republishing validated mobile panel layout after HTTP 503. -->
