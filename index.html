@@ -18,6 +18,10 @@
 .wx-alert{color:#ff657b;font-weight:800;background:rgba(255,101,123,.14);border-radius:3px;padding:0 2px}.zone-row td{text-align:left!important;background:#18354a;color:#8fe4f5;font-weight:700;letter-spacing:.04em;padding:12px 10px;border-top:1px solid #35536b}
 /* MeteoFox — Mapas observacionais interativos */
 .obs-map-wrap{margin:0 0 16px}
+#aerodromes .heading:has(#aviationStatus[data-trial]){min-height:64px}
+@media(max-width:650px){
+ #aerodromes .heading:has(#aviationStatus[data-trial]){min-height:112px}
+}
 .obs-map-head{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:11px}
 .obs-map-head h3{margin:0;font-size:15px}
 .obs-map{height:460px;border-radius:11px;border:1px solid var(--line);background:#0a1724;overflow:hidden}
@@ -739,16 +743,18 @@ function aviationRender(){
  }).join('');
 }
 async function loadAerodromes(force=false){
+ if(aviationTrialEnabled)$('aviationStatus').dataset.trial='true';
  if($('airportRegion').value==='mundo'){if(force)worldAviation=null;requestWorldAviation();return;}
  if(aviationData&&!force){aviationRender();return;}
  if(aviationLoading)return aviationLoading;
- $('aviationStatus').textContent='A consultar…';
- aviationRender();
+ if(!aviationData){
+   $('aviationStatus').textContent='A consultar…';
+   aviationRender();
+ }
  aviationLoading=(async()=>{
    try{
      const d=await fetchMeteoFoxData('aviation');
      aviationData=d;
-     renderAviationMap();
      $('aviationStatus').textContent=mfCheckSummary(d);
      aviationRender();
      renderAviationMap();
@@ -1031,8 +1037,15 @@ function ensureObsMap(id){
    },{capture:true,passive:false});
    container.addEventListener('touchcancel',()=>{finish();first=null;},{capture:true,passive:true});
    container.addEventListener('dblclick',e=>{if(performance.now()<suppressUntil){e.preventDefault();e.stopImmediatePropagation();}},true);
- })(obsAviationMap);obsTile(obsAviationMap);obsAviationLayer=L.layerGroup().addTo(obsAviationMap)}
-  setTimeout(()=>obsAviationMap.invalidateSize(),120);return obsAviationMap;
+ })(obsAviationMap);obsTile(obsAviationMap);obsAviationLayer=L.layerGroup().addTo(obsAviationMap);
+   const container=obsAviationMap.getContainer();
+   const resize=new ResizeObserver(()=>{
+    if(container.clientWidth&&container.clientHeight)obsAviationMap.invalidateSize({pan:false,animate:false});
+   });
+   resize.observe(container);
+   obsAviationMap.once('unload',()=>resize.disconnect());
+  }
+  return obsAviationMap;
  }
  if(!obsSynopMap){obsSynopMap=L.map(id,{zoomControl:false,scrollWheelZoom:true,zoomSnap:0}).setView([39.4,-9.4],6);(function installDoubleTapDrag(map){
    const container=map.getContainer();
