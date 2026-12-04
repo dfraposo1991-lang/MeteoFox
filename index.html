@@ -1352,10 +1352,11 @@ el('aviHistoryClose').onclick=()=>el('aviHistory').close();el('aviHistorySearch'
   if(className)element.className=className;
   return element;
  }
- function previewRows(records,now,hi){
+ function previewRows(records,now,lo,hi){
+  const visibleDuration=r=>Math.min(r.end,hi)-Math.max(r.start,lo);
   const units='ER1 ER2 ER3 ER4 BA8 BA5 CFMTFA UAL CA DGMFA CT BA1 BA6 BA11 BA4 PS'.split(' ');
   return records.filter(r=>r.type==='Gravoso'&&r.end>now&&r.start<hi)
-   .sort((a,b)=>units.indexOf(a.id)-units.indexOf(b.id)||a.start-b.start||a.end-b.end);
+   .sort((a,b)=>units.indexOf(a.id)-units.indexOf(b.id)||visibleDuration(b)-visibleDuration(a)||a.start-b.start||a.end-b.end);
  }
  function boundaryTimes(rows,lo,hi){
   return [...new Set(rows.flatMap(r=>[r.start,r.end]))].filter(ms=>ms>lo&&ms<hi).sort((a,b)=>a-b);
@@ -1374,7 +1375,7 @@ el('aviHistoryClose').onclick=()=>el('aviHistory').close();el('aviHistorySearch'
  function render(records){
   labelResize?.disconnect();
   const now=Date.now(),lo=Math.floor(now/hour)*hour,hi=lo+48*hour;
-  const rows=previewRows(records,now,hi);
+  const rows=previewRows(records,now,lo,hi);
   const position=ms=>(ms-lo)/(hi-lo)*100+'%';
   body.replaceChildren();
   if(!rows.length){body.textContent='Sem avisos em vigor ou planeados nas próximas 48 horas.';return;}
