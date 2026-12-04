@@ -510,12 +510,60 @@ function highlightConvection(raw){return safe(raw).replace(/CB|TS/gi,match=>`<sp
 // Dados METAR, TAF e SYNOP publicados de hora a hora no GitHub.
 // No servidor local, preferir o /api original como alternativa.
 const METEOFOX_REPO_RAW='https://raw.githubusercontent.com/dfraposo1991-lang/MeteoFox/main/data/';
+// Local trial for the public snapshot and the existing GitHub fallback.
+const aviationTrial=['localhost','127.0.0.1'].includes(location.hostname)
+ ? new URLSearchParams(location.search).get('aviation-test') : null;
+const aviationTrialEnabled=['fresh','stale','unavailable','incomplete','cycle'].includes(aviationTrial);
+let aviationTrialPoll=0;
+function simulatedAviationSnapshot(){
+ const modes=['fresh','stale','unavailable','incomplete'];
+ const mode=aviationTrial==='cycle'?modes[aviationTrialPoll++%modes.length]:aviationTrial;
+ const now=Date.now(),utc=new Date(now).toISOString();
+ if(mode==='unavailable')return new Response(null,{status:503});
+ const stamp=new Date(Math.floor(now/1800000)*1800000);
+ const issue=stamp.toISOString().slice(8,16).replace(/[^0-9]/g,'')+'Z';
+ const validityHour=d=>d.toISOString().slice(8,13).replace('T','');
+ const validity=validityHour(stamp)+'/'+validityHour(new Date(stamp.getTime()+24*3600000));
+ const make=(kind,raw)=>({station:'LPPT',kind,raw,issued_utc:stamp.toISOString()});
+ const stations=AVIATION_AIRPORTS.map(({id})=>({station:id,
+  metar:id==='LPPT'?make('METAR','METAR LPPT '+issue+' 05004KT CAVOK 09/07 Q1031 NOSIG'):null,
+  speci:null,
+  taf:id==='LPPT'?make('TAF','TAF LPPT '+issue+' '+validity+' 04005KT 9999 FEW015'):null
+ }));
+ if(mode==='incomplete')stations.pop();
+ return Response.json({ok:true,revision:1,utc:mode==='stale'?new Date(now-16*60000).toISOString():utc,stations});
+}
+async function loadSimulatedAviation(){
+ const response=simulatedAviationSnapshot();
+ if(!response.ok)throw Error('HTTP '+response.status);
+ const snapshot=await response.json(),age=Date.now()-Date.parse(snapshot.utc);
+ if(!snapshot.ok||snapshot.revision!==1||!Number.isFinite(age)||age<0||age>15*60000)throw Error('snapshot desatualizado');
+ const expected=new Set(AVIATION_AIRPORTS.map(a=>a.id));
+ if(!Array.isArray(snapshot.stations)||snapshot.stations.length!==expected.size)throw Error('cobertura incompleta');
+ const data={metar:{},speci:{},taf:{},metar_source:'Simulação Cloudflare',taf_source:'Simulação Cloudflare',trialStatus:'Cloudflare simulado · boletins de teste'};
+ for(const station of snapshot.stations){
+  if(!expected.delete(station?.station))throw Error('cobertura incompleta');
+  for(const kind of ['metar','speci','taf']){
+   const item=station[kind];
+   if(item===null)continue;
+   if(item?.station!==station.station||item.kind!==kind.toUpperCase()||typeof item.raw!=='string'||!item.raw.trim()||!Number.isFinite(Date.parse(item.issued_utc)))throw Error('boletim incompleto');
+   data[kind][station.station]={...item,type:kind,utc:item.issued_utc};
+  }
+ }
+ if(!Object.keys(data.metar).length||!Object.keys(data.taf).length)throw Error('boletins incompletos');
+ return data;
+}
 async function fetchMeteoFoxData(kind){
- if(kind==='aviation'&&window.MFAviation)return MFAviation.latest();
+ const trial=kind==='aviation'&&aviationTrialEnabled;
+ let trialError;
+ if(trial){
+  try{return await loadSimulatedAviation();}
+  catch(error){trialError=error.message;}
+ }else if(kind==='aviation'&&window.MFAviation)return MFAviation.latest();
  const isLocal=['localhost','127.0.0.1'].includes(location.hostname);
  const filename=kind==='aviation'?'aviation.json':'synop.json';
  const query='?t='+Date.now(); // evita que um resultado antigo fique em cache no navegador
- const urls=isLocal
+ const urls=isLocal&&!trial
    ? ['/api/'+kind, METEOFOX_REPO_RAW+filename+query]
    : [METEOFOX_REPO_RAW+filename+query];
  let lastError=null;
@@ -526,7 +574,7 @@ async function fetchMeteoFoxData(kind){
      const data=await response.json();
      if(kind==='aviation'&&(!data.metar||!data.taf))throw Error('Dados de aviação incompletos');
      if(kind==='synop'&&!Array.isArray(data.stations))throw Error('SYNOP incompleto');
-     return data;
+     return trial?{...data,trialStatus:'GitHub · alternativa ao Cloudflare simulado ('+trialError+')'}:data;
    }catch(err){lastError=err;}
  }
  throw Error('Não foi possível consultar os dados horários do GitHub: '+(lastError?.message||'erro'));
@@ -592,6 +640,7 @@ function mfMetarAge(item){
  return '<span style="font-weight:600;color:'+(old||nil?'#b45309':'inherit')+'">'+(nil?'NIL · ':old?'Desatualizado · ':'')+Math.floor(mins/60)+'h '+String(mins%60).padStart(2,'0')+'min</span>';
 }
 function mfCheckSummary(d){
+ if(d?.trialStatus)return d.trialStatus;
  if(d?.cloudflare)return MFAviation.summary(d);
  const hm=v=>{const t=new Date(v||'');return Number.isFinite(t.getTime())?t.toISOString().slice(11,16)+' UTC ('+t.toISOString().slice(0,10)+')':'sem registo'};
  const part=(kind)=>{const a=d?.[kind+'_attempt_utc'],ok=d?.[kind+'_checked_utc'];return (kind==='metar'?'METAR/SPECI':'TAF/AMD')+': '+hm(ok)+(a&&a!==ok?' · tentativa '+hm(a):'')};
@@ -713,7 +762,7 @@ async function loadAerodromes(force=false){
 $('airportSearch').addEventListener('input',()=>{aviationRender();requestWorldAviation();renderAviationMap();});
 $('airportRegion').addEventListener('change',()=>{aviationRender();requestWorldAviation();renderAviationMap();});
 $('refreshAviation').addEventListener('click',()=>loadAerodromes(true));
-if(window.MFAviation)setInterval(()=>{if(!document.hidden&&aviationData&&$('airportRegion').value!=='mundo')loadAerodromes(true);},30000);
+if(window.MFAviation||aviationTrialEnabled)setInterval(()=>{if(!document.hidden&&(aviationData||aviationTrialEnabled)&&$('aerodromes').classList.contains('active')&&$('airportRegion').value!=='mundo')loadAerodromes(true);},30000);
 $('airportReports').addEventListener('click',async(event)=>{
  const button=event.target.closest('[data-copy-kind]');
  if(!button)return;
