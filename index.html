@@ -1334,7 +1334,7 @@ el('aviHistoryClose').onclick=()=>el('aviHistory').close();el('aviHistorySearch'
 .mf-wp-track{position:relative;height:24px;background:#edf3f8;border-radius:4px}
 .mf-wp-bar{position:absolute;height:20px;top:2px;box-sizing:border-box;padding:0 4px;border-radius:4px;color:#fff;background:#dc2626;overflow:hidden;white-space:nowrap;font-size:12px;display:grid;place-items:center}
 .mf-wp-bar[data-planned]{background:#dc262620;border:1px dashed #dc2626}
-.mf-wp-lines{position:absolute;inset:0 0 0 88px;pointer-events:none}
+.mf-wp-lines{position:absolute;inset:2.5px 0 0 88px;pointer-events:none}
 .mf-wp-footer{position:relative;margin-left:88px;font-size:11px}
 .mf-wp-line{position:absolute;top:0;bottom:0;border-left:1px dashed #16466f}
 .mf-wp-label{position:absolute;transform:translateX(-50%);white-space:nowrap;font-variant-numeric:tabular-nums}
@@ -1455,7 +1455,7 @@ function warningAxis(axis,lo,hi,days,format){
    dayLines.append(line);
   }
   const labels=[];
-  for(const ms of boundaryTimes(rows,lo,hi)){
+  for(const ms of boundaryTimes(rows,lo,hi).filter(ms=>!days.includes(ms))){
    const line=make('span','','mf-wp-line'),label=make('time',stamp(ms),'mf-wp-label');
    line.style.left=label.style.left=position(ms);
    label.dateTime=new Date(ms).toISOString();
@@ -1463,8 +1463,8 @@ function warningAxis(axis,lo,hi,days,format){
    lines.append(line);
    footer.append(label);
   }
-  rowGroup.append(dayLines);
-  table.append(rowGroup,lines);
+  rowGroup.append(dayLines,lines);
+  table.append(rowGroup);
   chart.append(table,footer);
   scroller.append(chart);
   body.append(scroller);
