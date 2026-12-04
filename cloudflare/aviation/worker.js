@@ -154,6 +154,11 @@ async function aviationRead(request,env,url) {
  const reply=(data,status=200)=>Response.json(data,{status,headers});
  if(!env.COLLECTION_TEST_SECRET&&!env.AVIATION_READ_SECRET)return reply({ok:false,error:"Not configured"},503);
  if(!aviationReadAuthorized(request,env))return reply({ok:false,error:"Unauthorized"},401);
+ return readAviationData(env,url);
+}
+
+async function readAviationData(env,url){
+ const reply=(data,status=200)=>Response.json(data,{status,headers:{"Cache-Control":"no-store"}});
  const now=Date.now(),cutoff=now-86400000;
  const station=(url.searchParams.get("station")||"").trim().toUpperCase();
  if(station&&!AIRPORTS.includes(station))return reply({ok:false,error:"Unknown station"},400);
@@ -480,13 +485,67 @@ async function sourcesDiagnostic(url) {
  await caches.default.put(key,response.clone());return response;
 }
 
+
+const PUBLIC_AVIATION_KEY="snapshot-v1";
+const PUBLIC_AVIATION_MAX_AGE_MS=15*60000;
+
+function publicAviationEnabled(env){
+ return env.AVIATION_PUBLIC_ENABLED==="true"&&Boolean(env.AVIATION_PUBLIC_SNAPSHOT);
+}
+
+async function publishPublicAviation(env){
+ const result=await readAviationData(env,new URL("https://internal.invalid/api/aviation/latest"));
+ if(!result.ok)throw Error("Could not build public aviation snapshot");
+ const data=await result.json();
+ const bulletin=r=>r?{
+  station:r.station,kind:r.kind,raw:r.raw,issued_utc:r.issued_utc,nil:r.nil,
+  correction:r.correction,amendment:r.amendment,...(r.validity?{validity:r.validity}:{})
+ }:null;
+ const snapshot={
+  ok:true,revision:1,utc:data.utc,
+  stations:data.stations.map(s=>({
+   station:s.station,metar:bulletin(s.metar),speci:bulletin(s.speci),taf:bulletin(s.taf)
+  })),
+  source_checks:data.source_checks.map(s=>({
+   source:s.source,product:s.product,last_check_utc:s.last_check_utc,
+   last_success_utc:s.last_success_utc,success:s.success
+  }))
+ };
+ await env.AVIATION_PUBLIC_SNAPSHOT.put(PUBLIC_AVIATION_KEY,JSON.stringify(snapshot));
+}
+
+async function publicAviationSnapshot(request,env){
+ const unavailable=()=>Response.json({ok:false,error:"Snapshot unavailable"},{status:503,headers:{
+  "Access-Control-Allow-Origin":"*","Cache-Control":"no-store"
+ }});
+ if(!publicAviationEnabled(env))return new Response("Not found",{status:404});
+ if(request.method!=="GET")return new Response("Method not allowed",{status:405,headers:{Allow:"GET"}});
+ try{
+  const snapshot=await env.AVIATION_PUBLIC_SNAPSHOT.get(PUBLIC_AVIATION_KEY,{type:"json",cacheTtl:60});
+  const age=snapshot&&Date.now()-Date.parse(snapshot.utc);
+  if(!snapshot?.ok||!Number.isFinite(age)||age>PUBLIC_AVIATION_MAX_AGE_MS)return unavailable();
+  const remaining=Math.max(0,Math.floor((PUBLIC_AVIATION_MAX_AGE_MS-age)/1000));
+  return Response.json(snapshot,{headers:{
+   "Access-Control-Allow-Origin":"*","Cache-Control":"public,max-age="+Math.min(30,remaining)
+  }});
+ }catch{return unavailable();}
+}
+
 export default {
  async scheduled(controller,env,ctx){
   if(env.AVIATION_AUTO_ENABLED!=="true")return;
-  ctx.waitUntil(runCollection(env).then(async response=>{console.log("aviation scheduled collection",response.status);if(!response.ok&&response.status!==409)throw Error("Scheduled collection failed: "+response.status);}));
+  ctx.waitUntil(runCollection(env).then(async response=>{
+   console.log("aviation scheduled collection",response.status);
+   if(!response.ok&&response.status!==409)throw Error("Scheduled collection failed: "+response.status);
+   if(response.ok&&publicAviationEnabled(env)){
+    try{await publishPublicAviation(env);}
+    catch{console.warn("Aviation public snapshot publish failed");}
+   }
+  }));
  },
  async fetch(request, env) {
   const url = new URL(request.url);
+  if(url.pathname==="/api/aviation/public-snapshot")return publicAviationSnapshot(request,env);
   if(url.pathname.startsWith("/test/")&&url.pathname!=="/test/cache-latest"){
    if(!env.COLLECTION_TEST_SECRET||request.headers.get("Authorization")!=="Bearer "+env.COLLECTION_TEST_SECRET)
     return Response.json({ok:false,error:"Unauthorized"},{status:401,headers:{"Cache-Control":"no-store"}});
