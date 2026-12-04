@@ -11,7 +11,7 @@ async function history(id){const d=await request("history?station="+encodeURICom
 function summary(d){if(d?.trialStatus)return d.trialStatus;const hm=x=>x?new Date(x).toISOString().slice(11,16)+" UTC":"sem registo";return "Cloudflare · snapshot "+hm(d.checked_utc)+" · METAR "+hm(d.metar_checked_utc)+" · TAF "+hm(d.taf_checked_utc)+(d.connection_failed?" · falha de comunicação — últimos dados recebidos":"")+(d.cache_stale?" · cache anterior":"")+(d.source_checks.some(c=>!c.success)?" · falha numa fonte":"");}
 const stationsList=["LPFR","LPPT","LPAR","LPST","LPCS","LPMT","LPBJ","LPPR","LPOV","LPMR","LPLA","LPMA","LPPS","LPPD","LPHR","LPFL","LPPI","LPSJ","LPGR","LPCR","LPAZ"];
 const aviationTrial=new URLSearchParams(location.search).get("aviation-test");
-const trialEnabled=["fresh","stale","unavailable","incomplete","cycle","outage","public"].includes(aviationTrial);
+const trialEnabled=["fresh","stale","unavailable","incomplete","cycle","outage","public","warning-stale"].includes(aviationTrial);
 const publicAviationUrl=base+"public-snapshot";
 const githubAviationUrl="https://raw.githubusercontent.com/dfraposo1991-lang/MeteoFox/main/data/aviation.json";
 let trialPoll=0,trialAt=-Infinity,trialPending;
@@ -25,7 +25,9 @@ function simulatedAviationSnapshot(mode){
  const hourly=new Set(['LPLA','LPBJ','LPOV','LPMR','LPAR','LPST','LPMT']);
  const make=(id,kind,date,body)=>({station:id,kind,raw:kind+' '+id+' '+issue(date)+' '+body,issued_utc:date.toISOString()});
  const stations=stationsList.map(id=>{
-  const observation=hourly.has(id)?new Date(Math.floor(now/3600000)*3600000):stamp;
+  const reportTime=mode==='warning-stale'?now-80*60000:now;
+  const cadence=(hourly.has(id)?60:30)*60000;
+  const observation=new Date(Math.floor(reportTime/cadence)*cadence);
   return {station:id,metar:make(id,'METAR',observation,'05004KT CAVOK 09/07 Q1031 NOSIG'),
    speci:null,taf:make(id,'TAF',stamp,validity+' 04005KT 9999 FEW015')};
  });
