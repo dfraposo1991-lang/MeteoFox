@@ -13,7 +13,8 @@
   const reports=new Map(snapshot.stations.map(report=>[report.station,report]));
   if(reports.size!==stations.length||snapshot.stations.length!==stations.length||!stations.every(id=>{
    const station=reports.get(id);
-   return valid(station?.metar)&&(noRoutineTaf.has(id)||valid(station?.taf));
+   const inactiveMilitaryStation=(id==='LPAR'||id==='LPST')&&station?.metar?.nil===true;
+   return valid(station?.metar)&&(noRoutineTaf.has(id)||valid(station?.taf)||(inactiveMilitaryStation&&station.taf===null));
   }))throw Error('Snapshot incompleto');
   const data={metar:{},speci:{},taf:{},metar_nil:{},snapshot_utc:snapshot.utc};
   for(const id of stations){
