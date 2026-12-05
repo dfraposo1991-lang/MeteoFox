@@ -149,6 +149,40 @@ async function cachedLatestPilot(request,env,url) {
  finally{if(locked){try{await timed("db",()=>env.DB.prepare("UPDATE aviation_snapshot_pilot SET owner=NULL,expires_ms=0 WHERE id=1 AND owner=?").bind(owner).run());}catch(e){console.warn("Aviation snapshot lease release failed");}}}
 }
 
+async function publicAviationSnapshot(request, env, url, ctx) {
+ const headers={"Access-Control-Allow-Origin":"*","Cache-Control":"no-store"};
+ const unavailable=()=>Response.json({ok:false,error:"Snapshot unavailable"},{status:503,headers});
+ if(request.method!=="GET")return new Response("Method not allowed",{status:405,headers:{...headers,Allow:"GET"}});
+ if(url.search)return new Response("Query parameters not supported",{status:400,headers});
+ const key=new Request(url.origin+"/__internal/public-aviation-snapshot-v1");
+ try {
+  const cached=await caches.default.match(key);
+  if(cached)return cached;
+ }catch{console.warn("Public aviation cache read failed");}
+ try {
+  const row=await env.DB.prepare("SELECT body FROM aviation_snapshot_pilot WHERE id=1").first();
+  const data=JSON.parse(row?.body??"null");
+  const age=Date.now()-Date.parse(data?.utc);
+  const stations=data?.stations;
+  if(data?.ok!==true||!Number.isFinite(age)||age<0||age>=600000||
+     !Array.isArray(stations)||stations.length!==AIRPORTS.length||
+     !AIRPORTS.every(id=>stations.some(station=>station?.station===id)))return unavailable();
+  const reports=stations.map(({station,metar,speci,taf})=>({
+   station,...Object.fromEntries(Object.entries({metar,speci,taf}).map(([kind,report])=>[
+    kind,report?{raw:report.raw,issued_utc:report.issued_utc,nil:report.nil,validity:report.validity}:null
+   ]))
+  }));
+  const ttl=Math.floor(Math.min(60,(600000-age)/1000));
+  const response=Response.json({ok:true,utc:data.utc,stations:reports},{
+   headers:{...headers,"Cache-Control":ttl>0?"public, max-age="+ttl:"no-store"}
+  });
+  if(ttl>0)ctx.waitUntil(caches.default.put(key,response.clone()).catch(()=>console.warn("Public aviation cache write failed")));
+  return response;
+ }catch{
+  return unavailable();
+ }
+}
+
 async function aviationRead(request,env,url) {
  const headers={"Cache-Control":"no-store"};
  const reply=(data,status=200)=>Response.json(data,{status,headers});
@@ -483,15 +517,25 @@ async function sourcesDiagnostic(url) {
 export default {
  async scheduled(controller,env,ctx){
   if(env.AVIATION_AUTO_ENABLED!=="true")return;
-  ctx.waitUntil(runCollection(env).then(async response=>{console.log("aviation scheduled collection",response.status);if(!response.ok&&response.status!==409)throw Error("Scheduled collection failed: "+response.status);}));
+  ctx.waitUntil(runCollection(env).then(async response=>{
+   console.log("aviation scheduled collection",response.status);
+   if(!response.ok&&response.status!==409)throw Error("Scheduled collection failed: "+response.status);
+   if(!response.ok)return;
+   const secret=env.AVIATION_READ_SECRET||env.COLLECTION_TEST_SECRET;
+   if(!secret)return;
+   const url=new URL("https://meteofox-aviationtion.dfraposo1991.workers.dev/api/aviation/snapshot");
+   const snapshot=await cachedLatestPilot(new Request(url,{headers:{Authorization:"Bearer "+secret}}),env,url);
+   if(!snapshot.ok)console.warn("Aviation scheduled snapshot unavailable",snapshot.status);
+  }));
  },
- async fetch(request, env) {
+ async fetch(request, env, ctx) {
   const url = new URL(request.url);
   if(url.pathname.startsWith("/test/")&&url.pathname!=="/test/cache-latest"){
    if(!env.COLLECTION_TEST_SECRET||request.headers.get("Authorization")!=="Bearer "+env.COLLECTION_TEST_SECRET)
     return Response.json({ok:false,error:"Unauthorized"},{status:401,headers:{"Cache-Control":"no-store"}});
   }
-  if (url.pathname === "/test/repair" && request.method === "POST") return repairEndpoint(request,env);
+  if (url.pathname === "/api/aviation/public-snapshot") return publicAviationSnapshot(request,env,url,ctx);
+    if (url.pathname === "/test/repair" && request.method === "POST") return repairEndpoint(request,env);
   if (url.pathname === "/test/collect" && request.method === "POST") return controlledCollection(request,env);
   if (["/api/aviation/snapshot","/api/aviation/latest","/api/aviation/history"].includes(url.pathname)) {
    const origin=request.headers.get("Origin");
