@@ -104,7 +104,7 @@ async function cachedLatestPilot(request,env,url) {
  if(!aviationReadAuthorized(request,env))
   return Response.json({ok:false,error:"Unauthorized"},{status:401,headers});
  if(url.search)return Response.json({ok:false,error:"Pilot returns all stations; no query parameters accepted"},{status:400,headers});
- const key=new Request(url.origin+"/__internal/aviation-latest-pilot-v3");
+ const key=new Request(url.origin+"/__internal/aviation-latest-pilot-v4");
  const valid=d=>d?.ok===true&&d.revision===2&&Array.isArray(d.stations)&&d.stations.length===AIRPORTS.length&&new Set(d.stations.map(s=>s.station)).size===AIRPORTS.length&&AIRPORTS.every(s=>d.stations.some(x=>x.station===s));
  const age=d=>Date.now()-Date.parse(d.utc);
  const fresh=d=>valid(d)&&age(d)>=0&&age(d)<15000;
@@ -154,7 +154,7 @@ async function publicAviationSnapshot(request, env, url, ctx) {
  const unavailable=()=>Response.json({ok:false,error:"Snapshot unavailable"},{status:503,headers});
  if(request.method!=="GET")return new Response("Method not allowed",{status:405,headers:{...headers,Allow:"GET"}});
  if(url.search)return new Response("Query parameters not supported",{status:400,headers});
- const key=new Request(url.origin+"/__internal/public-aviation-snapshot-v2");
+ const key=new Request(url.origin+"/__internal/public-aviation-snapshot-v3");
  try {
   const cached=await caches.default.match(key);
   if(cached)return cached;
@@ -207,9 +207,9 @@ async function aviationRead(request,env,url) {
   const base={ok:true,revision:history?1:2,utc:iso(now),window_hours:24,source_checks};
   if(history)return reply({...base,station,count:records.length,reports:records.map(format)});
   const stations=(station?[station]:AIRPORTS).map(station=>{
-   const metar=selectReport(records,station,"METAR",now),speci=selectReport(records,station,"SPECI",now),taf=selectReport(records,station,"TAF",now);
-   const observation=speci&&(!metar||speci.issued_ms>metar.issued_ms)?speci:metar;
-   const metar_last_valid=metar?.nil?records.find(r=>r.station===station&&r.kind==="METAR"&&!r.nil&&r.issued_ms<=metar.issued_ms):null;
+   const displayedMetar=selectReport(records,station,"METAR",now),metar=selectReport(records,station,"METAR",now,true),speci=selectReport(records,station,"SPECI",now),taf=selectReport(records,station,"TAF",now);
+   const observation=speci&&(!displayedMetar||speci.issued_ms>displayedMetar.issued_ms)?speci:displayedMetar;
+   const metar_last_valid=metar?.nil&&displayedMetar&&!displayedMetar.nil?displayedMetar:null;
    return {station,metar,metar_last_valid,speci,taf,observation};
   });
   const selectedIds=[...new Set(stations.flatMap(({metar,speci,taf})=>[metar?.id,speci?.id,taf?.id]).filter(id=>id!=null))];
@@ -422,23 +422,22 @@ const SCHEMA = [
  "CREATE INDEX IF NOT EXISTS aviation_checks_expiry ON aviation_source_checks(checked_ms)"
 ];
 const MILITARY = new Set(["LPLA","LPBJ","LPOV","LPMR","LPAR","LPST","LPMT"]);
-function selectReport(records,station,kind,now) {
+function selectReport(records,station,kind,now,includePendingNil=false) {
  const eligible=records.filter(r=>r.station===station&&r.kind===kind&&r.issued_ms<=now&&r.issued_ms>=now-86400000&&!(kind==="METAR"&&MILITARY.has(station)&&new Date(r.issued_ms).getUTCMinutes()!==0));
  const rank=(a,b)=>b.issued_ms-a.issued_ms||(kind==="TAF"?Number(/\bCNL\b/.test(b.raw||""))-Number(/\bCNL\b/.test(a.raw||"")):0)||Number(a.nil)-Number(b.nil)||Number(Boolean(b.correction))-Number(Boolean(a.correction))||Number(Boolean(b.amendment))-Number(Boolean(a.amendment));
  const byTime=new Map();
  for(const r of eligible.sort(rank))if(!byTime.has(r.issued_ms))byTime.set(r.issued_ms,r);
  const ordered=[...byTime.values()];
  const latest=ordered[0];if(!latest)return null;
- if(kind!=="METAR"||!latest.nil)return latest;
+ if(kind!=="METAR"||!latest.nil||includePendingNil)return latest;
  const taf=selectReport(records,station,"TAF",now);
  if(taf&&/\bAMD\b/.test(taf.raw||"")&&/\bCNL\b/.test(taf.raw||"")&&latest.issued_ms>taf.issued_ms){
   const period=tafValidity(taf,now);
   if(period?.end_utc&&latest.issued_ms<Date.parse(period.end_utc))return latest;
  }
  const cadence=(MILITARY.has(station)?60:30)*60000;
- let first=latest.issued_ms;
- for(const r of ordered.slice(1)){if(!r.nil||first-r.issued_ms!==cadence)break;first=r.issued_ms;}
- if(latest.issued_ms-first>=7200000)return latest;
+ const previous=ordered[1];
+ if(previous?.nil&&latest.issued_ms-previous.issued_ms===cadence)return latest;
  return ordered.find(r=>!r.nil)||null;
 }
 async function storageDiagnostic(env) {
@@ -456,8 +455,9 @@ async function storageDiagnostic(env) {
    new_taf_restores_nil_wait:selectReport([valid,n3,cancel,renewed],"LPOV","METAR",now)===valid,
    valid_metar_after_cnl:selectReport([valid,n3,cancel,make(0,false)],"LPOV","METAR",now)?.nil===false,
    nil_before_cnl_waits:selectReport([valid,n2,cancel],"LPOV","METAR",now)===valid,
-   preserve_valid_before_two_hours:selectReport([valid,n1,n2],"LPOV","METAR",now)===valid,
-   nil_after_two_hours:selectReport([valid,n1,n2,n3],"LPOV","METAR",now)===n3,
+   preserve_valid_after_one_nil:selectReport([valid,n1],"LPOV","METAR",now)===valid,
+   nil_after_two_consecutive_reports:selectReport([valid,n1,n2],"LPOV","METAR",now)===n2,
+   nil_after_three_consecutive_reports:selectReport([valid,n1,n2,n3],"LPOV","METAR",now)===n3,
    valid_over_same_time_nil:selectReport([n3,make(0,false)],"LPOV","METAR",now)?.nil===false,
    military_half_hour_ignored:selectReport([valid,make(-0.5,false)],"LPOV","METAR",now)===valid,
    gap_not_counted_as_continuous:selectReport([valid,n1,n3],"LPOV","METAR",now)===valid,
