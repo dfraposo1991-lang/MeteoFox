@@ -105,7 +105,7 @@ async function cachedLatestPilot(request,env,url) {
   return Response.json({ok:false,error:"Unauthorized"},{status:401,headers});
  if(url.search)return Response.json({ok:false,error:"Pilot returns all stations; no query parameters accepted"},{status:400,headers});
  const key=new Request(url.origin+"/__internal/aviation-latest-pilot-v3");
- const valid=d=>d?.ok===true&&Array.isArray(d.stations)&&d.stations.length===AIRPORTS.length&&new Set(d.stations.map(s=>s.station)).size===AIRPORTS.length&&AIRPORTS.every(s=>d.stations.some(x=>x.station===s));
+ const valid=d=>d?.ok===true&&d.revision===2&&Array.isArray(d.stations)&&d.stations.length===AIRPORTS.length&&new Set(d.stations.map(s=>s.station)).size===AIRPORTS.length&&AIRPORTS.every(s=>d.stations.some(x=>x.station===s));
  const age=d=>Date.now()-Date.parse(d.utc);
  const fresh=d=>valid(d)&&age(d)>=0&&age(d)<15000;
  const usable=d=>valid(d)&&age(d)>=0&&age(d)<300000;
@@ -149,6 +149,40 @@ async function cachedLatestPilot(request,env,url) {
  finally{if(locked){try{await timed("db",()=>env.DB.prepare("UPDATE aviation_snapshot_pilot SET owner=NULL,expires_ms=0 WHERE id=1 AND owner=?").bind(owner).run());}catch(e){console.warn("Aviation snapshot lease release failed");}}}
 }
 
+async function publicAviationSnapshot(request, env, url, ctx) {
+ const headers={"Access-Control-Allow-Origin":"*","Cache-Control":"no-store"};
+ const unavailable=()=>Response.json({ok:false,error:"Snapshot unavailable"},{status:503,headers});
+ if(request.method!=="GET")return new Response("Method not allowed",{status:405,headers:{...headers,Allow:"GET"}});
+ if(url.search)return new Response("Query parameters not supported",{status:400,headers});
+ const key=new Request(url.origin+"/__internal/public-aviation-snapshot-v2");
+ try {
+  const cached=await caches.default.match(key);
+  if(cached)return cached;
+ }catch{console.warn("Public aviation cache read failed");}
+ try {
+  const row=await env.DB.prepare("SELECT body FROM aviation_snapshot_pilot WHERE id=1").first();
+  const data=JSON.parse(row?.body??"null");
+  const age=Date.now()-Date.parse(data?.utc);
+  const stations=data?.stations;
+  if(data?.ok!==true||data.revision!==2||!Number.isFinite(age)||age<0||age>=600000||
+     !Array.isArray(stations)||stations.length!==AIRPORTS.length||
+     !AIRPORTS.every(id=>stations.some(station=>station?.station===id)))return unavailable();
+  const reports=stations.map(({station,metar,metar_last_valid,speci,taf})=>({
+   station,...Object.fromEntries(Object.entries({metar,metar_last_valid,speci,taf}).map(([kind,report])=>[
+    kind,report?{raw:report.raw,issued_utc:report.issued_utc,nil:report.nil,validity:report.validity}:null
+   ]))
+  }));
+  const ttl=Math.floor(Math.min(60,(600000-age)/1000));
+  const response=Response.json({ok:true,revision:2,utc:data.utc,stations:reports},{
+   headers:{...headers,"Cache-Control":ttl>0?"public, max-age="+ttl:"no-store"}
+  });
+  if(ttl>0)ctx.waitUntil(caches.default.put(key,response.clone()).catch(()=>console.warn("Public aviation cache write failed")));
+  return response;
+ }catch{
+  return unavailable();
+ }
+}
+
 async function aviationRead(request,env,url) {
  const headers={"Cache-Control":"no-store"};
  const reply=(data,status=200)=>Response.json(data,{status,headers});
@@ -170,12 +204,13 @@ async function aviationRead(request,env,url) {
   const format=r=>r?{station:r.station,kind:r.kind,raw:r.raw,issued_utc:iso(r.issued_ms),first_seen_utc:iso(r.first_seen_ms),nil:!!r.nil,correction:!!r.correction,amendment:!!r.amendment,...(r.kind==="TAF"?{validity:tafValidity(r,now)}:{}),sources:(provenance.get(r.id)||[]).map(s=>({source:s.source,first_seen_utc:iso(s.first_seen_ms),last_seen_utc:iso(s.last_seen_ms)}))}:null;
   const checks=await env.DB.prepare("WITH groups AS (SELECT source,product,MAX(CASE WHEN success=1 THEN checked_ms END) AS last_success_ms FROM aviation_source_checks GROUP BY source,product) SELECT c.*,g.last_success_ms FROM groups g JOIN aviation_source_checks c ON c.id=(SELECT x.id FROM aviation_source_checks x WHERE x.source=g.source AND x.product=g.product ORDER BY x.checked_ms DESC,x.id DESC LIMIT 1) ORDER BY g.source,g.product").all();
   const source_checks=checks.results.map(c=>({source:c.source,product:c.product,last_check_utc:iso(c.checked_ms),last_success_utc:iso(c.last_success_ms),success:!!c.success,http_status:c.http_status,elapsed_ms:c.elapsed_ms,report_count:c.report_count,error:c.error}));
-  const base={ok:true,revision:1,utc:iso(now),window_hours:24,source_checks};
+  const base={ok:true,revision:history?1:2,utc:iso(now),window_hours:24,source_checks};
   if(history)return reply({...base,station,count:records.length,reports:records.map(format)});
   const stations=(station?[station]:AIRPORTS).map(station=>{
    const metar=selectReport(records,station,"METAR",now),speci=selectReport(records,station,"SPECI",now),taf=selectReport(records,station,"TAF",now);
    const observation=speci&&(!metar||speci.issued_ms>metar.issued_ms)?speci:metar;
-   return {station,metar,speci,taf,observation};
+   const metar_last_valid=metar?.nil?records.find(r=>r.station===station&&r.kind==="METAR"&&!r.nil&&r.issued_ms<=metar.issued_ms):null;
+   return {station,metar,metar_last_valid,speci,taf,observation};
   });
   const selectedIds=[...new Set(stations.flatMap(({metar,speci,taf})=>[metar?.id,speci?.id,taf?.id]).filter(id=>id!=null))];
   if(selectedIds.length){
@@ -185,7 +220,7 @@ async function aviationRead(request,env,url) {
     provenance.get(source.report_id).push(source);
    }
   }
-  return reply({...base,stations:stations.map(({station,metar,speci,taf,observation})=>({station,metar:format(metar),speci:format(speci),taf:format(taf),observation:format(observation)}))});
+  return reply({...base,stations:stations.map(({station,metar,metar_last_valid,speci,taf,observation})=>({station,metar:format(metar),metar_last_valid:format(metar_last_valid),speci:format(speci),taf:format(taf),observation:format(observation)}))});
  }catch(e){return reply({ok:false,error:String(e.message||e).slice(0,160)},503);}
 }
 
@@ -483,15 +518,25 @@ async function sourcesDiagnostic(url) {
 export default {
  async scheduled(controller,env,ctx){
   if(env.AVIATION_AUTO_ENABLED!=="true")return;
-  ctx.waitUntil(runCollection(env).then(async response=>{console.log("aviation scheduled collection",response.status);if(!response.ok&&response.status!==409)throw Error("Scheduled collection failed: "+response.status);}));
+  ctx.waitUntil(runCollection(env).then(async response=>{
+   console.log("aviation scheduled collection",response.status);
+   if(!response.ok&&response.status!==409)throw Error("Scheduled collection failed: "+response.status);
+   if(!response.ok)return;
+   const secret=env.AVIATION_READ_SECRET||env.COLLECTION_TEST_SECRET;
+   if(!secret)return;
+   const url=new URL("https://meteofox-aviationtion.dfraposo1991.workers.dev/api/aviation/snapshot");
+   const snapshot=await cachedLatestPilot(new Request(url,{headers:{Authorization:"Bearer "+secret}}),env,url);
+   if(!snapshot.ok)console.warn("Aviation scheduled snapshot unavailable",snapshot.status);
+  }));
  },
- async fetch(request, env) {
+ async fetch(request, env, ctx) {
   const url = new URL(request.url);
   if(url.pathname.startsWith("/test/")&&url.pathname!=="/test/cache-latest"){
    if(!env.COLLECTION_TEST_SECRET||request.headers.get("Authorization")!=="Bearer "+env.COLLECTION_TEST_SECRET)
     return Response.json({ok:false,error:"Unauthorized"},{status:401,headers:{"Cache-Control":"no-store"}});
   }
-  if (url.pathname === "/test/repair" && request.method === "POST") return repairEndpoint(request,env);
+  if (url.pathname === "/api/aviation/public-snapshot") return publicAviationSnapshot(request,env,url,ctx);
+    if (url.pathname === "/test/repair" && request.method === "POST") return repairEndpoint(request,env);
   if (url.pathname === "/test/collect" && request.method === "POST") return controlledCollection(request,env);
   if (["/api/aviation/snapshot","/api/aviation/latest","/api/aviation/history"].includes(url.pathname)) {
    const origin=request.headers.get("Origin");

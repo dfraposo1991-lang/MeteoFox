@@ -204,7 +204,8 @@ backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);font:700 15px Inter,
 </tbody></table></section></div><p class="metar-caveat">Categoria determinada pela condição mais restritiva de visibilidade e teto. SM = milha terrestre. Classificação indicativa baseada no METAR disponível; não substitui informação aeronáutica oficial.</p>
 
 </aside>
-</main><script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script><script src="./meteofox_popup_layout.js?v=20261204-mobile-fullscreen"></script><script src="./meteofox_fog_mask.js"></script><script src="./meteofox_satelite.js?v=20261125-forecast-borders"></script><script src="./meteofox_ru_aviation.js"></script><script src="./meteofox_warning_aviation.js?v=1"></script><script>
+</main><script src="./meteofox_aviation_snapshot.js"></script>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script><script src="./meteofox_popup_layout.js?v=20261204-mobile-fullscreen"></script><script src="./meteofox_fog_mask.js"></script><script src="./meteofox_satelite.js?v=20261125-forecast-borders"></script><script src="./meteofox_ru_aviation.js"></script><script src="./meteofox_warning_aviation.js?v=1"></script><script>
 const $=id=>document.getElementById(id);
 let airportRenderer=null;
 const DATA_URL='https://raw.githubusercontent.com/dfraposo1991-lang/MeteoFox/main/data/aviation.json';
@@ -340,6 +341,7 @@ function mfMetarAge(item){
  return '<span style="font-weight:600;color:'+(old||nil?'#b45309':'inherit')+'">'+(nil?'NIL · ':old?'Desatualizado · ':'')+Math.floor(mins/60)+'h '+String(mins%60).padStart(2,'0')+'min</span>';
 }
 function mfCheckSummary(d){
+ if(d?.snapshot_utc)return 'Cloudflare · snapshot '+new Date(d.snapshot_utc).toISOString().slice(11,16)+' UTC';
  const hm=v=>{const t=new Date(v||'');return Number.isFinite(t.getTime())?t.toISOString().slice(11,16)+' UTC ('+t.toISOString().slice(0,10)+')':'sem registo'};
  const part=(kind)=>{const a=d?.[kind+'_attempt_utc'],ok=d?.[kind+'_checked_utc'];return (kind==='metar'?'METAR/SPECI':'TAF/AMD')+': '+hm(ok)+(a&&a!==ok?' · tentativa '+hm(a):'')};
  const status=d?.metar_sources_status;
@@ -358,6 +360,7 @@ function russianReportBlock(kind,item){
   '</h4><p class="ru-decoded-report">'+safe(decoded)+'</p></section>';
 }
 function paintMarkers(){
+ const opened=markers.getLayers().find(layer=>layer.isPopupOpen())?.aviationId;
  markers.clearLayers();let n=0;
  for(const a of AVIATION_AIRPORTS){
   const latlng=OBS_AIRPORT_POS[a.id];if(!latlng)continue;
@@ -378,16 +381,26 @@ function paintMarkers(){
      (!m?.raw?'<p>Sem METAR disponível</p>':'')+
      reportBlock('METAR',m)+(data?.metar_nil?.[a.id]&&data.metar_nil[a.id].utc>m?.utc?'<p style="color:#b45309">NIL recebido: '+safe(aviationDateUTC(data.metar_nil[a.id].utc))+' · último METAR válido preservado</p>':'')+(s?.raw?reportBlock('SPECI',s):'')+reportBlock(/\bAMD\b/.test(t?.raw||'')?'TAF AMD':'TAF',t)+
      (!m?.raw&&!t?.raw?'<p>Sem boletins disponíveis.</p>':'')+'</div>';
-  },{maxWidth:960});n++;
+  },{maxWidth:960});
+  marker.aviationId=a.id;
+  if(opened===a.id){
+   marker.getPopup().options.autoPan=false;
+   marker.openPopup();
+   marker.getPopup().options.autoPan=true;
+  }
+  n++;
  }
  $('count').textContent=n+' aeródromos no mapa · '+(data?'boletins consultados':'a aguardar boletins');
 }
 async function refresh(){
  $('count').textContent='A atualizar METAR e TAF…';
  try{
-  const r=await fetch(DATA_URL+'?t='+Date.now(),{cache:'no-store'});
-  if(!r.ok)throw Error('HTTP '+r.status);
-  const v=await r.json();if(!v.metar||!v.taf)throw Error('Formato de aviação inválido');
+  let v;
+  try{v=await window.fetchMeteoFoxAviationSnapshot();}catch{
+   const r=await fetch(DATA_URL+'?t='+Date.now(),{cache:'no-store'});
+   if(!r.ok)throw Error('HTTP '+r.status);
+   v=await r.json();if(!v.metar||!v.taf)throw Error('Formato de aviação inválido');
+  }
   // A recolha espanhola é independente: falhas LEVC não escondem Portugal.
   let valencia=null;
   try{const response=await fetch(VALENCIA_DATA_URL+'?t='+Date.now(),{cache:'no-store'});

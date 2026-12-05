@@ -342,6 +342,7 @@ th{color:#536f84}th,td{border-bottom-color:#e2ebf2}
 body.skew-dialog-open{overflow:hidden}
 @media(max-width:620px){.skew-modal-head h2{font-size:14px}.skew-modal{height:98dvh}}
 </style>
+<script src="./meteofox_aviation_snapshot.js"></script>
 <script src="./meteofox_meteograma.js"></script>
 <script>
 (function(){
@@ -512,6 +513,9 @@ function highlightConvection(raw){return safe(raw).replace(/CB|TS/gi,match=>`<sp
 const METEOFOX_REPO_RAW='https://raw.githubusercontent.com/dfraposo1991-lang/MeteoFox/main/data/';
 async function fetchMeteoFoxData(kind){
  const isLocal=['localhost','127.0.0.1'].includes(location.hostname);
+ if(kind==='aviation'&&!isLocal){
+  try{return await window.fetchMeteoFoxAviationSnapshot();}catch{}
+ }
  const filename=kind==='aviation'?'aviation.json':'synop.json';
  const query='?t='+Date.now(); // evita que um resultado antigo fique em cache no navegador
  const urls=isLocal
@@ -591,6 +595,7 @@ function mfMetarAge(item){
  return '<span style="font-weight:600;color:'+(old||nil?'#b45309':'inherit')+'">'+(nil?'NIL · ':old?'Desatualizado · ':'')+Math.floor(mins/60)+'h '+String(mins%60).padStart(2,'0')+'min</span>';
 }
 function mfCheckSummary(d){
+ if(d?.snapshot_utc)return 'Cloudflare · snapshot '+new Date(d.snapshot_utc).toISOString().slice(11,16)+' UTC';
  const hm=v=>{const t=new Date(v||'');return Number.isFinite(t.getTime())?t.toISOString().slice(11,16)+' UTC ('+t.toISOString().slice(0,10)+')':'sem registo'};
  const part=(kind)=>{const a=d?.[kind+'_attempt_utc'],ok=d?.[kind+'_checked_utc'];return (kind==='metar'?'METAR/SPECI':'TAF/AMD')+': '+hm(ok)+(a&&a!==ok?' · tentativa '+hm(a):'')};
  const status=d?.metar_sources_status;
@@ -1120,11 +1125,15 @@ function obsAviationPopup(a,d){
   rawReport('METAR original',m)+rawReport('TAF original',t)+rawReport('SPECI original',sp)+
   (!m?.raw&&!t?.raw?'<p>Sem boletins disponíveis.</p>':'')+'</div>';
 }
+let renderedAviationRegion;
 function renderAviationMap(){
  if(!$('aerodromes').classList.contains('active'))return;
  const m=ensureObsMap('aviationMap');if(!m)return;
+ const region=$('airportRegion').value;
+ const sameRegion=renderedAviationRegion===region;
+ const opened=sameRegion?obsAviationLayer.getLayers().find(layer=>layer.isPopupOpen())?.aviationId:null;
+ renderedAviationRegion=region;
  obsAviationLayer.clearLayers();
- const region=$('airportRegion').value,city=$('place').value;
  const list=AVIATION_AIRPORTS.filter(a=>region==='mundo'?false:region==='portugal'?true:a.region===region);
  const points=[];
  for(const a of list){
@@ -1133,9 +1142,15 @@ function renderAviationMap(){
   const marker=obsCircle(pos,category.color).addTo(obsAviationLayer);
   marker.bindTooltip(a.id+' · '+category.code+' · '+category.flight);
   marker.bindPopup(()=>obsAviationPopup(a,aviationData),{minWidth:150,maxWidth:930,autoPan:true});
+  marker.aviationId=a.id;
+  if(opened===a.id){
+   marker.getPopup().options.autoPan=false;
+   marker.openPopup();
+   marker.getPopup().options.autoPan=true;
+  }
   points.push(pos);
  }
- if(points.length){
+ if(points.length&&!sameRegion){
   const bounds=L.latLngBounds(points);m.fitBounds(bounds.pad(0.18),{maxZoom:9,animate:false});
  }
  $('aviMapStatus').textContent=region==='mundo'?'Mapa: seleciona Portugal e Ilhas ou outra região':points.length+' aeródromos · '+(aviationData?'METAR consultados':'a aguardar METAR');
