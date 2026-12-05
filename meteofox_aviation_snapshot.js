@@ -1,7 +1,6 @@
 (() => {
  const endpoint='https://meteofox-aviationtion.dfraposo1991.workers.dev/api/aviation/public-snapshot';
  const stations='LPFR LPPT LPAR LPST LPCS LPMT LPBJ LPPR LPOV LPMR LPLA LPMA LPPS LPPD LPHR LPFL LPPI LPSJ LPGR LPCR LPAZ'.split(' ');
- const noRoutineTaf=new Set(['LPPI','LPSJ','LPGR','LPCR']);
  const kinds=['metar','speci','taf'];
  const valid=report=>typeof report?.raw==='string'&&report.raw.trim()&&Number.isFinite(Date.parse(report.issued_utc));
  window.fetchMeteoFoxAviationSnapshot=async()=>{
@@ -15,7 +14,7 @@
   const missingMetar=stations.filter(id=>!valid(reports.get(id)?.metar));
   const missingTaf=stations.filter(id=>{
    const station=reports.get(id);
-   return !noRoutineTaf.has(id)&&!station?.metar?.nil&&!valid(station?.taf);
+   return !station?.metar?.nil&&!valid(station?.taf);
   });
   const data={metar:{},speci:{},taf:{},metar_nil:{},snapshot_utc:snapshot.utc};
   for(const id of stations){
