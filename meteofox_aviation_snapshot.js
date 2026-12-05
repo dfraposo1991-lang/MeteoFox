@@ -11,15 +11,16 @@
   const age=Date.now()-Date.parse(snapshot.utc);
   if(snapshot.ok!==true||snapshot.revision!==2||!Number.isFinite(age)||age < -30000||age>=600000||!Array.isArray(snapshot.stations))throw Error('Snapshot desatualizado ou inválido');
   const reports=new Map(snapshot.stations.map(report=>[report.station,report]));
-  if(reports.size!==stations.length||snapshot.stations.length!==stations.length||!stations.every(id=>{
+  if(reports.size!==snapshot.stations.length||!stations.some(id=>valid(reports.get(id)?.metar)))throw Error('Snapshot sem METAR utilizáveis');
+  const missingMetar=stations.filter(id=>!valid(reports.get(id)?.metar));
+  const missingTaf=stations.filter(id=>{
    const station=reports.get(id);
-   const inactiveMilitaryStation=(id==='LPAR'||id==='LPST')&&station?.metar?.nil===true;
-   return valid(station?.metar)&&(noRoutineTaf.has(id)||valid(station?.taf)||(inactiveMilitaryStation&&station.taf===null));
-  }))throw Error('Snapshot incompleto');
+   return !noRoutineTaf.has(id)&&!station?.metar?.nil&&!valid(station?.taf);
+  });
   const data={metar:{},speci:{},taf:{},metar_nil:{},snapshot_utc:snapshot.utc};
   for(const id of stations){
    for(const kind of kinds){
-    const report=reports.get(id)[kind];
+    const report=reports.get(id)?.[kind];
     if(!valid(report))continue;
     const item={raw:report.raw,utc:report.issued_utc};
     data[kind][id]=item;
@@ -31,6 +32,23 @@
      }
     }
    }
+  }
+  if(missingMetar.length||missingTaf.length){
+   try{
+    const backup=await fetch('https://raw.githubusercontent.com/dfraposo1991-lang/MeteoFox/main/data/aviation.json?t='+Date.now(),{cache:'no-store',signal:AbortSignal.timeout(4500)});
+    if(!backup.ok)throw Error('GitHub HTTP '+backup.status);
+    const fallback=await backup.json();
+    const copy=(kind,id)=>{
+     const report=fallback?.[kind]?.[id];
+     if(valid({raw:report?.raw,issued_utc:report?.utc}))data[kind][id]=report;
+    };
+    for(const id of missingMetar){
+     copy('metar',id);
+     copy('metar_nil',id);
+     if(!data.speci[id])copy('speci',id);
+    }
+    for(const id of missingTaf)copy('taf',id);
+   }catch(error){console.warn('Dados complementares de aviação indisponíveis',error);}
   }
   return data;
  };
