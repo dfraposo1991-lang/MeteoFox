@@ -219,7 +219,7 @@ try{
  }
  if(enabled('mapa')){
  await page.goto('http://127.0.0.1:8765/mapa.html',{waitUntil:'domcontentloaded',timeout:45000});
- await page.waitForSelector('#satTools button',{timeout:25000});
+ await page.locator('#satTools button:visible').first().waitFor({timeout:25000});
  assert.equal(await page.locator('#mapLegends').isHidden(),true);
  const viewport=page.viewportSize(),mapBounds=await page.locator('#largeMap').boundingBox(),headerBounds=await page.locator('header').boundingBox();
  assert.ok(Math.abs(mapBounds.y)<3,'Mapa começa no topo do ecrã');
