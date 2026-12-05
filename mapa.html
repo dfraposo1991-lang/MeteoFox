@@ -205,7 +205,7 @@ backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);font:700 15px Inter,
 
 </aside>
 </main><script src="./meteofox_aviation_snapshot.js"></script>
-<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script><script src="./meteofox_popup_layout.js?v=20261204-mobile-fullscreen"></script><script src="./meteofox_fog_mask.js"></script><script src="./meteofox_satelite.js?v=20261125-forecast-borders"></script><script src="./meteofox_ru_aviation.js"></script><script src="./meteofox_warning_aviation.js?v=1"></script><script>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script><script src="./meteofox_popup_layout.js?v=20261205-aviation-nowrap"></script><script src="./meteofox_fog_mask.js"></script><script src="./meteofox_satelite.js?v=20261125-forecast-borders"></script><script src="./meteofox_ru_aviation.js"></script><script src="./meteofox_warning_aviation.js?v=1"></script><script>
 const $=id=>document.getElementById(id);
 let airportRenderer=null;
 const DATA_URL='https://raw.githubusercontent.com/dfraposo1991-lang/MeteoFox/main/data/aviation.json';
@@ -324,7 +324,7 @@ function formatOriginalTAF(raw){
  const lines=[];let line=[];
  for(const token of tokens){
   const isChange=/^(?:BECMG|TEMPO|FM\d{6}|PROB(?:30|40))$/.test(token);
-  const isProbTempo=token==='TEMPO'&&/^(?:PROB30|PROB40)$/.test(line[0]||'');
+  const isProbTempo=token==='TEMPO'&&/^(?:PROB30|PROB40)$/.test(tokens[i-1]||'');
   if(isChange&&!isProbTempo&&line.length){lines.push(line.join(' '));line=[];}
   line.push(token);
  }
