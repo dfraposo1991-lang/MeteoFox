@@ -360,6 +360,7 @@ function russianReportBlock(kind,item){
   '</h4><p class="ru-decoded-report">'+safe(decoded)+'</p></section>';
 }
 function paintMarkers(){
+ const opened=markers.getLayers().find(layer=>layer.isPopupOpen())?.aviationId;
  markers.clearLayers();let n=0;
  for(const a of AVIATION_AIRPORTS){
   const latlng=OBS_AIRPORT_POS[a.id];if(!latlng)continue;
@@ -380,7 +381,14 @@ function paintMarkers(){
      (!m?.raw?'<p>Sem METAR disponível</p>':'')+
      reportBlock('METAR',m)+(data?.metar_nil?.[a.id]&&data.metar_nil[a.id].utc>m?.utc?'<p style="color:#b45309">NIL recebido: '+safe(aviationDateUTC(data.metar_nil[a.id].utc))+' · último METAR válido preservado</p>':'')+(s?.raw?reportBlock('SPECI',s):'')+reportBlock(/\bAMD\b/.test(t?.raw||'')?'TAF AMD':'TAF',t)+
      (!m?.raw&&!t?.raw?'<p>Sem boletins disponíveis.</p>':'')+'</div>';
-  },{maxWidth:960});n++;
+  },{maxWidth:960});
+  marker.aviationId=a.id;
+  if(opened===a.id){
+   marker.getPopup().options.autoPan=false;
+   marker.openPopup();
+   marker.getPopup().options.autoPan=true;
+  }
+  n++;
  }
  $('count').textContent=n+' aeródromos no mapa · '+(data?'boletins consultados':'a aguardar boletins');
 }
