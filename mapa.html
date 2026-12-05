@@ -324,7 +324,7 @@ function formatOriginalTAF(raw){
  const lines=[];let line=[];
  for(const token of tokens){
   const isChange=/^(?:BECMG|TEMPO|FM\d{6}|PROB(?:30|40))$/.test(token);
-  const isProbTempo=token==='TEMPO'&&/^(?:PROB30|PROB40)$/.test(tokens[i-1]||'');
+  const isProbTempo=token==='TEMPO'&&/^(?:PROB30|PROB40)$/.test(line.length===1?line[0]:'');
   if(isChange&&!isProbTempo&&line.length){lines.push(line.join(' '));line=[];}
   line.push(token);
  }
