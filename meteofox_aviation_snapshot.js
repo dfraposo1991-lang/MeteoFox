@@ -9,7 +9,7 @@
   if(!response.ok)throw Error('Snapshot HTTP '+response.status);
   const snapshot=await response.json();
   const age=Date.now()-Date.parse(snapshot.utc);
-  if(snapshot.ok!==true||!Number.isFinite(age)||age < -30000||age>=600000||!Array.isArray(snapshot.stations))throw Error('Snapshot desatualizado ou inválido');
+  if(snapshot.ok!==true||snapshot.revision!==2||!Number.isFinite(age)||age < -30000||age>=600000||!Array.isArray(snapshot.stations))throw Error('Snapshot desatualizado ou inválido');
   const reports=new Map(snapshot.stations.map(report=>[report.station,report]));
   if(reports.size!==stations.length||snapshot.stations.length!==stations.length||!stations.every(id=>{
    const station=reports.get(id);
@@ -22,7 +22,13 @@
     if(!valid(report))continue;
     const item={raw:report.raw,utc:report.issued_utc};
     data[kind][id]=item;
-    if(kind==='metar'&&report.nil)data.metar_nil[id]=item;
+    if(kind==='metar'&&report.nil){
+     data.metar_nil[id]=item;
+     const lastValid=reports.get(id).metar_last_valid;
+     if(valid(lastValid)&&!lastValid.nil&&Date.parse(lastValid.issued_utc)<=Date.parse(item.utc)){
+      data.metar[id]={raw:lastValid.raw,utc:lastValid.issued_utc};
+     }
+    }
    }
   }
   return data;
