@@ -3,7 +3,8 @@ import sys, json, hashlib, io, re, time, tempfile, shutil
 from pathlib import Path
 from datetime import datetime, timedelta, timezone
 from urllib.request import urlopen
-from PIL import Image
+from PIL import Image, PngImagePlugin
+import numpy as np
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 import gerar_visivel_swe_48h as v
 from georeference_vis_europe import reproject
@@ -24,25 +25,50 @@ def validate(m, folder):
             assert im.size==(1200,962) and im.mode=='RGBA'
             im.load()
     return run
-def previous(folder):
-    with urlopen(BASE+'manifest.json',timeout=30) as r: m=json.load(r)
+VISIBILITY_BASE=BASE.replace('satellite_vis_europe', 'visibility_ecmwf_europe')
+VISIBILITY_API=v.API.replace('medium-simulated-vis', 'medium-visibility')
+PALETTE=np.array([[255,0,0],[255,128,0],[255,255,0],[0,255,0],[102,102,243]], dtype=np.int16)
+BOUNDS=[[25,-40],[50,0]]
+
+def previous(folder, endpoint=BASE):
+    with urlopen(endpoint+'manifest.json',timeout=30) as r: m=json.load(r)
     assert re.fullmatch(r'\d{12}-v2',m['directory'])
     d=folder/m['directory'];d.mkdir(parents=True)
     for step in STEPS:
         name=f'VIS_{step:03d}.png'
-        with urlopen(BASE+m['directory']+'/'+name,timeout=30) as r:
+        with urlopen(endpoint+m['directory']+'/'+name,timeout=30) as r:
             (d/name).write_bytes(r.read(8000001))
     validate(m,folder)
     return m
-def generate(folder,base):
+def mask_visibility(path, base, valid):
+    with Image.open(path) as image:
+        rgba=np.array(image)
+    rgb=rgba[:, :, :3].astype(np.int16)
+    distances=np.stack([np.max(np.abs(rgb-color), axis=2) for color in PALETTE])
+    classes=distances.argmin(axis=0)
+    visible=(distances.min(axis=0)<=40)&(rgba[:, :, 3]>0)
+    rgba[:]=0
+    rgba[visible, :3]=PALETTE[classes[visible]]
+    rgba[visible, 3]=255
+    metadata=PngImagePlugin.PngInfo()
+    metadata.add_text('Source', f'ECMWF OpenCharts | ENS Control visibility | CC BY 4.0 | run {v.iso(base)} | valid {v.iso(valid)}')
+    metadata.add_text('Bounds', 'EPSG:3857; geographic corner coordinates SW [25,-40]; NE [50,0]')
+    Image.fromarray(rgba).save(path, pnginfo=metadata)
+
+def generate(folder,base,visibility=False):
     v.PROJECTION='opencharts_europe'
     directory=base.strftime('%Y%m%d%H%M')+'-v2'
     d=folder/directory;d.mkdir(parents=True)
     frames=[];seen=set()
     for step in STEPS:
-        raw,_=v.get_bytes(v.API+'?'+v.urlencode(v.params_for(base,step)))
+        api=VISIBILITY_API if visibility else v.API
+        raw,_=v.get_bytes(api+'?'+v.urlencode(v.params_for(base,step,layer=not visibility)))
         data=json.loads(raw)['data']
-        bt,vt,s,area=v.parse_description(data['attributes']['description'])
+        description=data['attributes']['description']
+        if visibility:
+            assert data['attributes']['name']=='medium-visibility'
+            description+=' Channel:'  # This chart has no satellite-channel metadata.
+        bt,vt,s,area=v.parse_description(description)
         assert (bt,vt,s,area.strip().lower())==(base,base+timedelta(hours=step),step,'europe')
         blob,_=v.get_bytes(data['link']['href'],image=True)
         digest=hashlib.sha256(blob).hexdigest()
@@ -51,12 +77,42 @@ def generate(folder,base):
         src=folder/'source.png';src.write_bytes(blob)
         name=f'VIS_{step:03d}.png'
         reproject(src,d/name)
+        if visibility:
+            mask_visibility(d/name, base, vt)
         src.unlink()
         frames.append(dict(step=step,file=name,valid_utc=v.iso(vt),sha256=hashlib.sha256((d/name).read_bytes()).hexdigest()))
         if step!=93:time.sleep(5)
     m=dict(projection='EPSG:3857',directory=directory,run_utc=v.iso(base),frames=frames,credit='ECMWF CC BY 4.0')
+    if visibility:
+        m.update(product='medium-visibility', bounds=BOUNDS)
     validate(m,folder)
     return m
+
+def package_visibility(public, base, root):
+    target=public/'data/visibility_ecmwf_europe'
+    old=root/'visibility-old'
+    new=root/'visibility-new'
+    for folder in (old,new):
+        folder.mkdir()
+    choice=old
+    manifest=None
+    try:
+        manifest=previous(old, VISIBILITY_BASE)
+    except Exception as exc:
+        print('Previous ECMWF visibility unavailable:', exc)
+    if manifest is None or validate(manifest,old)!=base:
+        try:
+            manifest=generate(new,base,visibility=True)
+            choice=new
+        except Exception as exc:
+            print('New ECMWF visibility unavailable:', exc)
+    if manifest is None:
+        return
+    target.mkdir(parents=True,exist_ok=True)
+    shutil.copytree(choice/manifest['directory'],target/manifest['directory'],dirs_exist_ok=True)
+    (target/'manifest.json').write_text(json.dumps(manifest))
+    print('ECMWF visibility packaged:',manifest['run_utc'],len(manifest['frames']))
+
 def main(public):
     target=public/'data/satellite_vis_europe'
     with tempfile.TemporaryDirectory() as tmp:
@@ -80,4 +136,5 @@ def main(public):
         shutil.copytree(chosen/m['directory'],target/m['directory'],dirs_exist_ok=True)
         (target/'manifest.json').write_text(json.dumps(m))
         print('VIS packaged:',m['run_utc'],len(m['frames']))
+        package_visibility(public, validate(m,chosen), root)
 if __name__=='__main__':main(Path(sys.argv[1]))
