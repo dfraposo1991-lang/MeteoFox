@@ -854,7 +854,7 @@ let unifiedPlaybackOwner=null;
 function syncUnifiedPlayback(){
  const desktop=desktopPlayback.matches&&!mobilePlatform;
  const owner=source.value;
- if(unifiedPlaybackOwner&&(!desktop||owner!==unifiedPlaybackOwner||unified.disabled)){
+ if(unifiedPlaybackOwner&&(owner!==unifiedPlaybackOwner||unified.disabled)){
   if(unifiedPlaybackOwner==='forecast')stop();
   else sat?.stop();
   unifiedPlaybackOwner=null;
@@ -870,9 +870,9 @@ function syncUnifiedPlayback(){
   unifiedPlay.setAttribute('aria-label',action);
  }
 }
-unifiedPlay.addEventListener('click',()=>{
+function toggleUnifiedPlayback(){
  syncUnified();
- if(unifiedPlay.hidden||unifiedPlay.disabled)return;
+ if(unifiedPlay.disabled)return false;
  const owner=source.value;
  if(owner==='forecast'){
   if(!timer&&sat?.playing)sat.stop();
@@ -883,7 +883,45 @@ unifiedPlay.addEventListener('click',()=>{
  }
  unifiedPlaybackOwner=(owner==='forecast'?!!timer:!!sat.playing)?owner:null;
  syncUnifiedPlayback();
+ return true;
+}
+unifiedPlay.addEventListener('click',()=>{
+ if(!unifiedPlay.hidden)toggleUnifiedPlayback();
 });
+if(mobilePlatform){
+ const mapCanvas=appMap.getContainer();
+ let hold=null;
+ function cancelPlaybackHold(){
+  if(!hold)return;
+  clearTimeout(hold.timer);
+  hold=null;
+ }
+ mapCanvas.addEventListener('touchstart',event=>{
+  cancelPlaybackHold();
+  if(event.touches.length!==1||event.target.closest('button,input,select,a,label,.leaflet-marker-icon,.leaflet-popup,.leaflet-control'))return;
+  const touch=event.touches[0];
+  const gesture={id:touch.identifier,x:touch.clientX,y:touch.clientY,handled:false};
+  hold=gesture;
+  gesture.timer=setTimeout(()=>{
+   if(hold!==gesture||document.hidden)return;
+   gesture.handled=toggleUnifiedPlayback();
+   if(gesture.handled)navigator.vibrate?.(35);
+  },550);
+ },{capture:true,passive:true});
+ mapCanvas.addEventListener('touchmove',event=>{
+  if(!hold||hold.handled)return;
+  const touch=event.touches[0];
+  if(event.touches.length!==1||touch.identifier!==hold.id||Math.hypot(touch.clientX-hold.x,touch.clientY-hold.y)>10)cancelPlaybackHold();
+ },{capture:true,passive:true});
+ mapCanvas.addEventListener('touchend',event=>{
+  if(hold?.handled&&event.cancelable)event.preventDefault();
+  cancelPlaybackHold();
+ },{capture:true,passive:false});
+ mapCanvas.addEventListener('touchcancel',cancelPlaybackHold,{capture:true,passive:true});
+ mapCanvas.addEventListener('contextmenu',event=>{
+  if(hold?.handled)event.preventDefault();
+ });
+}
 function syncUnified(){const obs=!!(sat&&(sat.satOn||sat.radarOn)&&sat.timeline.length),fc=!!(warningOnly()||mode&&grid);source.options[0].disabled=!obs;source.options[1].disabled=!fc;const owner=fc?'forecast':'satellite';el('mfUnifiedTime').hidden=!(obs||fc);source.value=owner;const isFc=owner==='forecast';unified.disabled=!(obs||fc);unified.max=isFc?time.max:String(Math.max(0,(sat?.timeline.length||0)-1));unified.value=isFc?time.value:String(sat?.index||0);const t=isFc?(warningOnly()?warningBase+Number(time.value)*3600000:Date.parse(renderedFrame?.valid_utc||'')):(sat?.satOn?sat.satRenderedTime:sat?.radarRenderedTime);stampLabel.textContent=mfCompactUTC(t);const runs=isFc&&grid?[...new Set([...selectedProducts.values()].map(d=>Date.parse(d.run_utc)))].filter(Number.isFinite):[];el('mfUnifiedRun').textContent=runs.length===1?'RUN '+mfCompactUTC(runs[0]):runs.length>1?'RUNS '+runs.map(mfCompactUTC).join(' / '):'';if(sat?.slider){const mobile=true;for(const e of [sat.slider,sat.back,sat.forward])e.style.display=mobile?'none':'';}syncUnifiedPlayback();}
 source.onchange=()=>{keyboardOwner=source.value;syncUnified();};unified.oninput=()=>{if(source.value==='forecast'){stop();time.value=unified.value;draw();}else if(sat?.timeline.length){sat.stop();sat.select(+unified.value);}};setInterval(syncUnified,250);
 
