@@ -136,7 +136,7 @@ jobs:
         timeout-minutes: 20
         run: .venv/bin/python gerar_thetae.py
 
-      - name: Verificar e gerar visibilidade e ceiling (opcional)
+      - name: Gerar ceiling e nebulosidade RGB (opcional)
         continue-on-error: true
         timeout-minutes: 20
         run: .venv/bin/python gerar_visibilidade_ceiling.py
@@ -181,7 +181,7 @@ jobs:
                   shutil.copy2(frame_file, out / frame_file.name)
           for frame_file in folder.glob("forecast_A_thetae_*.json"):
               shutil.copy2(frame_file, out / frame_file.name)
-          for product in ("visibility", "ceiling", "tcucb", "lightning", "cloud_rgb"):
+          for product in ("ceiling", "tcucb", "lightning", "cloud_rgb"):
               for frame_file in folder.glob(f"forecast_A_{product}_*.json"):
                   shutil.copy2(frame_file, out / frame_file.name)
           for frame_file in folder.glob("forecast_B_*.json"):
@@ -244,7 +244,7 @@ jobs:
                   shutil.copy2(frame_file, out / frame_file.name)
           for frame_file in source.glob("forecast_A_thetae_*.json"):
               shutil.copy2(frame_file, out / frame_file.name)
-          for product in ("visibility", "ceiling", "tcucb", "lightning", "cloud_rgb"):
+          for product in ("ceiling", "tcucb", "lightning", "cloud_rgb"):
               for frame_file in source.glob(f"forecast_A_{product}_*.json"):
                   shutil.copy2(frame_file, out / frame_file.name)
           for frame_file in source.glob("forecast_B_*.json"):

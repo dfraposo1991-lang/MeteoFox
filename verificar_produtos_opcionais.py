@@ -9,8 +9,8 @@ def main():
     out=Path("MeteoFox_48h_"+run[:10].replace("-","")+"_"+run[11:13]+"UTC")
     from datetime import datetime
     report={"run_utc":run,"products":{}}
-    for product in ("visibility","ceiling","tcucb","lightning"):
-        for region in (("A","B") if product in ("visibility","ceiling") else ("A",)):
+    for product in ("ceiling","tcucb","lightning"):
+        for region in (("A","B") if product=="ceiling" else ("A",)):
             expected=list(range(9,55 if region=="B" else 94,3))
             valid=[];errors={};coverage={}
             h=.1 if region=="B" else .25

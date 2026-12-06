@@ -1,4 +1,4 @@
-"""Uncalibrated moisture visibility proxy and conditional LCL proxy; not operational aviation forecasts."""
+"""Conditional LCL proxy and cloud RGB; not operational aviation forecasts."""
 import json
 import time
 from pathlib import Path
@@ -52,7 +52,7 @@ def main():
     out=Path("MeteoFox_48h_"+run.strftime("%Y%m%d_%HUTC"))
     for region,h,res,bounds,last in [("A",.25,"0p25",(-40,0,25,50),93),("B",.1,"0p1",(-10,-6,36.9,42.2),54)]:
         client=Client(source="ecmwf",model="ifs",resol=res)
-        indexes={"visibility":[],"ceiling":[],"cloud_rgb":[]}
+        indexes={"ceiling":[],"cloud_rgb":[]}
         with TemporaryDirectory() as tmp:
             for step in range(9,last+1,3):
                 fields={}
@@ -88,10 +88,7 @@ def main():
                 if not (np.array_equal(x,xd) and np.array_equal(y,yd)): continue
                 good=td<=t+0.5
                 delta=np.maximum(t-td,0)
-                # Empirical screening proxy, not an extinction calculation.
-                # Scale from saturation to dry air; capped at 10 km.
-                vis=np.clip(200*np.exp(np.minimum(delta,20)*0.8),200,10000)
-                products={"visibility":(vis,good,"uncalibrated_dewpoint_depression_proxy")}
+                products={}
                 if "lcc" in fields:
                     xl,yl,lcc,_=fields["lcc"]
                     if np.array_equal(x,xl) and np.array_equal(y,yl):

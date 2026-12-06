@@ -99,9 +99,12 @@ def preserve_forecasts(public):
     def local(name):
         p = public / name
         return json.loads(p.read_text()) if p.is_file() else None
+    for region in ("A","B"):
+        for path in public.glob(f"forecast_{region}_visibility*.json"):
+            path.unlink()
     report = {}
-    for product in ("rain","gust","thetae","visibility","ceiling","tcucb","lightning","cloud_rgb"):
-        regions = ("A","B") if product in ("rain","gust","visibility","ceiling","cloud_rgb") else ("A",)
+    for product in ("rain","gust","thetae","ceiling","tcucb","lightning","cloud_rgb"):
+        regions = ("A","B") if product in ("rain","gust","ceiling","cloud_rgb") else ("A",)
         chosen = {}
         for region in regions:
             prefix = f"forecast_{region}_{product}"
