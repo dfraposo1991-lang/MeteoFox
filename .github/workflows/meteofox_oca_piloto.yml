@@ -1,0 +1,52 @@
+name: MeteoFox | Validar OCA 4 h
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/meteofox_oca_piloto.yml'
+      - 'scripts/oca/atualizar.py'
+      - 'scripts/oca/converter.py'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: meteofox-oca-piloto
+  cancel-in-progress: false
+
+jobs:
+  validar:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Preparar conversor
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y python3-gdal python3-numpy python3-venv libnetcdf-dev
+          /usr/bin/python3 -m venv .venv-oca
+          .venv-oca/bin/python -m pip install 'eumdac>=2,<4'
+      - name: Descarregar e converter 4 horas de OCA
+        env:
+          EUMETSAT_CONSUMER_KEY: ${{ secrets.EUMETSAT_CONSUMER_KEY }}
+          EUMETSAT_CONSUMER_SECRET: ${{ secrets.EUMETSAT_CONSUMER_SECRET }}
+        run: |
+          .venv-oca/bin/python scripts/oca/atualizar.py --slots 25 --out "$RUNNER_TEMP/oca-4h"
+      - name: Confirmar fotogramas e intervalo
+        run: |
+          python3 - "$RUNNER_TEMP/oca-4h" <<'PY'
+          import json, sys
+          from datetime import datetime, timedelta
+          from pathlib import Path
+          directory = Path(sys.argv[1])
+          frames = json.loads((directory / "manifest.json").read_text())["frames"]
+          stamps = [datetime.fromisoformat(frame["start"]) for frame in frames]
+          assert len(frames) <= 25
+          assert all(b-a == timedelta(minutes=10) for a,b in zip(stamps,stamps[1:]))
+          available = [frame for frame in frames if frame["file"]]
+          assert available and all((directory / frame["file"]).stat().st_size > 0 for frame in available)
+          print(f"{len(available)} de {len(frames)} passagens, entre {stamps[0].isoformat()} e {stamps[-1].isoformat()}")
+          if len(available) != 25:
+              print("A janela ainda não tem as 25 passagens completas.")
+          PY
