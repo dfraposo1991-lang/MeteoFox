@@ -6,8 +6,10 @@
 'use strict';
 const WMS='https://view.eumetsat.int/geoserver/wms';
 const SAT_MANIFEST='https://raw.githubusercontent.com/dfraposo1991-lang/MeteoFox/main/data/satellite_times.json';
-const OCA_ROOT='https://raw.githubusercontent.com/dfraposo1991-lang/MeteoFox/oca-animation-data/';
-const OCA_BOUNDS=[[25,-40],[50,0]];
+const OCA_ROOT='https://raw.githubusercontent.com/dfraposo1991-lang/MeteoFox/oca-global-data/';
+const OCA_BOUNDS=[[-82,-82],[82,82]];
+const OCA_REGIONAL_ROOT='https://raw.githubusercontent.com/dfraposo1991-lang/MeteoFox/oca-animation-data/';
+const OCA_REGIONAL_BOUNDS=[[25,-40],[50,0]];
 const ARCHIVE='https://raw.githubusercontent.com/dfraposo1991-lang/MeteoFox/main/';
 const LAYER='mtg_fd:rgb_geocolour';
 const FOG_LAYER='mtg_fd:rgb_fog';
@@ -74,7 +76,7 @@ class MeteoFoxSatellite{
   const productRow=add('div',host,null,{class:'mf-observation-products'});
   productRow.style.cssText='display:flex;align-items:center;flex-wrap:wrap;gap:7px;width:100%';
   this.sat=add('button',productRow,'☀ VIS: desligado',{'type':'button','aria-pressed':'false','title':'GeoColour RGB'});
-  this.oca=add('button',productRow,'OCA',{'type':'button','aria-pressed':'false'});
+  this.oca=add('button',productRow,'Cloud Type Modified',{'type':'button','aria-pressed':'false'});
   this.fog=add('button',productRow,'☾ RGB Fog: desligado',{'type':'button','aria-pressed':'false'});
   this.radar=add('button',productRow,'🌧 Radar: desligado',{'type':'button','aria-pressed':'false'});
   this.liOn=false;this.liLayers=[];this.liSeq=0;this.liTimes=null;this.liChecked=0;
@@ -88,7 +90,7 @@ class MeteoFoxSatellite{
   this.forward=add('button',timelineControls,'▶',{'type':'button','title':'Imagem seguinte'});this.forward.disabled=true;
   this.liStatus=add('span',host,'',{class:'sat-status','aria-live':'polite'});
   this.liButton.onclick=()=>{this.liOn=!this.liOn;this.liButton.textContent='⚡ Descargas: '+(this.liOn?'ligado':'desligado');this.liButton.setAttribute('aria-pressed',String(this.liOn));this.syncLightning();};
-  this.ocaLegend=add('div',host,null,{class:'sat-status','aria-label':'Altura do topo das nuvens OCA'});
+  this.ocaLegend=add('div',host,null,{class:'sat-status','aria-label':'Altura do topo das nuvens · Cloud Type Modified'});
   for(const [color,label] of [['#ffd64e','● < 6 562 ft'],['#ffaee6','● 6 562 a < 19 685 ft'],['#fff8df','● ≥ 19 685 ft']]){
    const item=add('span',this.ocaLegend,label);item.style.color=color;item.style.marginRight='.65em';
   }
@@ -237,26 +239,27 @@ class MeteoFoxSatellite{
   if(JSON.stringify(d.bbox)!=='[-82,-82,82,82]')throw Error('archive bounds');
   return new Map((d.layers[mode]||[]).filter(f=>/^data\/satellite_archive_disk\/(geo|fog)\/[\dTZ_-]+\.jpg$/.test(f.path)&&f.path.includes('/'+mode+'/')).map(f=>[DATE(f.time),ARCHIVE+f.path]));
  }
- async ocaTimes(){
-  const response=await fetch(OCA_ROOT+'manifest.json?v='+Date.now(),{cache:'no-store',signal:AbortSignal.timeout(8000)});
-  if(!response.ok)throw Error('OCA HTTP '+response.status);
+ async ocaTimes(root=OCA_ROOT,bounds=OCA_BOUNDS){
+  const response=await fetch(root+'manifest.json?v='+Date.now(),{cache:'no-store',signal:AbortSignal.timeout(8000)});
+  if(!response.ok)throw Error('Cloud Type Modified HTTP '+response.status);
   const manifest=await response.json();
-  if(JSON.stringify(manifest.bounds)!==JSON.stringify(OCA_BOUNDS)||!Array.isArray(manifest.frames)||manifest.frames.length>25)throw Error('Índice OCA inválido');
+  if(JSON.stringify(manifest.bounds)!==JSON.stringify(bounds)||!Array.isArray(manifest.frames)||manifest.frames.length>25)throw Error('Índice OCA inválido');
   const frames=new Map();
   for(const frame of manifest.frames){
    const time=DATE(frame.start);
    if(time===null||time>Date.now()||DATE(frame.end)!==time+600000||
      frame.file!==new Date(time).toISOString().replace(/[-:]|\.000/g,'')+'.webp')continue;
-   frames.set(time,OCA_ROOT+frame.file);
+   frames.set(time,root+frame.file);
   }
   if(!frames.size)throw Error('Sem passagens OCA disponíveis');
-  return frames;
+  return {frames,bounds,root};
  }
  async ocaTile(layer,coords,time){
   const tile=document.createElement('canvas');tile.width=tile.height=512;
   const size=layer.getTileSize(),z=coords.z;
-  const nw=this.map.project([OCA_BOUNDS[1][0],OCA_BOUNDS[0][1]],z);
-  const se=this.map.project([OCA_BOUNDS[0][0],OCA_BOUNDS[1][1]],z);
+  const [[south,west],[north,east]]=this.ocaBounds;
+  const nw=this.map.project([north,west],z);
+  const se=this.map.project([south,east],z);
   const x=coords.x*size.x,y=coords.y*size.y;
   const left=Math.max(x,nw.x),top=Math.max(y,nw.y);
   const right=Math.min(x+size.x,se.x),bottom=Math.min(y+size.y,se.y);
@@ -303,7 +306,7 @@ class MeteoFoxSatellite{
   this.satMode=mode;this.satOn=on;
   this.ocaLegend.hidden=!(on&&mode==='oca');
   if(on&&mode==='oca'&&changed)this.onOcaSelected?.();
-  for(const [button,key,label] of [[this.sat,'geo','☀ VIS'],[this.oca,'oca','OCA'],[this.fog,'fog','☾ RGB Fog']]){
+  for(const [button,key,label] of [[this.sat,'geo','☀ VIS'],[this.oca,'oca','Cloud Type Modified'],[this.fog,'fog','☾ RGB Fog']]){
    const active=on&&mode===key;button.textContent=label+': '+(active?'ligado':'desligado');button.setAttribute('aria-pressed',String(active));
   }
   this.syncSatelliteBorders();
@@ -313,16 +316,21 @@ class MeteoFoxSatellite{
   this.ensureRadarAbove();
   if(mode==='oca'){
    try{
-    const frames=await this.ocaTimes();
+    const {frames,bounds,root}=await this.ocaTimes().catch(error=>{
+     if(this.satKnown&&this.ocaRoot===OCA_ROOT)throw error;
+     return this.ocaTimes(OCA_REGIONAL_ROOT,OCA_REGIONAL_BOUNDS);
+    });
     if(this.satRequest!==satRequest)return;
-    if(this.satKnown&&this.satTimes.at(-1)>Math.max(...frames.keys()))return;
-    if(this.satKnown&&[...frames.keys()].every(t=>this.ocaFrames?.has(t))&&frames.size===this.ocaFrames?.size)return;
+    if(this.satKnown&&root===this.ocaRoot&&this.satTimes.at(-1)>Math.max(...frames.keys()))return;
+    if(this.satKnown&&frames.size===this.ocaFrames?.size&&[...frames].every(([t,url])=>this.ocaFrames.get(t)===url))return;
     this.ocaFrames=frames;
+    this.ocaBounds=bounds;
+    this.ocaRoot=root;
     this.satTimes=[...frames.keys()].sort((a,b)=>a-b);
     this.satKnown=true;
     this.refreshTimeline();
    }catch(error){
-    if(this.satRequest===satRequest)this.state((this.satKnown?'Imagem anterior mantida · ':'OCA indisponível · ')+error.message);
+    if(this.satRequest===satRequest)this.state((this.satKnown?'Imagem anterior mantida · ':'Cloud Type Modified indisponível · ')+error.message);
    }
    return;
   }
@@ -611,7 +619,7 @@ class MeteoFoxSatellite{
    this.radarLayers.clear();if(radarLayer)this.radarLayers.add(radarLayer);
    this.satLayer=satLayer;this.radarLayer=radarLayer;this.radarRenderedTime=radarLayer?Number(radFrame.time)*1000:null;this.fogLayer=null;this.satRenderedTime=satTime;this.satRenderedMode=mode;
    this.transition=null;this.syncSatelliteBorders();this.syncLightning();
-   const info=[];if(satLayer)info.push((mode==='oca'?'OCA':mode==='fog'?'RGB Fog':'GeoColour RGB')+' · '+fmt(satTime)+' · idade '+Math.max(0,Math.round((Date.now()-satTime)/60000))+' min');
+   const info=[];if(satLayer)info.push((mode==='oca'?'Cloud Type Modified':mode==='fog'?'RGB Fog':'GeoColour RGB')+' · '+fmt(satTime)+' · idade '+Math.max(0,Math.round((Date.now()-satTime)/60000))+' min');
    if(radFrame)info.push('Radar '+fmt(radFrame.time*1000));
    this.state(info.join(' · ')+' · '+(satLayer?.meteofoxArchiveUsed?'Arquivo MeteoFox / WMS':'carregado'));if(satLayer&&mode!=='oca')this.warmTiles(satLayer);return true;
   }catch(e){
