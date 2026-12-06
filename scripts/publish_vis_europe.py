@@ -113,7 +113,18 @@ def package_visibility(public, base, root):
     (target/'manifest.json').write_text(json.dumps(manifest))
     print('ECMWF visibility packaged:',manifest['run_utc'],len(manifest['frames']))
 
+def forecast_cycle(public):
+    manifest=public/'meteofox_ecmwf_manifest.json'
+    with manifest.open(encoding='utf-8') as source:
+        cycle=json.load(source)['cycle_utc']
+    base=datetime.fromisoformat(cycle.replace('Z','+00:00'))
+    if base.utcoffset()!=timedelta(0) or base.hour%6 or base.minute or base.second or base.microsecond:
+        raise ValueError(f'Ciclo ECMWF inválido: {cycle}')
+    return base.astimezone(timezone.utc)
+
 def main(public):
+    base=forecast_cycle(public)
+    print('ECMWF chart cycle selected from the Pages forecast manifest:', v.iso(base), flush=True)
     target=public/'data/satellite_vis_europe'
     with tempfile.TemporaryDirectory() as tmp:
         root=Path(tmp);old=root/'old';new=root/'new'
@@ -121,8 +132,6 @@ def main(public):
         m=None
         try:m=previous(old)
         except Exception as e:print('Previous VIS unavailable:',e)
-        dt=datetime.now(timezone.utc)-timedelta(hours=15)
-        base=dt.replace(hour=dt.hour-dt.hour%6,minute=0,second=0,microsecond=0)
         chosen=old
         if m is None or base>validate(m,old):
             try:
