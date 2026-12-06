@@ -1,0 +1,61 @@
+name: MeteoFox | Testar acesso ECMWF vis
+on:
+  push:
+    branches: [teste-ecmwf-vis-api]
+    paths: [.github/workflows/teste-ecmwf-vis-api.yml]
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install ecmwf-api-client
+      - name: Pedir um campo de visibilidade
+        env:
+          ECMWF_CONFIG: ${{ secrets.ECMWF_WEB_API_CONFIG }}
+        run: |
+          python - <<'PY'
+          import contextlib
+          import json
+          import os
+          import tempfile
+          from pathlib import Path
+          from ecmwfapi import ECMWFService
+
+          try:
+              config = json.loads(os.environ["ECMWF_CONFIG"])
+              assert all(config.get(k) for k in ("key", "email", "url"))
+              assert config["url"].rstrip("/") == "https://api.ecmwf.int/v1"
+          except (ValueError, KeyError, TypeError, AttributeError, AssertionError):
+              raise SystemExit("Segredo em falta ou configuração Web API inesperada.")
+
+          with tempfile.TemporaryDirectory() as directory:
+              target = Path(directory) / "vis.grib"
+              try:
+                  with open(os.devnull, "w") as sink, contextlib.redirect_stdout(sink), contextlib.redirect_stderr(sink):
+                      service = ECMWFService("mars", url=config["url"], key=config["key"], email=config["email"], log=lambda _: None)
+                      service.execute({
+                          "class": "od", "stream": "oper", "type": "fc", "levtype": "sfc",
+                          "date": "2026-12-04", "time": "12:00", "step": "9",
+                          "param": "3020", "grid": "0.25/0.25", "area": "42/-10/36/-6",
+                      }, str(target))
+                  with target.open("rb") as data:
+                      if data.read(4) != b"GRIB":
+                          raise SystemExit("Resposta recebida sem assinatura GRIB.")
+              except Exception as error:
+                  message = str(error).lower()
+                  if any(word in message for word in ("forbidden", "not authorised", "not authorized", "permission", "access denied", "not allowed", "403")):
+                      outcome = "O serviço MARS recusou o acesso ao pedido."
+                  elif any(word in message for word in ("unauthorized", "invalid key", "401")):
+                      outcome = "O serviço rejeitou a autenticação."
+                  elif any(word in message for word in ("no data", "not found", "404", "no field")):
+                      outcome = "O serviço não encontrou o campo para este pedido."
+                  else:
+                      outcome = "Falha sem diagnóstico seguro (tipo: " + type(error).__name__ + ")."
+                  raise SystemExit(outcome) from None
+              print("GRIB de visibilidade recebido para o pedido MARS.")
+          PY
