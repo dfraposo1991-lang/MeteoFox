@@ -229,11 +229,11 @@ try{
  for(const id of ['all','mainland','islands','madeira','refresh','showLegends']){
   assert.equal(await page.locator('header #'+id).count(),1,id+' deve estar no cabeçalho');
  }
- assert.equal(await page.locator('.map-overlays #satTools').count(),1);
- const panelBG=await page.locator('.map-overlays').evaluate(el=>getComputedStyle(el).backgroundColor);
+ assert.equal(await page.locator('#mapControlsPanel #satTools').count(),1);
+ const panelBG=await page.locator('#mapControlsPanel').evaluate(el=>getComputedStyle(el).backgroundColor);
  assert.ok(panelBG.startsWith('rgba(22, 53, 78, 0.22)'), 'Fundo transparente: '+panelBG);
  assert.equal(await page.locator('#count').evaluate(el=>getComputedStyle(el.parentElement).clip),'rect(0px, 0px, 0px, 0px)','Contador fora do ecrã');
- const ctrlBounds=await page.locator('.map-overlays').boundingBox();
+ const ctrlBounds=await page.locator('#mapControlsPanel').boundingBox();
  assert.ok(ctrlBounds.y>=mapBounds.y&&ctrlBounds.y<mapBounds.y+mapBounds.height,'Controlos sobre o mapa');
  await page.locator('#showLegends').click();
  assert.equal(await page.locator('#mapLegends').isVisible(),true);
