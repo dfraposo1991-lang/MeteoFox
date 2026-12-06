@@ -1,0 +1,44 @@
+name: Validar cartas ECMWF emparelhadas
+on:
+  push:
+    branches: [teste-visibilidade-ecmwf-cartas]
+    paths: [.github/workflows/teste-visibilidade-ecmwf-cartas.yml]
+permissions:
+  contents: read
+jobs:
+  validar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install pillow numpy scipy
+      - name: Validar duas séries completas da mesma run
+        run: |
+          PYTHONPATH=scripts python - <<'PY'
+          from datetime import datetime
+          from pathlib import Path
+          import json
+          from publish_vis_europe import generate, validate, STEPS
+
+          base = datetime.fromisoformat('2026-12-06T12:00:00+00:00')
+          output = Path('paired-validation')
+          satellite = output / 'satellite'
+          visibility = output / 'visibility'
+          sim = generate(satellite, base)
+          vis = generate(visibility, base, visibility=True)
+          assert validate(sim, satellite) == validate(vis, visibility) == base
+          assert [f['step'] for f in sim['frames']] == [f['step'] for f in vis['frames']] == STEPS
+          assert [f['valid_utc'] for f in sim['frames']] == [f['valid_utc'] for f in vis['frames']]
+          (satellite / 'manifest.json').write_text(json.dumps(sim, indent=2))
+          (visibility / 'manifest.json').write_text(json.dumps(vis, indent=2))
+          print('Validated 29 satellite frames and 29 visibility frames.')
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cartas-ecmwf-emparelhadas
+          path: paired-validation
+          if-no-files-found: error
+          retention-days: 7
