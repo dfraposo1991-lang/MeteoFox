@@ -218,7 +218,13 @@ try{
 
  }
  if(enabled('mapa')){
- await page.goto('http://127.0.0.1:8765/mapa.html',{waitUntil:'domcontentloaded',timeout:45000});
+ await page.goto('http://127.0.0.1:8765/',{waitUntil:'domcontentloaded',timeout:45000});
+ await page.waitForURL('**/mapa.html');
+ const initialSatelliteToggle=page.locator('#toggleMapControls');
+ assert.equal(await initialSatelliteToggle.getAttribute('aria-expanded'),'false');
+ assert.equal(await page.locator('#mapControlsPanel').isHidden(),true);
+ assert.equal((await initialSatelliteToggle.innerText()).trim(),'+');
+ await initialSatelliteToggle.click();
  await page.locator('#satTools button:visible').first().waitFor({timeout:25000});
  assert.equal(await page.locator('#mapLegends').isHidden(),true);
  const viewport=page.viewportSize(),mapBounds=await page.locator('#largeMap').boundingBox(),headerBounds=await page.locator('header').boundingBox();

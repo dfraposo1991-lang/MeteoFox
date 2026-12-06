@@ -3,6 +3,11 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
+<script>
+if (location.pathname.endsWith('/') && !location.search && !location.hash) {
+  location.replace('./mapa.html');
+}
+</script>
 <meta name="theme-color" content="#07111f">
 <link rel="icon" type="image/png" sizes="32x32" href="./meteofox-favicon-32.png?v=20261122-stable"><link rel="shortcut icon" type="image/png" href="./meteofox-favicon-32.png?v=20261122-stable">
 <link rel="apple-touch-icon" href="./meteofox-logo.png">
