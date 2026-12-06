@@ -6,10 +6,10 @@ header strong{font-size:21px}header span{font-size:12px;opacity:.9}header a{colo
 main{padding:14px;max-width:1900px;margin:auto}.toolbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:0 0 12px}
 .toolbar button{border:1px solid #c2dae9;background:white;padding:9px 12px;border-radius:8px;color:#17527c;font-weight:600;cursor:pointer}
 #largeMap{height:calc(100dvh - 254px);min-height:430px;border:1px solid #c3dbe8;border-radius:12px;background:#d7e6ef}
-#satTools{display:flex;align-items:center;gap:9px;flex-wrap:wrap;padding:10px 0}
+:is(#satTools,#mapBaseOptions){display:flex;align-items:center;gap:9px;flex-wrap:wrap;padding:10px 0}
 #satTools button{border:1px solid #bad6e7;background:white;color:#15527a;padding:9px 12px;border-radius:8px;font-weight:600;cursor:pointer}
 #satTools button[aria-pressed=true]{background:#07518b;color:white}#satTools button:disabled{opacity:.5;cursor:not-allowed}
-#satTools label{font-size:12px}#satTools input{accent-color:#07518b}#satTools .sat-status,#satTools .sat-attribution{font-size:11px;color:#607e90}#satTools .sat-status{flex-basis:100%}
+:is(#satTools,#mapBaseOptions) label{font-size:12px}:is(#satTools,#mapBaseOptions) input{accent-color:#07518b}#satTools .sat-status,#satTools .sat-attribution{font-size:11px;color:#607e90}#satTools .sat-status{flex-basis:100%}
 #satTools .sat-attribution{flex-basis:100%}#satTools .sat-clock{font-weight:700;color:#13527c;font-size:12px;white-space:nowrap}#count,#source{color:#59778b;font-size:12px}
 .popup{font:12px Inter,system-ui,sans-serif;color:#183c54;width:max-content;max-width:calc(100vw - 74px)}.popup h3{margin:4px 0 9px}.popup .aviation-map-report{width:max-content;max-width:100%;margin-top:9px}.popup .aviation-map-report p{margin:0 0 4px}.popup pre{white-space:pre;overflow-x:auto;overflow-y:auto;overflow-wrap:normal;word-break:normal;max-width:100%;max-height:none;width:max-content;background:#edf4fa;padding:9px;border-radius:8px;font:11px Consolas,monospace}.cat{padding:4px 6px;background:#eef4f8;border-radius:6px;font-weight:700;display:inline-block}
 .legend{display:flex;gap:10px;flex-wrap:wrap;align-items:center;font-size:11px;color:#496a81;margin:8px 0}.legend i{display:inline-block;border-radius:50%;width:10px;height:10px;margin-right:4px}
@@ -28,7 +28,7 @@ header{flex:none;position:relative;z-index:1100}
 #largeMap{position:absolute;inset:0;width:100%;height:100%;min-height:0;border:0;border-radius:0;background:#d7e6ef}
 .map-overlays{position:absolute;top:12px;left:12px;right:12px;z-index:1000;background:rgba(250,253,255,.95);border:1px solid #bad2e3;border-radius:12px;box-shadow:0 6px 24px #1b3d5a38;padding:10px 12px;max-height:55%;overflow-y:auto;overscroll-behavior:contain}
 .map-overlays .toolbar{margin:0 0 7px;gap:6px}.map-overlays .toolbar button,.map-footer-controls button{border:1px solid #bdd7e8;border-radius:7px;background:#fff;color:#17527c;padding:7px 10px;font:600 12px Inter,system-ui,sans-serif;cursor:pointer}
-#satTools{padding:6px 0;gap:6px;border-top:1px solid #d9e6ef}#satTools button{padding:7px 9px;font-size:12px}
+:is(#satTools,#mapBaseOptions){padding:6px 0;gap:6px;border-top:1px solid #d9e6ef}#satTools button{padding:7px 9px;font-size:12px}
 #satTools .sat-status,#satTools .sat-attribution{flex-basis:auto}
 .map-footer-controls{display:flex;align-items:center;flex-wrap:wrap;gap:10px;border-top:1px solid #d9e6ef;padding-top:7px}
 #showLegends{background:#07518b;color:#fff;white-space:nowrap}#source{flex:1;min-width:180px;font-size:11px}
@@ -50,10 +50,10 @@ header{flex:none;position:relative;z-index:1100}
 .header-buttons button:hover{background:#edf7ff}
 .header-buttons button:focus-visible{outline:2px solid #07518b;outline-offset:2px}
 .map-overlays{top:14px;left:14px;right:auto;width:max-content;max-width:calc(100% - 28px);max-height:45%;padding:8px 11px;background:rgba(22,53,78,.22);backdrop-filter:blur(5px);-webkit-backdrop-filter:blur(5px);border:1px solid rgba(255,255,255,.20);border-radius:13px;box-shadow:none;overflow:auto}
-#satTools{display:flex;align-items:center;flex-wrap:wrap;gap:7px;padding:0;border:0;max-width:100%}
+:is(#satTools,#mapBaseOptions){display:flex;align-items:center;flex-wrap:wrap;gap:7px;padding:0;border:0;max-width:100%}
 #satTools button{background:rgba(245,250,255,.78);color:#17466c;border:1px solid rgba(255,255,255,.8);padding:7px 10px;border-radius:8px}
 #satTools button[aria-pressed=true]{background:rgba(7,81,139,.85);color:#fff}
-#satTools label,#satTools .sat-clock{color:#fff;text-shadow:0 1px 4px #123}
+:is(#satTools,#mapBaseOptions) label,#satTools .sat-clock{color:#fff;text-shadow:0 1px 4px #123}
 #satTools input[type=range]{accent-color:#77c6ff;max-width:210px}
 #satTools .sat-status,#satTools .sat-attribution{color:#fff;text-shadow:0 1px 4px #123;font-size:10px;flex-basis:100%}
 #satTools a{color:#fff!important}
@@ -62,14 +62,15 @@ header{flex:none;position:relative;z-index:1100}
 @media (max-width:650px), (pointer:coarse) and (hover:none){.map-header{padding:9px 7px;gap:7px}.map-brand strong{font-size:18px}.map-brand span{font-size:10px}.header-buttons{gap:4px}.header-buttons button{font-size:10px;padding:7px 8px}.map-overlays{top:7px;left:7px;right:7px;max-width:none;width:auto;padding:7px;max-height:45%}#satTools button{font-size:10px;padding:6px 8px}#satTools input[type=range]{max-width:125px}}
 </style><style id="meteofox-collapsible-overlay">
 /* O botão permanece no mapa mesmo quando o painel translúcido está oculto. */
-#toggleMapControls{position:absolute;top:14px;left:14px;z-index:1050;
+#toggleMapControls{position:absolute;top:14px;left:14px;z-index:1050}
+#toggleMapControls,#mapBaseToggle{
  background:rgba(19,55,84,.55);color:#fff;border:1px solid rgba(255,255,255,.48);
  width:34px;height:34px;display:grid;place-items:center;
  border-radius:8px;padding:0;font:700 17px Inter,system-ui,sans-serif;
  cursor:pointer;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);
  box-shadow:0 2px 12px rgba(4,26,46,.16)}
-#toggleMapControls:hover,#toggleMapControls:focus-visible{background:rgba(7,81,139,.85)}
-#toggleMapControls:focus-visible{outline:2px solid #fff;outline-offset:2px}
+:is(#toggleMapControls,#mapBaseToggle):hover,:is(#toggleMapControls,#mapBaseToggle):focus-visible{background:rgba(7,81,139,.85)}
+:is(#toggleMapControls,#mapBaseToggle):focus-visible{outline:2px solid #fff;outline-offset:2px}
 .map-overlays{top:53px}
 .map-overlays[hidden]{display:none!important}
 #satTools .mf-opacity-controls{display:flex;flex-wrap:wrap;gap:8px 13px;align-items:center;width:auto;max-width:100%;flex:0 1 auto;padding:8px;background:rgba(4,30,51,.34);border:1px solid rgba(255,255,255,.22);border-radius:8px}
@@ -95,8 +96,8 @@ backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);font:700 15px Inter,
 </style><style id="meteofox-ru-lecv">.popup .ru-decoded-report{white-space:pre-line;line-height:1.6;overflow-wrap:anywhere;background:#eef4fa;border:1px solid #d6e4ed;border-radius:8px;padding:10px;max-height:290px;overflow:auto}.popup .ru-disclaimer{font-size:11px;color:#59778b;line-height:1.45}</style><style>
 #forecastPanel{position:absolute;bottom:55px;left:14px;right:55px;z-index:1040;color:white;background:rgba(65,85,99,.78);backdrop-filter:blur(8px);border-radius:10px;padding:8px;font-size:12px;max-height:35%;overflow:auto}
 #forecastPanel.is-collapsed{right:auto;width:max-content;max-width:calc(100% - 70px);padding:0;background:transparent;backdrop-filter:none;overflow:visible}
-#forecastPanel button{border:1px solid #dce8ef;border-radius:8px;padding:7px 10px;color:#17466c;background:#e2eaf0;font-weight:600;cursor:pointer}
-#forecastPanel button[aria-pressed=true]{background:#07518b;color:white}
+#forecastPanel button:where(:not(#mapBaseToggle)){border:1px solid #dce8ef;border-radius:8px;padding:7px 10px;color:#17466c;background:#e2eaf0;font-weight:600;cursor:pointer}
+#forecastPanel button:where(:not(#mapBaseToggle))[aria-pressed=true]{background:#07518b;color:white}
 #forecastPanel .fc-row{display:flex;align-items:center;flex-wrap:wrap;gap:7px;margin-top:6px}
 #forecastPanel [hidden]{display:none!important}
 #forecastPanel input{accent-color:#9ad7ff;max-width:180px}
@@ -105,7 +106,7 @@ backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);font:700 15px Inter,
 .map-header .map-brand,.map-header .header-buttons button{pointer-events:auto}
 .map-header .map-brand{color:#124b7d;text-shadow:0 0 4px white,0 0 8px white,0 1px 2px white}
 #mapMain{flex:1;min-height:0}
-#mapControlsPanel,#toggleMapControls{top:calc(var(--mf-header-height,80px) + 8px)}
+:is(#mapControlsPanel,#mapBasePanel),#toggleMapControls{top:calc(var(--mf-header-height,80px) + 8px)}
 .map-legends-panel{top:calc(var(--mf-header-height,80px) + 8px)}
 #forecastPanel .fc-mobile-nav{display:none}
 @media (max-width:850px), (pointer:coarse) and (hover:none){#forecastPanel.is-collapsed{display:flex;align-items:center;gap:5px}#forecastPanel.is-collapsed .fc-mobile-nav{display:inline-flex;align-items:center;justify-content:center;min-width:36px;min-height:36px}}
@@ -119,10 +120,10 @@ backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);font:700 15px Inter,
  .map-header .map-brand>span:not(.map-brand-icon){display:none!important}
  .map-header .map-brand-icon,.map-header .map-brand-logo{width:30px;height:30px;flex-basis:30px}
  .map-header .map-brand strong{font-size:15px}
- #mapControlsPanel{box-sizing:border-box;top:7px;left:var(--mf-mobile-controls-left);right:7px;width:auto;max-width:none;max-height:45dvh;padding:39px 6px 6px;overflow:auto}
+ :is(#mapControlsPanel,#mapBasePanel){box-sizing:border-box;top:7px;left:var(--mf-mobile-controls-left);right:7px;width:auto;max-width:none;max-height:45dvh;padding:39px 6px 6px;overflow:auto}
  #toggleMapControls{top:7px;left:var(--mf-mobile-controls-left);width:32px;height:32px}
  #mapMiniTimeline{top:7px;left:calc(var(--mf-mobile-controls-left) + 39px)}
- #satTools{min-width:0;gap:5px}
+ :is(#satTools,#mapBaseOptions){min-width:0;gap:5px}
  #satTools input[type=range]{max-width:100%;min-width:0}
  #satTools .mf-opacity-controls{box-sizing:border-box;width:100%;min-width:0}
  #satTools .mf-opacity-item{flex-wrap:wrap;white-space:normal;max-width:100%}
@@ -133,9 +134,9 @@ backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);font:700 15px Inter,
 .map-header .header-buttons{display:none!important}
 #forecastPanel,#forecastPanel.is-collapsed{top:7px;bottom:auto;left:182px;right:7px;width:auto;max-width:none;max-height:42dvh;z-index:1060}
 #forecastPanel.is-collapsed{justify-content:flex-start}
-#forecastPanel button{padding:7px 6px;font-size:11px}
+#forecastPanel button:where(:not(#mapBaseToggle)){padding:7px 6px;font-size:11px}
 #warningToggle{margin-left:0}
-#mapControlsPanel{top:48px;left:7px;right:7px;padding:7px;max-height:40dvh}
+:is(#mapControlsPanel,#mapBasePanel){top:48px;left:7px;right:7px;padding:7px;max-height:40dvh}
 #toggleMapControls{top:7px;left:143px}
 #mfUnifiedTime{position:absolute;bottom:calc(24px + env(safe-area-inset-bottom,0px));left:12px;right:12px;z-index:1065;display:flex;flex-direction:column;gap:4px;padding:7px 12px;border-radius:10px;background:rgba(235,243,249,.95);color:#16466f;font:600 12px system-ui}
 #mfUnifiedTime>div{display:flex;align-items:center;justify-content:space-between;gap:6px}
@@ -157,9 +158,9 @@ backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);font:700 15px Inter,
 
 #forecastPanel,#forecastPanel.is-collapsed{top:7px;bottom:auto;left:53px;right:7px;width:auto;max-width:none;max-height:42dvh;z-index:1060}
 #forecastPanel.is-collapsed{justify-content:flex-start}
-#forecastPanel button{padding:7px 6px;font-size:11px}
+#forecastPanel button:where(:not(#mapBaseToggle)){padding:7px 6px;font-size:11px}
 #warningToggle{margin-left:0}
-#mapControlsPanel{top:48px;left:7px;right:7px;padding:7px;max-height:40dvh}
+:is(#mapControlsPanel,#mapBasePanel){top:48px;left:7px;right:7px;padding:7px;max-height:40dvh}
 #toggleMapControls{top:7px;left:14px}
 #mfUnifiedTime{position:absolute;bottom:calc(24px + env(safe-area-inset-bottom,0px));left:12px;right:12px;z-index:1065;display:flex;flex-direction:column;gap:4px;padding:7px 12px;border-radius:10px;background:rgba(235,243,249,.95);color:#16466f;font:600 12px system-ui}
 #mfUnifiedTime>div{display:flex;align-items:center;justify-content:space-between;gap:6px}
@@ -169,20 +170,17 @@ backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);font:700 15px Inter,
 #fcToggle,#warningToggle{pointer-events:auto}
 #fcBody{position:absolute;top:41px;left:-46px;right:auto;width:min(760px,calc(100vw - 28px));box-sizing:border-box;max-height:40dvh;overflow:auto;overscroll-behavior:contain;padding:7px;background:rgba(22,53,78,.22);backdrop-filter:blur(5px);-webkit-backdrop-filter:blur(5px);border:1px solid rgba(255,255,255,.20);border-radius:13px;box-shadow:none;white-space:normal;pointer-events:auto}
 #fcBody .fc-row:first-child{margin-top:0}
-#mapControlsPanel{left:14px;right:auto;width:min(760px,calc(100vw - 28px))}.map-header{justify-content:flex-start;align-items:center;padding:7px 14px;gap:8px}.map-header .map-brand{width:44px;flex:none;padding:0}.map-header .map-brand>strong,.map-header .map-brand>span:not(.map-brand-icon){display:none!important}.map-header .header-buttons{margin-left:280px;flex:1;justify-content:flex-end}#toggleMapControls{top:12px;left:66px}#forecastPanel,#forecastPanel.is-collapsed{top:12px;left:105px;right:auto;width:max-content}#fcBody{left:-91px;top:calc(var(--mf-header-height,80px) - 4px)}#mapControlsPanel{top:calc(var(--mf-header-height,80px) + 8px)}#mfUnifiedTime{left:24px;right:24px}#forecastPanel button{font-size:12px;padding:7px 10px}
+:is(#mapControlsPanel,#mapBasePanel){left:14px;right:auto;width:min(760px,calc(100vw - 28px))}.map-header{justify-content:flex-start;align-items:center;padding:7px 14px;gap:8px}.map-header .map-brand{width:44px;flex:none;padding:0}.map-header .map-brand>strong,.map-header .map-brand>span:not(.map-brand-icon){display:none!important}.map-header .header-buttons{margin-left:280px;flex:1;justify-content:flex-end}#toggleMapControls{top:12px;left:66px}#forecastPanel,#forecastPanel.is-collapsed{top:12px;left:105px;right:auto;width:max-content}#fcBody{left:-91px;top:calc(var(--mf-header-height,80px) - 4px)}:is(#mapControlsPanel,#mapBasePanel){top:calc(var(--mf-header-height,80px) + 8px)}#mfUnifiedTime{left:24px;right:24px}#forecastPanel button:where(:not(#mapBaseToggle)){font-size:12px;padding:7px 10px}
 }
-</style><style>.leaflet-control-attribution{white-space:nowrap!important;font-size:clamp(7px,2.1vw,11px)!important;max-width:100vw;box-sizing:border-box}</style><style id="mf-responsive-safe-area">@media (pointer:coarse), (max-width:850px){.leaflet-container:has(.mf-warning-popup) [aria-label="Legenda de avisos"]{visibility:hidden!important}.mf-warning-popup .leaflet-popup-content{max-height: min(65dvh, 480px);overflow-y:auto;overscroll-behavior:contain}.mf-warning-popup .leaflet-popup-close-button{z-index:10!important}}@media (pointer:coarse), (max-width:850px){:root{--mf-safe-top:env(safe-area-inset-top,0px);--mf-safe-left:env(safe-area-inset-left,0px);--mf-safe-right:env(safe-area-inset-right,0px)}.map-header{top:calc(7px + var(--mf-safe-top));left:calc(7px + var(--mf-safe-left));z-index:1070;width:128px}.map-header .map-brand{min-height:40px;pointer-events:auto}#toggleMapControls{top:calc(7px + var(--mf-safe-top));left:calc(143px + var(--mf-safe-left))}#forecastPanel,#forecastPanel.is-collapsed{top:calc(7px + var(--mf-safe-top));left:calc(182px + var(--mf-safe-left));right:calc(7px + var(--mf-safe-right));flex-wrap:wrap;white-space:normal}#mapControlsPanel,#fcBody{top:calc(55px + var(--mf-safe-top));left:calc(7px + var(--mf-safe-left));right:calc(7px + var(--mf-safe-right));max-height:40dvh}#mfUnifiedTime{left:calc(12px + var(--mf-safe-left));right:calc(12px + var(--mf-safe-right))}}@media(max-width:360px){.map-header{width:44px}.map-header .map-brand strong{display:none!important}#toggleMapControls{left:calc(55px + var(--mf-safe-left))}#forecastPanel,#forecastPanel.is-collapsed{left:calc(94px + var(--mf-safe-left))}}</style><style>
-#mapBaseToggle{white-space:nowrap;pointer-events:auto}
-#mapBasePanel{position:absolute;top:calc(var(--mf-header-height,80px) - 4px);left:-91px;display:flex;flex-wrap:wrap;gap:4px 9px;width:max-content;max-width:calc(100vw - 28px);box-sizing:border-box;padding:7px;background:rgba(22,53,78,.78);backdrop-filter:blur(5px);border:1px solid rgba(255,255,255,.2);border-radius:13px;color:white;white-space:normal;pointer-events:auto}
-#mapBasePanel input{margin:0;accent-color:#9ad7ff}
-@media (pointer:coarse), (max-width:850px){
- #mapBasePanel{position:fixed;top:calc(55px + var(--mf-safe-top,0px));left:calc(7px + var(--mf-safe-left,0px));right:calc(7px + var(--mf-safe-right,0px));width:auto;max-width:none;max-height:40dvh;overflow:auto;overscroll-behavior:contain}
-}
+</style><style>.leaflet-control-attribution{white-space:nowrap!important;font-size:clamp(7px,2.1vw,11px)!important;max-width:100vw;box-sizing:border-box}</style><style id="mf-responsive-safe-area">@media (pointer:coarse), (max-width:850px){.leaflet-container:has(.mf-warning-popup) [aria-label="Legenda de avisos"]{visibility:hidden!important}.mf-warning-popup .leaflet-popup-content{max-height: min(65dvh, 480px);overflow-y:auto;overscroll-behavior:contain}.mf-warning-popup .leaflet-popup-close-button{z-index:10!important}}@media (pointer:coarse), (max-width:850px){:root{--mf-safe-top:env(safe-area-inset-top,0px);--mf-safe-left:env(safe-area-inset-left,0px);--mf-safe-right:env(safe-area-inset-right,0px)}.map-header{top:calc(7px + var(--mf-safe-top));left:calc(7px + var(--mf-safe-left));z-index:1070;width:128px}.map-header .map-brand{min-height:40px;pointer-events:auto}#toggleMapControls{top:calc(7px + var(--mf-safe-top));left:calc(143px + var(--mf-safe-left))}#forecastPanel,#forecastPanel.is-collapsed{top:calc(7px + var(--mf-safe-top));left:calc(182px + var(--mf-safe-left));right:calc(7px + var(--mf-safe-right));flex-wrap:wrap;white-space:normal}:is(#mapControlsPanel,#mapBasePanel),#fcBody{top:calc(55px + var(--mf-safe-top));left:calc(7px + var(--mf-safe-left));right:calc(7px + var(--mf-safe-right));max-height:40dvh}#mfUnifiedTime{left:calc(12px + var(--mf-safe-left));right:calc(12px + var(--mf-safe-right))}}@media(max-width:360px){.map-header{width:44px}.map-header .map-brand strong{display:none!important}#toggleMapControls{left:calc(55px + var(--mf-safe-left))}#forecastPanel,#forecastPanel.is-collapsed{left:calc(94px + var(--mf-safe-left))}}</style><style>
 @media (max-width:410px){
  .map-header{width:44px}.map-header .map-brand strong{display:none!important}
  #toggleMapControls{left:calc(55px + var(--mf-safe-left,0px))}
  #forecastPanel,#forecastPanel.is-collapsed{left:calc(94px + var(--mf-safe-left,0px))}
 }
+</style><style>
+#mapBaseToggle{pointer-events:auto;flex:none}
+@media (max-width:850px), (pointer:coarse) and (hover:none){#mapBaseToggle{width:32px;height:32px}}
 </style></head><body>
 <header class="map-header"><a class="map-brand" href="./index.html" title="Voltar à página principal do MeteoFox"><span class="map-brand-icon"><img class="map-brand-logo" src="./MeteoFox_icon_v1_solid.svg" onerror="this.onerror=null;this.src='./meteofox-logo.png'" width="44" height="44" alt=""></span><strong>MeteoFox</strong><span>Mapa meteorológico</span></a><nav class="header-buttons" aria-label="Regiões e ferramentas do mapa">
 <button id="all" type="button">Portugal e Ilhas</button><button id="valencia" type="button">Valência</button><button id="mainland" type="button">Continente</button><button id="islands" type="button">Açores</button><button id="madeira" type="button">Madeira</button><button id="refresh" type="button">↻ Atualizar boletins</button><button id="showLegends" type="button" aria-expanded="false" aria-controls="mapLegends">☰ Legendas METAR e Voo</button>
@@ -194,13 +192,13 @@ backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);font:700 15px Inter,
 <button id="mapMiniBack" type="button" aria-label="Imagem anterior" title="Imagem anterior" disabled>◀</button>
 <button id="mapMiniForward" type="button" aria-label="Imagem seguinte" title="Imagem seguinte" disabled>▶</button>
 </div>
-<section id="forecastPanel" class="is-collapsed" aria-label="Produtos de previsão"><button type="button" class="fc-mobile-nav" id="fcMobileBack" aria-label="Prazo anterior">‹</button><button id="fcToggle" aria-expanded="false" aria-controls="fcBody">+ Produtos</button><button id="warningToggle" type="button" aria-pressed="false">+ Avisos</button><button id="mapBaseToggle" type="button" aria-expanded="false" aria-controls="mapBasePanel">+ Mapa</button>
- <div id="mapBasePanel" role="group" aria-label="Fundo do mapa" hidden>
-  <label class="mf-layer-check"><input type="radio" name="mapBase" value="streets" checked>Streets</label>
-  <label class="mf-layer-check"><input type="radio" name="mapBase" value="blueMarble">NASA Blue Marble</label>
-  <label class="mf-layer-check"><input type="radio" name="mapBase" value="worldImagery">Esri World Imagery</label>
-  <label class="mf-layer-check"><input type="radio" name="mapBase" value="naturalEarth">Natural Earth II</label>
- </div><button type="button" class="fc-mobile-nav" id="fcMobileNext" aria-label="Prazo seguinte">›</button><div id="mfForecastCompact" class="mf-compact-time" hidden></div><div id="fcBody" hidden><div class="fc-row"><label class="mf-layer-check"><input type="checkbox" id="fcRain">Precipitação</label><label class="mf-layer-check"><input type="checkbox" id="fcGust">Rajadas + vento</label><label class="mf-layer-check"><input type="checkbox" id="fcTheta">Theta-E 850 hPa</label><label class="mf-layer-check"><input type="checkbox" data-fc-product="vis_sim">Satélite simulado</label><label class="mf-layer-check"><input type="checkbox" data-fc-product="visibility">Visibilidade</label><label class="mf-layer-check"><input type="checkbox" data-fc-product="ceiling">Ceiling</label><label class="mf-layer-check"><input type="checkbox" data-fc-product="tcucb">TCU/CB</label><label class="mf-layer-check"><input type="checkbox" data-fc-product="lightning">Lightning</label><label class="mf-layer-check"><input type="checkbox" data-fc-product="cloud_rgb">Nebulosidade RGB</label><button id="fcBack">◀</button><input id="fcTime" type="range" min="0" max="15" value="0" aria-label="Prazo de previsão"><button id="fcNext">▶</button><span id="fcValid"></span></div><div class="fc-row"><button id="fcPlay">▶ Animar</button><span id="fcStatus" role="status"></span></div><div id="fcLegend" class="fc-row"></div></div></section><div id="mfUnifiedTime" hidden><div><select id="mfUnifiedSource" aria-label="Fonte temporal"><option value="satellite">Satélite / radar</option><option value="forecast">Previsão / avisos</option></select><span id="mfUnifiedRun"></span><span id="mfUnifiedStamp">—</span></div><input id="mfUnifiedSlider" type="range" min="0" max="0" value="0" aria-label="Cursor temporal UTC" disabled></div><div class="map-overlays" id="mapControlsPanel"><div id="satTools" aria-label="Controlos Meteosat e radar"></div></div>
+<section id="forecastPanel" class="is-collapsed" aria-label="Produtos de previsão"><button type="button" class="fc-mobile-nav" id="fcMobileBack" aria-label="Prazo anterior">‹</button><button id="fcToggle" aria-expanded="false" aria-controls="fcBody">+ Produtos</button><button id="warningToggle" type="button" aria-pressed="false">+ Avisos</button><button id="mapBaseToggle" type="button" aria-expanded="false" aria-controls="mapBasePanel" aria-label="Mostrar fundos do mapa" title="Mostrar fundos do mapa">+</button>
+<button type="button" class="fc-mobile-nav" id="fcMobileNext" aria-label="Prazo seguinte">›</button><div id="mfForecastCompact" class="mf-compact-time" hidden></div><div id="fcBody" hidden><div class="fc-row"><label class="mf-layer-check"><input type="checkbox" id="fcRain">Precipitação</label><label class="mf-layer-check"><input type="checkbox" id="fcGust">Rajadas + vento</label><label class="mf-layer-check"><input type="checkbox" id="fcTheta">Theta-E 850 hPa</label><label class="mf-layer-check"><input type="checkbox" data-fc-product="vis_sim">Satélite simulado</label><label class="mf-layer-check"><input type="checkbox" data-fc-product="visibility">Visibilidade</label><label class="mf-layer-check"><input type="checkbox" data-fc-product="ceiling">Ceiling</label><label class="mf-layer-check"><input type="checkbox" data-fc-product="tcucb">TCU/CB</label><label class="mf-layer-check"><input type="checkbox" data-fc-product="lightning">Lightning</label><label class="mf-layer-check"><input type="checkbox" data-fc-product="cloud_rgb">Nebulosidade RGB</label><button id="fcBack">◀</button><input id="fcTime" type="range" min="0" max="15" value="0" aria-label="Prazo de previsão"><button id="fcNext">▶</button><span id="fcValid"></span></div><div class="fc-row"><button id="fcPlay">▶ Animar</button><span id="fcStatus" role="status"></span></div><div id="fcLegend" class="fc-row"></div></div></section><div id="mfUnifiedTime" hidden><div><select id="mfUnifiedSource" aria-label="Fonte temporal"><option value="satellite">Satélite / radar</option><option value="forecast">Previsão / avisos</option></select><span id="mfUnifiedRun"></span><span id="mfUnifiedStamp">—</span></div><input id="mfUnifiedSlider" type="range" min="0" max="0" value="0" aria-label="Cursor temporal UTC" disabled></div><div class="map-overlays" id="mapControlsPanel"><div id="satTools" aria-label="Controlos Meteosat e radar"></div></div> <div id="mapBasePanel" class="map-overlays" role="group" aria-label="Fundo do mapa" hidden><div id="mapBaseOptions">
+  <label class="mf-layer-check"><input type="checkbox" name="mapBase" value="streets" checked>Streets</label>
+  <label class="mf-layer-check"><input type="checkbox" name="mapBase" value="blueMarble">NASA Blue Marble</label>
+  <label class="mf-layer-check"><input type="checkbox" name="mapBase" value="worldImagery">Esri World Imagery</label>
+  <label class="mf-layer-check"><input type="checkbox" name="mapBase" value="naturalEarth">Natural Earth II</label>
+ </div></div>
 <div class="map-visually-hidden" aria-live="polite"><span id="count">A carregar mapa…</span><span id="source">METAR/SPECI OGIMET · TAF NOAA, recolhidos pelo MeteoFox</span></div>
 <aside id="mapLegends" class="map-legends-panel" hidden aria-label="Tabelas de cores METAR e categorias de voo">
 <div class="map-legends-head"><strong>Legendas meteorológicas</strong><button id="closeLegends" type="button" aria-label="Fechar legendas">✕</button></div>
@@ -441,7 +439,7 @@ function initialize(){
    const container=map.getContainer();
    let first=null, start=null, gesture=null, suppressUntil=0, raf=0;
    const point=t=>L.point(t.clientX,t.clientY);
-   const excluded=e=>e.target.closest && e.target.closest('.leaflet-control,.leaflet-popup,.leaflet-marker-icon,button,input,label,select,#forecastPanel,#mapControlsPanel,#mfUnifiedTime');
+   const excluded=e=>e.target.closest && e.target.closest('.leaflet-control,.leaflet-popup,.leaflet-marker-icon,button,input,label,select,#forecastPanel,#mapControlsPanel,#mapBasePanel,#mfUnifiedTime');
    function finish(){
      if(raf){cancelAnimationFrame(raf);raf=0;}
      if(gesture){
@@ -496,7 +494,9 @@ function initialize(){
  function setBasePanelOpen(open){
    basePanel.hidden = !open;
    baseToggle.setAttribute('aria-expanded',String(open));
-   baseToggle.textContent = open ? '− Mapa' : '+ Mapa';
+   baseToggle.textContent = open ? '−' : '+';
+   baseToggle.title = open ? 'Recolher fundos do mapa' : 'Mostrar fundos do mapa';
+   baseToggle.setAttribute('aria-label',baseToggle.title);
  }
  baseToggle.addEventListener('click',()=>{
    const open = basePanel.hidden;
@@ -511,7 +511,11 @@ function initialize(){
  }
  basePanel.addEventListener('change',event=>{
    const next = baseLayers[event.target.value];
-   if(!next || next === baseLayer) return;
+   if(!next) return;
+   for(const option of basePanel.querySelectorAll('input[name="mapBase"]')){
+     option.checked = option === event.target;
+   }
+   if(next === baseLayer) return;
    next.addTo(appMap);
    appMap.removeLayer(baseLayer);
    baseLayer = next;
