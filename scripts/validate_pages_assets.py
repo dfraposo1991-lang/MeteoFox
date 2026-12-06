@@ -71,7 +71,12 @@ def preserve_forecasts(public):
             bounds = (-10,-6,36.9,42.2) if region == "B" else ((-65,25,25,65) if product == "thetae" else (-40,0,25,50))
             if any(abs(a-b)>resolution+1e-5 for a,b in zip((x[0],x[-1],y[0],y[-1]),bounds)):
                 raise ValueError("Invalid grid bounds")
-            fields = (product,"u","v") if product == "gust" else (product,)
+            if product == "gust":
+                fields = (product, "u", "v")
+            elif product == "cloud_rgb":
+                fields = (product, "lcc", "mcc", "hcc")
+            else:
+                fields = (product,)
             for field in fields:
                 values = f[field]
                 # IFS may omit 10fg beyond +54h; preserve explicit missing data.
@@ -81,6 +86,8 @@ def preserve_forecasts(public):
                     raise ValueError("Invalid field shape")
                 if any(v is not None and (not isinstance(v,(int,float)) or not math.isfinite(v)) for row in values for v in row):
                     raise ValueError("Invalid field values")
+                if product == "cloud_rgb" and any(v is None or not 0 <= v <= 100 for row in values for v in row):
+                    raise ValueError(f"{field}: invalid cloud coverage")
                 if product != "ceiling" and not any(v is not None for row in values for v in row):
                     raise ValueError("Empty field")
             return name,data
@@ -93,8 +100,8 @@ def preserve_forecasts(public):
         p = public / name
         return json.loads(p.read_text()) if p.is_file() else None
     report = {}
-    for product in ("rain","gust","thetae","visibility","ceiling","tcucb","lightning"):
-        regions = ("A","B") if product in ("rain","gust","visibility","ceiling") else ("A",)
+    for product in ("rain","gust","thetae","visibility","ceiling","tcucb","lightning","cloud_rgb"):
+        regions = ("A","B") if product in ("rain","gust","visibility","ceiling","cloud_rgb") else ("A",)
         chosen = {}
         for region in regions:
             prefix = f"forecast_{region}_{product}"
@@ -108,6 +115,10 @@ def preserve_forecasts(public):
                     print(f"{prefix} {origin}: {exc}")
             if candidates:
                 chosen[region] = max(candidates,key=lambda v:(v[3]==0,v[0],-v[3]))
+            elif product == "cloud_rgb":
+                # Never publish an incomplete RGB cycle or leave a stale index.
+                for path in public.glob(prefix + "_*.json"):
+                    path.unlink()
             elif any(public.glob(prefix+"_*.json")):
                 raise RuntimeError(f"No complete valid replacement or fallback for {prefix}")
         if "A" not in chosen:
