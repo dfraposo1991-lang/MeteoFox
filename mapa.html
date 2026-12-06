@@ -171,7 +171,19 @@ backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);font:700 15px Inter,
 #fcBody .fc-row:first-child{margin-top:0}
 #mapControlsPanel{left:14px;right:auto;width:min(760px,calc(100vw - 28px))}.map-header{justify-content:flex-start;align-items:center;padding:7px 14px;gap:8px}.map-header .map-brand{width:44px;flex:none;padding:0}.map-header .map-brand>strong,.map-header .map-brand>span:not(.map-brand-icon){display:none!important}.map-header .header-buttons{margin-left:280px;flex:1;justify-content:flex-end}#toggleMapControls{top:12px;left:66px}#forecastPanel,#forecastPanel.is-collapsed{top:12px;left:105px;right:auto;width:max-content}#fcBody{left:-91px;top:calc(var(--mf-header-height,80px) - 4px)}#mapControlsPanel{top:calc(var(--mf-header-height,80px) + 8px)}#mfUnifiedTime{left:24px;right:24px}#forecastPanel button{font-size:12px;padding:7px 10px}
 }
-</style><style>.leaflet-control-attribution{white-space:nowrap!important;font-size:clamp(7px,2.1vw,11px)!important;max-width:100vw;box-sizing:border-box}</style><style id="mf-responsive-safe-area">@media (pointer:coarse), (max-width:850px){.leaflet-container:has(.mf-warning-popup) [aria-label="Legenda de avisos"]{visibility:hidden!important}.mf-warning-popup .leaflet-popup-content{max-height: min(65dvh, 480px);overflow-y:auto;overscroll-behavior:contain}.mf-warning-popup .leaflet-popup-close-button{z-index:10!important}}@media (pointer:coarse), (max-width:850px){:root{--mf-safe-top:env(safe-area-inset-top,0px);--mf-safe-left:env(safe-area-inset-left,0px);--mf-safe-right:env(safe-area-inset-right,0px)}.map-header{top:calc(7px + var(--mf-safe-top));left:calc(7px + var(--mf-safe-left));z-index:1070;width:128px}.map-header .map-brand{min-height:40px;pointer-events:auto}#toggleMapControls{top:calc(7px + var(--mf-safe-top));left:calc(143px + var(--mf-safe-left))}#forecastPanel,#forecastPanel.is-collapsed{top:calc(7px + var(--mf-safe-top));left:calc(182px + var(--mf-safe-left));right:calc(7px + var(--mf-safe-right));flex-wrap:wrap;white-space:normal}#mapControlsPanel,#fcBody{top:calc(55px + var(--mf-safe-top));left:calc(7px + var(--mf-safe-left));right:calc(7px + var(--mf-safe-right));max-height:40dvh}#mfUnifiedTime{left:calc(12px + var(--mf-safe-left));right:calc(12px + var(--mf-safe-right))}}@media(max-width:360px){.map-header{width:44px}.map-header .map-brand strong{display:none!important}#toggleMapControls{left:calc(55px + var(--mf-safe-left))}#forecastPanel,#forecastPanel.is-collapsed{left:calc(94px + var(--mf-safe-left))}}</style></head><body>
+</style><style>.leaflet-control-attribution{white-space:nowrap!important;font-size:clamp(7px,2.1vw,11px)!important;max-width:100vw;box-sizing:border-box}</style><style id="mf-responsive-safe-area">@media (pointer:coarse), (max-width:850px){.leaflet-container:has(.mf-warning-popup) [aria-label="Legenda de avisos"]{visibility:hidden!important}.mf-warning-popup .leaflet-popup-content{max-height: min(65dvh, 480px);overflow-y:auto;overscroll-behavior:contain}.mf-warning-popup .leaflet-popup-close-button{z-index:10!important}}@media (pointer:coarse), (max-width:850px){:root{--mf-safe-top:env(safe-area-inset-top,0px);--mf-safe-left:env(safe-area-inset-left,0px);--mf-safe-right:env(safe-area-inset-right,0px)}.map-header{top:calc(7px + var(--mf-safe-top));left:calc(7px + var(--mf-safe-left));z-index:1070;width:128px}.map-header .map-brand{min-height:40px;pointer-events:auto}#toggleMapControls{top:calc(7px + var(--mf-safe-top));left:calc(143px + var(--mf-safe-left))}#forecastPanel,#forecastPanel.is-collapsed{top:calc(7px + var(--mf-safe-top));left:calc(182px + var(--mf-safe-left));right:calc(7px + var(--mf-safe-right));flex-wrap:wrap;white-space:normal}#mapControlsPanel,#fcBody{top:calc(55px + var(--mf-safe-top));left:calc(7px + var(--mf-safe-left));right:calc(7px + var(--mf-safe-right));max-height:40dvh}#mfUnifiedTime{left:calc(12px + var(--mf-safe-left));right:calc(12px + var(--mf-safe-right))}}@media(max-width:360px){.map-header{width:44px}.map-header .map-brand strong{display:none!important}#toggleMapControls{left:calc(55px + var(--mf-safe-left))}#forecastPanel,#forecastPanel.is-collapsed{left:calc(94px + var(--mf-safe-left))}}</style><style>
+#mapBaseToggle{white-space:nowrap;pointer-events:auto}
+#mapBasePanel{position:absolute;top:calc(var(--mf-header-height,80px) - 4px);left:-91px;display:flex;flex-wrap:wrap;gap:4px 9px;width:max-content;max-width:calc(100vw - 28px);box-sizing:border-box;padding:7px;background:rgba(22,53,78,.78);backdrop-filter:blur(5px);border:1px solid rgba(255,255,255,.2);border-radius:13px;color:white;white-space:normal;pointer-events:auto}
+#mapBasePanel input{margin:0;accent-color:#9ad7ff}
+@media (pointer:coarse), (max-width:850px){
+ #mapBasePanel{position:fixed;top:calc(55px + var(--mf-safe-top,0px));left:calc(7px + var(--mf-safe-left,0px));right:calc(7px + var(--mf-safe-right,0px));width:auto;max-width:none;max-height:40dvh;overflow:auto;overscroll-behavior:contain}
+}
+@media (max-width:410px){
+ .map-header{width:44px}.map-header .map-brand strong{display:none!important}
+ #toggleMapControls{left:calc(55px + var(--mf-safe-left,0px))}
+ #forecastPanel,#forecastPanel.is-collapsed{left:calc(94px + var(--mf-safe-left,0px))}
+}
+</style></head><body>
 <header class="map-header"><a class="map-brand" href="./index.html" title="Voltar à página principal do MeteoFox"><span class="map-brand-icon"><img class="map-brand-logo" src="./MeteoFox_icon_v1_solid.svg" onerror="this.onerror=null;this.src='./meteofox-logo.png'" width="44" height="44" alt=""></span><strong>MeteoFox</strong><span>Mapa meteorológico</span></a><nav class="header-buttons" aria-label="Regiões e ferramentas do mapa">
 <button id="all" type="button">Portugal e Ilhas</button><button id="valencia" type="button">Valência</button><button id="mainland" type="button">Continente</button><button id="islands" type="button">Açores</button><button id="madeira" type="button">Madeira</button><button id="refresh" type="button">↻ Atualizar boletins</button><button id="showLegends" type="button" aria-expanded="false" aria-controls="mapLegends">☰ Legendas METAR e Voo</button>
 </nav></header>
@@ -182,7 +194,13 @@ backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);font:700 15px Inter,
 <button id="mapMiniBack" type="button" aria-label="Imagem anterior" title="Imagem anterior" disabled>◀</button>
 <button id="mapMiniForward" type="button" aria-label="Imagem seguinte" title="Imagem seguinte" disabled>▶</button>
 </div>
-<section id="forecastPanel" class="is-collapsed" aria-label="Produtos de previsão"><button type="button" class="fc-mobile-nav" id="fcMobileBack" aria-label="Prazo anterior">‹</button><button id="fcToggle" aria-expanded="false" aria-controls="fcBody">+ Produtos</button><button id="warningToggle" type="button" aria-pressed="false">+ Avisos</button><button type="button" class="fc-mobile-nav" id="fcMobileNext" aria-label="Prazo seguinte">›</button><div id="mfForecastCompact" class="mf-compact-time" hidden></div><div id="fcBody" hidden><div class="fc-row"><label class="mf-layer-check"><input type="checkbox" id="fcRain">Precipitação</label><label class="mf-layer-check"><input type="checkbox" id="fcGust">Rajadas + vento</label><label class="mf-layer-check"><input type="checkbox" id="fcTheta">Theta-E 850 hPa</label><label class="mf-layer-check"><input type="checkbox" data-fc-product="vis_sim">Satélite simulado</label><label class="mf-layer-check"><input type="checkbox" data-fc-product="visibility">Visibilidade</label><label class="mf-layer-check"><input type="checkbox" data-fc-product="ceiling">Ceiling</label><label class="mf-layer-check"><input type="checkbox" data-fc-product="tcucb">TCU/CB</label><label class="mf-layer-check"><input type="checkbox" data-fc-product="lightning">Lightning</label><label class="mf-layer-check"><input type="checkbox" data-fc-product="cloud_rgb">Nebulosidade RGB</label><button id="fcBack">◀</button><input id="fcTime" type="range" min="0" max="15" value="0" aria-label="Prazo de previsão"><button id="fcNext">▶</button><span id="fcValid"></span></div><div class="fc-row"><button id="fcPlay">▶ Animar</button><span id="fcStatus" role="status"></span></div><div id="fcLegend" class="fc-row"></div></div></section><div id="mfUnifiedTime" hidden><div><select id="mfUnifiedSource" aria-label="Fonte temporal"><option value="satellite">Satélite / radar</option><option value="forecast">Previsão / avisos</option></select><span id="mfUnifiedRun"></span><span id="mfUnifiedStamp">—</span></div><input id="mfUnifiedSlider" type="range" min="0" max="0" value="0" aria-label="Cursor temporal UTC" disabled></div><div class="map-overlays" id="mapControlsPanel"><div id="satTools" aria-label="Controlos Meteosat e radar"></div></div>
+<section id="forecastPanel" class="is-collapsed" aria-label="Produtos de previsão"><button type="button" class="fc-mobile-nav" id="fcMobileBack" aria-label="Prazo anterior">‹</button><button id="fcToggle" aria-expanded="false" aria-controls="fcBody">+ Produtos</button><button id="warningToggle" type="button" aria-pressed="false">+ Avisos</button><button id="mapBaseToggle" type="button" aria-expanded="false" aria-controls="mapBasePanel">+ Mapa</button>
+ <div id="mapBasePanel" role="group" aria-label="Fundo do mapa" hidden>
+  <label class="mf-layer-check"><input type="radio" name="mapBase" value="streets" checked>Streets</label>
+  <label class="mf-layer-check"><input type="radio" name="mapBase" value="blueMarble">NASA Blue Marble</label>
+  <label class="mf-layer-check"><input type="radio" name="mapBase" value="worldImagery">Esri World Imagery</label>
+  <label class="mf-layer-check"><input type="radio" name="mapBase" value="naturalEarth">Natural Earth II</label>
+ </div><button type="button" class="fc-mobile-nav" id="fcMobileNext" aria-label="Prazo seguinte">›</button><div id="mfForecastCompact" class="mf-compact-time" hidden></div><div id="fcBody" hidden><div class="fc-row"><label class="mf-layer-check"><input type="checkbox" id="fcRain">Precipitação</label><label class="mf-layer-check"><input type="checkbox" id="fcGust">Rajadas + vento</label><label class="mf-layer-check"><input type="checkbox" id="fcTheta">Theta-E 850 hPa</label><label class="mf-layer-check"><input type="checkbox" data-fc-product="vis_sim">Satélite simulado</label><label class="mf-layer-check"><input type="checkbox" data-fc-product="visibility">Visibilidade</label><label class="mf-layer-check"><input type="checkbox" data-fc-product="ceiling">Ceiling</label><label class="mf-layer-check"><input type="checkbox" data-fc-product="tcucb">TCU/CB</label><label class="mf-layer-check"><input type="checkbox" data-fc-product="lightning">Lightning</label><label class="mf-layer-check"><input type="checkbox" data-fc-product="cloud_rgb">Nebulosidade RGB</label><button id="fcBack">◀</button><input id="fcTime" type="range" min="0" max="15" value="0" aria-label="Prazo de previsão"><button id="fcNext">▶</button><span id="fcValid"></span></div><div class="fc-row"><button id="fcPlay">▶ Animar</button><span id="fcStatus" role="status"></span></div><div id="fcLegend" class="fc-row"></div></div></section><div id="mfUnifiedTime" hidden><div><select id="mfUnifiedSource" aria-label="Fonte temporal"><option value="satellite">Satélite / radar</option><option value="forecast">Previsão / avisos</option></select><span id="mfUnifiedRun"></span><span id="mfUnifiedStamp">—</span></div><input id="mfUnifiedSlider" type="range" min="0" max="0" value="0" aria-label="Cursor temporal UTC" disabled></div><div class="map-overlays" id="mapControlsPanel"><div id="satTools" aria-label="Controlos Meteosat e radar"></div></div>
 <div class="map-visually-hidden" aria-live="polite"><span id="count">A carregar mapa…</span><span id="source">METAR/SPECI OGIMET · TAF NOAA, recolhidos pelo MeteoFox</span></div>
 <aside id="mapLegends" class="map-legends-panel" hidden aria-label="Tabelas de cores METAR e categorias de voo">
 <div class="map-legends-head"><strong>Legendas meteorológicas</strong><button id="closeLegends" type="button" aria-label="Fechar legendas">✕</button></div>
@@ -463,7 +481,47 @@ function initialize(){
    container.addEventListener('dblclick',e=>{if(performance.now()<suppressUntil){e.preventDefault();e.stopImmediatePropagation();}},true);
  })(appMap);
 
- L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:18,attribution:'© OpenStreetMap contributors'}).addTo(appMap);
+ const baseLayers = {
+   streets: L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:18,attribution:'© OpenStreetMap contributors'}),
+   blueMarble: L.tileLayer('https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/BlueMarble_NextGeneration/default/GoogleMapsCompatible_Level8/{z}/{y}/{x}.jpeg',{maxZoom:18,maxNativeZoom:8,attribution:'NASA Earth Observations · NASA GIBS'}),
+   worldImagery: L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxZoom:18,attribution:'© Esri, Maxar, Earthstar Geographics, and the GIS User Community'}),
+   naturalEarth: L.imageOverlay(
+     'https://raw.githubusercontent.com/dfraposo1991-lang/MeteoFox/main/natural-earth-ii.webp',
+     [[-85.0511287798066,-180],[85.0511287798066,180]],
+     {pane:'tilePane',interactive:false,attribution:'Natural Earth II · Natural Earth',alt:'Mapa físico mundial Natural Earth II'}
+   )
+ };
+ let baseLayer = baseLayers.streets.addTo(appMap);
+ const basePanel = $('mapBasePanel'), baseToggle = $('mapBaseToggle');
+ function setBasePanelOpen(open){
+   basePanel.hidden = !open;
+   baseToggle.setAttribute('aria-expanded',String(open));
+   baseToggle.textContent = open ? '− Mapa' : '+ Mapa';
+ }
+ baseToggle.addEventListener('click',()=>{
+   const open = basePanel.hidden;
+   if(open){
+     if(!$('mapControlsPanel').hidden) $('toggleMapControls').click();
+     if(!$('fcBody').hidden) $('fcToggle').click();
+   }
+   setBasePanelOpen(open);
+ });
+ for(const id of ['toggleMapControls','fcToggle','warningToggle']){
+   $(id).addEventListener('click',()=>setBasePanelOpen(false));
+ }
+ basePanel.addEventListener('change',event=>{
+   const next = baseLayers[event.target.value];
+   if(!next || next === baseLayer) return;
+   next.addTo(appMap);
+   appMap.removeLayer(baseLayer);
+   baseLayer = next;
+ });
+ basePanel.addEventListener('keydown',event=>{
+   if(event.key!=='Escape') return;
+   event.stopPropagation();
+   setBasePanelOpen(false);
+   baseToggle.focus();
+ });
  // Pane dedicado acima das fronteiras (550), incluindo quando o mapa prefere Canvas.
  const airportsPane=appMap.getPane('meteofoxAirports')||appMap.createPane('meteofoxAirports');
  airportsPane.style.zIndex='680';
