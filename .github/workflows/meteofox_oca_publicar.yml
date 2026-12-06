@@ -36,7 +36,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          archive_ref=refs/heads/oca-animation-data
+          archive_ref=refs/heads/oca-global-data
           output="$RUNNER_TEMP/oca-images"
           mkdir -p "$output"
           previous=$(git ls-remote --heads origin "$archive_ref" | cut -f1)
@@ -44,7 +44,7 @@ jobs:
           if [[ -n "$previous" ]]; then
             git fetch --no-tags --depth=1 origin "$archive_ref"
             test "$(git rev-parse FETCH_HEAD)" = "$previous"
-            test "$(git show "$previous:archive-format.txt")" = 'MeteoFox OCA rolling data v1'
+            test "$(git show "$previous:archive-format.txt")" = 'MeteoFox OCA global rolling data v1'
             git read-tree "$previous"
             git checkout-index --all --prefix="$output/"
           else
@@ -68,7 +68,7 @@ jobs:
               stamp = datetime.strptime(path.stem, '%Y%m%dT%H%M%SZ').replace(tzinfo=timezone.utc)
               if stamp < cutoff:
                   path.unlink()
-          (directory / 'archive-format.txt').write_text('MeteoFox OCA rolling data v1\n')
+          (directory / 'archive-format.txt').write_text('MeteoFox OCA global rolling data v1\n')
           print(f'{len(available)} de {len(frames)} passagens, entre {stamps[0].isoformat()} e {stamps[-1].isoformat()}')
           PY
 

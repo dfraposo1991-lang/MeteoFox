@@ -96,7 +96,7 @@ def write_manifest(out,slots):
     end=max(frames)
     first=max(min(frames),end-(slots-1)*PERIOD)
     times=[first+index*PERIOD for index in range((end-first)//PERIOD+1)]
-    payload={"bounds":[[25,-40],[50,0]],"frames":[
+    payload={"bounds":[[-82,-82],[82,82]],"frames":[
         {"start":stamp.isoformat(),"end":(stamp+PERIOD).isoformat(),"file":frames.get(stamp)} for stamp in times
     ]}
     with tempfile.NamedTemporaryFile(mode="w",dir=out,suffix=".json",delete=False) as file:

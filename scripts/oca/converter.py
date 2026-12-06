@@ -60,17 +60,14 @@ dx, dy = np.diff(x).mean(), np.diff(y).mean()
 assert dx > 0 and dy > 0
 assert np.max(abs(np.diff(x) - dx)) < 1e-5
 assert np.max(abs(np.diff(y) - dy)) < 1e-5
-west, south, east, north = -40, 25, 0, 50
-to_native = osr.CoordinateTransformation(geo, source)
-lons, lats = np.meshgrid(np.linspace(west,east,100),np.linspace(south,north,100))
-points = np.array(to_native.TransformPoints(np.column_stack((lons.ravel(),lats.ravel()))))
-i0, i1 = np.searchsorted(x, [points[:,0].min(),points[:,0].max()]) + [-4,4]
-j0, j1 = np.searchsorted(y, [points[:,1].min(),points[:,1].max()]) + [-4,4]
-window = (int(j1-j0), int(i1-i0))
+west, south, east, north = -82, -82, 82, 82
+width = height_px = 3072
+window = (len(y), len(x))
 cot_name = "retrieved_cloud_optical_thickness"
-cot_raw = read(cot_name, (j0,i0,0), (*window,2), np.int16)
+cot_raw = read(cot_name, (0,0,0), (*window,1), np.int16)
 top_name = "retrieved_cloud_top_height"
-top_raw = read(top_name, (j0,i0), window, np.uint16)
+top_raw = read(top_name, (0,0), window, np.uint16)
+
 def decode(name, raw, low, high, logarithmic=False):
     valid = (raw >= low) & (raw <= high) & (raw != attribute(name, "_FillValue"))
     values = raw.astype(np.float64) * attribute(name, "scale_factor") + attribute(name, "add_offset", 0)
@@ -83,7 +80,7 @@ bands = [
     ("Altura do topo da nuvem", "m", decode(top_name, top_raw, 0,20000)),
 ]
 native = gdal.GetDriverByName("MEM").Create("", window[1], window[0], len(bands), gdal.GDT_Float32)
-native.SetGeoTransform((x[i0]-dx/2,dx,0,y[j1-1]+dy/2,0,-dy))
+native.SetGeoTransform((x[0]-dx/2,dx,0,y[-1]+dy/2,0,-dy))
 native.SetProjection(source.ExportToWkt())
 for b,(description,units,data) in enumerate(bands, 1):
     band=native.GetRasterBand(b)
@@ -91,17 +88,18 @@ for b,(description,units,data) in enumerate(bands, 1):
     band.SetUnitType(units)
     band.SetNoDataValue(-9999)
     band.WriteArray(data[::-1])
+del bands, data, cot_raw, top_raw
 check(nc.nc_close(handle))
 
 to_web=osr.CoordinateTransformation(geo,web)
 left,bottom,_=to_web.TransformPoint(west,south)
 right,top,_=to_web.TransformPoint(east,north)
 warped=gdal.Warp("",native,format="MEM",dstSRS=web.ExportToWkt(),
- outputBounds=(left,bottom,right,top),width=1600,height=1265,resampleAlg="near",errorThreshold=0,dstNodata=-9999)
+ outputBounds=(left,bottom,right,top),width=width,height=height_px,resampleAlg="near",errorThreshold=0,dstNodata=-9999)
 cot,top_height=warped.ReadAsArray()
 valid=(cot>0)&(top_height>=0)
 if not valid.any():
-    raise ValueError("OCA sem estimativas válidas no recorte")
+    raise ValueError("OCA sem estimativas válidas no disco")
 rgba=np.zeros((4,*valid.shape),dtype=np.uint8)
 for mask,color in [
     (valid&(top_height<2000),(255,214,78)),
@@ -110,7 +108,7 @@ for mask,color in [
 ]:
     rgba[:3,mask]=np.asarray(color)[:,None]
 rgba[3,valid]=np.round(48+192*(1-np.exp(-cot[valid]/6))).astype(np.uint8)
-image=gdal.GetDriverByName("MEM").Create("",1600,1265,4,gdal.GDT_Byte)
+image=gdal.GetDriverByName("MEM").Create("",width,height_px,4,gdal.GDT_Byte)
 for i,interpretation in enumerate((gdal.GCI_RedBand,gdal.GCI_GreenBand,gdal.GCI_BlueBand,gdal.GCI_AlphaBand),1):
     band=image.GetRasterBand(i)
     band.SetColorInterpretation(interpretation)
