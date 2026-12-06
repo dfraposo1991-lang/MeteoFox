@@ -20,6 +20,7 @@ jobs:
         run: |
           python - <<'PY'
           import contextlib
+          import http.client
           import json
           import os
           import tempfile
@@ -32,6 +33,22 @@ jobs:
               assert config["url"].rstrip("/") == "https://api.ecmwf.int/v1"
           except (ValueError, KeyError, TypeError, AttributeError, AssertionError):
               raise SystemExit("Segredo em falta ou configuração Web API inesperada.")
+
+          for endpoint in ("who-am-i", "services/mars/info"):
+              conn = http.client.HTTPSConnection("api.ecmwf.int", timeout=20)
+              try:
+                  conn.request("GET", "/v1/" + endpoint, headers={
+                      "Accept": "application/json",
+                      "From": config["email"],
+                      "X-ECMWF-KEY": config["key"],
+                  })
+                  response = conn.getresponse()
+                  status = response.status
+                  print(f"{endpoint}: HTTP {status}", flush=True)
+                  if status != 200:
+                      raise SystemExit("O teste parou antes de pedir o GRIB.")
+              finally:
+                  conn.close()
 
           with tempfile.TemporaryDirectory() as directory:
               target = Path(directory) / "vis.grib"
@@ -48,11 +65,11 @@ jobs:
                           raise SystemExit("Resposta recebida sem assinatura GRIB.")
               except Exception as error:
                   message = str(error).lower()
-                  if any(word in message for word in ("forbidden", "not authorised", "not authorized", "permission", "access denied", "not allowed", "403")):
+                  if any(word in message for word in ("forbidden", "not authorised", "not authorized", "permission", "access denied", "not allowed", "denied", "restricted", "not have access", "403")):
                       outcome = "O serviço MARS recusou o acesso ao pedido."
-                  elif any(word in message for word in ("unauthorized", "invalid key", "401")):
+                  elif any(word in message for word in ("unauthorized", "invalid key", "authentication", "expired", "401")):
                       outcome = "O serviço rejeitou a autenticação."
-                  elif any(word in message for word in ("no data", "not found", "404", "no field")):
+                  elif any(word in message for word in ("no data", "not found", "404", "no field", "no matches")):
                       outcome = "O serviço não encontrou o campo para este pedido."
                   else:
                       outcome = "Falha sem diagnóstico seguro (tipo: " + type(error).__name__ + ")."
