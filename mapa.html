@@ -230,7 +230,7 @@ backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);font:700 15px Inter,
 
 </aside>
 </main><script src="./meteofox_aviation_snapshot.js"></script>
-<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script><script src="./meteofox_popup_layout.js?v=20261205-aviation-nowrap"></script><script src="./meteofox_fog_mask.js"></script><script src="./meteofox_satelite.js?v=20261125-forecast-borders"></script><script src="./meteofox_ru_aviation.js"></script><script src="./meteofox_warning_aviation.js?v=1"></script><script>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script><script src="./meteofox_popup_layout.js?v=20261205-aviation-nowrap"></script><script src="./meteofox_fog_mask.js"></script><script src="./meteofox_satelite.js?v=20261206-oca"></script><script src="./meteofox_ru_aviation.js"></script><script src="./meteofox_warning_aviation.js?v=1"></script><script>
 const $=id=>document.getElementById(id);
 let airportRenderer=null;
 const DATA_URL='https://raw.githubusercontent.com/dfraposo1991-lang/MeteoFox/main/data/aviation.json';
@@ -518,17 +518,18 @@ function initialize(){
  for(const id of ['toggleMapControls','fcToggle','warningToggle']){
    $(id).addEventListener('click',()=>setBasePanelOpen(false));
  }
- basePanel.addEventListener('change',event=>{
-   const next = baseLayers[event.target.value];
+ function selectBaseMap(name){
+   const next = baseLayers[name];
    if(!next) return;
    for(const option of basePanel.querySelectorAll('input[name="mapBase"]')){
-     option.checked = option === event.target;
+     option.checked = option.value === name;
    }
    if(next === baseLayer) return;
    next.addTo(appMap);
    appMap.removeLayer(baseLayer);
    baseLayer = next;
- });
+ }
+ basePanel.addEventListener('change',event=>selectBaseMap(event.target.value));
  basePanel.addEventListener('keydown',event=>{
    if(event.key!=='Escape') return;
    event.stopPropagation();
@@ -543,6 +544,7 @@ function initialize(){
  markers=L.layerGroup().addTo(appMap);
  if(window.MeteoFoxSatellite){
   sat=new MeteoFoxSatellite(appMap,$('satTools'));
+  sat.onOcaSelected=()=>selectBaseMap('blueMarble');
   const metarLabel=document.createElement('label');
   metarLabel.className='mf-layer-check';
   const metarToggle=document.createElement('input');
@@ -626,7 +628,7 @@ toggleMapControls.addEventListener('click',()=>{
 
 initialize();
 setInterval(syncMiniTimeline,250);
-function installObservationChecks(){if(!sat||!sat.sat||!sat.fog||!sat.radar||!sat.liButton)return false;for(const [button,name] of [[sat.sat,'VIS / GeoColour'],[sat.fog,'RGB Fog'],[sat.radar,'Radar'],[sat.liButton,'Descargas elétricas']]){if(button.dataset.mfCheck)continue;button.dataset.mfCheck='1';const label=document.createElement('label');label.className='mf-layer-check';const check=document.createElement('input');check.type='checkbox';label.append(check,document.createTextNode(name));button.after(label);button.style.display='none';const sync=()=>{check.checked=button.getAttribute('aria-pressed')==='true';check.disabled=button.disabled;label.hidden=button.hidden;label.style.display=button.hidden?'none':'';label.title=button.title;};check.onchange=()=>{button.click();sync();};new MutationObserver(sync).observe(button,{attributes:true,attributeFilter:['aria-pressed','disabled','hidden','title']});sync();}return true;}const checkTimer=setInterval(()=>{if(installObservationChecks())clearInterval(checkTimer);},250);
+function installObservationChecks(){if(!sat||!sat.sat||!sat.fog||!sat.radar||!sat.liButton)return false;for(const [button,name] of [[sat.sat,'VIS / GeoColour'],[sat.oca,'OCA'],[sat.fog,'RGB Fog'],[sat.radar,'Radar'],[sat.liButton,'Descargas elétricas']]){if(button.dataset.mfCheck)continue;button.dataset.mfCheck='1';const label=document.createElement('label');label.className='mf-layer-check';const check=document.createElement('input');check.type='checkbox';label.append(check,document.createTextNode(name));button.after(label);button.style.display='none';const sync=()=>{check.checked=button.getAttribute('aria-pressed')==='true';check.disabled=button.disabled;label.hidden=button.hidden;label.style.display=button.hidden?'none':'';label.title=button.title;};check.onchange=()=>{button.click();sync();};new MutationObserver(sync).observe(button,{attributes:true,attributeFilter:['aria-pressed','disabled','hidden','title']});sync();}return true;}const checkTimer=setInterval(()=>{if(installObservationChecks())clearInterval(checkTimer);},250);
 
 </script><script src="./meteofox_keyboard.js"></script>
 

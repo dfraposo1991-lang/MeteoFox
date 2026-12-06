@@ -1,0 +1,86 @@
+name: MeteoFox | Publicar OCA 4 h
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/meteofox_oca_publicar.yml'
+      - 'scripts/oca/atualizar.py'
+      - 'scripts/oca/converter.py'
+  schedule:
+    - cron: '7,37 * * * *'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: meteofox-oca-publicar
+  cancel-in-progress: false
+
+jobs:
+  publicar:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Preparar conversor
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y python3-gdal python3-numpy python3-venv libnetcdf-dev
+          /usr/bin/python3 -m venv .venv-oca
+          .venv-oca/bin/python -m pip install 'eumdac>=2,<4'
+      - name: Recolher e publicar apenas a janela OCA
+        env:
+          EUMETSAT_CONSUMER_KEY: ${{ secrets.EUMETSAT_CONSUMER_KEY }}
+          EUMETSAT_CONSUMER_SECRET: ${{ secrets.EUMETSAT_CONSUMER_SECRET }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          archive_ref=refs/heads/oca-animation-data
+          output="$RUNNER_TEMP/oca-images"
+          mkdir -p "$output"
+          previous=$(git ls-remote --heads origin "$archive_ref" | cut -f1)
+          export GIT_INDEX_FILE="$RUNNER_TEMP/oca-index"
+          if [[ -n "$previous" ]]; then
+            git fetch --no-tags --depth=1 origin "$archive_ref"
+            test "$(git rev-parse FETCH_HEAD)" = "$previous"
+            test "$(git show "$previous:archive-format.txt")" = 'MeteoFox OCA rolling data v1'
+            git read-tree "$previous"
+            git checkout-index --all --prefix="$output/"
+          else
+            git read-tree --empty
+          fi
+
+          .venv-oca/bin/python scripts/oca/atualizar.py --slots 25 --out "$output"
+
+          python3 - "$output" <<'PY'
+          from datetime import datetime, timedelta, timezone
+          import json, sys
+          from pathlib import Path
+          directory = Path(sys.argv[1])
+          frames = json.loads((directory / 'manifest.json').read_text())['frames']
+          available = [frame for frame in frames if frame['file']]
+          assert available and all((directory / frame['file']).stat().st_size > 0 for frame in available)
+          stamps = [datetime.fromisoformat(frame['start']) for frame in frames]
+          assert len(stamps) <= 25 and all(b-a == timedelta(minutes=10) for a,b in zip(stamps,stamps[1:]))
+          cutoff = stamps[0] - timedelta(hours=1)
+          for path in directory.glob('*.webp'):
+              stamp = datetime.strptime(path.stem, '%Y%m%dT%H%M%SZ').replace(tzinfo=timezone.utc)
+              if stamp < cutoff:
+                  path.unlink()
+          (directory / 'archive-format.txt').write_text('MeteoFox OCA rolling data v1\n')
+          print(f'{len(available)} de {len(frames)} passagens, entre {stamps[0].isoformat()} e {stamps[-1].isoformat()}')
+          PY
+
+          cd "$output"
+          export GIT_DIR="$GITHUB_WORKSPACE/.git"
+          export GIT_WORK_TREE="$output"
+          git add --all
+          tree=$(git write-tree)
+          if [[ -n "$previous" ]] && [[ "$tree" == "$(git rev-parse "$previous^{tree}")" ]]; then
+            exit 0
+          fi
+          export GIT_AUTHOR_NAME='MeteoFox OCA' GIT_COMMITTER_NAME='MeteoFox OCA'
+          export GIT_AUTHOR_EMAIL='actions@users.noreply.github.com' GIT_COMMITTER_EMAIL='actions@users.noreply.github.com'
+          snapshot=$(git commit-tree "$tree" -m 'Atualizar janela OCA')
+          git push --force-with-lease="$archive_ref:$previous" origin "$snapshot:$archive_ref"
