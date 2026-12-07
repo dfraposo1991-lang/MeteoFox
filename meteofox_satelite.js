@@ -46,7 +46,7 @@ async function actualSatelliteTimesDirect(product=LAYER){const controller=new Ab
 async function actualSatelliteTimes(product=LAYER){
  // A lista de horários é recolhida pelo GitHub Actions: evita falhas de CORS do GetCapabilities no navegador.
  try{
-  const r=await fetch(SAT_MANIFEST+'?v='+Date.now(),{cache:'no-store'});
+  const r=await fetch(SAT_MANIFEST+'?v='+Date.now(),{cache:'no-store',signal:AbortSignal.timeout(10000)});
   if(!r.ok)throw Error('Manifesto HTTP '+r.status);
   const d=await r.json();
   const sourceTimes=product===LAYER?d.times_utc:d.fog_times_utc;
@@ -136,8 +136,11 @@ class MeteoFoxSatellite{
   this.sat.onclick=()=>this.setSatellite(!(this.satOn&&this.satMode==='geo'),'geo');this.oca.onclick=()=>this.setSatellite(!(this.satOn&&this.satMode==='oca'),'oca');this.fog.onclick=()=>this.setSatellite(!(this.satOn&&this.satMode==='fog'),'fog');this.radar.onclick=()=>this.setRadar(!this.radarOn);
   this.play.onclick=()=>this.togglePlay();this.speedButton.onclick=()=>this.cycleSpeed();this.back.onclick=()=>this.select(this.index-1);this.forward.onclick=()=>this.select(this.index+1);
   this.slider.oninput=()=>{this.stop();this.select(+this.slider.value)};
-  this.satelliteRefresh=setInterval(()=>{if(this.satOn&&!document.hidden&&!this.playing&&!this.transition&&this.index===this.timeline.length-1)this.setSatellite(true);},10*60000);
-  document.addEventListener('visibilitychange',()=>{if(document.hidden){this.stop();this.dropPrefetch();}});
+  this.satelliteRefresh=setInterval(()=>this.refreshSatelliteAutomatically(),10*60000);
+  document.addEventListener('visibilitychange',()=>{
+   if(document.hidden){this.stop();this.dropPrefetch();}
+   else this.refreshSatelliteAutomatically();
+  });
   map.on('zoomstart movestart',()=>{this.tileWarmEpoch++;this.dropPrefetch();});
  }
  state(s){this.status.textContent=s;}
@@ -299,9 +302,37 @@ class MeteoFoxSatellite{
    return canvas;
   }finally{clearTimeout(timer);}
  }
- async setSatellite(on,mode=this.satMode){
-  this.stop();this.dropPrefetch();this.cancelTransition();
+ canRefreshSatellite(){
+  return this.satOn&&!document.hidden&&!this.playing&&!this.transition&&
+   (!this.timeline.length||this.index===this.timeline.length-1);
+ }
+ async refreshSatelliteAutomatically(){
+  if(!this.canRefreshSatellite()||this.satelliteRefreshPending||
+    Date.now()-(this.satelliteLastChecked||0)<10*60000)return;
+  this.satelliteRefreshPending=true;
+  try{await this.setSatellite(true,this.satMode,true);}
+  finally{this.satelliteRefreshPending=false;}
+ }
+ async radarTimes(){
+  const r=await fetch(RADAR_API+'?t='+Date.now(),{cache:'no-store',signal:AbortSignal.timeout(10000)});
+  if(!r.ok)throw Error('HTTP '+r.status);
+  const d=await r.json();
+  const frames=(d.radar?.past||[]).filter(f=>Number.isFinite(f.time)&&typeof f.path==='string').sort((a,b)=>a.time-b.time);
+  if(!frames.length)throw Error('Sem instantes disponíveis');
+  return {frames,host:String(d.host||'https://tilecache.rainviewer.com').replace(/\/$/,'')};
+ }
+ async setSatellite(on,mode=this.satMode,automatic=false){
+  if(!automatic){this.stop();this.dropPrefetch();this.cancelTransition();}
   const satRequest=Symbol('sat');this.satRequest=satRequest;
+  if(on)this.satelliteLastChecked=Date.now();
+  const isCurrent=()=>this.satRequest===satRequest&&(!automatic||this.canRefreshSatellite());
+  const radarRequest=this.radarRequest;
+  const radarUpdate=automatic&&this.radarOn?this.radarTimes().catch(()=>null):null;
+  const updateRadar=result=>{
+   if(!result||!this.radarOn||this.radarRequest!==radarRequest)return false;
+   if(result.frames.at(-1).time<=(this.radarFrames.at(-1)?.time??0))return false;
+   this.radarFrames=result.frames;this.radarHost=result.host;return true;
+  };
   const changed=this.satMode!==mode;
   this.satMode=mode;this.satOn=on;
   this.ocaLegend.hidden=!(on&&mode==='oca');
@@ -320,9 +351,17 @@ class MeteoFoxSatellite{
      if(this.satKnown&&this.ocaRoot===OCA_ROOT)throw error;
      return this.ocaTimes(OCA_REGIONAL_ROOT,OCA_REGIONAL_BOUNDS);
     });
-    if(this.satRequest!==satRequest)return;
-    if(this.satKnown&&root===this.ocaRoot&&this.satTimes.at(-1)>Math.max(...frames.keys()))return;
-    if(this.satKnown&&frames.size===this.ocaFrames?.size&&[...frames].every(([t,url])=>this.ocaFrames.get(t)===url))return;
+    const radar=radarUpdate?await radarUpdate:null;
+    if(!isCurrent())return;
+    const radarChanged=updateRadar(radar);
+    if(this.satKnown&&root===this.ocaRoot&&this.satTimes.at(-1)>Math.max(...frames.keys())){
+     if(radarChanged)this.refreshTimeline();
+     return;
+    }
+    if(this.satKnown&&frames.size===this.ocaFrames?.size&&[...frames].every(([t,url])=>this.ocaFrames.get(t)===url)){
+     if(radarChanged)this.refreshTimeline();
+     return;
+    }
     this.ocaFrames=frames;
     this.ocaBounds=bounds;
     this.ocaRoot=root;
@@ -335,30 +374,35 @@ class MeteoFoxSatellite{
    return;
   }
   this.state('A consultar horários UTC '+(mode==='fog'?'RGB Fog':'GeoColour')+'…');
-  this.archiveFrames=new Map();
   try{
    let liveError;
-   const [live,archive]=await Promise.all([
+   const [live,archive,radar]=await Promise.all([
     actualSatelliteTimes(mode==='fog'?FOG_LAYER:LAYER).catch(error=>{liveError=error;return [];}),
-    this.archiveTimes(mode).catch(()=>new Map())
+    this.archiveTimes(mode).catch(()=>new Map()),radarUpdate
    ]);
-   if(this.satRequest!==satRequest)return;
+   if(!isCurrent())return;
+   const times=[...new Set([...live,...archive.keys()])].filter(t=>Number.isFinite(t)&&t<=Date.now()).sort((a,b)=>a-b);
+   if(automatic&&this.satKnown&&(!times.length||times.at(-1)<this.satTimes.at(-1))){
+    this.state('Imagem anterior mantida · sem horários mais recentes confirmados');
+    return;
+   }
+   if(!times.length&&liveError)throw liveError;
+   updateRadar(radar);
    this.archiveFrames=archive;
-   this.satTimes=[...new Set([...live,...archive.keys()])].filter(t=>Number.isFinite(t)&&t<=Date.now()).sort((a,b)=>a-b);
-   this.satKnown=this.satTimes.length>0;
-   if(!this.satKnown&&liveError)throw liveError;
+   this.satTimes=times;
+   this.satKnown=times.length>0;
   }
-  catch(e){if(this.satRequest!==satRequest)return;this.satKnown=false;this.satTimes=[];this.state('Horários indisponíveis: '+e.message);}
+  catch(e){if(!isCurrent())return;if(automatic&&this.satKnown){this.state('Imagem anterior mantida · '+e.message);return;}this.satKnown=false;this.satTimes=[];this.state('Horários indisponíveis: '+e.message);}
   if(this.satRequest===satRequest)this.refreshTimeline();
  }
  async setRadar(on){this.stop();this.dropPrefetch();this.cancelTransition();this.clearRadar();this.radarOn=on;this.radar.textContent='🌧 Radar: '+(on?'ligado':'desligado');this.radar.setAttribute('aria-pressed',String(on));
   if(!on){this.radarRequest=null;this.radarFrames=[];this.clearRadar();this.refreshTimeline();return;}
   this.state('A consultar horas de radar RainViewer…');
   const radarRequest=Symbol('radar');this.radarRequest=radarRequest;
-  try{const r=await fetch(RADAR_API+'?t='+Date.now(),{cache:'no-store'});if(!r.ok)throw Error('HTTP '+r.status);
-   const d=await r.json();if(this.radarRequest!==radarRequest||!this.radarOn)return;this.radarHost=String(d.host||'https://tilecache.rainviewer.com').replace(/\/$/,'');
-   this.radarFrames=(d.radar?.past||[]).filter(f=>Number.isFinite(f.time)&&typeof f.path==='string').sort((a,b)=>a.time-b.time);
-   if(!this.radarFrames.length)throw Error('Sem instantes disponíveis');this.state(this.radarFrames.length+' imagens de radar disponíveis, com hora UTC indicada.');
+  try{const {frames,host}=await this.radarTimes();
+   if(this.radarRequest!==radarRequest||!this.radarOn)return;
+   this.radarHost=host;this.radarFrames=frames;
+   this.state(frames.length+' imagens de radar disponíveis, com hora UTC indicada.');
   }catch(e){if(this.radarRequest!==radarRequest||!this.radarOn)return;this.radarFrames=[];this.state('Radar indisponível: '+e.message);}
   if(!this.radarOn)return;this.refreshTimeline();
  }
