@@ -347,7 +347,7 @@ th{color:#536f84}th,td{border-bottom-color:#e2ebf2}
 body.skew-dialog-open{overflow:hidden}
 @media(max-width:620px){.skew-modal-head h2{font-size:14px}.skew-modal{height:98dvh}}
 </style>
-<script src="./meteofox_aviation_snapshot.js"></script>
+<script src="./meteofox_aviation_snapshot.js?v=cloudflare-direct"></script>
 <script src="./meteofox_meteograma.js"></script>
 <script>
 (function(){
@@ -518,9 +518,7 @@ function highlightConvection(raw){return safe(raw).replace(/CB|TS/gi,match=>`<sp
 const METEOFOX_REPO_RAW='https://raw.githubusercontent.com/dfraposo1991-lang/MeteoFox/main/data/';
 async function fetchMeteoFoxData(kind){
  const isLocal=['localhost','127.0.0.1'].includes(location.hostname);
- if(kind==='aviation'&&!isLocal){
-  try{return await window.fetchMeteoFoxAviationSnapshot();}catch{}
- }
+ if(kind==='aviation'&&!isLocal)return window.fetchMeteoFoxAviationSnapshot();
  const filename=kind==='aviation'?'aviation.json':'synop.json';
  const query='?t='+Date.now(); // evita que um resultado antigo fique em cache no navegador
  const urls=isLocal
@@ -713,7 +711,7 @@ async function loadAerodromes(force=false){
      renderAviationMap();
    }catch(e){
      $('aviationStatus').textContent='Dados indisponíveis';
-     $('airportReports').innerHTML='<p class="aviation-empty error">Não foi possível consultar os boletins no GitHub: '+safe(e.message)+'</p>';
+     $('airportReports').innerHTML='<p class="aviation-empty error">Não foi possível consultar os boletins: '+safe(e.message)+'</p>';
    }finally{aviationLoading=null;}
  })();
  return aviationLoading;
