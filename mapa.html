@@ -203,9 +203,9 @@ backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);font:700 15px Inter,
 </div>
 <section id="forecastPanel" class="is-collapsed" aria-label="Produtos de previsão"><button type="button" class="fc-mobile-nav" id="fcMobileBack" aria-label="Prazo anterior">‹</button><button id="fcToggle" aria-expanded="false" aria-controls="fcBody">+ Produtos</button><button id="warningToggle" type="button" aria-pressed="false">+ Avisos</button><button id="mapBaseToggle" type="button" aria-expanded="false" aria-controls="mapBasePanel" aria-label="Mostrar fundos do mapa" title="Mostrar fundos do mapa">+</button>
 <button type="button" class="fc-mobile-nav" id="fcMobileNext" aria-label="Prazo seguinte">›</button><div id="mfForecastCompact" class="mf-compact-time" hidden></div><div id="fcBody" hidden><div class="fc-row"><label class="mf-layer-check"><input type="checkbox" id="fcRain">Precipitação</label><label class="mf-layer-check"><input type="checkbox" id="fcGust">Rajadas + vento</label><label class="mf-layer-check"><input type="checkbox" id="fcTheta">Theta-E 850 hPa</label><label class="mf-layer-check"><input type="checkbox" data-fc-product="vis_sim">Satélite simulado</label><label class="mf-layer-check"><input type="checkbox" data-fc-product="visibility_ecmwf">Visibilidade</label><label class="mf-layer-check"><input type="checkbox" data-fc-product="ceiling">Ceiling</label><label class="mf-layer-check"><input type="checkbox" data-fc-product="tcucb">TCU/CB</label><label class="mf-layer-check"><input type="checkbox" data-fc-product="lightning">Lightning</label><label class="mf-layer-check"><input type="checkbox" data-fc-product="cloud_rgb">Nebulosidade RGB</label><button id="fcBack">◀</button><input id="fcTime" type="range" min="0" max="15" value="0" aria-label="Prazo de previsão"><button id="fcNext">▶</button><span id="fcValid"></span></div><div class="fc-row"><button id="fcPlay">▶ Animar</button><span id="fcStatus" role="status"></span></div><div id="fcLegend" class="fc-row"></div></div></section><div id="mfUnifiedTime" hidden><div><select id="mfUnifiedSource" aria-label="Fonte temporal"><option value="satellite">Satélite / radar</option><option value="forecast">Previsão / avisos</option></select><button id="mfUnifiedPlay" type="button" aria-label="Animar" title="Animar" hidden disabled></button><span id="mfUnifiedRun"></span><span id="mfUnifiedStamp">—</span></div><input id="mfUnifiedSlider" type="range" min="0" max="0" value="0" aria-label="Cursor temporal UTC" disabled></div><div class="map-overlays" id="mapControlsPanel" hidden><div id="satTools" aria-label="Controlos Meteosat e radar"></div></div> <div id="mapBasePanel" class="map-overlays" role="group" aria-label="Fundo do mapa" hidden><div id="mapBaseOptions">
-  <label class="mf-layer-check"><input type="checkbox" name="mapBase" value="streets" checked>Streets</label>
+  <label class="mf-layer-check"><input type="checkbox" name="mapBase" value="streets">Streets</label>
   <label class="mf-layer-check"><input type="checkbox" name="mapBase" value="blueMarble">NASA Blue Marble</label>
-  <label class="mf-layer-check"><input type="checkbox" name="mapBase" value="worldImagery">Esri World Imagery</label>
+  <label class="mf-layer-check"><input type="checkbox" name="mapBase" value="worldImagery" checked>Esri World Imagery</label>
   <label class="mf-layer-check"><input type="checkbox" name="mapBase" value="naturalEarth">Natural Earth II</label>
  </div></div>
 <div class="map-visually-hidden" aria-live="polite"><span id="count">A carregar mapa…</span><span id="source">METAR/SPECI OGIMET · TAF NOAA, recolhidos pelo MeteoFox</span></div>
@@ -498,7 +498,7 @@ function initialize(){
      {pane:'tilePane',interactive:false,attribution:'Natural Earth II · Natural Earth',alt:'Mapa físico mundial Natural Earth II'}
    )
  };
- let baseLayer = baseLayers.streets.addTo(appMap);
+ let baseLayer = baseLayers.worldImagery.addTo(appMap);
  const basePanel = $('mapBasePanel'), baseToggle = $('mapBaseToggle');
  function setBasePanelOpen(open){
    basePanel.hidden = !open;
@@ -791,7 +791,50 @@ const selectedProducts=new Map(), multiLayers=new Map();
 const stackOrder=['thetae','vis_sim','rain','tcucb','gust','lightning'];
 const productNames={cloud_rgb:'Nebulosidade RGB',thetae:'Theta-E',vis_sim:'Satélite simulado',rain:'Precipitação',tcucb:'TCU/CB',gust:'Rajadas / vento',lightning:'Lightning',visibility_ecmwf:'Visibilidade',ceiling:'Ceiling'};
 function removeMulti(){for(const l of multiLayers.values())appMap.removeLayer(l);multiLayers.clear();clear();}
-let cloudMask=[true,true,true],cloudOpacity=0.8;
+const cloudFields=['lcc','mcc','hcc'];
+const cloudColors=['','#FFD64E','#FFAEE6','#FF851D','#FFF8DF','#FFBA00','#AD5CFF','#646B73'];
+const cloudRgb=cloudColors.map(color=>parseInt(color.slice(1),16));
+let cloudMask=[true,true,true],cloudOpacity=1;
+function sampleCloud(grid,i,j,s,t){
+ const a=grid?.[j]?.[i],b=grid?.[j]?.[i+1],d=grid?.[j+1]?.[i],e=grid?.[j+1]?.[i+1];
+ if(!Number.isFinite(a)||!Number.isFinite(b)||!Number.isFinite(d)||!Number.isFinite(e))return NaN;
+ return Math.max(0,Math.min(1,((a+(b-a)*s)*(1-t)+(d+(e-d)*s)*t)/100));
+}
+function cloudCategory(low,mid,high){
+ const category=(low>=.1?1:0)+(mid>=.1?2:0)+(high>=.1?4:0);
+ if(category)return category;
+ if(low===0&&mid===0&&high===0)return 0;
+ return low>=mid&&low>=high?1:mid>=high?2:4;
+}
+function cloudCoverageAlpha(low,mid,high){
+ return 1-(1-low)*(1-mid)*(1-high);
+}
+function cloudInsetWeight(axis,count,coordinate){
+ const start=axis[0],end=axis.at(-1),weights=new Float64Array(count);
+ for(let i=0;i<count;i++)weights[i]=Math.max(0,Math.min(1,Math.min(coordinate(i)-start,end-coordinate(i))/.35));
+ return weights;
+}
+function appendCloudLegend(legend){
+ const swatch=index=>{
+  const mark=document.createElement('span');
+  mark.setAttribute('aria-hidden','true');
+  mark.style.cssText='display:inline-block;width:.85em;height:.85em;margin:0 .25em;background:'+cloudColors[index]+';border:1px solid #718391;border-radius:2px;vertical-align:middle';
+  return mark;
+ };
+ ['Baixas','Médias','Altas'].forEach((name,i)=>{
+  const label=document.createElement('label'),check=document.createElement('input');
+  check.type='checkbox';check.checked=cloudMask[i];
+  check.onchange=()=>{cloudMask[i]=check.checked;draw();};
+  label.append(check,swatch(1<<i),name);legend.append(label);
+ });
+ for(const [index,name] of [[3,'Baixas + médias'],[5,'Baixas + altas'],[6,'Médias + altas'],[7,'Três níveis']]){
+  const item=document.createElement('span');item.append(swatch(index),name);legend.append(item);
+ }
+ const label=document.createElement('label'),slider=document.createElement('input');
+ slider.type='range';slider.min='0';slider.max='100';slider.value=String(cloudOpacity*100);
+ slider.oninput=()=>{cloudOpacity=Number(slider.value)/100;multiLayers.get('cloud_rgb')?.setOpacity(cloudOpacity);};
+ label.append('Opacidade ',slider);legend.append(label);
+}
 function makeRaster(d,mode,f,local,outline){const z=scales[mode];const key=d.run_utc+'|'+mode+'|'+f.step+'|'+(local?'B':'A')+'|'+(f.resampled?'legacy':'native')+'|'+outline+(mode==='cloud_rgb'?'|'+cloudMask.join(','):'');let raster=rasterCache.get(key);if(raster)cacheRaster(key,raster);if(!raster){const c=document.createElement('canvas');c.width=2400;c.height=1800;const ctx=c.getContext('2d'), x=f.x,y=f.y, west=x[0],east=x.at(-1),south=y[0],north=y.at(-1);const merc=v=>Math.log(Math.tan(Math.PI/4+v*Math.PI/360));const sy=merc(south),ny=merc(north);const px=v=>(v-west)/(east-west)*c.width,py=v=>(ny-merc(v))/(ny-sy)*c.height;
 function paint(field){
  const values=field[mode];if(!values)return;
@@ -809,15 +852,35 @@ function paint(field){
      indices[p]=lo;weights[p]=Math.max(0,Math.min(1,(v-axis[lo])/(axis[lo+1]-axis[lo])));
    }return {indices,weights};
  }
- const xx=axisLookup(x,w,p=>west+(left+p+.5)/c.width*(east-west));
- const yy=axisLookup(y,h,p=>Math.atan(Math.sinh(ny-(top+p+.5)/c.height*(ny-sy)))*180/Math.PI);
+ const pixelLon=p=>west+(left+p+.5)/c.width*(east-west);
+ const pixelLat=p=>Math.atan(Math.sinh(ny-(top+p+.5)/c.height*(ny-sy)))*180/Math.PI;
+ const xx=axisLookup(x,w,pixelLon),yy=axisLookup(y,h,pixelLat);
+ const cloudLocal=mode==='cloud_rgb'&&local;
+ const localX=cloudLocal&&axisLookup(local.x,w,pixelLon),localY=cloudLocal&&axisLookup(local.y,h,pixelLat);
+ const localLon=cloudLocal&&cloudInsetWeight(local.x,w,pixelLon),localLat=cloudLocal&&cloudInsetWeight(local.y,h,pixelLat);
+ const channels=[0,0,0];
  for(let q=0;q<h;q++){
    const j=yy.indices[q],t=yy.weights[q],row0=values[j],row1=values[j+1];
    for(let p=0;p<w;p++){
      const i=xx.indices[p],s=xx.weights[p],a=row0[i],b=row0[i+1],d=row1[i],e=row1[i+1];
-     if(mode==="cloud_rgb"){
-       const channels=["lcc","mcc","hcc"].map((name,k)=>{if(!cloudMask[k])return 0;const g=field[name];if(!g)return NaN;const a=g[j]?.[i],b=g[j]?.[i+1],d=g[j+1]?.[i],e=g[j+1]?.[i+1];return [a,b,d,e].every(Number.isFinite)?Math.max(0,Math.min(1,((a+(b-a)*s)*(1-t)+(d+(e-d)*s)*t)/100)):NaN;});
-       if(!channels.every(Number.isFinite))continue;const peak=Math.max(...channels),k=(q*w+p)*4;if(peak>0){for(let n=0;n<3;n++)data[k+n]=255*channels[n]/peak;data[k+3]=255*peak;}continue;
+     if(mode==='cloud_rgb'){
+       const inset=cloudLocal?Math.min(localLon[p],localLat[q]):0;
+       const weight=inset*inset*(3-2*inset);
+       for(let n=0;n<3;n++){
+         const name=cloudFields[n];
+         if(!cloudMask[n]){channels[n]=0;continue;}
+         const regional=sampleCloud(field[name],i,j,s,t);
+         const fine=weight?sampleCloud(local[name],localX.indices[p],localY.indices[q],localX.weights[p],localY.weights[q]):NaN;
+         channels[n]=Number.isFinite(fine)?regional+weight*(fine-regional):regional;
+       }
+       if(!channels.every(Number.isFinite))continue;
+       const [low,mid,high]=channels,category=cloudCategory(low,mid,high);
+       if(category){
+         const rgb=cloudRgb[category],k=(q*w+p)*4;
+         data[k]=rgb>>16&255;data[k+1]=rgb>>8&255;data[k+2]=rgb&255;
+         data[k+3]=255*cloudCoverageAlpha(low,mid,high);
+       }
+       continue;
      }
      let v;
      if(mode==='ceiling'){
@@ -840,7 +903,18 @@ function paint(field){
  // putImageData replaces the local rectangle, including transparent rain pixels.
  ctx.putImageData(image,left,top);
 }
-paint(f);if(local&&local[mode])paint(local);
+paint(f);
+if(mode==='cloud_rgb'){
+ const softened=document.createElement('canvas');
+ softened.width=c.width;softened.height=c.height;
+ const edgeContext=softened.getContext('2d');
+ if('filter' in edgeContext){
+   edgeContext.filter='blur(6px)';
+   edgeContext.drawImage(c,0,0);
+   ctx.clearRect(0,0,c.width,c.height);
+   ctx.drawImage(softened,0,0);
+ }
+}else if(local&&local[mode])paint(local);
 if(outline){const im=ctx.getImageData(0,0,c.width,c.height),a=im.data,copy=new Uint8ClampedArray(a),w=c.width,h=c.height;for(let y=0;y<h;y++)for(let x=0;x<w;x++){const k=(y*w+x)*4;if(!copy[k+3])continue;let edge=false;for(const [dx,dy] of [[-2,0],[2,0],[0,-2],[0,2]]){const xx=x+dx,yy=y+dy;if(xx<0||xx>=w||yy<0||yy>=h)continue;const j=(yy*w+xx)*4;if(copy[j+3]!==copy[k+3]||copy[j]!==copy[k]||copy[j+1]!==copy[k+1]||copy[j+2]!==copy[k+2]){edge=true;break;}}if(!edge)a[k+3]=0;}ctx.putImageData(im,0,0);}
 raster=cacheRaster(key,{canvas:c,bounds:[[south,west],[north,east]]});}
 return raster;}
@@ -867,7 +941,7 @@ async function select(m){if(!scales[m])return;const seq=++selectionSequence;++dr
  }
  if(!stackOrder.includes(m)||[...selectedProducts.keys()].some(p=>!stackOrder.includes(p)))selectedProducts.clear();
  syncForecastChecks(m);
- try{status.textContent='A carregar '+productNames[m]+'…';const d=await load(m);if(seq!==selectionSequence)return;selectedProducts.set(m,d);}catch(e){if(seq===selectionSequence)status.textContent=productNames[m]+' indisponível';}}if(seq!==selectionSequence)return;gustFrame=null;gustLocal=null;removeMulti();mode=[...selectedProducts.keys()].at(-1)||'';grid=selectedProducts.get(mode)||null;syncForecastChecks();el('fcLegend').replaceChildren();for(const p of selectedProducts.keys()){const z=scales[p],label=document.createElement('strong');label.dataset.forecastProduct=p;label.textContent=productNames[p]+(selectedProducts.has('rain')&&['gust','tcucb'].includes(p)?' (contornos)':'');el('fcLegend').append(label);if(p==='cloud_rgb'){['Baixa','Média','Alta'].forEach((name,i)=>{const a=document.createElement('label'),b=document.createElement('input');b.type='checkbox';b.checked=cloudMask[i];b.onchange=()=>{cloudMask[i]=b.checked;draw();};a.style.color=['#e33333','#12a83b','#245fe8'][i];a.append(b,name);el('fcLegend').append(a);});const note=document.createElement('span');note.textContent='Amarelo: B+M · Magenta: B+A · Ciano: M+A · Branco: B+M+A';el('fcLegend').append(note);const a=document.createElement('label'),b=document.createElement('input');b.type='range';b.min='0';b.max='100';b.value=String(cloudOpacity*100);b.oninput=()=>{cloudOpacity=Number(b.value)/100;multiLayers.get('cloud_rgb')?.setOpacity(cloudOpacity);};a.append('Opacidade ',b);el('fcLegend').append(a);}for(let i=0;i<z.colors.length;i++){const a=document.createElement('span');a.style.cssText='background:'+z.colors[i]+';color:#172b3d;padding:2px 4px;border-radius:2px';a.textContent=z.levels[i]+' '+z.unit;el('fcLegend').append(a);}}if(sat){sat.forecastBordersOn=!!mode&&!selectedProducts.has('vis_sim');sat.syncSatelliteBorders();}if(!grid){valid.textContent='';status.textContent='';if(warningsOn)setupWarningTime();return;}time.max=grid.frames.length-1;time.value=oldStamp===null?0:grid.frames.reduce((best,f,i)=>Math.abs(frameStamp(grid,f)-oldStamp)<Math.abs(frameStamp(grid,grid.frames[best])-oldStamp)?i:best,0);draw();}
+ try{status.textContent='A carregar '+productNames[m]+'…';const d=await load(m);if(seq!==selectionSequence)return;selectedProducts.set(m,d);}catch(e){if(seq===selectionSequence)status.textContent=productNames[m]+' indisponível';}}if(seq!==selectionSequence)return;gustFrame=null;gustLocal=null;removeMulti();mode=[...selectedProducts.keys()].at(-1)||'';grid=selectedProducts.get(mode)||null;syncForecastChecks();el('fcLegend').replaceChildren();for(const p of selectedProducts.keys()){const z=scales[p],label=document.createElement('strong');label.dataset.forecastProduct=p;label.textContent=productNames[p]+(selectedProducts.has('rain')&&['gust','tcucb'].includes(p)?' (contornos)':'');el('fcLegend').append(label);if(p==='cloud_rgb')appendCloudLegend(el('fcLegend'));for(let i=0;i<z.colors.length;i++){const a=document.createElement('span');a.style.cssText='background:'+z.colors[i]+';color:#172b3d;padding:2px 4px;border-radius:2px';a.textContent=z.levels[i]+' '+z.unit;el('fcLegend').append(a);}}if(sat){sat.forecastBordersOn=!!mode&&!selectedProducts.has('vis_sim');sat.syncSatelliteBorders();}if(!grid){valid.textContent='';status.textContent='';if(warningsOn)setupWarningTime();return;}time.max=grid.frames.length-1;time.value=oldStamp===null?0:grid.frames.reduce((best,f,i)=>Math.abs(frameStamp(grid,f)-oldStamp)<Math.abs(frameStamp(grid,grid.frames[best])-oldStamp)?i:best,0);draw();}
 let keyboardOwner='forecast',shiftCandidate=false;
 const unified=el('mfUnifiedSlider'),source=el('mfUnifiedSource'),stampLabel=el('mfUnifiedStamp');
 const unifiedPlay=el('mfUnifiedPlay');
