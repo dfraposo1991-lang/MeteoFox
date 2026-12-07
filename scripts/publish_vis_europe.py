@@ -90,10 +90,20 @@ def generate(folder,base,visibility=False):
 
 def publish_series(target, folder, manifest):
     target.mkdir(parents=True,exist_ok=True)
-    shutil.copytree(folder/manifest['directory'],target/manifest['directory'],dirs_exist_ok=True)
+    active=target/'manifest.json'
+    previous_directory=json.loads(active.read_text())['directory'] if active.is_file() else None
+    directory=manifest['directory']
+    if directory==previous_directory:
+        validate(manifest,target)
+        return
+    shutil.copytree(folder/directory,target/directory,dirs_exist_ok=True)
+    validate(manifest,target)
     temporary=target/'manifest.json.tmp'
     temporary.write_text(json.dumps(manifest))
-    temporary.replace(target/'manifest.json')
+    temporary.replace(active)
+    # Pages publishes the complete package together. Retire only the replaced series.
+    if previous_directory and re.fullmatch(r'\d{12}-v2',previous_directory):
+        shutil.rmtree(target/previous_directory)
 
 def package_visibility(public, base, root, manifest):
     target=public/'data/visibility_ecmwf_europe'
