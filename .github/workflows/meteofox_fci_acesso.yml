@@ -30,7 +30,7 @@ jobs:
           if not all(credentials):
               raise SystemExit("Credenciais EUMETSAT em falta.")
           store = eumdac.DataStore(eumdac.AccessToken(credentials))
-          collection = store.get_collection("EO:EUM:DAT:0662")
+          collection = store.get_collection("EO:EUM:DAT:0665")
           products = sorted(collection.search(dtstart=now-timedelta(hours=2), dtend=now), key=str, reverse=True)
           if not products:
               raise SystemExit("A pesquisa das últimas duas horas não encontrou produtos.")
