@@ -209,7 +209,7 @@ backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);font:700 15px Inter,
 #mfMobileTimeSteps[data-dragging] button{outline:2px solid #07518b;outline-offset:2px}
 </style></head><body>
 <header class="map-header"><a class="map-brand" href="./index.html" title="Voltar à página principal do MeteoFox"><span class="map-brand-icon"><img class="map-brand-logo" src="./MeteoFox_icon_v1_solid.svg" onerror="this.onerror=null;this.src='./meteofox-logo.png'" width="44" height="44" alt=""></span><strong>MeteoFox</strong><span>Mapa meteorológico</span></a><nav class="header-buttons" aria-label="Regiões e ferramentas do mapa">
-<button id="mainland" type="button">Continente</button><button id="islands" type="button">Açores</button><button id="madeira" type="button">Madeira</button><button id="refresh" type="button">↻ Atualizar boletins</button><button id="showLegends" type="button" aria-expanded="false" aria-controls="mapLegends">☰ Legendas METAR e Voo</button>
+<button id="mainland" type="button">Continente</button><button id="islands" type="button">Açores</button><button id="madeira" type="button">Madeira</button><button id="showLegends" type="button" aria-expanded="false" aria-controls="mapLegends">Legendas</button>
 </nav></header>
 <main id="mapMain">
 <div id="largeMap" aria-label="Mapa interativo de aeródromos e imagens de satélite"></div>
@@ -591,7 +591,6 @@ function initialize(){
  }
  else{$('satTools').textContent='Os controlos de satélite estão indisponíveis: confirma se meteofox_satelite.js foi publicado.';}
  paintMarkers();refresh();
- $('refresh').addEventListener('click',refresh);
  setInterval(refreshVisibleAviation,aviationRefreshInterval);
  document.addEventListener('visibilitychange',refreshVisibleAviation);
  // Fit the complete selected domain, hiding only geographic space outside it.
