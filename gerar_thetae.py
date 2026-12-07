@@ -1,6 +1,7 @@
 """Optional same-cycle ECMWF theta-e product; native 0.25°, sampled at 0.5°."""
 import json
 from pathlib import Path
+from meteofox_domains import AREA_A
 from datetime import datetime, timedelta, timezone
 import numpy as np
 from eccodes import codes_grib_new_from_file, codes_get, codes_get_array, codes_release
@@ -30,11 +31,12 @@ def main():
                         lon=codes_get_array(g,"longitudes").reshape(ny,nx)[0,:]
                         lon=np.where(lon>180,lon-360,lon)
                         assert np.allclose(np.abs(np.diff(lat)),.25)
-                        ix=np.where((lon>=-65)&(lon<=25)&np.isclose(lon*2,np.round(lon*2)))[0]
-                        iy=np.where((lat>=25)&(lat<=65)&np.isclose(lat*2,np.round(lat*2)))[0]
+                        west,east,south,north=AREA_A
+                        ix=np.where((lon>=west)&(lon<=east)&np.isclose(lon*2,np.round(lon*2)))[0]
+                        iy=np.where((lat>=south)&(lat<=north)&np.isclose(lat*2,np.round(lat*2)))[0]
                         ix=ix[np.argsort(lon[ix])];iy=iy[np.argsort(lat[iy])]
                         x,y=lon[ix],lat[iy]
-                        assert len(x)==181 and len(y)==81 and np.allclose(np.diff(x),.5) and np.allclose(np.diff(y),.5)
+                        assert np.allclose([x[0],x[-1],y[0],y[-1]],AREA_A) and np.allclose(np.diff(x),.5) and np.allclose(np.diff(y),.5)
                         fields[name]=(x,y,codes_get_array(g,"values").reshape(ny,nx)[np.ix_(iy,ix)])
                     finally: codes_release(g)
             x,y,t=fields["t"]; xx,yy,q=fields["q"]

@@ -12,6 +12,7 @@ Requer, na mesma pasta:
 Cria pasta de resultados com 32 PNG e uma página HTML animada.
 """
 from pathlib import Path
+from meteofox_domains import AREA_A, AREA_B
 from datetime import datetime, timedelta, timezone
 import importlib.util
 import json
@@ -40,7 +41,7 @@ def carregar_modulo(path, name):
 GRIB_QUALITY = []
 
 
-def ler_passo(path, bounds=(-40, 0, 25, 50)):
+def ler_passo(path, bounds=AREA_A):
     west, east, south, north = bounds
     dados = {}
     inventory = []
@@ -300,7 +301,7 @@ def main():
     previous_b = None
     for step in range(6,55,3):
         try:
-            data_b = ler_passo(run_folder / f"step_{step:03d}_01.grib2", (-10,-6,36.9,42.2))
+            data_b = ler_passo(run_folder / f"step_{step:03d}_01.grib2", AREA_B)
             c = data_b["tp"]
             if c["cycle"] != run or c["step"] != step or not np.allclose(np.diff(c["x"]), .1) or not np.allclose(np.diff(c["y"]), .1):
                 raise RuntimeError("Ciclo, prazo ou resolução B inválidos")

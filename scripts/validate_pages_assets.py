@@ -4,6 +4,8 @@ from pathlib import Path
 import sys
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+from meteofox_domains import AREA_A, AREA_B
 REQUIRED = (
     "index.html", "mapa.html", "space-weather.html", "laboratorio.html",
     "meteofox-logo.png", "MeteoFox_icon_v1_solid.svg",
@@ -43,7 +45,7 @@ def preserve_forecasts(public):
             time.sleep(delay)
     def dt(value):
         return datetime.fromisoformat(value.replace("Z", "+00:00"))
-    def collect(region, product, reader):
+    def collect(region, product, reader, *, allow_legacy=False):
         prefix = f"forecast_{region}_{product}"
         index = reader(prefix + "_index.json")
         if index is None:
@@ -53,6 +55,7 @@ def preserve_forecasts(public):
         frames = index["frames"]
         if {m["step"] for m in frames} != expected or len(frames) != len(expected):
             raise ValueError(f"{prefix}: incomplete forecast")
+        bounds_target = AREA_B if region == 'B' else AREA_A
         resolution = .1 if region == "B" else (.5 if product == "thetae" else .25)
         def check(meta):
             step = meta["step"]
@@ -68,8 +71,11 @@ def preserve_forecasts(public):
             x, y = f["x"], f["y"]
             if f["resolution"] != resolution or any(len(a)<2 or any(abs(v-u-resolution)>1e-5 for u,v in zip(a,a[1:])) for a in (x,y)):
                 raise ValueError("Invalid grid resolution")
-            bounds = (-10,-6,36.9,42.2) if region == "B" else ((-65,25,25,65) if product == "thetae" else (-40,0,25,50))
-            if any(abs(a-b)>resolution+1e-5 for a,b in zip((x[0],x[-1],y[0],y[-1]),bounds)):
+            bounds = AREA_B if region == "B" else AREA_A
+            legacy = (-65,25,25,65) if product == "thetae" else (-40,0,25,50)
+            actual = (x[0],x[-1],y[0],y[-1])
+            supported = (bounds, legacy) if region == "A" and allow_legacy else (bounds,)
+            if not any(all(abs(a-b)<1e-5 for a,b in zip(actual, candidate)) for candidate in supported):
                 raise ValueError("Invalid grid bounds")
             if product == "gust":
                 fields = (product, "u", "v")
@@ -93,9 +99,12 @@ def preserve_forecasts(public):
             return name,data
         with ThreadPoolExecutor(max_workers=6) as pool:
             files = dict(pool.map(check, frames))
+        geometries = {(data["frame"]["x"][0],data["frame"]["x"][-1],data["frame"]["y"][0],data["frame"]["y"][-1]) for data in files.values()}
+        if len(geometries) != 1:
+            raise ValueError("Mixed forecast bounds")
         files[prefix+"_index.json"] = index
         missing = sum(data['frame'].get(product) is None for name,data in files.items() if name != prefix+'_index.json')
-        return cycle, files, missing
+        return cycle, files, missing, geometries.pop() == bounds_target
     def local(name):
         p = public / name
         return json.loads(p.read_text()) if p.is_file() else None
@@ -111,13 +120,13 @@ def preserve_forecasts(public):
             candidates = []
             for origin, reader in (("new",local),("previous",remote)):
                 try:
-                    result = collect(region,product,reader)
+                    result = collect(region,product,reader,allow_legacy=origin=='previous')
                     if result:
-                        candidates.append((result[0],origin,result[1],result[2]))
+                        candidates.append((result[0],origin,result[1],result[2],result[3]))
                 except (ValueError,KeyError,TypeError,AttributeError) as exc:
                     print(f"{prefix} {origin}: {exc}")
             if candidates:
-                chosen[region] = max(candidates,key=lambda v:(v[3]==0,v[0],-v[3]))
+                chosen[region] = max(candidates,key=lambda v:(v[4],v[3]==0,v[0],-v[3]))
             elif product == "cloud_rgb":
                 # Never publish an incomplete RGB cycle or leave a stale index.
                 for path in public.glob(prefix + "_*.json"):
@@ -129,7 +138,7 @@ def preserve_forecasts(public):
             continue
         # B is usable only when it matches A. Prefer a previous matching pair
         # over mixing regional cycles; an unmatched B remains archived on Pages.
-        for region,(cycle,origin,files,missing) in chosen.items():
+        for region,(cycle,origin,files,missing,_) in chosen.items():
             prefix = f"forecast_{region}_{product}"
             for p in public.glob(prefix+"_*.json"):
                 p.unlink()
@@ -139,7 +148,7 @@ def preserve_forecasts(public):
                 aggregate = public / (prefix+".json")
                 if aggregate.exists():
                     aggregate.write_text(json.dumps({"run_utc":files[prefix+"_index.json"]["run_utc"],"frames":[files[m["file"]]["frame"] for m in files[prefix+"_index.json"]["frames"]]},separators=(",",":")))
-        cycle,origin,_,missing = chosen["A"]
+        cycle,origin,_,missing,_ = chosen["A"]
         report[product] = {"cycle_utc":cycle.isoformat(),"status":"partial" if missing else ("retained" if origin=="previous" else "new"),"missing_frames":missing,"region_b_cycle_utc":chosen["B"][0].isoformat() if "B" in chosen else None}
         print(product,report[product])
     (public/"forecast_products_status.json").write_text(json.dumps(report,indent=2))

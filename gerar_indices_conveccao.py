@@ -1,6 +1,7 @@
 """Experimental environmental convection indices, not cloud or lightning forecasts."""
 import json
 from pathlib import Path
+from meteofox_domains import AREA_A
 from datetime import datetime,timedelta
 from tempfile import TemporaryDirectory
 import numpy as np
@@ -23,10 +24,12 @@ def read(path,run,step):
                 lat=codes_get_array(g,"latitudes").reshape(ny,nx)[:,0]
                 lon=codes_get_array(g,"longitudes").reshape(ny,nx)[0,:]
                 lon=np.where(lon>180,lon-360,lon)
-                ix=np.where((lon>=-40)&(lon<=0))[0];iy=np.where((lat>=25)&(lat<=50))[0]
+                west,east,south,north=AREA_A
+                ix=np.where((lon>=west)&(lon<=east))[0]
+                iy=np.where((lat>=south)&(lat<=north))[0]
                 ix=ix[np.argsort(lon[ix])];iy=iy[np.argsort(lat[iy])]
                 x,y=lon[ix],lat[iy]
-                assert len(x)==161 and len(y)==101 and np.allclose(np.diff(x),.25) and np.allclose(np.diff(y),.25)
+                assert np.allclose([x[0],x[-1],y[0],y[-1]],AREA_A) and np.allclose(np.diff(x),.25) and np.allclose(np.diff(y),.25)
                 a=codes_get_array(g,"values").reshape(ny,nx)[np.ix_(iy,ix)]
                 a=np.where(np.isfinite(a)&(abs(a)<1e8),a,np.nan)
                 fields[p]=(x,y,a)

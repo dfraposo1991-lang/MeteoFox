@@ -2,6 +2,7 @@
 import json
 import time
 from pathlib import Path
+from meteofox_domains import AREA_A, AREA_B
 from datetime import datetime,timedelta
 from tempfile import TemporaryDirectory
 import numpy as np
@@ -50,7 +51,7 @@ def main():
     m=json.loads(Path("dados_meteofox_48h/ultimo_run.json").read_text())
     run=datetime.fromisoformat(m["run"].replace("Z","+00:00"))
     out=Path("MeteoFox_48h_"+run.strftime("%Y%m%d_%HUTC"))
-    for region,h,res,bounds,last in [("A",.25,"0p25",(-40,0,25,50),93),("B",.1,"0p1",(-10,-6,36.9,42.2),54)]:
+    for region,h,res,bounds,last in [("A",.25,"0p25",AREA_A,93),("B",.1,"0p1",AREA_B,54)]:
         client=Client(source="ecmwf",model="ifs",resol=res)
         indexes={"ceiling":[],"cloud_rgb":[]}
         with TemporaryDirectory() as tmp:
