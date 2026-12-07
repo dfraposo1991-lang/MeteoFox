@@ -40,7 +40,7 @@ permissions:
 # publicações rápidas da interface. Só a publicação Pages partilha a fila.
 concurrency:
   group: meteofox-ecmwf-geracao
-  cancel-in-progress: false
+  cancel-in-progress: ${{ github.event_name == 'push' && github.event.head_commit.message == 'Replace obsolete Zone A build and retain Theta-E Zone C' }}
 
 jobs:
   gerar:
