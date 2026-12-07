@@ -193,6 +193,13 @@ backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);font:700 15px Inter,
  #mfUnifiedPlay:focus-visible,.mf-unified-step:focus-visible{outline:2px solid #fff;outline-offset:3px}
  #mfUnifiedPlay:disabled,.mf-unified-step:disabled{opacity:.55;cursor:default}
 }
+
+#mfUnifiedSlider{appearance:none;-webkit-appearance:none;height:28px;background:transparent;cursor:pointer}
+#mfUnifiedSlider::-webkit-slider-runnable-track{height:6px;border-radius:4px;background:linear-gradient(to right,#07518b var(--mf-time-progress,0%),#b8cbd9 var(--mf-time-progress,0%))}
+#mfUnifiedSlider::-moz-range-track{height:6px;border-radius:4px;background:#b8cbd9}
+#mfUnifiedSlider::-moz-range-progress{height:6px;border-radius:4px;background:#07518b}
+#mfUnifiedSlider::-webkit-slider-thumb{-webkit-appearance:none;width:26px;height:26px;margin-top:-10px;border:0;border-radius:50%;background:radial-gradient(circle,#fff 0 4px,#07518b 4.5px)}
+#mfUnifiedSlider::-moz-range-thumb{width:26px;height:26px;border:0;border-radius:50%;background:radial-gradient(circle,#fff 0 4px,#07518b 4.5px)}
 </style></head><body>
 <header class="map-header"><a class="map-brand" href="./index.html" title="Voltar à página principal do MeteoFox"><span class="map-brand-icon"><img class="map-brand-logo" src="./MeteoFox_icon_v1_solid.svg" onerror="this.onerror=null;this.src='./meteofox-logo.png'" width="44" height="44" alt=""></span><strong>MeteoFox</strong><span>Mapa meteorológico</span></a><nav class="header-buttons" aria-label="Regiões e ferramentas do mapa">
 <button id="mainland" type="button">Continente</button><button id="islands" type="button">Açores</button><button id="madeira" type="button">Madeira</button><button id="refresh" type="button">↻ Atualizar boletins</button><button id="showLegends" type="button" aria-expanded="false" aria-controls="mapLegends">☰ Legendas METAR e Voo</button>
@@ -951,6 +958,8 @@ const desktopPlayback=matchMedia('(min-width:851px) and (hover:hover) and (point
 const mobilePlatform=/Android|iPhone|iPad|iPod/i.test(navigator.userAgentData?.platform||navigator.userAgent);
 let unifiedPlaybackOwner=null;
 function syncUnifiedPlayback(){
+ const count=Number(unified.max);
+ unified.style.setProperty('--mf-time-progress', (count>0?Number(unified.value)/count*100:0)+'%');
  const desktop=desktopPlayback.matches&&!mobilePlatform;
  const owner=source.value;
  if(unifiedPlaybackOwner&&(owner!==unifiedPlaybackOwner||unified.disabled)){
