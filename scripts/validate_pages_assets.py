@@ -5,7 +5,7 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from meteofox_domains import AREA_A, AREA_B
+from meteofox_domains import AREA_A, AREA_B, AREA_C
 REQUIRED = (
     "index.html", "mapa.html", "space-weather.html", "laboratorio.html",
     "meteofox-logo.png", "MeteoFox_icon_v1_solid.svg",
@@ -55,7 +55,7 @@ def preserve_forecasts(public):
         frames = index["frames"]
         if {m["step"] for m in frames} != expected or len(frames) != len(expected):
             raise ValueError(f"{prefix}: incomplete forecast")
-        bounds_target = AREA_B if region == 'B' else AREA_A
+        bounds_target = AREA_C if product == 'thetae' else AREA_B if region == 'B' else AREA_A
         resolution = .1 if region == "B" else (.5 if product == "thetae" else .25)
         def check(meta):
             step = meta["step"]
@@ -71,10 +71,10 @@ def preserve_forecasts(public):
             x, y = f["x"], f["y"]
             if f["resolution"] != resolution or any(len(a)<2 or any(abs(v-u-resolution)>1e-5 for u,v in zip(a,a[1:])) for a in (x,y)):
                 raise ValueError("Invalid grid resolution")
-            bounds = AREA_B if region == "B" else AREA_A
-            legacy = (-65,25,25,65) if product == "thetae" else (-40,0,25,50)
+            bounds = bounds_target
+            legacy = (-40,0,25,50)
             actual = (x[0],x[-1],y[0],y[-1])
-            supported = (bounds, legacy) if region == "A" and allow_legacy else (bounds,)
+            supported = (bounds, legacy) if region == "A" and product != "thetae" and allow_legacy else (bounds,)
             if not any(all(abs(a-b)<1e-5 for a,b in zip(actual, candidate)) for candidate in supported):
                 raise ValueError("Invalid grid bounds")
             if product == "gust":
