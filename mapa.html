@@ -182,13 +182,14 @@ backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);font:700 15px Inter,
 #mapBaseToggle{pointer-events:auto;flex:none}
 @media (max-width:850px), (pointer:coarse) and (hover:none){#mapBaseToggle{width:32px;height:32px}}
 </style><style>
-#mfUnifiedPlay{display:none}
+#mfUnifiedPlay,.mf-unified-step{display:none}
 @media (min-width:851px) and (hover:hover) and (pointer:fine){
  #mfUnifiedPlay:not([hidden]){display:inline-grid;place-items:center;flex:none;width:36px;height:36px;padding:0;border:2px solid currentColor;border-radius:50%;background:rgba(245,250,255,.92);color:#152f43;cursor:pointer}
  #mfUnifiedPlay::before{content:"";width:0;height:0;border-block:7px solid transparent;border-left:11px solid currentColor;margin-left:3px}
  #mfUnifiedPlay[data-playing="true"]::before{width:5px;height:14px;border:0;border-radius:2px;background:currentColor;box-shadow:8px 0 currentColor;margin:0 8px 0 0}
- #mfUnifiedPlay:focus-visible{outline:2px solid #fff;outline-offset:3px}
- #mfUnifiedPlay:disabled{opacity:.55;cursor:default}
+ .mf-unified-step:not([hidden]){display:inline-grid;place-items:center;flex:none;width:36px;height:36px;padding:0;border:1px solid currentColor;border-radius:50%;background:rgba(245,250,255,.92);color:#152f43;font:700 22px/1 system-ui;cursor:pointer}
+ #mfUnifiedPlay:focus-visible,.mf-unified-step:focus-visible{outline:2px solid #fff;outline-offset:3px}
+ #mfUnifiedPlay:disabled,.mf-unified-step:disabled{opacity:.55;cursor:default}
 }
 </style></head><body>
 <header class="map-header"><a class="map-brand" href="./index.html" title="Voltar à página principal do MeteoFox"><span class="map-brand-icon"><img class="map-brand-logo" src="./MeteoFox_icon_v1_solid.svg" onerror="this.onerror=null;this.src='./meteofox-logo.png'" width="44" height="44" alt=""></span><strong>MeteoFox</strong><span>Mapa meteorológico</span></a><nav class="header-buttons" aria-label="Regiões e ferramentas do mapa">
@@ -202,7 +203,7 @@ backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);font:700 15px Inter,
 <button id="mapMiniForward" type="button" aria-label="Imagem seguinte" title="Imagem seguinte" disabled>▶</button>
 </div>
 <section id="forecastPanel" class="is-collapsed" aria-label="Produtos de previsão"><button type="button" class="fc-mobile-nav" id="fcMobileBack" aria-label="Prazo anterior">‹</button><button id="fcToggle" aria-expanded="false" aria-controls="fcBody">+ Produtos</button><button id="warningToggle" type="button" aria-pressed="false">+ Avisos</button><button id="mapBaseToggle" type="button" aria-expanded="false" aria-controls="mapBasePanel" aria-label="Mostrar fundos do mapa" title="Mostrar fundos do mapa">+</button>
-<button type="button" class="fc-mobile-nav" id="fcMobileNext" aria-label="Prazo seguinte">›</button><div id="mfForecastCompact" class="mf-compact-time" hidden></div><div id="fcBody" hidden><div class="fc-row"><label class="mf-layer-check"><input type="checkbox" id="fcRain">Precipitação</label><label class="mf-layer-check"><input type="checkbox" id="fcGust">Rajadas + vento</label><label class="mf-layer-check"><input type="checkbox" id="fcTheta">Theta-E 850 hPa</label><label class="mf-layer-check"><input type="checkbox" data-fc-product="vis_sim">Satélite simulado</label><label class="mf-layer-check"><input type="checkbox" data-fc-product="visibility_ecmwf">Visibilidade</label><label class="mf-layer-check"><input type="checkbox" data-fc-product="ceiling">Ceiling</label><label class="mf-layer-check"><input type="checkbox" data-fc-product="tcucb">TCU/CB</label><label class="mf-layer-check"><input type="checkbox" data-fc-product="lightning">Lightning</label><label class="mf-layer-check"><input type="checkbox" data-fc-product="cloud_rgb">Nebulosidade RGB</label><button id="fcBack">◀</button><input id="fcTime" type="range" min="0" max="15" value="0" aria-label="Prazo de previsão"><button id="fcNext">▶</button><span id="fcValid"></span></div><div class="fc-row"><button id="fcPlay">▶ Animar</button><span id="fcStatus" role="status"></span></div><div id="fcLegend" class="fc-row"></div></div></section><div id="mfUnifiedTime" hidden><div><select id="mfUnifiedSource" aria-label="Fonte temporal"><option value="satellite">Satélite / radar</option><option value="forecast">Previsão / avisos</option></select><button id="mfUnifiedPlay" type="button" aria-label="Animar" title="Animar" hidden disabled></button><span id="mfUnifiedRun"></span><span id="mfUnifiedStamp">—</span></div><input id="mfUnifiedSlider" type="range" min="0" max="0" value="0" aria-label="Cursor temporal UTC" disabled></div><div class="map-overlays" id="mapControlsPanel" hidden><div id="satTools" aria-label="Controlos Meteosat e radar"></div></div> <div id="mapBasePanel" class="map-overlays" role="group" aria-label="Fundo do mapa" hidden><div id="mapBaseOptions">
+<button type="button" class="fc-mobile-nav" id="fcMobileNext" aria-label="Prazo seguinte">›</button><div id="mfForecastCompact" class="mf-compact-time" hidden></div><div id="fcBody" hidden><div class="fc-row"><label class="mf-layer-check"><input type="checkbox" id="fcRain">Precipitação</label><label class="mf-layer-check"><input type="checkbox" id="fcGust">Rajadas + vento</label><label class="mf-layer-check"><input type="checkbox" id="fcTheta">Theta-E 850 hPa</label><label class="mf-layer-check"><input type="checkbox" data-fc-product="vis_sim">Satélite simulado</label><label class="mf-layer-check"><input type="checkbox" data-fc-product="visibility_ecmwf">Visibilidade</label><label class="mf-layer-check"><input type="checkbox" data-fc-product="ceiling">Ceiling</label><label class="mf-layer-check"><input type="checkbox" data-fc-product="tcucb">TCU/CB</label><label class="mf-layer-check"><input type="checkbox" data-fc-product="lightning">Lightning</label><label class="mf-layer-check"><input type="checkbox" data-fc-product="cloud_rgb">Nebulosidade RGB</label><button id="fcBack">◀</button><input id="fcTime" type="range" min="0" max="15" value="0" aria-label="Prazo de previsão"><button id="fcNext">▶</button><span id="fcValid"></span></div><div class="fc-row"><button id="fcPlay">▶ Animar</button><span id="fcStatus" role="status"></span></div><div id="fcLegend" class="fc-row"></div></div></section><div id="mfUnifiedTime" hidden><div><select id="mfUnifiedSource" aria-label="Fonte temporal"><option value="satellite">Satélite / radar</option><option value="forecast">Previsão / avisos</option></select><button id="mfUnifiedPlay" type="button" aria-label="Animar" title="Animar" hidden disabled></button><button id="mfUnifiedBack" class="mf-unified-step" type="button" aria-label="Passo anterior" title="Passo anterior" hidden disabled>‹</button><button id="mfUnifiedNext" class="mf-unified-step" type="button" aria-label="Passo seguinte" title="Passo seguinte" hidden disabled>›</button><span id="mfUnifiedRun"></span><span id="mfUnifiedStamp">—</span></div><input id="mfUnifiedSlider" type="range" min="0" max="0" value="0" aria-label="Cursor temporal UTC" disabled></div><div class="map-overlays" id="mapControlsPanel" hidden><div id="satTools" aria-label="Controlos Meteosat e radar"></div></div> <div id="mapBasePanel" class="map-overlays" role="group" aria-label="Fundo do mapa" hidden><div id="mapBaseOptions">
   <label class="mf-layer-check"><input type="checkbox" name="mapBase" value="streets">Streets</label>
   <label class="mf-layer-check"><input type="checkbox" name="mapBase" value="blueMarble">NASA Blue Marble</label>
   <label class="mf-layer-check"><input type="checkbox" name="mapBase" value="worldImagery" checked>Esri World Imagery</label>
@@ -943,6 +944,7 @@ async function select(m){if(!scales[m])return;const seq=++selectionSequence;++dr
 let keyboardOwner='forecast',shiftCandidate=false;
 const unified=el('mfUnifiedSlider'),source=el('mfUnifiedSource'),stampLabel=el('mfUnifiedStamp');
 const unifiedPlay=el('mfUnifiedPlay');
+const unifiedBack=el('mfUnifiedBack'),unifiedNext=el('mfUnifiedNext');
 const desktopPlayback=matchMedia('(min-width:851px) and (hover:hover) and (pointer:fine)');
 const mobilePlatform=/Android|iPhone|iPad|iPod/i.test(navigator.userAgentData?.platform||navigator.userAgent);
 let unifiedPlaybackOwner=null;
@@ -958,6 +960,10 @@ function syncUnifiedPlayback(){
  if(!playing&&unifiedPlaybackOwner===owner)unifiedPlaybackOwner=null;
  unifiedPlay.hidden=!desktop;
  unifiedPlay.disabled=unified.disabled||Number(unified.max)<1;
+ for(const button of [unifiedBack,unifiedNext]){
+  button.hidden=!desktop;
+  button.disabled=unifiedPlay.disabled;
+ }
  unifiedPlay.dataset.playing=String(playing);
  const action=playing?'Pausar':'Animar';
  if(unifiedPlay.title!==action){
@@ -1018,7 +1024,26 @@ if(mobilePlatform){
  });
 }
 function syncUnified(){const obs=!!(sat&&(sat.satOn||sat.radarOn)&&sat.timeline.length),fc=!!(warningOnly()||mode&&grid);source.options[0].disabled=!obs;source.options[1].disabled=!fc;const owner=fc?'forecast':'satellite';el('mfUnifiedTime').hidden=!(obs||fc);source.value=owner;const isFc=owner==='forecast';unified.disabled=!(obs||fc);unified.max=isFc?time.max:String(Math.max(0,(sat?.timeline.length||0)-1));unified.value=isFc?time.value:String(sat?.index||0);const t=isFc?(warningOnly()?warningBase+Number(time.value)*3600000:Date.parse(renderedFrame?.valid_utc||'')):(sat?.satOn?sat.satRenderedTime:sat?.radarRenderedTime);stampLabel.textContent=mfCompactUTC(t);const runs=isFc&&grid?[...new Set([...selectedProducts.values()].map(d=>Date.parse(d.run_utc)))].filter(Number.isFinite):[];el('mfUnifiedRun').textContent=runs.length===1?'RUN '+mfCompactUTC(runs[0]):runs.length>1?'RUNS '+runs.map(mfCompactUTC).join(' / '):'';if(sat?.slider){const mobile=true;for(const e of [sat.slider,sat.back,sat.forward])e.style.display=mobile?'none':'';}syncUnifiedPlayback();}
-source.onchange=()=>{keyboardOwner=source.value;syncUnified();};unified.oninput=()=>{if(source.value==='forecast'){stop();time.value=unified.value;draw();}else if(sat?.timeline.length){sat.stop();sat.select(+unified.value);}};setInterval(syncUnified,250);
+source.onchange=()=>{keyboardOwner=source.value;syncUnified();};
+function selectUnifiedStep(index){
+ if(source.value==='forecast'){
+  stop();time.value=String(index);draw();
+ }else if(sat?.timeline.length){
+  sat.stop();sat.select(index);
+ }
+ syncUnifiedPlayback();
+}
+unified.oninput=()=>selectUnifiedStep(Number(unified.value));
+function stepUnified(delta){
+ syncUnified();
+ if(unified.disabled)return;
+ const index=Math.max(0,Math.min(Number(unified.max),Number(unified.value)+delta));
+ unified.value=String(index);
+ selectUnifiedStep(index);
+}
+unifiedBack.onclick=()=>stepUnified(-1);
+unifiedNext.onclick=()=>stepUnified(1);
+setInterval(syncUnified,250);
 
 const forecastPanel=el('forecastPanel');
 function syncCompactForecast(){const label=el('mfForecastCompact');const names={cloud_rgb:'Nebulosidade RGB',vis_sim:'Satélite simulado',rain:'Precipitação',gust:'Rajadas / vento',thetae:'Theta-E',visibility_ecmwf:'Visibilidade',ceiling:'Ceiling',tcucb:'TCU/CB',lightning:'Lightning'};const stamp=warningOnly()?warningBase+Number(time.value)*3600000:renderedFrame?.valid_utc;const t=typeof stamp==='number'?stamp:stamp?Date.parse(String(stamp).trim().replace(/\s+UTC$/i,'Z').replace(' ','T').replace(/(?<!Z|[+-]\d{2}:\d{2})$/i,'Z')):NaN;label.hidden=!body.hidden||!(mode||warningOnly())||!Number.isFinite(t);label.textContent=label.hidden?'':(warningOnly()?'Avisos':names[mode])+' · '+mfCompactUTC(t);}
