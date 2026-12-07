@@ -1,0 +1,44 @@
+name: MeteoFox | Verificar acesso FCI 1c
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/meteofox_fci_acesso.yml'
+
+permissions: {}
+
+jobs:
+  verificar:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Instalar cliente EUMETSAT
+        run: python -m pip install 'eumdac>=2,<4'
+      - name: Ler uma amostra FCI recente
+        env:
+          EUMETSAT_CONSUMER_KEY: ${{ secrets.EUMETSAT_CONSUMER_KEY }}
+          EUMETSAT_CONSUMER_SECRET: ${{ secrets.EUMETSAT_CONSUMER_SECRET }}
+        run: |
+          python - <<'PY'
+          from datetime import datetime, timedelta, timezone
+          import os
+          import eumdac
+
+          now = datetime.now(timezone.utc)
+          credentials = (os.environ["EUMETSAT_CONSUMER_KEY"], os.environ["EUMETSAT_CONSUMER_SECRET"])
+          if not all(credentials):
+              raise SystemExit("Credenciais EUMETSAT em falta.")
+          store = eumdac.DataStore(eumdac.AccessToken(credentials))
+          collection = store.get_collection("EO:EUM:DAT:0662")
+          products = sorted(collection.search(dtstart=now-timedelta(hours=2), dtend=now), key=str, reverse=True)
+          if not products:
+              raise SystemExit("A pesquisa das últimas duas horas não encontrou produtos.")
+          product = products[0]
+          print(f"Consulta em {now.isoformat()} | produto: {product}", flush=True)
+          with product.open() as stream:
+              sample = stream.read(1024)
+          if not sample.startswith((b"PK\x03\x04", b"\x89HDF\r\n\x1a\n", b"CDF")):
+              raise SystemExit("A resposta não tem uma assinatura ZIP ou NetCDF reconhecida.")
+          print(f"Leitura autenticada confirmada: {len(sample)} bytes.")
+          PY
