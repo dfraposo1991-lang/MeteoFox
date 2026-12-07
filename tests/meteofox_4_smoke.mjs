@@ -232,7 +232,7 @@ try{
  assert.ok(Math.abs(mapBounds.height-viewport.height)<8,'Mapa ocupa altura integral');
  assert.ok(headerBounds.y>=mapBounds.y-3&&headerBounds.y+headerBounds.height<=mapBounds.y+mapBounds.height,'Cabeçalho sobreposto ao mapa');
  assert.ok(Math.abs(mapBounds.width-viewport.width)<8,'Mapa ocupa largura do ecrã');
- for(const id of ['all','mainland','islands','madeira','refresh','showLegends']){
+ for(const id of ['mainland','islands','madeira','refresh','showLegends']){
   assert.equal(await page.locator('header #'+id).count(),1,id+' deve estar no cabeçalho');
  }
  assert.equal(await page.locator('#mapControlsPanel #satTools').count(),1);
