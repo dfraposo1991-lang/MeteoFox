@@ -434,7 +434,15 @@ function paintMarkers(){
  }
  $('count').textContent=n+' aeródromos no mapa · '+(data?'boletins consultados':'a aguardar boletins');
 }
+const aviationRefreshInterval=5*60*1000;
+let aviationRefreshPending=false,lastAviationRefresh=0;
+function refreshVisibleAviation(){
+ if(!document.hidden&&appMap.hasLayer(markers)&&Date.now()-lastAviationRefresh>=aviationRefreshInterval)refresh();
+}
 async function refresh(){
+ if(aviationRefreshPending)return;
+ aviationRefreshPending=true;
+ lastAviationRefresh=Date.now();
  $('count').textContent='A atualizar METAR e TAF…';
  try{
   let v;
@@ -456,6 +464,7 @@ async function refresh(){
   data=v;paintMarkers();
   $('source').textContent=mfCheckSummary(v);
  }catch(err){$('count').textContent='Sem dados novos · marcadores mantidos';$('source').textContent='Falha na consulta: '+err.message;}
+ finally{aviationRefreshPending=false;}
 }
 function initialize(){
  if(!window.L){$('count').textContent='Biblioteca cartográfica indisponível';return;}
@@ -568,7 +577,7 @@ function initialize(){
   metarToggle.type='checkbox';
   metarToggle.checked=appMap.hasLayer(markers);
   metarToggle.addEventListener('change',()=>{
-   if(metarToggle.checked)markers.addTo(appMap);
+   if(metarToggle.checked){markers.addTo(appMap);refreshVisibleAviation();}
    else appMap.removeLayer(markers);
   });
   metarLabel.append(metarToggle,document.createTextNode('METAR/TAF'));
@@ -583,6 +592,8 @@ function initialize(){
  else{$('satTools').textContent='Os controlos de satélite estão indisponíveis: confirma se meteofox_satelite.js foi publicado.';}
  paintMarkers();refresh();
  $('refresh').addEventListener('click',refresh);
+ setInterval(refreshVisibleAviation,aviationRefreshInterval);
+ document.addEventListener('visibilitychange',refreshVisibleAviation);
  // Fit the complete selected domain, hiding only geographic space outside it.
  let selectedDomain=null;
  const mapElement=$('largeMap');
