@@ -555,6 +555,11 @@ function initialize(){
    appMap.removeLayer(baseLayer);
    baseLayer = next;
  }
+ appMap.on('click',()=>{
+   if(!$('mapControlsPanel').hidden) $('toggleMapControls').click();
+   if(!$('fcBody').hidden) $('fcToggle').click();
+   if(!basePanel.hidden) setBasePanelOpen(false);
+ });
  basePanel.addEventListener('change',event=>selectBaseMap(event.target.value));
  basePanel.addEventListener('keydown',event=>{
    if(event.key!=='Escape') return;
