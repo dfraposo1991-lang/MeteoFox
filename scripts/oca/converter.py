@@ -108,17 +108,6 @@ for mask,color in [
 ]:
     rgba[:3,mask]=np.asarray(color)[:,None]
 rgba[3,valid]=np.round(48+192*(1-np.exp(-cot[valid]/6))).astype(np.uint8)
-
-# Thin high clouds need a neutral white tint and enough alpha to stay white
-# over dark basemaps. Fade the correction away as optical thickness increases.
-high=valid&(top_height>=6000)
-tau=cot[high]
-thinness=np.exp(-tau/3)
-warm_white=np.array([255,248,223])[:,None]
-rgba[:3,high]=np.rint(warm_white+(255-warm_white)*thinness).astype(np.uint8)
-base_alpha=48+192*(1-np.exp(-tau/6))
-thin_lift=92*thinness*tau/(tau+.08)
-rgba[3,high]=np.rint(base_alpha+thin_lift).astype(np.uint8)
 image=gdal.GetDriverByName("MEM").Create("",width,height_px,4,gdal.GDT_Byte)
 for i,interpretation in enumerate((gdal.GCI_RedBand,gdal.GCI_GreenBand,gdal.GCI_BlueBand,gdal.GCI_AlphaBand),1):
     band=image.GetRasterBand(i)
