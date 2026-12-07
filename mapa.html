@@ -570,7 +570,7 @@ function initialize(){
  markers=L.layerGroup().addTo(appMap);
  if(window.MeteoFoxSatellite){
   sat=new MeteoFoxSatellite(appMap,$('satTools'));
-  sat.onOcaSelected=()=>selectBaseMap('blueMarble');
+  sat.onOcaSelected=()=>selectBaseMap('worldImagery');
   const metarLabel=document.createElement('label');
   metarLabel.className='mf-layer-check';
   const metarToggle=document.createElement('input');
