@@ -1,14 +1,7 @@
 name: MeteoFox | Radiossondagem observada Lisboa 12Z
 on:
   workflow_dispatch:
-  push:
-    branches: [main]
-    paths:
-      - 'obter_radiossondagem_lisboa.py'
-      - '.github/workflows/meteofox_radiossondagem_lisboa.yml'
-  schedule:
-    - cron: '30 15,19,23 * * *'
-    - cron: '30 6 * * *'
+  # Execuções automáticas suspensas. Reativar os gatilhos quando decidido.
 permissions:
   contents: write
 concurrency:
