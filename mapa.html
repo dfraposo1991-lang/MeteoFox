@@ -192,7 +192,7 @@ backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);font:700 15px Inter,
 }
 </style></head><body>
 <header class="map-header"><a class="map-brand" href="./index.html" title="Voltar à página principal do MeteoFox"><span class="map-brand-icon"><img class="map-brand-logo" src="./MeteoFox_icon_v1_solid.svg" onerror="this.onerror=null;this.src='./meteofox-logo.png'" width="44" height="44" alt=""></span><strong>MeteoFox</strong><span>Mapa meteorológico</span></a><nav class="header-buttons" aria-label="Regiões e ferramentas do mapa">
-<button id="all" type="button">Portugal e Ilhas</button><button id="valencia" type="button">Valência</button><button id="mainland" type="button">Continente</button><button id="islands" type="button">Açores</button><button id="madeira" type="button">Madeira</button><button id="refresh" type="button">↻ Atualizar boletins</button><button id="showLegends" type="button" aria-expanded="false" aria-controls="mapLegends">☰ Legendas METAR e Voo</button>
+<button id="mainland" type="button">Continente</button><button id="islands" type="button">Açores</button><button id="madeira" type="button">Madeira</button><button id="refresh" type="button">↻ Atualizar boletins</button><button id="showLegends" type="button" aria-expanded="false" aria-controls="mapLegends">☰ Legendas METAR e Voo</button>
 </nav></header>
 <main id="mapMain">
 <div id="largeMap" aria-label="Mapa interativo de aeródromos e imagens de satélite"></div>
@@ -584,8 +584,6 @@ function initialize(){
  appMap.on('dragstart zoomstart',()=>{if(!fittingDomain)clearDomain();});
  let fittingDomain=false;
  function fitDomain(bounds){fittingDomain=true;try{selectDomain(bounds);}finally{fittingDomain=false;}}
- $('all').addEventListener('click',()=>fitDomain([[22.5,-49],[50.5,19]]));
- $('valencia').addEventListener('click',()=>{clearDomain();appMap.setView(OBS_AIRPORT_POS.LEVC,9);});
  $('mainland').addEventListener('click',()=>fitDomain([[36.9,-10],[42.2,-6]]));
  $('islands').addEventListener('click',()=>{clearDomain();appMap.setView([37.7,-25.5],7);});
  $('madeira').addEventListener('click',()=>{clearDomain();appMap.setView([32.8,-16.7],9);});

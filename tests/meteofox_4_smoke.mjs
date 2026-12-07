@@ -180,7 +180,7 @@ try{
  if(await page.locator('#toggleMapControls').getAttribute('aria-expanded')==='false') await page.locator('#toggleMapControls').click();
  await page.locator('#satTools button:visible').first().waitFor({state:'visible',timeout:25000});
  await page.waitForFunction(()=>data?.metar?.LEVC?.raw&&data?.taf?.LEVC?.raw,{timeout:20000});
- assert.equal(await page.locator('header #valencia').count(),1,'Atalho Valência no mapa');
+ assert.equal(await page.locator('header #valencia, header #all').count(),0,'Atalhos retirados do mapa principal');
  const reports=await page.evaluate(()=>{
   const find=(lat)=>{let html=null;markers.eachLayer(layer=>{
    if(Math.abs(layer.getLatLng().lat-lat)<.0001){
