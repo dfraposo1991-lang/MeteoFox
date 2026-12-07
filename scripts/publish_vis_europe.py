@@ -88,18 +88,19 @@ def generate(folder,base,visibility=False):
     validate(m,folder)
     return m
 
-def package_visibility(public, base, root):
+def publish_series(target, folder, manifest):
+    target.mkdir(parents=True,exist_ok=True)
+    shutil.copytree(folder/manifest['directory'],target/manifest['directory'],dirs_exist_ok=True)
+    temporary=target/'manifest.json.tmp'
+    temporary.write_text(json.dumps(manifest))
+    temporary.replace(target/'manifest.json')
+
+def package_visibility(public, base, root, manifest):
     target=public/'data/visibility_ecmwf_europe'
     old=root/'visibility-old'
     new=root/'visibility-new'
-    for folder in (old,new):
-        folder.mkdir()
+    new.mkdir()
     choice=old
-    manifest=None
-    try:
-        manifest=previous(old, VISIBILITY_BASE)
-    except Exception as exc:
-        print('Previous ECMWF visibility unavailable:', exc)
     if manifest is None or validate(manifest,old)!=base:
         try:
             manifest=generate(new,base,visibility=True)
@@ -108,9 +109,7 @@ def package_visibility(public, base, root):
             print('New ECMWF visibility unavailable:', exc)
     if manifest is None:
         return
-    target.mkdir(parents=True,exist_ok=True)
-    shutil.copytree(choice/manifest['directory'],target/manifest['directory'],dirs_exist_ok=True)
-    (target/'manifest.json').write_text(json.dumps(manifest))
+    publish_series(target, choice, manifest)
     print('ECMWF visibility packaged:',manifest['run_utc'],len(manifest['frames']))
 
 def forecast_cycle(public):
@@ -129,9 +128,18 @@ def main(public):
     with tempfile.TemporaryDirectory() as tmp:
         root=Path(tmp);old=root/'old';new=root/'new'
         old.mkdir();new.mkdir()
+        visibility=None
+        try:
+            visibility=previous(root/'visibility-old',VISIBILITY_BASE)
+            publish_series(public/'data/visibility_ecmwf_europe',root/'visibility-old',visibility)
+        except Exception as exc:
+            print('Previous ECMWF visibility unavailable:',exc)
         m=None
-        try:m=previous(old)
-        except Exception as e:print('Previous VIS unavailable:',e)
+        try:
+            m=previous(old)
+            publish_series(target,old,m)
+        except Exception as exc:
+            print('Previous VIS unavailable:',exc)
         chosen=old
         if m is None or base>validate(m,old):
             try:
@@ -140,10 +148,8 @@ def main(public):
             except Exception as e:print('New VIS unavailable:',e)
         if m is None:
             print('No complete VIS series; optional product unavailable')
-            return
-        target.mkdir(parents=True,exist_ok=True)
-        shutil.copytree(chosen/m['directory'],target/m['directory'],dirs_exist_ok=True)
-        (target/'manifest.json').write_text(json.dumps(m))
-        print('VIS packaged:',m['run_utc'],len(m['frames']))
-        package_visibility(public, validate(m,chosen), root)
+        else:
+            publish_series(target,chosen,m)
+            print('VIS packaged:',m['run_utc'],len(m['frames']))
+        package_visibility(public, validate(m,chosen) if m else base, root, visibility)
 if __name__=='__main__':main(Path(sys.argv[1]))
