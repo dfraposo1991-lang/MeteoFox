@@ -1019,10 +1019,13 @@ const forecastAreas = [
 ];
 const forecastOutlines = [];
 function outlineForecastAreas(){
- const pane = appMap.getPane('forecastOutlines')||appMap.createPane('forecastOutlines');
- pane.style.zIndex='615';
- pane.style.pointerEvents='none';
- for(const bounds of forecastAreas){
+ const displayedBounds = [...multiLayers.values()].map(layer => layer.bounds || layer.getBounds());
+ for(const area of forecastAreas){
+  const bounds = L.latLngBounds(area);
+  if(!displayedBounds.some(displayed => bounds.equals(displayed)))continue;
+  const pane = appMap.getPane('forecastOutlines')||appMap.createPane('forecastOutlines');
+  pane.style.zIndex='615';
+  pane.style.pointerEvents='none';
   forecastOutlines.push(L.rectangle(bounds,{
    pane:'forecastOutlines',color:'#263b48',weight:1.5,opacity:.65,dashArray:'5 5',fill:false,interactive:false
   }).addTo(appMap));
