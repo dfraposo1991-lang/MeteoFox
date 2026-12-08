@@ -533,6 +533,7 @@ function initialize(){
    }
    return reliefPalette;
  }
+ const reliefTileHeights = new WeakMap();
  const ElevationRelief = L.GridLayer.extend({
    createTile(coords,done){
      const tile = document.createElement('canvas');
@@ -567,6 +568,7 @@ function initialize(){
            for(let channel=0;channel<3;channel++) pixels[p+channel]=palette[color+channel]*shade;
          }
          context.putImageData(frame,0,0);
+         reliefTileHeights.set(tile,heights);
        }catch(error){done(error,tile);return;}
        done(null,tile);
      };
@@ -615,7 +617,7 @@ function initialize(){
    legend.setAttribute('aria-label','Altitude em metros');
    legend.style.cssText='background:#fff;color:#15242b;padding:5px;font:11px/1.3 system-ui,sans-serif';
    const title = L.DomUtil.create('strong','',legend);
-   title.textContent = 'Altitude';
+   title.textContent = 'Altitude · toca no mapa';
    for (const [meters,color] of [[4145,'#fae9e9'],[3042,'#f2afae'],[2090,'#ec8582'],[1297,'#f6b184'],[672,'#f9df80'],[355,'#e3ed75'],[125,'#9eee67'],[0,'#60db70']]) {
      const row = L.DomUtil.create('div','',legend);
      row.style.cssText='background:'+color+';padding:2px 6px;text-align:right';
@@ -624,8 +626,41 @@ function initialize(){
    L.DomEvent.disableClickPropagation(legend);
    return legend;
  };
- baseLayers.elevationRelief.on('add', () => elevationLegend.addTo(appMap));
- baseLayers.elevationRelief.on('remove', () => elevationLegend.remove());
+ const reliefLayer = baseLayers.elevationRelief;
+ const reliefZoom = L.control.zoom({position:'topleft',zoomInTitle:'Aproximar relevo',zoomOutTitle:'Afastar relevo'});
+ const reliefAltitude = L.tooltip({direction:'top',offset:[0,-8]});
+ const visibleReliefTiles = new Map();
+ const reliefTileKey = ({x,y,z}) => z+'/'+x+'/'+y;
+ reliefLayer.on('tileload',({tile,coords}) => visibleReliefTiles.set(reliefTileKey(coords),tile));
+ reliefLayer.on('tileunload',({coords}) => visibleReliefTiles.delete(reliefTileKey(coords)));
+ function showReliefAltitude({latlng}){
+   const zoom = Math.min(reliefLayer.options.maxNativeZoom,Math.round(appMap.getZoom()));
+   const size = reliefLayer.getTileSize().x;
+   const point = appMap.project(latlng,zoom);
+   const coords = {x:Math.floor(point.x/size),y:Math.floor(point.y/size),z:zoom};
+   const tile = visibleReliefTiles.get(reliefTileKey(coords));
+   const heights = reliefTileHeights.get(tile);
+   if(!heights)return;
+   const col = Math.floor(point.x-coords.x*size), row = Math.floor(point.y-coords.y*size);
+   const meters = heights[row*size+col];
+   const content = meters<0?'Abaixo do nível do mar':Math.round(meters).toLocaleString('pt-PT')+' m de altitude';
+   reliefAltitude.setLatLng(latlng).setContent(content).addTo(appMap);
+ }
+ function hideReliefAltitude(){reliefAltitude.remove();}
+ reliefLayer.on('add', () => {
+   elevationLegend.addTo(appMap);
+   reliefZoom.addTo(appMap);
+   appMap.on('click',showReliefAltitude);
+   appMap.on('zoomstart',hideReliefAltitude);
+ });
+ reliefLayer.on('remove', () => {
+   appMap.off('click',showReliefAltitude);
+   appMap.off('zoomstart',hideReliefAltitude);
+   hideReliefAltitude();
+   reliefZoom.remove();
+   elevationLegend.remove();
+   visibleReliefTiles.clear();
+ });
  let baseLayer = baseLayers.worldImagery.addTo(appMap);
  const basePanel = $('mapBasePanel'), baseToggle = $('mapBaseToggle');
  function setBasePanelOpen(open){
