@@ -511,6 +511,70 @@ function initialize(){
    container.addEventListener('dblclick',e=>{if(performance.now()<suppressUntil){e.preventDefault();e.stopImmediatePropagation();}},true);
  })(appMap);
 
+ const reliefColors = [
+   [0,0x60db70],[45,0x79e967],[125,0x9eee67],[228,0xc0ed69],[355,0xe3ed75],
+   [503,0xf5eb80],[672,0xf9df80],[861,0xf9d181],[1069,0xf9c080],[1297,0xf6b184],
+   [1543,0xf3a18a],[1808,0xec9188],[2090,0xec8582],[2390,0xec8d8a],
+   [2707,0xf09f9c],[3042,0xf2afae],[3393,0xf4c2c1],[3761,0xf8d7d6],[4145,0xfae9e9]
+ ];
+ let reliefPalette;
+ function elevationPalette(){
+   if(reliefPalette) return reliefPalette;
+   reliefPalette = new Uint8Array((4145+1)*3);
+   let level = 1;
+   for(let meters=0; meters<=4145; meters++){
+     if(meters>reliefColors[level][0]) level++;
+     const [low,first] = reliefColors[level-1], [high,last] = reliefColors[level];
+     const fraction = (meters-low)/(high-low);
+     for(const [channel,shift] of [16,8,0].entries()){
+       const start = (first>>shift)&255, end = (last>>shift)&255;
+       reliefPalette[meters*3+channel] = Math.round(start+(end-start)*fraction);
+     }
+   }
+   return reliefPalette;
+ }
+ const ElevationRelief = L.GridLayer.extend({
+   createTile(coords,done){
+     const tile = document.createElement('canvas');
+     const size = 256;
+     tile.width = tile.height = size;
+     const context = tile.getContext('2d',{willReadFrequently:true});
+     const image = new Image();
+     image.crossOrigin = 'anonymous';
+     image.onload = () => {
+       try {
+         context.drawImage(image,0,0,size,size);
+         const frame = context.getImageData(0,0,size,size), pixels = frame.data;
+         const heights = new Float32Array(size*size), palette = elevationPalette();
+         const latitude = Math.atan(Math.sinh(Math.PI*(1-2*(coords.y+.5)/2**coords.z)));
+         const metersPerPixel = 40075017*Math.cos(latitude)/(size*2**coords.z);
+         for(let i=0;i<heights.length;i++){
+           const p=i*4;
+           heights[i]=pixels[p]*256+pixels[p+1]+pixels[p+2]/256-32768;
+         }
+         for(let i=0;i<heights.length;i++){
+           const p=i*4, elevation=heights[i];
+           if(elevation<=0){
+             pixels[p]=122; pixels[p+1]=201; pixels[p+2]=225;
+             continue;
+           }
+           const column=i%size, row=Math.floor(i/size);
+           const west=heights[column>0?i-1:i], east=heights[column<size-1?i+1:i];
+           const north=heights[row>0?i-size:i], south=heights[row<size-1?i+size:i];
+           const slope=(Math.max(east,0)-Math.max(west,0)+Math.max(south,0)-Math.max(north,0))/(2*metersPerPixel);
+           const shade=1+Math.max(-.21,Math.min(.17,slope*.32));
+           const color=Math.min(4145,Math.round(elevation))*3;
+           for(let channel=0;channel<3;channel++) pixels[p+channel]=palette[color+channel]*shade;
+         }
+         context.putImageData(frame,0,0);
+       }catch(error){done(error,tile);return;}
+       done(null,tile);
+     };
+     image.onerror = () => done(new Error('Mosaico de relevo indisponível'),tile);
+     image.src = 'https://s3.amazonaws.com/elevation-tiles-prod/terrarium/'+coords.z+'/'+coords.x+'/'+coords.y+'.png';
+     return tile;
+   }
+ });
  const baseLayers = {
    streets: L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:18,attribution:'© OpenStreetMap contributors'}),
    blueMarble: L.tileLayer('https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/BlueMarble_NextGeneration/default/GoogleMapsCompatible_Level8/{z}/{y}/{x}.jpeg',{maxZoom:18,maxNativeZoom:8,attribution:'NASA Earth Observations · NASA GIBS'}),
@@ -519,12 +583,10 @@ function initialize(){
      maxZoom:18,maxNativeZoom:17,
      attribution:'Dados © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> · Elevação <a href="https://top-o-map.com/data-sources.html">Copernicus, Sonny</a> · Estilo © <a href="https://opentopomap.org">OpenTopoMap</a> (<a href="https://creativecommons.org/licenses/by-sa/3.0/">CC BY-SA</a>) · <a href="https://top-o-map.com">Top-O-Map</a> · <a href="https://top-o-map.com/terms">Termos</a> · <a href="https://top-o-map.com/privacy">Privacidade</a>'
    }),
-   elevationRelief: L.imageOverlay(
-     'https://raw.githubusercontent.com/dfraposo1991-lang/MeteoFox/main/relevo-atlantico.webp',
-     [[16.63619187839766,-39.375],[52.482780222078205,22.5]],
-     {pane:'tilePane',interactive:false,alt:'Relevo colorido do Atlântico e sudoeste europeu',
-      attribution:'Elevação © <a href="https://github.com/tilezen/joerd/blob/master/docs/attribution.md">Mapzen / Tilezen e fornecedores de dados</a>'}
-   ),
+   elevationRelief: new ElevationRelief({
+     maxZoom:18,maxNativeZoom:15,
+     attribution:'Elevação © <a href="https://github.com/tilezen/joerd/blob/master/docs/attribution.md">Mapzen / Tilezen e fornecedores de dados</a>'
+   }),
    naturalEarth: L.imageOverlay(
      'https://raw.githubusercontent.com/dfraposo1991-lang/MeteoFox/main/natural-earth-ii.webp',
      [[-85.0511287798066,-180],[85.0511287798066,180]],
