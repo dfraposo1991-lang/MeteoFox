@@ -207,7 +207,8 @@ backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);font:700 15px Inter,
 #mfMobileTimeSteps button::before{content:"";width:9px;height:13px;background:currentColor;clip-path:polygon(0 0,38% 0,100% 50%,38% 100%,0 100%,62% 50%)}
 #mfMobileTimeBack::before{transform:scaleX(-1)}
 #mfMobileTimeSteps[data-dragging] button{outline:2px solid #07518b;outline-offset:2px}
-</style></head><body>
+</style><style>.mf-aviation-hover-popup,.mf-aviation-hover-popup *{pointer-events:none!important}</style>
+</head><body>
 <header class="map-header"><a class="map-brand" href="./index.html" title="Voltar à página principal do MeteoFox"><span class="map-brand-icon"><img class="map-brand-logo" src="./MeteoFox_icon_v1_solid.svg" onerror="this.onerror=null;this.src='./meteofox-logo.png'" width="44" height="44" alt=""></span><strong>MeteoFox</strong><span>Mapa meteorológico</span></a><nav class="header-buttons" aria-label="Regiões e ferramentas do mapa">
 <button id="mainland" type="button">Continente</button><button id="islands" type="button">Açores</button><button id="madeira" type="button">Madeira</button><button id="showLegends" type="button" aria-expanded="false" aria-controls="mapLegends">Legendas</button>
 </nav></header>
@@ -403,6 +404,30 @@ function russianReportBlock(kind,item){
  return '<section lang="ru"><h4>'+safe(kind)+' · '+safe(aviationDateUTC(item.utc))+
   '</h4><p class="ru-decoded-report">'+safe(decoded)+'</p></section>';
 }
+const aviationHoverEnabled = matchMedia('(any-hover: hover) and (any-pointer: fine)');
+let aviationHoverPopup, aviationHoverMarker;
+function closeAviationHover(){
+ if(aviationHoverPopup)aviationHoverPopup.remove();
+ aviationHoverMarker=null;
+}
+function bindAviationHover(marker){
+ marker.on('mouseover',event=>{
+  const pointer = event.originalEvent;
+  if(!aviationHoverEnabled.matches||pointer?.pointerType==='touch'||pointer?.sourceCapabilities?.firesTouchEvents)return;
+  if(markers.getLayers().some(layer=>layer.isPopupOpen()))return;
+  closeAviationHover();
+  marker.closeTooltip();
+  aviationHoverMarker=marker;
+  const popup=marker.getPopup();
+  aviationHoverPopup ||= L.popup({
+   maxWidth:popup.options.maxWidth,className:'mf-aviation-hover-popup',autoPan:false,
+   autoClose:false,closeButton:false,closeOnClick:false,closeOnEscapeKey:false
+  });
+  aviationHoverPopup.setLatLng(marker.getLatLng()).setContent(popup.getContent()(marker)).addTo(appMap);
+ });
+ marker.on('mouseout remove',()=>{if(aviationHoverMarker===marker)closeAviationHover();});
+ marker.on('click',closeAviationHover);
+}
 function paintMarkers(){
  const opened=markers.getLayers().find(layer=>layer.isPopupOpen())?.aviationId;
  markers.clearLayers();let n=0;
@@ -426,6 +451,7 @@ function paintMarkers(){
      reportBlock('METAR',m)+(data?.metar_nil?.[a.id]&&data.metar_nil[a.id].utc>m?.utc?'<p style="color:#b45309">NIL recebido: '+safe(aviationDateUTC(data.metar_nil[a.id].utc))+' · último METAR válido preservado</p>':'')+(s?.raw?reportBlock('SPECI',s):'')+reportBlock(/\bAMD\b/.test(t?.raw||'')?'TAF AMD':'TAF',t)+
      (!m?.raw&&!t?.raw?'<p>Sem boletins disponíveis.</p>':'')+'</div>';
   },{maxWidth:960});
+  bindAviationHover(marker);
   marker.aviationId=a.id;
   if(opened===a.id){
    marker.getPopup().options.autoPan=false;
