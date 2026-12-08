@@ -623,16 +623,6 @@ function initialize(){
      row.style.cssText='background:'+color+';padding:2px 6px;text-align:right';
      row.textContent=meters+' m';
    }
-   const zoomButtons = L.DomUtil.create('div','',legend);
-   zoomButtons.style.cssText='display:flex;gap:4px;margin-top:4px';
-   for(const [text,label,delta] of [['+','Aproximar relevo',1],['−','Afastar relevo',-1]]){
-     const button = L.DomUtil.create('button','',zoomButtons);
-     button.type = 'button';
-     button.textContent = text;
-     button.setAttribute('aria-label',label);
-     button.style.cssText='flex:1;min-height:32px;cursor:pointer;font-size:16px';
-     L.DomEvent.on(button,'click',() => appMap.setZoom(appMap.getZoom()+delta));
-   }
    L.DomEvent.disableClickPropagation(legend);
    return legend;
  };
