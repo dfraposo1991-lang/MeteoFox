@@ -224,6 +224,8 @@ backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);font:700 15px Inter,
   <label class="mf-layer-check"><input type="checkbox" name="mapBase" value="blueMarble">NASA Blue Marble</label>
   <label class="mf-layer-check"><input type="checkbox" name="mapBase" value="worldImagery" checked>Esri World Imagery</label>
   <label class="mf-layer-check"><input type="checkbox" name="mapBase" value="naturalEarth">Natural Earth II</label>
+  <label class="mf-layer-check"><input type="checkbox" name="mapBase" value="topographic">Topográfico</label>
+  <a href="https://pt-pt.topographic-map.com/map-6nmzs/Portugal/?center=38.62116%2C-8.88794&amp;zoom=8" target="_blank" rel="noopener noreferrer">Mapa de relevo original</a>
  </div></div>
 <div class="map-visually-hidden" aria-live="polite"><span id="count">A carregar mapa…</span><span id="source">METAR/SPECI OGIMET · TAF NOAA, recolhidos pelo MeteoFox</span></div>
 <aside id="mapLegends" class="map-legends-panel" hidden aria-label="Tabelas de cores METAR e categorias de voo">
@@ -512,12 +514,31 @@ function initialize(){
    streets: L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:18,attribution:'© OpenStreetMap contributors'}),
    blueMarble: L.tileLayer('https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/BlueMarble_NextGeneration/default/GoogleMapsCompatible_Level8/{z}/{y}/{x}.jpeg',{maxZoom:18,maxNativeZoom:8,attribution:'NASA Earth Observations · NASA GIBS'}),
    worldImagery: L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxZoom:18,attribution:'© Esri, Maxar, Earthstar Geographics, and the GIS User Community'}),
+   topographic: L.tileLayer('https://tile.top-o-map.com/{z}/{x}/{y}.png',{
+     maxZoom:18,maxNativeZoom:17,
+     attribution:'Dados © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> · Elevação <a href="https://top-o-map.com/data-sources.html">Copernicus, Sonny</a> · Estilo © <a href="https://opentopomap.org">OpenTopoMap</a> (<a href="https://creativecommons.org/licenses/by-sa/3.0/">CC BY-SA</a>) · <a href="https://top-o-map.com">Top-O-Map</a> · <a href="https://top-o-map.com/terms">Termos</a> · <a href="https://top-o-map.com/privacy">Privacidade</a>'
+   }),
    naturalEarth: L.imageOverlay(
      'https://raw.githubusercontent.com/dfraposo1991-lang/MeteoFox/main/natural-earth-ii.webp',
      [[-85.0511287798066,-180],[85.0511287798066,180]],
      {pane:'tilePane',interactive:false,attribution:'Natural Earth II · Natural Earth',alt:'Mapa físico mundial Natural Earth II'}
    )
  };
+ const topographicLogo = L.control({position:'bottomleft'});
+ topographicLogo.onAdd = () => {
+   const link = L.DomUtil.create('a');
+   link.href = 'https://top-o-map.com';
+   link.target = '_blank';
+   link.rel = 'noopener noreferrer';
+   const logo = L.DomUtil.create('img', '', link);
+   logo.src = 'https://top-o-map.com/top-o-map.png';
+   logo.alt = 'Top-O-Map';
+   logo.width = 100;
+   L.DomEvent.disableClickPropagation(link);
+   return link;
+ };
+ baseLayers.topographic.on('add', () => topographicLogo.addTo(appMap));
+ baseLayers.topographic.on('remove', () => topographicLogo.remove());
  let baseLayer = baseLayers.worldImagery.addTo(appMap);
  const basePanel = $('mapBasePanel'), baseToggle = $('mapBaseToggle');
  function setBasePanelOpen(open){
