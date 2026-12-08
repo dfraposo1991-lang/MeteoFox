@@ -224,7 +224,7 @@ try{
  }
  if(enabled('mapa')){
  await page.goto('http://127.0.0.1:8765/',{waitUntil:'domcontentloaded',timeout:45000});
- await page.waitForURL('**/mapa.html');
+ await page.waitForURL(url=>url.pathname.endsWith('/mapa.html'));
  const initialSatelliteToggle=page.locator('#toggleMapControls');
  assert.equal(await initialSatelliteToggle.getAttribute('aria-expanded'),'false');
  assert.equal(await page.locator('#mapControlsPanel').isHidden(),true);
