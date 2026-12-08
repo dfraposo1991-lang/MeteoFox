@@ -610,12 +610,67 @@ function initialize(){
  };
  baseLayers.topographic.on('add', () => topographicLogo.addTo(appMap));
  baseLayers.topographic.on('remove', () => topographicLogo.remove());
+ const reliefLegendStorageKey = 'meteofox.relief.legend.v1';
+ let reliefLegendPosition = null;
+ try{
+   const saved = JSON.parse(localStorage.getItem(reliefLegendStorageKey));
+   if(Array.isArray(saved)&&saved.length===2&&saved.every(value=>Number.isFinite(value)&&value>=0&&value<=1))reliefLegendPosition=saved;
+ }catch{}
  const elevationLegend = L.control({position:'bottomright'});
+ function reliefLegendBounds(legend){
+   const container = appMap.getContainer();
+   return {rect:container.getBoundingClientRect(),
+     x:Math.max(0,container.clientWidth-legend.offsetWidth-16),
+     y:Math.max(0,container.clientHeight-legend.offsetHeight-16)};
+ }
+ function restoreReliefLegendPosition(){
+   const legend = elevationLegend.getContainer();
+   if(!reliefLegendPosition||!legend)return;
+   const {x,y} = reliefLegendBounds(legend);
+   Object.assign(legend.style,{left:(8+x*reliefLegendPosition[0])+'px',top:(8+y*reliefLegendPosition[1])+'px',right:'auto',bottom:'auto'});
+ }
+ function enableReliefLegendDrag(legend){
+   let gesture;
+   legend.addEventListener('pointerdown',event=>{
+     if(!event.isPrimary||event.button!==0||gesture)return;
+     const rect = legend.getBoundingClientRect();
+     gesture={id:event.pointerId,x:event.clientX,y:event.clientY,offsetX:event.clientX-rect.left,offsetY:event.clientY-rect.top,dragging:false};
+     legend.setPointerCapture(event.pointerId);
+     gesture.timer=setTimeout(()=>{
+       gesture.dragging=true;
+       legend.style.cursor='grabbing';
+       navigator.vibrate?.(25);
+     },500);
+   });
+   legend.addEventListener('pointermove',event=>{
+     if(!gesture||gesture.id!==event.pointerId)return;
+     if(!gesture.dragging){
+       if(Math.hypot(event.clientX-gesture.x,event.clientY-gesture.y)>9)clearTimeout(gesture.timer);
+       return;
+     }
+     const {rect,x,y}=reliefLegendBounds(legend);
+     const left=Math.max(0,Math.min(x,event.clientX-rect.left-gesture.offsetX-8));
+     const top=Math.max(0,Math.min(y,event.clientY-rect.top-gesture.offsetY-8));
+     reliefLegendPosition=[x?left/x:0,y?top/y:0];
+     restoreReliefLegendPosition();
+   });
+   function endGesture(event){
+     if(!gesture||gesture.id!==event.pointerId)return;
+     clearTimeout(gesture.timer);
+     if(gesture.dragging&&reliefLegendPosition){
+       try{localStorage.setItem(reliefLegendStorageKey,JSON.stringify(reliefLegendPosition));}catch{}
+     }
+     gesture=null;
+     legend.style.cursor='grab';
+   }
+   for(const event of ['pointerup','pointercancel','lostpointercapture'])legend.addEventListener(event,endGesture);
+   legend.addEventListener('contextmenu',event=>event.preventDefault());
+ }
  elevationLegend.onAdd = () => {
-   const legend = L.DomUtil.create('div','leaflet-bar');
+   const legend = L.DomUtil.create('div','leaflet-bar leaflet-control');
    legend.setAttribute('role','group');
    legend.setAttribute('aria-label','Altitude em metros');
-   legend.style.cssText='background:#fff;color:#15242b;padding:5px;margin-bottom:85px;font:11px/1.3 system-ui,sans-serif';
+   legend.style.cssText='position:absolute;right:10px;bottom:110px;z-index:800;background:#fff;color:#15242b;padding:5px;cursor:grab;touch-action:none;user-select:none;-webkit-touch-callout:none;font:11px/1.3 system-ui,sans-serif';
    const title = L.DomUtil.create('strong','',legend);
    title.textContent = 'Altitude · toca no mapa';
    for (const [meters,color] of [[4145,'#fae9e9'],[3042,'#f2afae'],[2090,'#ec8582'],[1297,'#f6b184'],[672,'#f9df80'],[355,'#e3ed75'],[125,'#9eee67'],[0,'#60db70']]) {
@@ -624,6 +679,7 @@ function initialize(){
      row.textContent=meters+' m';
    }
    L.DomEvent.disableClickPropagation(legend);
+   enableReliefLegendDrag(legend);
    return legend;
  };
  const reliefLayer = baseLayers.elevationRelief;
@@ -648,6 +704,9 @@ function initialize(){
  function hideReliefAltitude(){reliefAltitude.remove();}
  reliefLayer.on('add', () => {
    elevationLegend.addTo(appMap);
+   appMap.getContainer().append(elevationLegend.getContainer());
+   restoreReliefLegendPosition();
+   appMap.on('resize',restoreReliefLegendPosition);
    appMap.on('click',showReliefAltitude);
    appMap.on('zoomstart',hideReliefAltitude);
  });
@@ -655,6 +714,7 @@ function initialize(){
    appMap.off('click',showReliefAltitude);
    appMap.off('zoomstart',hideReliefAltitude);
    hideReliefAltitude();
+   appMap.off('resize',restoreReliefLegendPosition);
    elevationLegend.remove();
    visibleReliefTiles.clear();
  });
