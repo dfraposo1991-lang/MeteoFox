@@ -209,6 +209,8 @@ jobs:
     steps:
       - name: Obter interface MeteoFox aprovada
         uses: actions/checkout@v4
+        with:
+          ref: main
 
       - name: Recuperar apenas cartas produzidas e validadas
         uses: actions/download-artifact@v4
