@@ -246,11 +246,10 @@ backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);font:700 15px Inter,
 </tbody></table></section></div><p class="metar-caveat">Categoria determinada pela condição mais restritiva de visibilidade e teto. SM = milha terrestre. Classificação indicativa baseada no METAR disponível; não substitui informação aeronáutica oficial.</p>
 
 </aside>
-</main><script src="./meteofox_aviation_snapshot.js"></script>
-<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script><script src="./meteofox_popup_layout.js?v=20261205-aviation-nowrap"></script><script src="./meteofox_fog_mask.js"></script><script src="./meteofox_satelite.js?v=20261206-cloud-type-modified"></script><script src="./meteofox_ru_aviation.js"></script><script src="./meteofox_warning_aviation.js?v=1"></script><script>
+</main><script src="./meteofox_aviation_snapshot.js?v=20261208"></script>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script><script src="./meteofox_popup_layout.js?v=20261205-aviation-nowrap"></script><script src="./meteofox_fog_mask.js"></script><script src="./meteofox_satelite.js?v=20261206-cloud-type-modified"></script><script src="./meteofox_ru_aviation.js"></script><script src="./meteofox_warning_aviation.js?v=20261208"></script><script>
 const $=id=>document.getElementById(id);
 let airportRenderer=null;
-const DATA_URL='https://raw.githubusercontent.com/dfraposo1991-lang/MeteoFox/main/data/aviation.json';
 const VALENCIA_DATA_URL='https://raw.githubusercontent.com/dfraposo1991-lang/MeteoFox/main/data/aviation_valencia.json';
 function safe(t){return String(t??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
 function aviationDateUTC(value){if(!value)return 'Hora não indicada';const d=new Date(value);return Number.isNaN(d.getTime())?String(value):d.toLocaleString('pt-PT',{timeZone:'UTC',day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'})+' UTC';}
@@ -445,12 +444,7 @@ async function refresh(){
  lastAviationRefresh=Date.now();
  $('count').textContent='A atualizar METAR e TAF…';
  try{
-  let v;
-  try{v=await window.fetchMeteoFoxAviationSnapshot();}catch{
-   const r=await fetch(DATA_URL+'?t='+Date.now(),{cache:'no-store'});
-   if(!r.ok)throw Error('HTTP '+r.status);
-   v=await r.json();if(!v.metar||!v.taf)throw Error('Formato de aviação inválido');
-  }
+  const v=await window.fetchMeteoFoxAviationSnapshot();
   // A recolha espanhola é independente: falhas LEVC não escondem Portugal.
   let valencia=null;
   try{const response=await fetch(VALENCIA_DATA_URL+'?t='+Date.now(),{cache:'no-store'});

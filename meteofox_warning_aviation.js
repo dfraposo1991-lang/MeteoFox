@@ -21,7 +21,7 @@ function select(d,id,r,now){
  return out;
 }
 let cache=null, fetched=0,pending=null;
-async function load(){if(cache&&Date.now()-fetched<30000)return cache;if(!pending)pending=fetch('./data/aviation.json?t='+Date.now(),{cache:'no-store'}).then(r=>{if(!r.ok)throw Error('HTTP '+r.status);return r.json();}).then(d=>{cache=d;fetched=Date.now();return d;}).finally(()=>pending=null);return pending;}
+async function load(){if(cache&&Date.now()-fetched<30000)return cache;if(!pending)pending=window.fetchMeteoFoxAviationSnapshot().then(d=>{cache=d;fetched=Date.now();return d;}).finally(()=>pending=null);return pending;}
 function attach(body,unit,r){
  const id=units[unit];if(!id)return;
  const host=document.createElement('mf-warning-aviation');host.style.display='block';body.append(host);

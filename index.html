@@ -347,7 +347,7 @@ th{color:#536f84}th,td{border-bottom-color:#e2ebf2}
 body.skew-dialog-open{overflow:hidden}
 @media(max-width:620px){.skew-modal-head h2{font-size:14px}.skew-modal{height:98dvh}}
 </style>
-<script src="./meteofox_aviation_snapshot.js?v=cloudflare-direct"></script>
+<script src="./meteofox_aviation_snapshot.js?v=20261208"></script>
 <script src="./meteofox_meteograma.js"></script>
 <script>
 (function(){
@@ -563,7 +563,8 @@ const AVIATION_AIRPORTS=[
  {id:'LPCR',name:'Corvo',region:'acores'},
  {id:'LPAZ',name:'Santa Maria',region:'acores'}
 ];
-let aviationData=null,aviationLoading=null;
+let aviationData=null,aviationLoading=null,aviationLoadedAt=0;
+const aviationRefreshInterval=5*60*1000;
 let worldAviation=null,worldLoading=null;
 const WORLD_AVIATION_URL='https://raw.githubusercontent.com/dfraposo1991-lang/MeteoFox/main/data/aviation_world.json.gz';
 async function loadWorldAviation(){
@@ -697,14 +698,15 @@ function aviationRender(){
 }
 async function loadAerodromes(force=false){
  if($('airportRegion').value==='mundo'){if(force)worldAviation=null;requestWorldAviation();return;}
- if(aviationData&&!force){aviationRender();return;}
- if(aviationLoading&&!force)return aviationLoading;
+ if(aviationLoading)return aviationLoading;
+ if(aviationData&&!force&&Date.now()-aviationLoadedAt<aviationRefreshInterval){aviationRender();return;}
  $('aviationStatus').textContent='A consultar…';
  aviationRender();
  aviationLoading=(async()=>{
    try{
      const d=await fetchMeteoFoxData('aviation');
      aviationData=d;
+     aviationLoadedAt=Date.now();
      renderAviationMap();
      $('aviationStatus').textContent=mfCheckSummary(d);
      aviationRender();
@@ -719,6 +721,11 @@ async function loadAerodromes(force=false){
 $('airportSearch').addEventListener('input',()=>{aviationRender();requestWorldAviation();renderAviationMap();});
 $('airportRegion').addEventListener('change',()=>{aviationRender();requestWorldAviation();renderAviationMap();});
 $('refreshAviation').addEventListener('click',()=>loadAerodromes(true));
+function refreshVisibleAerodromes(){
+ if(!document.hidden&&$('aerodromes').classList.contains('active')&&$('airportRegion').value!=='mundo')loadAerodromes();
+}
+setInterval(refreshVisibleAerodromes,aviationRefreshInterval);
+document.addEventListener('visibilitychange',refreshVisibleAerodromes);
 $('airportReports').addEventListener('click',async(event)=>{
  const button=event.target.closest('[data-copy-kind]');
  if(!button)return;

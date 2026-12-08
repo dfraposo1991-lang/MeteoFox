@@ -10,7 +10,7 @@ REQUIRED = (
     "index.html", "mapa.html", "space-weather.html", "laboratorio.html",
     "meteofox-logo.png", "MeteoFox_icon_v1_solid.svg",
     "meteofox-favicon-32.png", "meteofox_satelite.js",
-    "meteofox_fog_mask.js", "meteofox_ru_aviation.js",
+    "meteofox_fog_mask.js", "meteofox_aviation_snapshot.js", "meteofox_warning_aviation.js", "meteofox_ru_aviation.js",
     "meteofox_meteograma.js", "meteofox_meteograma.css",
     "meteofox_keyboard.js", "fox_verified.js", "fox_verified.css",
     "meteofox_conveccao.js", "meteofox_analysis.js", "fox-verified-skewt.html",

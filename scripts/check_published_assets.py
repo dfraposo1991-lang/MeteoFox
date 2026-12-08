@@ -9,7 +9,7 @@ BASE = "https://dfraposo1991-lang.github.io/MeteoFox/"
 FILES = (
     "index.html", "mapa.html", "meteofox-logo.png",
     "MeteoFox_icon_v1_solid.svg", "meteofox-favicon-32.png",
-    "meteofox_satelite.js", "meteofox_fog_mask.js",
+    "meteofox_satelite.js", "meteofox_fog_mask.js", "meteofox_aviation_snapshot.js", "meteofox_warning_aviation.js",
     "laboratorio.html", "meteofox_analysis.js",
 )
 def check(name):
