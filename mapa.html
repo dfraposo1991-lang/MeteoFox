@@ -179,8 +179,8 @@ backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);font:700 15px Inter,
  #forecastPanel,#forecastPanel.is-collapsed{left:calc(94px + var(--mf-safe-left,0px))}
 }
 </style><style>
-#mapBaseToggle{pointer-events:auto;flex:none}
-@media (max-width:850px), (pointer:coarse) and (hover:none){#mapBaseToggle{width:32px;height:32px}}
+#mapBaseToggle{pointer-events:auto;flex:none;width:auto;padding:0 7px;font-size:12px}
+@media (max-width:850px), (pointer:coarse) and (hover:none){#mapBaseToggle{height:32px}}
 </style><style>
 #mfUnifiedPlay,.mf-unified-step{display:none}
 @media (min-width:851px) and (hover:hover) and (pointer:fine){
@@ -218,7 +218,7 @@ backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);font:700 15px Inter,
 <button id="mapMiniBack" type="button" aria-label="Imagem anterior" title="Imagem anterior" disabled>◀</button>
 <button id="mapMiniForward" type="button" aria-label="Imagem seguinte" title="Imagem seguinte" disabled>▶</button>
 </div>
-<section id="forecastPanel" class="is-collapsed" aria-label="Produtos de previsão"><button type="button" class="fc-mobile-nav" id="fcMobileBack" aria-label="Prazo anterior">‹</button><button id="fcToggle" aria-expanded="false" aria-controls="fcBody">+ Produtos</button><button id="warningToggle" type="button" aria-pressed="false">+ Avisos</button><button id="mapBaseToggle" type="button" aria-expanded="false" aria-controls="mapBasePanel" aria-label="Mostrar fundos do mapa" title="Mostrar fundos do mapa">+</button>
+<section id="forecastPanel" class="is-collapsed" aria-label="Produtos de previsão"><button type="button" class="fc-mobile-nav" id="fcMobileBack" aria-label="Prazo anterior">‹</button><button id="fcToggle" aria-expanded="false" aria-controls="fcBody">+ Produtos</button><button id="warningToggle" type="button" aria-pressed="false">+ Avisos</button><button id="mapBaseToggle" type="button" aria-expanded="false" aria-controls="mapBasePanel" aria-label="Mostrar fundos do mapa" title="Mostrar fundos do mapa">Mapas</button>
 <button type="button" class="fc-mobile-nav" id="fcMobileNext" aria-label="Prazo seguinte">›</button><div id="mfForecastCompact" class="mf-compact-time" hidden></div><div id="fcBody" hidden><div class="fc-row"><label class="mf-layer-check"><input type="checkbox" id="fcRain">Precipitação</label><label class="mf-layer-check"><input type="checkbox" id="fcGust">Rajadas + vento</label><label class="mf-layer-check"><input type="checkbox" id="fcTheta">Theta-E 850 hPa</label><label class="mf-layer-check"><input type="checkbox" data-fc-product="vis_sim">Satélite simulado</label><label class="mf-layer-check"><input type="checkbox" data-fc-product="visibility_ecmwf">Visibilidade</label><label class="mf-layer-check"><input type="checkbox" data-fc-product="ceiling">Ceiling</label><label class="mf-layer-check"><input type="checkbox" data-fc-product="tcucb">TCU/CB</label><label class="mf-layer-check"><input type="checkbox" data-fc-product="lightning">Lightning</label><label class="mf-layer-check"><input type="checkbox" data-fc-product="cloud_rgb">Nebulosidade RGB</label><button id="fcBack">◀</button><input id="fcTime" type="range" min="0" max="15" value="0" aria-label="Prazo de previsão"><button id="fcNext">▶</button><span id="fcValid"></span></div><div class="fc-row"><button id="fcPlay">▶ Animar</button><span id="fcStatus" role="status"></span></div><div id="fcLegend" class="fc-row"></div></div></section><div id="mfUnifiedTime" hidden><div><select id="mfUnifiedSource" aria-label="Fonte temporal"><option value="satellite">Satélite / radar</option><option value="forecast">Previsão / avisos</option></select><button id="mfUnifiedPlay" type="button" aria-label="Animar" title="Animar" hidden disabled></button><button id="mfUnifiedBack" class="mf-unified-step" type="button" aria-label="Passo anterior" title="Passo anterior" hidden disabled></button><button id="mfUnifiedNext" class="mf-unified-step" type="button" aria-label="Passo seguinte" title="Passo seguinte" hidden disabled></button><span id="mfUnifiedRun"></span><span id="mfUnifiedStamp">—</span></div><input id="mfUnifiedSlider" type="range" min="0" max="0" value="0" aria-label="Cursor temporal UTC" disabled></div><div id="mfMobileTimeSteps" role="group" aria-label="Navegação temporal. Mantém premido para mover" hidden><button id="mfMobileTimeBack" type="button" aria-label="Passo anterior"></button><button id="mfMobileTimeNext" type="button" aria-label="Passo seguinte"></button></div><div class="map-overlays" id="mapControlsPanel" hidden><div id="satTools" aria-label="Controlos Meteosat e radar"></div></div> <div id="mapBasePanel" class="map-overlays" role="group" aria-label="Fundo do mapa" hidden><div id="mapBaseOptions">
   <label class="mf-layer-check"><input type="checkbox" name="mapBase" value="streets">Streets</label>
   <label class="mf-layer-check"><input type="checkbox" name="mapBase" value="blueMarble">NASA Blue Marble</label>
@@ -615,7 +615,7 @@ function initialize(){
    const legend = L.DomUtil.create('div','leaflet-bar');
    legend.setAttribute('role','group');
    legend.setAttribute('aria-label','Altitude em metros');
-   legend.style.cssText='background:#fff;color:#15242b;padding:5px;font:11px/1.3 system-ui,sans-serif';
+   legend.style.cssText='background:#fff;color:#15242b;padding:5px;margin-bottom:85px;font:11px/1.3 system-ui,sans-serif';
    const title = L.DomUtil.create('strong','',legend);
    title.textContent = 'Altitude · toca no mapa';
    for (const [meters,color] of [[4145,'#fae9e9'],[3042,'#f2afae'],[2090,'#ec8582'],[1297,'#f6b184'],[672,'#f9df80'],[355,'#e3ed75'],[125,'#9eee67'],[0,'#60db70']]) {
@@ -623,11 +623,20 @@ function initialize(){
      row.style.cssText='background:'+color+';padding:2px 6px;text-align:right';
      row.textContent=meters+' m';
    }
+   const zoomButtons = L.DomUtil.create('div','',legend);
+   zoomButtons.style.cssText='display:flex;gap:4px;margin-top:4px';
+   for(const [text,label,delta] of [['+','Aproximar relevo',1],['−','Afastar relevo',-1]]){
+     const button = L.DomUtil.create('button','',zoomButtons);
+     button.type = 'button';
+     button.textContent = text;
+     button.setAttribute('aria-label',label);
+     button.style.cssText='flex:1;min-height:32px;cursor:pointer;font-size:16px';
+     L.DomEvent.on(button,'click',() => appMap.setZoom(appMap.getZoom()+delta));
+   }
    L.DomEvent.disableClickPropagation(legend);
    return legend;
  };
  const reliefLayer = baseLayers.elevationRelief;
- const reliefZoom = L.control.zoom({position:'topleft',zoomInTitle:'Aproximar relevo',zoomOutTitle:'Afastar relevo'});
  const reliefAltitude = L.tooltip({direction:'top',offset:[0,-8]});
  const visibleReliefTiles = new Map();
  const reliefTileKey = ({x,y,z}) => z+'/'+x+'/'+y;
@@ -649,7 +658,6 @@ function initialize(){
  function hideReliefAltitude(){reliefAltitude.remove();}
  reliefLayer.on('add', () => {
    elevationLegend.addTo(appMap);
-   reliefZoom.addTo(appMap);
    appMap.on('click',showReliefAltitude);
    appMap.on('zoomstart',hideReliefAltitude);
  });
@@ -657,7 +665,6 @@ function initialize(){
    appMap.off('click',showReliefAltitude);
    appMap.off('zoomstart',hideReliefAltitude);
    hideReliefAltitude();
-   reliefZoom.remove();
    elevationLegend.remove();
    visibleReliefTiles.clear();
  });
@@ -666,7 +673,6 @@ function initialize(){
  function setBasePanelOpen(open){
    basePanel.hidden = !open;
    baseToggle.setAttribute('aria-expanded',String(open));
-   baseToggle.textContent = open ? '−' : '+';
    baseToggle.title = open ? 'Recolher fundos do mapa' : 'Mostrar fundos do mapa';
    baseToggle.setAttribute('aria-label',baseToggle.title);
  }
