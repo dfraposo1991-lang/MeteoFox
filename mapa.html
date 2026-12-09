@@ -210,11 +210,13 @@ backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);font:700 15px Inter,
 </style><style>.mf-aviation-hover-popup,.mf-aviation-hover-popup *{pointer-events:none!important}</style>
 <style>
 #animateWind{pointer-events:auto;white-space:nowrap;flex:none}
-.mf-wind-animated svg[data-wind-flow]{animation:mf-wind-flow var(--wind-duration) linear var(--wind-delay) infinite}
+.mf-wind-barb-symbol{opacity:var(--wind-barb-opacity,1)}
+.mf-wind-trail{display:none}
+.mf-wind-animated .mf-wind-trail{display:inline;animation:mf-wind-flow var(--wind-duration) linear var(--wind-delay) infinite}
 @keyframes mf-wind-flow{
- 0%{transform:translate(0,0);opacity:1}
- 75%{opacity:1}
- 100%{transform:translate(var(--wind-x),var(--wind-y));opacity:.15}
+ 0%{transform:translate(0,0);opacity:0}
+ 18%,72%{opacity:.9}
+ 100%{transform:translate(var(--wind-x),var(--wind-y));opacity:0}
 }
 </style>
 </head><body>
@@ -994,9 +996,19 @@ function setWindAnimation(active){
  windAnimationButton.textContent=active?'Parar vento':'Animar vento';
  appMap.getPane('forecastBarbs')?.classList.toggle('mf-wind-animated',active);
 }
-function drawBarbs(f,local=null){const pane=appMap.getPane('forecastBarbs')||appMap.createPane('forecastBarbs');pane.classList.toggle('mf-wind-animated',windAnimationActive);pane.style.zIndex='620';pane.style.pointerEvents='none';pane.style.opacity=String(selectedProducts.has('gust')?(forecastOpacity.get('gust')??1):1);barbs=L.layerGroup().addTo(appMap);const occupied=[];const inside=(lat,lon)=>local&&lat>=local.y[0]&&lat<=local.y.at(-1)&&lon>=local.x[0]&&lon<=local.x.at(-1);for(const field of [local,f].filter(Boolean)){const x=field.x,y=field.y;const spacing=Math.max(1,Math.ceil(52/Math.max(1,Math.abs(appMap.latLngToContainerPoint([y[0],x[1]]).x-appMap.latLngToContainerPoint([y[0],x[0]]).x))));const bounds=appMap.getBounds().pad(.1);const first=(a,min)=>{const i=a.findIndex(v=>v>=min);return i<0?a.length:Math.ceil(i/spacing)*spacing;};for(let j=first(y,bounds.getSouth());j<y.length&&y[j]<=bounds.getNorth();j+=spacing)for(let i=first(x,bounds.getWest());i<x.length&&x[i]<=bounds.getEast();i+=spacing){if(field===f&&inside(y[j],x[i]))continue;const u=field.u?.[j]?.[i],v=field.v?.[j]?.[i];if(!Number.isFinite(u)||!Number.isFinite(v))continue;const pt=appMap.latLngToContainerPoint([y[j],x[i]]);if(occupied.some(q=>q.distanceTo(pt)<40))continue;occupied.push(pt);const speed=Math.hypot(u,v);let k=Math.round(speed*1.9438444924406/5)*5;const angle=Math.atan2(-u,v)*180/Math.PI;const calm=k===0;let paths=calm?'<circle cx="0" cy="0" r="3" fill="none"/>':'<path d="M0 0V-25"/>';let p=-25;while(k>=50){paths+='<path d="M0 '+p+' L10 '+(p+4)+' L0 '+(p+8)+' Z" fill="#172B3D"/>';p+=8;k-=50;}while(k>=10){paths+='<path d="M0 '+p+' l10 -4"/>';p+=4;k-=10;}if(k===5){if(p===-25)p+=4;paths+='<path d="M0 '+p+' l5 -2"/>';}const duration=Math.max(.65,2.4-speed*.085);
-const flow=calm?'':' data-wind-flow style="--wind-x:'+(u/speed*22).toFixed(2)+'px;--wind-y:'+(-v/speed*22).toFixed(2)+'px;--wind-duration:'+duration+'s;--wind-delay:'+(-duration*((i*17+j*31)%23)/23)+'s"';
-const svg='<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="-32 -32 64 64"'+flow+'><g transform="rotate('+angle+')"  stroke="#172B3D" stroke-width="1.6" fill="none" stroke-linecap="round">'+paths+'</g></svg>';L.marker([y[j],x[i]],{pane:'forecastBarbs',interactive:false,keyboard:false,icon:L.divIcon({className:'mf-wind-barb',html:svg,iconSize:[64,64],iconAnchor:[32,32]})}).addTo(barbs);}}}
+function drawBarbs(f,local=null){const pane=appMap.getPane('forecastBarbs')||appMap.createPane('forecastBarbs');pane.classList.toggle('mf-wind-animated',windAnimationActive);pane.style.zIndex='620';pane.style.pointerEvents='none';pane.style.setProperty('--wind-barb-opacity',String(forecastOpacity.get('gust')??1));barbs=L.layerGroup().addTo(appMap);const occupied=[];const inside=(lat,lon)=>local&&lat>=local.y[0]&&lat<=local.y.at(-1)&&lon>=local.x[0]&&lon<=local.x.at(-1);for(const field of [local,f].filter(Boolean)){const x=field.x,y=field.y;const spacing=Math.max(1,Math.ceil(52/Math.max(1,Math.abs(appMap.latLngToContainerPoint([y[0],x[1]]).x-appMap.latLngToContainerPoint([y[0],x[0]]).x))));const bounds=appMap.getBounds().pad(.1);const first=(a,min)=>{const i=a.findIndex(v=>v>=min);return i<0?a.length:Math.ceil(i/spacing)*spacing;};for(let j=first(y,bounds.getSouth());j<y.length&&y[j]<=bounds.getNorth();j+=spacing)for(let i=first(x,bounds.getWest());i<x.length&&x[i]<=bounds.getEast();i+=spacing){if(field===f&&inside(y[j],x[i]))continue;const u=field.u?.[j]?.[i],v=field.v?.[j]?.[i];if(!Number.isFinite(u)||!Number.isFinite(v))continue;const pt=appMap.latLngToContainerPoint([y[j],x[i]]);if(occupied.some(q=>q.distanceTo(pt)<40))continue;occupied.push(pt);const speed=Math.hypot(u,v);let k=Math.round(speed*1.9438444924406/5)*5;const angle=Math.atan2(-u,v)*180/Math.PI;const calm=k===0;let paths=calm?'<circle cx="0" cy="0" r="3" fill="none"/>':'<path d="M0 0V-25"/>';let p=-25;while(k>=50){paths+='<path d="M0 '+p+' L10 '+(p+4)+' L0 '+(p+8)+' Z" fill="#172B3D"/>';p+=8;k-=50;}while(k>=10){paths+='<path d="M0 '+p+' l10 -4"/>';p+=4;k-=10;}if(k===5){if(p===-25)p+=4;paths+='<path d="M0 '+p+' l5 -2"/>';}const showBarb=selectedProducts.has('gust');
+if(!showBarb&&calm)continue;
+const barb=showBarb?'<g class="mf-wind-barb-symbol" transform="rotate('+angle+')" stroke="#172B3D" stroke-width="1.6" fill="none" stroke-linecap="round">'+paths+'</g>':'';
+let trail='';
+if(windAnimationActive&&!calm){
+ const dx=u/speed,dy=-v/speed,offset=showBarb?7:0;
+ const x0=-dy*offset,y0=dx*offset;
+ const duration=Math.max(.65,2.4-speed*.085);
+ const delay=-duration*((i*17+j*31)%23)/23;
+ const line=' x1="'+(x0-dx*7).toFixed(2)+'" y1="'+(y0-dy*7).toFixed(2)+'" x2="'+(x0+dx*3).toFixed(2)+'" y2="'+(y0+dy*3).toFixed(2)+'"';
+ trail='<g class="mf-wind-trail" style="--wind-x:'+(dx*22).toFixed(2)+'px;--wind-y:'+(dy*22).toFixed(2)+'px;--wind-duration:'+duration+'s;--wind-delay:'+delay+'s" stroke-linecap="round"><line'+line+' stroke="#263b48" stroke-width="3"/><line'+line+' stroke="#f8fcff" stroke-width="1.5"/></g>';
+}
+const svg='<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="-32 -32 64 64">'+barb+trail+'</svg>';L.marker([y[j],x[i]],{pane:'forecastBarbs',interactive:false,keyboard:false,icon:L.divIcon({className:'mf-wind-barb',html:svg,iconSize:[64,64],iconAnchor:[32,32]})}).addTo(barbs);}}}
 function refreshBarbs(){
  if(barbs){appMap.removeLayer(barbs);barbs=null;}
  if(windAnimationActive&&(animatedWindFrame?.u||animatedWindLocal?.u))drawBarbs(animatedWindFrame,animatedWindLocal?.u?animatedWindLocal:null);
@@ -1106,7 +1118,7 @@ forecastOpacitySlider.oninput=()=>{
  forecastOpacity.set(mode,opacity);
  multiLayers.get(mode)?.setOpacity(opacity);
  const barbPane=mode==='gust'?appMap.getPane('forecastBarbs'):null;
- if(barbPane)barbPane.style.opacity=String(opacity);
+ if(barbPane)barbPane.style.setProperty('--wind-barb-opacity',String(opacity));
 };
 const stackOrder=['thetae','vis_sim','rain','tcucb','gust','lightning'];
 const productNames={cloud_rgb:'Nebulosidade RGB',thetae:'Theta-E',vis_sim:'Satélite simulado',rain:'Precipitação',tcucb:'TCU/CB',gust:'Rajadas / vento',lightning:'Lightning',visibility_ecmwf:'Visibilidade',ceiling:'Ceiling'};
