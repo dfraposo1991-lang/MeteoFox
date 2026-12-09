@@ -242,6 +242,15 @@ body.mf-map-menus-hidden :is(.map-header,#toggleMapControls,#mapControlsPanel,#f
  #mfMapMenusToggle{top:calc(7px + env(safe-area-inset-top,0px));right:calc(7px + env(safe-area-inset-right,0px))}
  #forecastPanel,#forecastPanel.is-collapsed{right:calc(42px + env(safe-area-inset-right,0px))}
 }
+
+:is(#toggleMapControls,#mfMapMenusToggle){font-size:0}
+:is(#toggleMapControls,#mfMapMenusToggle)::before,
+:is(#toggleMapControls,#mfMapMenusToggle)::after{
+ content:"";position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);
+ width:12px;height:2px;border-radius:1px;background:currentColor;pointer-events:none;
+}
+:is(#toggleMapControls,#mfMapMenusToggle)[aria-expanded="false"]::after{width:2px;height:12px}
+:is(#toggleMapControls,#mfMapMenusToggle)[aria-expanded="true"]::after{display:none}
 </style>
 </head><body>
 <header class="map-header"><a class="map-brand" href="./index.html" title="Voltar à página principal do MeteoFox"><span class="map-brand-icon"><img class="map-brand-logo" src="./MeteoFox_icon_v1_solid.svg" onerror="this.onerror=null;this.src='./meteofox-logo.png'" width="44" height="44" alt=""></span><strong>MeteoFox</strong><span>Mapa meteorológico</span></a><nav class="header-buttons" aria-label="Regiões e ferramentas do mapa">
