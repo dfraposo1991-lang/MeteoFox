@@ -1,22 +1,22 @@
 {
-  "checked_utc": "2026-12-09T03:45:47.902090Z",
-  "ready": true,
+  "checked_utc": "2026-12-09T05:30:38.862373Z",
+  "ready": false,
   "source": "EUMETSAT EUMETView WMS GetCapabilities",
   "geo_layer": "mtg_fd:rgb_geocolour",
-  "fog_layer": "mtg_fd:rgb_fog",
-  "matching_time_utc": "2026-12-09T02:30:00Z",
-  "reason": "Fog WMS returned differing PNGs for two GeoColour UTC times; exact source acquisition stamps remain unproven",
+  "fog_layer": null,
+  "matching_time_utc": null,
+  "reason": "GeoColour reference timestamps are absent or too old",
   "candidate_layers": [
     {
       "name": "mtg_fd:rgb_fog",
       "title": "Fog / Low Clouds RGB - MTG-I - 0 degree",
-      "last_listed_utc": "2026-12-09T03:20:00Z",
+      "last_listed_utc": "2026-12-09T05:00:00Z",
       "is_mtg": true
     },
     {
       "name": "msg_fes:rgb_fog",
       "title": "Fog / Low Clouds RGB - MSG - 0 degree",
-      "last_listed_utc": "2026-12-09T03:15:00Z",
+      "last_listed_utc": "2026-12-09T05:00:00Z",
       "is_mtg": false
     }
   ],
@@ -32,7 +32,7 @@
       },
       {
         "name": "time",
-        "raw_preview": "2025-06-06T18:40:00.000Z/2026-12-09T03:20:00.000Z/PT10M"
+        "raw_preview": "2025-06-06T18:40:00.000Z/2026-12-09T05:00:00.000Z/PT10M"
       }
     ],
     "mtg_fd:rgb_geocolour": [
@@ -42,22 +42,9 @@
       },
       {
         "name": "time",
-        "raw_preview": "2024-09-23T00:00:00.000Z/2026-12-09T03:20:00.000Z/PT10M"
+        "raw_preview": "2024-09-23T00:00:00.000Z/2026-12-09T05:00:00.000Z/PT10M"
       }
     ]
   },
-  "time_basis": "GeoColour reference time; Fog WMS tested with explicit TIME",
-  "sample_test": {
-    "time_utc": "2026-12-09T02:30:00Z",
-    "bytes": 45386,
-    "sha256": "8572b2fd8b94159c8d03c24598fdbd84c5c1661429fe60ef3e8b1cbf0e57f55c"
-  },
-  "time_pair_test": {
-    "earlier_utc": "2026-12-09T02:20:00Z",
-    "later_utc": "2026-12-09T02:30:00Z",
-    "earlier_is_png": true,
-    "earlier_bytes": 45409,
-    "different_pixels": true,
-    "later_is_png": true
-  }
+  "time_basis": "GeoColour reference time; Fog WMS tested with explicit TIME"
 }
