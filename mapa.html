@@ -252,7 +252,7 @@ body.mf-map-menus-hidden :is(.map-header,#toggleMapControls,#mapControlsPanel,#f
 :is(#toggleMapControls,#mfMapMenusToggle)[aria-expanded="false"]::after{width:2px;height:12px}
 :is(#toggleMapControls,#mfMapMenusToggle)[aria-expanded="true"]::after{display:none}
 </style>
-</head><body>
+<style>.mf-forecast-point{font:600 13px/1.45 system-ui,sans-serif;font-variant-numeric:tabular-nums}</style></head><body>
 <header class="map-header"><a class="map-brand" href="./index.html" title="Voltar à página principal do MeteoFox"><span class="map-brand-icon"><img class="map-brand-logo" src="./MeteoFox_icon_v1_solid.svg" onerror="this.onerror=null;this.src='./meteofox-logo.png'" width="44" height="44" alt=""></span><strong>MeteoFox</strong><span>Mapa meteorológico</span></a><nav class="header-buttons" aria-label="Regiões e ferramentas do mapa">
 <button id="mainland" type="button">Continente</button><button id="islands" type="button">Açores</button><button id="madeira" type="button">Madeira</button><button id="showLegends" type="button" aria-expanded="false" aria-controls="mapLegends">Legendas</button>
 </nav></header>
@@ -1185,6 +1185,68 @@ const visCache=new Map();
 function visImage(url){if(!visCache.has(url)){const p=new Promise((resolve,reject)=>{const img=new Image();img.onload=()=>resolve(img);img.onerror=reject;img.src=url;});visCache.set(url,p);p.catch(()=>visCache.delete(url));if(visCache.size>35)visCache.delete(visCache.keys().next().value);}return visCache.get(url);}
 
 const selectedProducts=new Map(), multiLayers=new Map();
+const pointProductFrames=new Map();
+let forecastPoint=null, pointTooltip=null;
+
+function forecastCell(frame,{lat,lng}){
+ if(!frame||lng<frame.x[0]||lng>frame.x.at(-1)||lat<frame.y[0]||lat>frame.y.at(-1))return null;
+ const nearest=(axis,value)=>Math.max(0,Math.min(axis.length-1,Math.round((value-axis[0])/(axis[1]-axis[0]))));
+ return {frame,i:nearest(frame.x,lng),j:nearest(frame.y,lat)};
+}
+function forecastPointRows(point){
+ const rows=[];
+ const english=document.documentElement.lang==='en-GB';
+ const format=new Intl.NumberFormat(english?'en-GB':'pt-PT',{maximumFractionDigits:1});
+ const add=(value,unit,label)=>{
+  if(Number.isFinite(value))rows.push({text:format.format(value)+(unit?' '+unit:''),label});
+ };
+ for(const [product,{f,local}] of pointProductFrames){
+  if(!selectedProducts.has(product))continue;
+  const cell=forecastCell(local,point)||forecastCell(f,point);
+  if(!cell)continue;
+  const read=field=>cell.frame[field]?.[cell.j]?.[cell.i];
+  if(product==='gust'){
+   const u=read('u'),v=read('v');
+   if(Number.isFinite(u)&&Number.isFinite(v))add(Math.hypot(u,v)*1.9438444924406,'kt',english?'Mean wind':'Vento médio');
+   add(read('gust'),'kt',english?'Gust':'Rajada');
+  }else if(product==='cloud_rgb'){
+   const names=english?['Low clouds','Middle clouds','High clouds']:['Nuvens baixas','Nuvens médias','Nuvens altas'];
+   cloudFields.forEach((field,i)=>{if(cloudMask[i])add(read(field),'%',names[i]);});
+  }else{
+   const unit=product==='rain'?'mm/3 h':scales[product].unit==='índice'?'':scales[product].unit;
+   add(read(product),unit,productNames[product]);
+  }
+ }
+ return rows;
+}
+function updateForecastPoint(){
+ const rows=forecastPoint?forecastPointRows(forecastPoint):[];
+ if(!rows.length){
+  pointTooltip?.remove();
+  return;
+ }
+ const content=document.createElement('div');
+ for(const {text,label} of rows){
+  const row=document.createElement('div');
+  row.textContent=text;
+  row.title=label;
+  row.setAttribute('aria-label',label+': '+text);
+  content.append(row);
+ }
+ pointTooltip??=L.tooltip({direction:'auto',offset:[8,0],opacity:.96,interactive:false,className:'mf-forecast-point'});
+ pointTooltip.setLatLng(forecastPoint).setContent(content);
+ if(!appMap.hasLayer(pointTooltip))pointTooltip.addTo(appMap);
+}
+appMap.on('click',event=>{
+ if(event.sourceTarget!==appMap||event.originalEvent?._stopped)return;
+ forecastPoint=pointProductFrames.size?event.latlng:null;
+ updateForecastPoint();
+});
+document.addEventListener('keydown',event=>{
+ if(event.key!=='Escape'||!forecastPoint)return;
+ forecastPoint=null;
+ updateForecastPoint();
+});
 const forecastOpacity=new Map();
 const forecastOpacitySlider=el('fcOpacity');
 forecastOpacitySlider.oninput=()=>{
@@ -1218,6 +1280,7 @@ function outlineForecastAreas(){
 function removeMulti(){
  for(const l of multiLayers.values())appMap.removeLayer(l);
  multiLayers.clear();
+ pointProductFrames.clear();
  for(const outline of forecastOutlines)appMap.removeLayer(outline);
  forecastOutlines.length=0;
  clear();
@@ -1346,7 +1409,7 @@ if(outline){const im=ctx.getImageData(0,0,c.width,c.height),a=im.data,copy=new U
 raster=cacheRaster(key,{canvas:c,bounds:[[south,west],[north,east]]});}
 return raster;}
 function frameStamp(d,f){return Date.parse(f.valid_utc)||Date.parse(d.run_utc)+f.step*3600000;}
-async function draw(){const seq=++drawSequence;if(warningOnly()){const dt=new Date(warningBase+Number(time.value)*3600000);valid.textContent=dt.toISOString().slice(0,13).replace('T',' ')+'Z';status.textContent='Avisos · +'+time.value+'h';refreshWarnings();return;}if(!grid||!mode||!appMap)return;const target=grid.frames[+time.value];if(!target)return;const stamp=frameStamp(grid,target);const entries=[...selectedProducts];const result=await Promise.all(entries.map(async ([p,d])=>{try{const i=d.frames.findIndex(f=>frameStamp(d,f)===stamp);if(i<0)throw Error('sem validade comum');if(rasterProducts[p])return {p,d,f:d.frames[i],img:await visImage(d.frames[i].url)};const f=regionalFrame(await ensureFrame(d,i),p),local=await localFrame(d,p,f.step);if(!Array.isArray(f[p])&&!Array.isArray(local?.[p])&&p!=='gust')throw Error('campo ausente');return {p,d,f,local};}catch(e){return {p,error:true};}}));if(seq!==drawSequence)return;removeMulti();const errors=[];for(const item of result){const {p,d,f,local,img}=item;if(item.error){errors.push(productNames[p]);continue;}const name='forecastMulti_'+p,pane=appMap.getPane(name)||appMap.createPane(name);pane.style.zIndex=String(540+Math.max(0,stackOrder.indexOf(p))*10);pane.style.pointerEvents='none';try{let l;if(img)l=L.imageOverlay(img,[[25,-40],[50,0]],{pane:name,opacity:1,interactive:false,...(p==='visibility_ecmwf'?{attribution:'ECMWF OpenCharts · CC BY 4.0'}:{})}).addTo(appMap);else if(Array.isArray(f[p])||Array.isArray(local?.[p])){l=new ForecastCanvas();l.paneName=name;l.addTo(appMap);l.setRaster(makeRaster(d,p,f,local,(p==='gust'&&selectedProducts.has('thetae')||selectedProducts.has('rain')&&['gust','tcucb'].includes(p))));}if(l){l.setOpacity(forecastOpacity.get(p)??1);multiLayers.set(p,l);}if(p==='gust'){renderedLocal=local;gustFrame=f;gustLocal=local;refreshBarbs();} }catch(e){errors.push(productNames[p]);}}if(multiLayers.size)outlineForecastAreas();const legend=el('fcLegend');legend.querySelector('[data-gust-period]')?.remove();const gustResult=result.find(item=>item.p==='gust'&&!item.error);if(gustResult){const note=document.createElement('span');note.dataset.gustPeriod='';note.textContent=Number(gustResult.f.step)===93?'Rajada máxima: últimas 3 h':'Rajada máxima: última 1 h';legend.append(note);} renderedFrame={...target,valid_utc:new Date(stamp).toISOString()};valid.textContent=new Date(stamp).toISOString().slice(0,16)+' UTC';status.textContent=entries.map(([p,d])=>productNames[p]+' ('+d.run_utc.slice(0,16)+'Z)').join(' · ')+(errors.length?' | Indisponível: '+errors.join(', '):'');refreshWarnings();updateAnimatedWind(stamp);}
+async function draw(){const seq=++drawSequence;if(warningOnly()){const dt=new Date(warningBase+Number(time.value)*3600000);valid.textContent=dt.toISOString().slice(0,13).replace('T',' ')+'Z';status.textContent='Avisos · +'+time.value+'h';refreshWarnings();return;}if(!grid||!mode||!appMap)return;const target=grid.frames[+time.value];if(!target)return;const stamp=frameStamp(grid,target);const entries=[...selectedProducts];const result=await Promise.all(entries.map(async ([p,d])=>{try{const i=d.frames.findIndex(f=>frameStamp(d,f)===stamp);if(i<0)throw Error('sem validade comum');if(rasterProducts[p])return {p,d,f:d.frames[i],img:await visImage(d.frames[i].url)};const f=regionalFrame(await ensureFrame(d,i),p),local=await localFrame(d,p,f.step);if(!Array.isArray(f[p])&&!Array.isArray(local?.[p])&&p!=='gust')throw Error('campo ausente');return {p,d,f,local};}catch(e){return {p,error:true};}}));if(seq!==drawSequence)return;removeMulti();const errors=[];for(const item of result){const {p,d,f,local,img}=item;if(item.error){errors.push(productNames[p]);continue;}const name='forecastMulti_'+p,pane=appMap.getPane(name)||appMap.createPane(name);pane.style.zIndex=String(540+Math.max(0,stackOrder.indexOf(p))*10);pane.style.pointerEvents='none';try{let l;if(img)l=L.imageOverlay(img,[[25,-40],[50,0]],{pane:name,opacity:1,interactive:false,...(p==='visibility_ecmwf'?{attribution:'ECMWF OpenCharts · CC BY 4.0'}:{})}).addTo(appMap);else if(Array.isArray(f[p])||Array.isArray(local?.[p])){l=new ForecastCanvas();l.paneName=name;l.addTo(appMap);l.setRaster(makeRaster(d,p,f,local,(p==='gust'&&selectedProducts.has('thetae')||selectedProducts.has('rain')&&['gust','tcucb'].includes(p))));}if(l){l.setOpacity(forecastOpacity.get(p)??1);multiLayers.set(p,l);}if(!img&&(l||p==='gust'))pointProductFrames.set(p,{f,local});if(p==='gust'){renderedLocal=local;gustFrame=f;gustLocal=local;refreshBarbs();} }catch(e){errors.push(productNames[p]);}}updateForecastPoint();if(multiLayers.size)outlineForecastAreas();const legend=el('fcLegend');legend.querySelector('[data-gust-period]')?.remove();const gustResult=result.find(item=>item.p==='gust'&&!item.error);if(gustResult){const note=document.createElement('span');note.dataset.gustPeriod='';note.textContent=Number(gustResult.f.step)===93?'Rajada máxima: últimas 3 h':'Rajada máxima: última 1 h';legend.append(note);} renderedFrame={...target,valid_utc:new Date(stamp).toISOString()};valid.textContent=new Date(stamp).toISOString().slice(0,16)+' UTC';status.textContent=entries.map(([p,d])=>productNames[p]+' ('+d.run_utc.slice(0,16)+'Z)').join(' · ')+(errors.length?' | Indisponível: '+errors.join(', '):'');refreshWarnings();updateAnimatedWind(stamp);}
 let gustFrame=null,gustLocal=null,selectionSequence=0;
 const incompatibleForecasts={thetae:'vis_sim',vis_sim:'thetae'};
 function syncForecastChecks(pending=null){
@@ -1368,7 +1431,7 @@ async function select(m){if(!scales[m])return;const seq=++selectionSequence;++dr
  }
  if(!stackOrder.includes(m)||[...selectedProducts.keys()].some(p=>!stackOrder.includes(p)))selectedProducts.clear();
  syncForecastChecks(m);
- try{status.textContent='A carregar '+productNames[m]+'…';const d=await load(m);if(seq!==selectionSequence)return;selectedProducts.set(m,d);}catch(e){if(seq===selectionSequence)status.textContent=productNames[m]+' indisponível';}}if(seq!==selectionSequence)return;gustFrame=null;gustLocal=null;removeMulti();mode=[...selectedProducts.keys()].at(-1)||'';grid=selectedProducts.get(mode)||null;forecastOpacitySlider.disabled=!mode;forecastOpacitySlider.value=String((forecastOpacity.get(mode)??1)*100);syncForecastChecks();el('fcLegend').replaceChildren();for(const p of selectedProducts.keys()){const z=scales[p],label=document.createElement('strong');label.dataset.forecastProduct=p;label.textContent=productNames[p]+((p==='gust'&&selectedProducts.has('thetae')||selectedProducts.has('rain')&&['gust','tcucb'].includes(p))?' (contornos)':'');el('fcLegend').append(label);if(p==='cloud_rgb')appendCloudLegend(el('fcLegend'));for(let i=0;i<z.colors.length;i++){const a=document.createElement('span');a.style.cssText='background:'+z.colors[i]+';color:#172b3d;padding:2px 4px;border-radius:2px';a.textContent=z.levels[i]+' '+z.unit;el('fcLegend').append(a);}}if(sat){sat.forecastBordersOn=!!mode&&!selectedProducts.has('vis_sim');sat.syncSatelliteBorders();}if(!grid){valid.textContent='';status.textContent='';if(warningsOn)setupWarningTime();updateAnimatedWind();return;}time.max=grid.frames.length-1;time.value=oldStamp===null?0:grid.frames.reduce((best,f,i)=>Math.abs(frameStamp(grid,f)-oldStamp)<Math.abs(frameStamp(grid,grid.frames[best])-oldStamp)?i:best,0);draw();}
+ try{status.textContent='A carregar '+productNames[m]+'…';const d=await load(m);if(seq!==selectionSequence)return;selectedProducts.set(m,d);}catch(e){if(seq===selectionSequence)status.textContent=productNames[m]+' indisponível';}}if(seq!==selectionSequence)return;gustFrame=null;gustLocal=null;removeMulti();mode=[...selectedProducts.keys()].at(-1)||'';grid=selectedProducts.get(mode)||null;forecastOpacitySlider.disabled=!mode;forecastOpacitySlider.value=String((forecastOpacity.get(mode)??1)*100);syncForecastChecks();el('fcLegend').replaceChildren();for(const p of selectedProducts.keys()){const z=scales[p],label=document.createElement('strong');label.dataset.forecastProduct=p;label.textContent=productNames[p]+((p==='gust'&&selectedProducts.has('thetae')||selectedProducts.has('rain')&&['gust','tcucb'].includes(p))?' (contornos)':'');el('fcLegend').append(label);if(p==='cloud_rgb')appendCloudLegend(el('fcLegend'));for(let i=0;i<z.colors.length;i++){const a=document.createElement('span');a.style.cssText='background:'+z.colors[i]+';color:#172b3d;padding:2px 4px;border-radius:2px';a.textContent=z.levels[i]+' '+z.unit;el('fcLegend').append(a);}}if(sat){sat.forecastBordersOn=!!mode&&!selectedProducts.has('vis_sim');sat.syncSatelliteBorders();}if(!grid||[...selectedProducts.keys()].every(p=>rasterProducts[p])){forecastPoint=null;updateForecastPoint();}if(!grid){valid.textContent='';status.textContent='';if(warningsOn)setupWarningTime();updateAnimatedWind();return;}time.max=grid.frames.length-1;time.value=oldStamp===null?0:grid.frames.reduce((best,f,i)=>Math.abs(frameStamp(grid,f)-oldStamp)<Math.abs(frameStamp(grid,grid.frames[best])-oldStamp)?i:best,0);draw();}
 let keyboardOwner='forecast',shiftCandidate=false;
 const unified=el('mfUnifiedSlider'),source=el('mfUnifiedSource'),stampLabel=el('mfUnifiedStamp');
 const unifiedPlay=el('mfUnifiedPlay');
