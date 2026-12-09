@@ -362,6 +362,9 @@ function obsClasses(item){
 }
 
 let appMap=null, markers=null, data=null, sat=null;
+const mapViewStorageKey='meteofox.main-map.view.v1';
+let savedMapView=null;
+try{savedMapView=JSON.parse(sessionStorage.getItem(mapViewStorageKey));}catch{}
 function formatOriginalTAF(raw){
  // Partir apenas ANTES de cada grupo de mudança; PROB30/40 TEMPO
  // constitui um único cabeçalho e deve ficar na mesma linha.
@@ -764,6 +767,7 @@ function initialize(){
    $(id).addEventListener('click',()=>setBasePanelOpen(false));
  }
  function selectBaseMap(name){
+   if(!Object.hasOwn(baseLayers,name))return;
    const next = baseLayers[name];
    if(!next) return;
    for(const option of basePanel.querySelectorAll('input[name="mapBase"]')){
@@ -807,8 +811,17 @@ function initialize(){
   metarLabel.append(metarToggle,document.createTextNode('METAR/TAF'));
   sat.sat.before(metarLabel);
 
-  // Restaurar a camada VIS / FOG Auto na abertura; os contornos (pane 550) ficam abaixo dos aeródromos (pane 680).
-  sat.setSatellite(true).catch(error=>console.warn('MeteoFox: falha ao iniciar satélite:',error));
+  const satelliteMode=savedMapView?.satelliteMode;
+  const startSatellite=savedMapView?.satellite!==false;
+  const observationReady=startSatellite
+   ?sat.setSatellite(true,['geo','oca','fog'].includes(satelliteMode)?satelliteMode:'geo')
+   :Promise.resolve();
+  if(savedMapView?.base)selectBaseMap(savedMapView.base);
+  if(savedMapView?.metar===false)metarToggle.click();
+  if(savedMapView?.lightning===true)sat.liButton.click();
+  observationReady.catch(error=>console.warn('MeteoFox: falha ao iniciar satélite:',error))
+   .then(()=>{if(savedMapView?.radar===true)return sat.setRadar(true);})
+   .catch(error=>console.warn('MeteoFox: falha ao iniciar radar:',error));
   const sync=()=>syncMiniTimeline();
   new MutationObserver(sync).observe(sat.back,{attributes:true,attributeFilter:['disabled']});
   new MutationObserver(sync).observe(sat.forward,{attributes:true,attributeFilter:['disabled']});
@@ -959,7 +972,8 @@ function refreshWarnings(){
  for(const s of states){const label=document.createElement('div');label.style.cssText='display:flex;align-items:center;gap:4px;white-space:nowrap;background:white;color:#16466f;border:1px solid #b9d2e2;border-radius:12px;padding:3px 6px;width:max-content;box-shadow:0 1px 4px #0003';const dot=document.createElement('span');dot.style.cssText='width:12px;height:12px;border-radius:50%;background:'+s.color;label.append(dot,document.createTextNode(s.id+' '+s.symbols));const marker=L.marker(s.coords,{pane:'warningUnits',zIndexOffset:s.planned?(s.color==='#dc2626'?2000:1000):s.color==='#dc2626'?2000000:s.color==='#eab308'?1000000:0,icon:L.divIcon({className:'warning-unit-marker',html:label,iconSize:[1,1],iconAnchor:[0,0]})}).addTo(warningGroup);marker.bindPopup(()=>warningPopup(s.id,s.planned?s.future:s.active,s.planned),{className:'mf-warning-popup',maxWidth:400,minWidth:0});warningLayoutEntries.push({coords:s.coords,marker});}
  layoutWarnings();
 }
-const warningButton=document.getElementById('warningToggle');warningButton.addEventListener('click',()=>{warningsOn=!warningsOn;warningButton.setAttribute('aria-pressed',String(warningsOn));warningButton.textContent=warningsOn?'− Avisos':'+ Avisos';if(warningsOn){const warnings=mfPollCentral();window.MeteoFoxWarningPreview?.open(()=>warnings);}if(warningOnly()){stop();setupWarningTime();}else if(!mode){stop();valid.textContent='';status.textContent='';}refreshWarnings();});setInterval(()=>{if(warningsOn)refreshWarnings();},300);window.addEventListener('pageshow',refreshWarnings);
+const warningButton=document.getElementById('warningToggle');function toggleMapWarnings(showPreview){warningsOn=!warningsOn;warningButton.setAttribute('aria-pressed',String(warningsOn));warningButton.textContent=warningsOn?'− Avisos':'+ Avisos';if(warningsOn){const warnings=mfPollCentral();if(showPreview)window.MeteoFoxWarningPreview?.open(()=>warnings);}if(warningOnly()){stop();setupWarningTime();}else if(!mode){stop();valid.textContent='';status.textContent='';}refreshWarnings();}
+warningButton.addEventListener('click',()=>toggleMapWarnings(true));setInterval(()=>{if(warningsOn)refreshWarnings();},300);window.addEventListener('pageshow',refreshWarnings);
 
 const rasterCache=new Map();
 function cacheRaster(key,value){rasterCache.delete(key);rasterCache.set(key,value);while(rasterCache.size>8)rasterCache.delete(rasterCache.keys().next().value);return value;}
@@ -1428,6 +1442,31 @@ window.addEventListener('blur',()=>shiftCandidate=false);
 const header=document.querySelector('.map-header');if(header){const resize=()=>document.documentElement.style.setProperty('--mf-header-height',header.getBoundingClientRect().height+'px');resize();new ResizeObserver(resize).observe(header);}
 
 for(const b of document.querySelectorAll('[data-fc-product]'))b.onclick=()=>select(b.dataset.fcProduct);appMap.on('moveend zoomend',refreshBarbs);el('fcTheta').onclick=()=>select('thetae');el('fcRain').onclick=()=>select('rain');el('fcGust').onclick=()=>select('gust');time.oninput=()=>{stop();draw();};el('fcBack').onclick=()=>{stop();time.value=Math.max(0,+time.value-1);draw();};el('fcNext').onclick=()=>{stop();time.value=Math.min(+time.max,+time.value+1);draw();};el('fcPlay').onclick=()=>{if(timer){stop();return;}if(!warningOnly()&&(!grid||!mode))return;el('fcPlay').textContent='⏸ Pausar';let busy=false;timer=setInterval(async()=>{if(busy||(!warningOnly()&&(!grid||!mode)))return;busy=true;try{time.value=(+time.value+1)%(Number(time.max)+1);await draw();}finally{busy=false;}},900);};
+async function restoreMapProducts(){
+ if(savedMapView?.warnings===true)toggleMapWarnings(false);
+ if(Array.isArray(savedMapView?.opacity)){
+  for(const entry of savedMapView.opacity){
+   if(Array.isArray(entry)&&Object.hasOwn(scales,entry[0])&&Number.isFinite(entry[1])&&entry[1]>=0&&entry[1]<=1)forecastOpacity.set(entry[0],entry[1]);
+  }
+ }
+ if(!Array.isArray(savedMapView?.products))return;
+ for(const product of new Set(savedMapView.products)){
+  if(Object.hasOwn(scales,product))await select(product);
+ }
+}
+let restoringMapView=true;
+restoreMapProducts().finally(()=>restoringMapView=false);
+window.addEventListener('pagehide',()=>{
+ if(restoringMapView)return;
+ try{
+  sessionStorage.setItem(mapViewStorageKey,JSON.stringify({
+   satellite:sat?.satOn??true,satelliteMode:sat?.satMode,radar:!!sat?.radarOn,lightning:!!sat?.liOn,
+   base:document.querySelector('input[name="mapBase"]:checked')?.value,
+   metar:!!markers&&appMap.hasLayer(markers),warnings:warningsOn,
+   products:[...selectedProducts.keys()],opacity:[...forecastOpacity]
+  }));
+ }catch{}
+});
 })();
 </script>
 <script src="./meteofox_warning_preview.js?v=20261204-scroll2"></script>
