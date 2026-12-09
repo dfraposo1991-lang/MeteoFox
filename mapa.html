@@ -223,11 +223,29 @@ backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);font:700 15px Inter,
  100%{transform:translate(var(--wind-x),var(--wind-y));opacity:0}
 }
 </style>
+<style id="mf-map-menu-visibility">
+#mfMapMenusToggle{
+ position:absolute;z-index:1080;top:calc(12px + env(safe-area-inset-top,0px));
+ right:calc(14px + env(safe-area-inset-right,0px));width:28px;height:28px;
+ display:grid;place-items:center;padding:0;border:1px solid rgba(255,255,255,.48);
+ border-radius:8px;color:#fff;background:rgba(19,55,84,.55);cursor:pointer;
+ backdrop-filter:blur(8px);font:700 16px Inter,system-ui,sans-serif;
+}
+#mfMapMenusToggle:hover,#mfMapMenusToggle:focus-visible{background:rgba(7,81,139,.85)}
+#mfMapMenusToggle:focus-visible{outline:2px solid #fff;outline-offset:2px}
+body.mf-map-menus-hidden :is(.map-header,#toggleMapControls,#mapControlsPanel,#forecastPanel,#mapBasePanel,#mapLegends,#mfObsCompact,#mapMiniTimeline){display:none!important}
+@media(min-width:851px) and (pointer:fine){.map-header .header-buttons{margin-right:36px}}
+@media(max-width:850px), (pointer:coarse){
+ #mfMapMenusToggle{top:calc(7px + env(safe-area-inset-top,0px));right:calc(7px + env(safe-area-inset-right,0px))}
+ #forecastPanel,#forecastPanel.is-collapsed{right:calc(42px + env(safe-area-inset-right,0px))}
+}
+</style>
 </head><body>
 <header class="map-header"><a class="map-brand" href="./index.html" title="Voltar à página principal do MeteoFox"><span class="map-brand-icon"><img class="map-brand-logo" src="./MeteoFox_icon_v1_solid.svg" onerror="this.onerror=null;this.src='./meteofox-logo.png'" width="44" height="44" alt=""></span><strong>MeteoFox</strong><span>Mapa meteorológico</span></a><nav class="header-buttons" aria-label="Regiões e ferramentas do mapa">
 <button id="mainland" type="button">Continente</button><button id="islands" type="button">Açores</button><button id="madeira" type="button">Madeira</button><button id="showLegends" type="button" aria-expanded="false" aria-controls="mapLegends">Legendas</button>
 </nav></header>
 <main id="mapMain">
+<button id="mfMapMenusToggle" type="button" aria-expanded="true" aria-controls="toggleMapControls mapControlsPanel forecastPanel mapBasePanel mapLegends" aria-label="Ocultar menus do mapa" title="Ocultar menus do mapa">−</button>
 <div id="largeMap" aria-label="Mapa interativo de aeródromos e imagens de satélite"></div>
 <button id="toggleMapControls" type="button" aria-expanded="false" aria-controls="mapControlsPanel" aria-label="Expandir painel do mapa" title="Expandir painel do mapa">+</button>
 <div id="mfObsCompact" class="mf-compact-time" hidden></div><div id="mapMiniTimeline" hidden role="group" aria-label="Navegação temporal com painel recolhido">
@@ -1595,6 +1613,22 @@ window.addEventListener('pagehide',()=>{
 })();
 </script>
 <script src="./meteofox_warning_preview.js?v=20261209-language"></script>
+<script>
+(()=>{
+ const button=document.getElementById('mfMapMenusToggle');
+ button.addEventListener('click',()=>{
+  const hidden=document.body.classList.toggle('mf-map-menus-hidden');
+  const english=document.documentElement.lang.toLowerCase().startsWith('en');
+  const label=english
+    ? (hidden?'Show map menus':'Hide map menus')
+    : (hidden?'Mostrar menus do mapa':'Ocultar menus do mapa');
+  button.setAttribute('aria-expanded',String(!hidden));
+  button.setAttribute('aria-label',label);
+  button.title=label;
+  button.textContent=hidden?'+':'−';
+ });
+})();
+</script>
 </body></html>
 
 <!-- Republishing validated mobile panel layout after HTTP 503. -->
