@@ -1000,14 +1000,25 @@ function setWindAnimation(active){
  windAnimationButton.setAttribute('aria-label',active?'Parar vento':'Animar vento');
  appMap.getPane('forecastBarbs')?.classList.toggle('mf-wind-animated',active);
 }
-function drawBarbs(f,local=null,trailsOnly=false){const pane=appMap.getPane('forecastBarbs')||appMap.createPane('forecastBarbs');pane.classList.toggle('mf-wind-animated',windAnimationActive);pane.style.zIndex='620';pane.style.pointerEvents='none';pane.style.setProperty('--wind-barb-opacity',String(forecastOpacity.get('gust')??1));barbs??=L.layerGroup().addTo(appMap);const occupied=[];const targetSpacing=trailsOnly?27:52,minimumSpacing=trailsOnly?21:40;const inside=(lat,lon)=>local&&lat>=local.y[0]&&lat<=local.y.at(-1)&&lon>=local.x[0]&&lon<=local.x.at(-1);for(const field of [local,f].filter(Boolean)){const x=field.x,y=field.y;const spacing=Math.max(1,Math.ceil(targetSpacing/Math.max(1,Math.abs(appMap.latLngToContainerPoint([y[0],x[1]]).x-appMap.latLngToContainerPoint([y[0],x[0]]).x))));const bounds=appMap.getBounds().pad(.1);const first=(a,min)=>{const i=a.findIndex(v=>v>=min);return i<0?a.length:Math.ceil(i/spacing)*spacing;};for(let j=first(y,bounds.getSouth());j<y.length&&y[j]<=bounds.getNorth();j+=spacing)for(let i=first(x,bounds.getWest());i<x.length&&x[i]<=bounds.getEast();i+=spacing){if(field===f&&inside(y[j],x[i]))continue;const u=field.u?.[j]?.[i],v=field.v?.[j]?.[i];if(!Number.isFinite(u)||!Number.isFinite(v))continue;const pt=appMap.latLngToContainerPoint([y[j],x[i]]);if(occupied.some(q=>q.distanceTo(pt)<minimumSpacing))continue;occupied.push(pt);const speed=Math.hypot(u,v);let k=Math.round(speed*1.9438444924406/5)*5;const angle=Math.atan2(-u,v)*180/Math.PI;const calm=k===0;let paths=calm?'<circle cx="0" cy="0" r="3" fill="none"/>':'<path d="M0 0V-25"/>';let p=-25;while(k>=50){paths+='<path d="M0 '+p+' L10 '+(p+4)+' L0 '+(p+8)+' Z" fill="#172B3D"/>';p+=8;k-=50;}while(k>=10){paths+='<path d="M0 '+p+' l10 -4"/>';p+=4;k-=10;}if(k===5){if(p===-25)p+=4;paths+='<path d="M0 '+p+' l5 -2"/>';}const showBarb=!trailsOnly;
+function windTrailStyle(speed){
+ return {
+  spacing:18+42/(1+(speed/5)**2),
+  duration:Math.max(.55,4/(1+speed*.22))
+ };
+}
+function drawBarbs(f,local=null,trailsOnly=false){const pane=appMap.getPane('forecastBarbs')||appMap.createPane('forecastBarbs');pane.classList.toggle('mf-wind-animated',windAnimationActive);pane.style.zIndex='620';pane.style.pointerEvents='none';pane.style.setProperty('--wind-barb-opacity',String(forecastOpacity.get('gust')??1));barbs??=L.layerGroup().addTo(appMap);const occupied=[];const targetSpacing=trailsOnly?18:52;const inside=(lat,lon)=>local&&lat>=local.y[0]&&lat<=local.y.at(-1)&&lon>=local.x[0]&&lon<=local.x.at(-1);for(const field of [local,f].filter(Boolean)){const x=field.x,y=field.y;const spacing=Math.max(1,Math.ceil(targetSpacing/Math.max(1,Math.abs(appMap.latLngToContainerPoint([y[0],x[1]]).x-appMap.latLngToContainerPoint([y[0],x[0]]).x))));const bounds=appMap.getBounds().pad(.1);const first=(a,min)=>{const i=a.findIndex(v=>v>=min);return i<0?a.length:Math.ceil(i/spacing)*spacing;};for(let j=first(y,bounds.getSouth());j<y.length&&y[j]<=bounds.getNorth();j+=spacing)for(let i=first(x,bounds.getWest());i<x.length&&x[i]<=bounds.getEast();i+=spacing){if(field===f&&inside(y[j],x[i]))continue;const u=field.u?.[j]?.[i],v=field.v?.[j]?.[i];if(!Number.isFinite(u)||!Number.isFinite(v))continue;const pt=appMap.latLngToContainerPoint([y[j],x[i]]);const speed=Math.hypot(u,v);
+if(trailsOnly&&speed*1.9438444924406<2.5)continue;
+const trailStyle=trailsOnly?windTrailStyle(speed):null;
+const minimumSpacing=trailStyle?.spacing??40;
+if(occupied.some(({point,spacing})=>point.distanceTo(pt)<(spacing+minimumSpacing)/2))continue;
+occupied.push({point:pt,spacing:minimumSpacing});let k=Math.round(speed*1.9438444924406/5)*5;const angle=Math.atan2(-u,v)*180/Math.PI;const calm=k===0;let paths=calm?'<circle cx="0" cy="0" r="3" fill="none"/>':'<path d="M0 0V-25"/>';let p=-25;while(k>=50){paths+='<path d="M0 '+p+' L10 '+(p+4)+' L0 '+(p+8)+' Z" fill="#172B3D"/>';p+=8;k-=50;}while(k>=10){paths+='<path d="M0 '+p+' l10 -4"/>';p+=4;k-=10;}if(k===5){if(p===-25)p+=4;paths+='<path d="M0 '+p+' l5 -2"/>';}const showBarb=!trailsOnly;
 if(!showBarb&&calm)continue;
 const barb=showBarb?'<g class="mf-wind-barb-symbol" transform="rotate('+angle+')" stroke="#172B3D" stroke-width="1.6" fill="none" stroke-linecap="round">'+paths+'</g>':'';
 let trail='';
 if(trailsOnly&&!calm){
  const dx=u/speed,dy=-v/speed,offset=selectedProducts.has('gust')?7:0;
  const x0=-dy*offset,y0=dx*offset;
- const duration=Math.max(.65,2.4-speed*.085);
+ const duration=trailStyle.duration;
  const delay=-duration*((i*17+j*31)%23)/23;
  const tailSegments=[[-10,-7,.16],[-7,-4,.36],[-4,-1,.64],[-1,3,1]];
  const lines=tailSegments.map(([start,end,opacity])=>
