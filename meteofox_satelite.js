@@ -19,8 +19,8 @@ const RADAR_API='https://api.rainviewer.com/public/weather-maps.json';
 const RADAR_MAX_DIFF=8*60*1000;
 const SAT_MAX_DIFF=8*60*1000;
 const DATE=s=>{const n=Date.parse(s);return Number.isFinite(n)?n:null;};
-const fmt=ms=>new Date(ms).toLocaleString('pt-PT',{timeZone:'UTC',day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})+' UTC';
-const short=ms=>new Date(ms).toLocaleTimeString('pt-PT',{timeZone:'UTC',hour:'2-digit',minute:'2-digit'}).replace(':00','')+'Z';
+const fmt=ms=>new Date(ms).toLocaleString((window.MeteoFoxLanguage?.locale??'pt-PT'),{timeZone:'UTC',day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})+' UTC';
+const short=ms=>new Date(ms).toLocaleTimeString((window.MeteoFoxLanguage?.locale??'pt-PT'),{timeZone:'UTC',hour:'2-digit',minute:'2-digit'}).replace(':00','')+'Z';
 function add(tag,parent,label,attrs={}){const n=document.createElement(tag);if(label!==null)n.textContent=label;for(const [k,v] of Object.entries(attrs))n.setAttribute(k,v);parent.append(n);return n;}
 function firstChild(node,name){return [...node.children].find(x=>x.localName===name);}
 function findLayer(node,name){if(node.localName==='Layer'&&firstChild(node,'Name')?.textContent?.trim()===name)return node;for(const c of node.children){const x=findLayer(c,name);if(x)return x;}return null;}
