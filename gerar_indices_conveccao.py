@@ -60,7 +60,14 @@ def main():
                 print("Valid cells",step,int(good.sum()),"/",good.size,flush=True)
                 if not good.any(): raise ValueError("No physically valid cells")
                 cape=np.maximum(cape,0);rh=np.clip(rh,0,100)
-                # Heuristic environmental scores, not parcel depth, cloud occurrence or flash density.
+                # Índices experimentais próprios do MeteoFox, sem referência publicada
+                # identificada para as fórmulas, os limiares ou a calibração.
+                # O ECMWF fornece MUCAPE, HR a 700 hPa e T a 500 hPa:
+                # https://www.ecmwf.int/en/forecasts/datasets/open-data
+                # A escala 0–100 é adimensional. TCU/CB não prevê presença ou tipo
+                # de nuvem. Lightning não é probabilidade nem densidade de descargas.
+                # O diagnóstico oficial de descargas do IFS usa outra metodologia:
+                # https://www.ecmwf.int/en/elibrary/78808-lightning-parameterization-ecmwf-model
                 moist=np.clip((rh-35)/40,0,1)
                 buoy=np.clip(cape/1500,0,1)
                 cold=np.clip((263.15-temp)/15,0,1)
