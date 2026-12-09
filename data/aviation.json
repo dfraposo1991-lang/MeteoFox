@@ -96,16 +96,16 @@
       "utc": "2026-12-09T05:04:00Z"
     },
     "LPCS": {
-      "raw": "TAF LPCS 090500Z 0906/0915 03007KT CAVOK",
-      "utc": "2026-12-09T05:00:00Z"
+      "raw": "TAF LPCS 090800Z 0909/0918 03007KT CAVOK",
+      "utc": "2026-12-09T08:00:00Z"
     },
     "LPFL": {
-      "raw": "TAF LPFL 081400Z 0815/0824 VRB05KT 9999 SCT006 SCT012 TEMPO 0815/0824 17010KT 4000 RADZ BR SCT004 BKN008 PROB30 TEMPO 0815/0818 2000 +RA BKN003 SCT015CB",
-      "utc": "2026-12-08T14:00:00Z"
+      "raw": "TAF LPFL 090800Z 0909/0918 18010KT 9999 SCT006 SCT012 TEMPO 0909/0918 4000 RADZ BR SCT004 BKN008",
+      "utc": "2026-12-09T08:00:00Z"
     },
     "LPHR": {
-      "raw": "TAF LPHR 090500Z 0906/0915 15012KT 9999 SCT006 SCT012 TEMPO 0906/0915 4000 RADZ BR SCT004 BKN008",
-      "utc": "2026-12-09T05:00:00Z"
+      "raw": "TAF LPHR 090800Z 0909/0918 12010KT 9999 SCT006 SCT012 TEMPO 0909/0918 4000 RADZ BR SCT004 BKN008",
+      "utc": "2026-12-09T08:00:00Z"
     },
     "LPLA": {
       "raw": "TAF LPLA 090504Z 0906/1006 15010KT 9999 SCT012 BKN025 TEMPO 0906/0914 4000 RADZ BR BKN006",
@@ -140,8 +140,8 @@
       "utc": "2026-12-09T05:00:00Z"
     },
     "LPST": {
-      "raw": "TAF LPST 071402Z 0715/0724 08010KT CAVOK BECMG 0717/0718 02008KT",
-      "utc": "2026-12-07T14:02:00Z"
+      "raw": "TAF LPST 090801Z 0909/0918 VRB02KT CAVOK BECMG 0913/0915 34008KT",
+      "utc": "2026-12-09T08:01:00Z"
     },
     "LPAR": {
       "raw": "TAF LPAR 071403Z 0715/0724 04012KT CAVOK",
@@ -161,7 +161,7 @@
   "taf_source": "NOAA Aviation Weather Center",
   "metar_checked_utc": "2026-12-09T09:06:26.480998Z",
   "speci_checked_utc": "2026-12-09T09:06:26.480998Z",
-  "taf_checked_utc": "2026-12-09T07:19:55.591338Z",
+  "taf_checked_utc": "2026-12-09T09:25:11.536768Z",
   "history": {
     "LPAZ": [
       {
@@ -1006,6 +1006,11 @@
         "raw": "METAR LPCS 090800Z 36003KT CAVOK 06/04 Q1030="
       },
       {
+        "type": "taf",
+        "utc": "2026-12-09T08:00:00Z",
+        "raw": "TAF LPCS 090800Z 0909/0918 03007KT CAVOK"
+      },
+      {
         "type": "metar",
         "utc": "2026-12-09T08:30:00Z",
         "raw": "METAR LPCS 090830Z 01002KT CAVOK 07/05 Q1030="
@@ -1256,6 +1261,11 @@
         "type": "metar",
         "utc": "2026-12-09T08:00:00Z",
         "raw": "METAR LPFL 090800Z NIL="
+      },
+      {
+        "type": "taf",
+        "utc": "2026-12-09T08:00:00Z",
+        "raw": "TAF LPFL 090800Z 0909/0918 18010KT 9999 SCT006 SCT012 TEMPO 0909/0918 4000 RADZ BR SCT004 BKN008"
       },
       {
         "type": "metar",
@@ -1760,6 +1770,11 @@
         "type": "metar",
         "utc": "2026-12-09T08:00:00Z",
         "raw": "METAR LPHR 090800Z 12007KT 080V140 6000 -SHRA SCT004 BKN007 19/18 Q1026="
+      },
+      {
+        "type": "taf",
+        "utc": "2026-12-09T08:00:00Z",
+        "raw": "TAF LPHR 090800Z 0909/0918 12010KT 9999 SCT006 SCT012 TEMPO 0909/0918 4000 RADZ BR SCT004 BKN008"
       },
       {
         "type": "metar",
@@ -4378,6 +4393,11 @@
         "raw": "METAR LPST 090800Z VRB01KT CAVOK 01/01 Q1031="
       },
       {
+        "type": "taf",
+        "utc": "2026-12-09T08:01:00Z",
+        "raw": "TAF LPST 090801Z 0909/0918 VRB02KT CAVOK BECMG 0913/0915 34008KT"
+      },
+      {
         "type": "metar",
         "utc": "2026-12-09T09:00:00Z",
         "raw": "METAR LPST 090900Z VRB01KT CAVOK 02/02 Q1031"
@@ -4647,7 +4667,7 @@
     ]
   },
   "metar_nil": {},
-  "taf_attempt_utc": "2026-12-09T07:19:55.427799Z",
+  "taf_attempt_utc": "2026-12-09T09:25:09.979257Z",
   "taf_source_ok": true,
   "metar_attempt_utc": "2026-12-09T09:06:26.480993Z",
   "metar_sources_status": {
