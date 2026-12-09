@@ -1067,7 +1067,7 @@ if(trailsOnly&&speed*1.9438444924406<2.5)continue;
 const trailStyle=trailsOnly?windTrailStyle(speed):null;
 const minimumSpacing=trailStyle?.spacing??40;
 if(occupied.some(({point,spacing})=>point.distanceTo(pt)<(spacing+minimumSpacing)/2))continue;
-occupied.push({point:pt,spacing:minimumSpacing});let k=Math.round(speed*1.9438444924406/5)*5;const angle=Math.atan2(-u,v)*180/Math.PI;const calm=k===0;let paths=calm?'<circle cx="0" cy="0" r="3" fill="none"/>':'<path d="M0 0V-25"/>';let p=-25;while(k>=50){paths+='<path d="M0 '+p+' L10 '+(p+4)+' L0 '+(p+8)+' Z" fill="#172B3D"/>';p+=8;k-=50;}while(k>=10){paths+='<path d="M0 '+p+' l10 -4"/>';p+=4;k-=10;}if(k===5){if(p===-25)p+=4;paths+='<path d="M0 '+p+' l5 -2"/>';}const showBarb=!trailsOnly;
+occupied.push({point:pt,spacing:minimumSpacing});let k=Math.round(speed*1.9438444924406/5)*5;const angle=Math.atan2(-u,-v)*180/Math.PI;const calm=k===0;let paths=calm?'<circle cx="0" cy="0" r="3" fill="none"/>':'<path d="M0 0V-25"/>';let p=-25;while(k>=50){paths+='<path d="M0 '+p+' L10 '+(p+4)+' L0 '+(p+8)+' Z" fill="#172B3D"/>';p+=8;k-=50;}while(k>=10){paths+='<path d="M0 '+p+' l10 -4"/>';p+=4;k-=10;}if(k===5){if(p===-25)p+=4;paths+='<path d="M0 '+p+' l5 -2"/>';}const showBarb=!trailsOnly;
 if(!showBarb&&calm)continue;
 const barb=showBarb?'<g class="mf-wind-barb-symbol" transform="rotate('+angle+')" stroke="#172B3D" stroke-width="1.6" fill="none" stroke-linecap="round">'+paths+'</g>':'';
 let trail='';
