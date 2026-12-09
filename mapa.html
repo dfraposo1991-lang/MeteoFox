@@ -213,6 +213,7 @@ backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);font:700 15px Inter,
 .mf-wind-barb-symbol{opacity:var(--wind-barb-opacity,1)}
 .mf-wind-trail{display:none;stroke:#000}
 #largeMap:is([data-base-map="blueMarble"],[data-base-map="worldImagery"]) .mf-wind-trail{stroke:#8ddcff}
+ #largeMap .mf-wind-trail[data-strong-wind]{stroke:#f04444}
 .mf-wind-animated .mf-wind-trail{display:inline;animation:mf-wind-flow var(--wind-duration) linear var(--wind-delay) infinite}
 @keyframes mf-wind-flow{
  0%{transform:translate(0,0);opacity:0}
@@ -1002,11 +1003,12 @@ function setWindAnimation(active){
 }
 function windTrailStyle(speed){
  return {
-  spacing:18+42/(1+(speed/5)**2),
+  spacing:13+32/(1+(speed/5)**2),
+  strong:speed*1.9438444924406>30,
   duration:Math.max(.55,4/(1+speed*.22))
  };
 }
-function drawBarbs(f,local=null,trailsOnly=false){const pane=appMap.getPane('forecastBarbs')||appMap.createPane('forecastBarbs');pane.classList.toggle('mf-wind-animated',windAnimationActive);pane.style.zIndex='620';pane.style.pointerEvents='none';pane.style.setProperty('--wind-barb-opacity',String(forecastOpacity.get('gust')??1));barbs??=L.layerGroup().addTo(appMap);const occupied=[];const targetSpacing=trailsOnly?18:52;const inside=(lat,lon)=>local&&lat>=local.y[0]&&lat<=local.y.at(-1)&&lon>=local.x[0]&&lon<=local.x.at(-1);for(const field of [local,f].filter(Boolean)){const x=field.x,y=field.y;const spacing=Math.max(1,Math.ceil(targetSpacing/Math.max(1,Math.abs(appMap.latLngToContainerPoint([y[0],x[1]]).x-appMap.latLngToContainerPoint([y[0],x[0]]).x))));const bounds=appMap.getBounds().pad(.1);const first=(a,min)=>{const i=a.findIndex(v=>v>=min);return i<0?a.length:Math.ceil(i/spacing)*spacing;};for(let j=first(y,bounds.getSouth());j<y.length&&y[j]<=bounds.getNorth();j+=spacing)for(let i=first(x,bounds.getWest());i<x.length&&x[i]<=bounds.getEast();i+=spacing){if(field===f&&inside(y[j],x[i]))continue;const u=field.u?.[j]?.[i],v=field.v?.[j]?.[i];if(!Number.isFinite(u)||!Number.isFinite(v))continue;const pt=appMap.latLngToContainerPoint([y[j],x[i]]);const speed=Math.hypot(u,v);
+function drawBarbs(f,local=null,trailsOnly=false){const pane=appMap.getPane('forecastBarbs')||appMap.createPane('forecastBarbs');pane.classList.toggle('mf-wind-animated',windAnimationActive);pane.style.zIndex='620';pane.style.pointerEvents='none';pane.style.setProperty('--wind-barb-opacity',String(forecastOpacity.get('gust')??1));barbs??=L.layerGroup().addTo(appMap);const occupied=[];const targetSpacing=trailsOnly?13:52;const inside=(lat,lon)=>local&&lat>=local.y[0]&&lat<=local.y.at(-1)&&lon>=local.x[0]&&lon<=local.x.at(-1);for(const field of [local,f].filter(Boolean)){const x=field.x,y=field.y;const spacing=Math.max(1,Math.ceil(targetSpacing/Math.max(1,Math.abs(appMap.latLngToContainerPoint([y[0],x[1]]).x-appMap.latLngToContainerPoint([y[0],x[0]]).x))));const bounds=appMap.getBounds().pad(.1);const first=(a,min)=>{const i=a.findIndex(v=>v>=min);return i<0?a.length:Math.ceil(i/spacing)*spacing;};for(let j=first(y,bounds.getSouth());j<y.length&&y[j]<=bounds.getNorth();j+=spacing)for(let i=first(x,bounds.getWest());i<x.length&&x[i]<=bounds.getEast();i+=spacing){if(field===f&&inside(y[j],x[i]))continue;const u=field.u?.[j]?.[i],v=field.v?.[j]?.[i];if(!Number.isFinite(u)||!Number.isFinite(v))continue;const pt=appMap.latLngToContainerPoint([y[j],x[i]]);const speed=Math.hypot(u,v);
 if(trailsOnly&&speed*1.9438444924406<2.5)continue;
 const trailStyle=trailsOnly?windTrailStyle(speed):null;
 const minimumSpacing=trailStyle?.spacing??40;
@@ -1025,7 +1027,7 @@ if(trailsOnly&&!calm){
   '<line x1="'+(x0+dx*start).toFixed(2)+'" y1="'+(y0+dy*start).toFixed(2)+
   '" x2="'+(x0+dx*end).toFixed(2)+'" y2="'+(y0+dy*end).toFixed(2)+'" opacity="'+opacity+'"/>'
  ).join('');
- trail='<g class="mf-wind-trail" style="--wind-x:'+(dx*15).toFixed(2)+'px;--wind-y:'+(dy*15).toFixed(2)+'px;--wind-duration:'+duration+'s;--wind-delay:'+delay+'s" stroke-linecap="round" stroke-width="1.4">'+lines+'</g>';
+ trail='<g class="mf-wind-trail"'+(trailStyle.strong?' data-strong-wind':'')+' style="--wind-x:'+(dx*15).toFixed(2)+'px;--wind-y:'+(dy*15).toFixed(2)+'px;--wind-duration:'+duration+'s;--wind-delay:'+delay+'s" stroke-linecap="round" stroke-width="1.4">'+lines+'</g>';
 }
 const svg='<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="-32 -32 64 64">'+barb+trail+'</svg>';L.marker([y[j],x[i]],{pane:'forecastBarbs',interactive:false,keyboard:false,icon:L.divIcon({className:'mf-wind-barb',html:svg,iconSize:[64,64],iconAnchor:[32,32]})}).addTo(barbs);}}}
 function refreshBarbs(){
