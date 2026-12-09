@@ -212,7 +212,7 @@ backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);font:700 15px Inter,
 #animateWind{pointer-events:auto;white-space:nowrap;flex:none}
 .mf-wind-barb-symbol{opacity:var(--wind-barb-opacity,1)}
 .mf-wind-trail{display:none;stroke:#000}
-#largeMap[data-base-map="blueMarble"] .mf-wind-trail{stroke:#8ddcff}
+#largeMap:is([data-base-map="blueMarble"],[data-base-map="worldImagery"]) .mf-wind-trail{stroke:#8ddcff}
 .mf-wind-animated .mf-wind-trail{display:inline;animation:mf-wind-flow var(--wind-duration) linear var(--wind-delay) infinite}
 @keyframes mf-wind-flow{
  0%{transform:translate(0,0);opacity:0}
@@ -760,6 +760,7 @@ function initialize(){
    visibleReliefTiles.clear();
  });
  let baseLayer = baseLayers.worldImagery.addTo(appMap);
+ appMap.getContainer().dataset.baseMap='worldImagery';
  const basePanel = $('mapBasePanel'), baseToggle = $('mapBaseToggle');
  function setBasePanelOpen(open){
    basePanel.hidden = !open;
