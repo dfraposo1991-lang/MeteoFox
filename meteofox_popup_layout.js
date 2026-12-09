@@ -118,7 +118,7 @@ L.Map.addInitHook(function(){
  const map=this;addFullscreenControl(map);let active=null,observer=null,frame=0,busy=false,attempt=0,original=null,adjusted=false,restoreFrame=0;
  const compactScreen=window.matchMedia('(pointer:coarse), (max-width:680px), (max-height:480px)');
  let compact=false;
- const selectors='#mapControlsPanel,#forecastPanel,#fcBody,#mfUnifiedTime,#mapLegends,#mfObsCompact,#mapMiniTimeline,.map-header,.leaflet-control,[aria-label="Legenda de avisos"],#toggleMapControls';
+ const selectors='#mapControlsPanel,#forecastPanel,#fcBody,#mfUnifiedTime,#mapLegends,#mfObsCompact,#mapMiniTimeline,.map-header,.leaflet-control,[aria-label="Legenda de avisos"],[aria-label="Warning legend"],#toggleMapControls';
  const overlap=(a,b)=>a.left<b.right&&a.right>b.left&&a.top<b.bottom&&a.bottom>b.top;
  function schedule(){if(!active||busy)return;cancelAnimationFrame(frame);frame=requestAnimationFrame(place);}
  function availableSpace(bounds,obstacles){

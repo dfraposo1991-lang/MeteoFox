@@ -1,0 +1,50 @@
+.mf-language-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-inline-start: auto;
+  flex: 0 0 auto;
+}
+.mf-language-switch button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 35px;
+  height: 29px;
+  margin: 0;
+  padding: 3px;
+  border: 1px solid #85a8bf;
+  border-radius: 6px;
+  background: #eaf3fa;
+  cursor: pointer;
+}
+.mf-language-switch button[aria-pressed="true"] {
+  border-color: #16517b;
+  box-shadow: inset 0 0 0 2px #16517b;
+}
+.mf-language-switch button:focus-visible {
+  outline: 2px solid #facc15;
+  outline-offset: 2px;
+}
+.mf-language-switch svg {
+  display: block;
+  width: 23px;
+  height: 15px;
+  border-radius: 2px;
+  box-shadow: 0 0 0 1px #0002;
+}
+header:has(> .mf-language-switch) {
+  flex-wrap: wrap;
+}
+.map-header .mf-language-switch {
+  pointer-events: auto;
+  margin-inline-start: 0;
+}
+@media (max-width: 850px), (pointer: coarse) and (hover: none) {
+  .map-header .mf-language-switch {
+    position: absolute;
+    top: 100%;
+    left: 0;
+    margin-top: 5px;
+  }
+}

@@ -1,4 +1,4 @@
-<!doctype html><html lang="pt-PT"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="theme-color" content="#07518b"><link rel="icon" type="image/png" sizes="32x32" href="./meteofox-favicon-32.png?v=20261122-stable"><link rel="shortcut icon" type="image/png" href="./meteofox-favicon-32.png?v=20261122-stable"><link rel="apple-touch-icon" href="./meteofox-logo.png"><title>MeteoFox — Mapa Meteorológico Interativo</title>
+<!doctype html><html lang="pt-PT"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="stylesheet" href="./meteofox_language.css?v=1"><script src="./meteofox_language.js?v=1"></script><meta name="theme-color" content="#07518b"><link rel="icon" type="image/png" sizes="32x32" href="./meteofox-favicon-32.png?v=20261122-stable"><link rel="shortcut icon" type="image/png" href="./meteofox-favicon-32.png?v=20261122-stable"><link rel="apple-touch-icon" href="./meteofox-logo.png"><title>MeteoFox — Mapa Meteorológico Interativo</title>
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"><style>
 *{box-sizing:border-box}body{margin:0;font:14px Inter,system-ui,sans-serif;background:#edf4fa;color:#163c55}
 header{display:flex;align-items:center;justify-content:space-between;gap:15px;flex-wrap:wrap;background:#07518b;color:white;padding:13px 20px}
@@ -172,7 +172,7 @@ backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);font:700 15px Inter,
 #fcBody .fc-row:first-child{margin-top:0}
 :is(#mapControlsPanel,#mapBasePanel){left:14px;right:auto;width:min(760px,calc(100vw - 28px))}.map-header{justify-content:flex-start;align-items:center;padding:7px 14px;gap:8px}.map-header .map-brand{width:44px;flex:none;padding:0}.map-header .map-brand>strong,.map-header .map-brand>span:not(.map-brand-icon){display:none!important}.map-header .header-buttons{margin-left:280px;flex:1;justify-content:flex-end}#toggleMapControls{top:12px;left:66px}#forecastPanel,#forecastPanel.is-collapsed{top:12px;left:105px;right:auto;width:max-content}#fcBody{left:-91px;top:calc(var(--mf-header-height,80px) - 4px)}:is(#mapControlsPanel,#mapBasePanel){top:calc(var(--mf-header-height,80px) + 8px)}#mfUnifiedTime{left:24px;right:24px}#forecastPanel button:where(:not(#mapBaseToggle)){font-size:12px;padding:7px 10px}
 }
-</style><style>.leaflet-control-attribution{white-space:nowrap!important;font-size:clamp(7px,2.1vw,11px)!important;max-width:100vw;box-sizing:border-box}</style><style id="mf-responsive-safe-area">@media (pointer:coarse), (max-width:850px){.leaflet-container:has(.mf-warning-popup) [aria-label="Legenda de avisos"]{visibility:hidden!important}.mf-warning-popup .leaflet-popup-content{max-height: min(65dvh, 480px);overflow-y:auto;overscroll-behavior:contain}.mf-warning-popup .leaflet-popup-close-button{z-index:10!important}}@media (pointer:coarse), (max-width:850px){:root{--mf-safe-top:env(safe-area-inset-top,0px);--mf-safe-left:env(safe-area-inset-left,0px);--mf-safe-right:env(safe-area-inset-right,0px)}.map-header{top:calc(7px + var(--mf-safe-top));left:calc(7px + var(--mf-safe-left));z-index:1070;width:128px}.map-header .map-brand{min-height:40px;pointer-events:auto}#toggleMapControls{top:calc(7px + var(--mf-safe-top));left:calc(143px + var(--mf-safe-left))}#forecastPanel,#forecastPanel.is-collapsed{top:calc(7px + var(--mf-safe-top));left:calc(182px + var(--mf-safe-left));right:calc(7px + var(--mf-safe-right));flex-wrap:wrap;white-space:normal}:is(#mapControlsPanel,#mapBasePanel),#fcBody{top:calc(55px + var(--mf-safe-top));left:calc(7px + var(--mf-safe-left));right:calc(7px + var(--mf-safe-right));max-height:40dvh}#mfUnifiedTime{left:calc(12px + var(--mf-safe-left));right:calc(12px + var(--mf-safe-right))}}@media(max-width:360px){.map-header{width:44px}.map-header .map-brand strong{display:none!important}#toggleMapControls{left:calc(55px + var(--mf-safe-left))}#forecastPanel,#forecastPanel.is-collapsed{left:calc(94px + var(--mf-safe-left))}}</style><style>
+</style><style>.leaflet-control-attribution{white-space:nowrap!important;font-size:clamp(7px,2.1vw,11px)!important;max-width:100vw;box-sizing:border-box}</style><style id="mf-responsive-safe-area">@media (pointer:coarse), (max-width:850px){.leaflet-container:has(.mf-warning-popup) :is([aria-label="Legenda de avisos"],[aria-label="Warning legend"]){visibility:hidden!important}.mf-warning-popup .leaflet-popup-content{max-height: min(65dvh, 480px);overflow-y:auto;overscroll-behavior:contain}.mf-warning-popup .leaflet-popup-close-button{z-index:10!important}}@media (pointer:coarse), (max-width:850px){:root{--mf-safe-top:env(safe-area-inset-top,0px);--mf-safe-left:env(safe-area-inset-left,0px);--mf-safe-right:env(safe-area-inset-right,0px)}.map-header{top:calc(7px + var(--mf-safe-top));left:calc(7px + var(--mf-safe-left));z-index:1070;width:128px}.map-header .map-brand{min-height:40px;pointer-events:auto}#toggleMapControls{top:calc(7px + var(--mf-safe-top));left:calc(143px + var(--mf-safe-left))}#forecastPanel,#forecastPanel.is-collapsed{top:calc(7px + var(--mf-safe-top));left:calc(182px + var(--mf-safe-left));right:calc(7px + var(--mf-safe-right));flex-wrap:wrap;white-space:normal}:is(#mapControlsPanel,#mapBasePanel),#fcBody{top:calc(55px + var(--mf-safe-top));left:calc(7px + var(--mf-safe-left));right:calc(7px + var(--mf-safe-right));max-height:40dvh}#mfUnifiedTime{left:calc(12px + var(--mf-safe-left));right:calc(12px + var(--mf-safe-right))}}@media(max-width:360px){.map-header{width:44px}.map-header .map-brand strong{display:none!important}#toggleMapControls{left:calc(55px + var(--mf-safe-left))}#forecastPanel,#forecastPanel.is-collapsed{left:calc(94px + var(--mf-safe-left))}}</style><style>
 @media (max-width:410px){
  .map-header{width:44px}.map-header .map-brand strong{display:none!important}
  #toggleMapControls{left:calc(55px + var(--mf-safe-left,0px))}
@@ -266,12 +266,12 @@ backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);font:700 15px Inter,
 
 </aside>
 </main><script src="./meteofox_aviation_snapshot.js?v=20261208"></script>
-<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script><script src="./meteofox_popup_layout.js?v=20261209-aviation-hover"></script><script src="./meteofox_fog_mask.js"></script><script src="./meteofox_satelite.js?v=20261206-cloud-type-modified"></script><script src="./meteofox_ru_aviation.js"></script><script src="./meteofox_warning_aviation.js?v=20261208"></script><script>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script><script src="./meteofox_popup_layout.js?v=20261209-language"></script><script src="./meteofox_fog_mask.js"></script><script src="./meteofox_satelite.js?v=20261209-language"></script><script src="./meteofox_ru_aviation.js"></script><script src="./meteofox_warning_aviation.js?v=20261208"></script><script>
 const $=id=>document.getElementById(id);
 let airportRenderer=null;
 const VALENCIA_DATA_URL='https://raw.githubusercontent.com/dfraposo1991-lang/MeteoFox/main/data/aviation_valencia.json';
 function safe(t){return String(t??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
-function aviationDateUTC(value){if(!value)return 'Hora não indicada';const d=new Date(value);return Number.isNaN(d.getTime())?String(value):d.toLocaleString('pt-PT',{timeZone:'UTC',day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'})+' UTC';}
+function aviationDateUTC(value){if(!value)return 'Hora não indicada';const d=new Date(value);return Number.isNaN(d.getTime())?String(value):d.toLocaleString(document.documentElement.lang,{timeZone:'UTC',day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'})+' UTC';}
 const AVIATION_AIRPORTS=[
  {id:'LEVC',name:'Валенсия / аэропорт Валенсии',region:'espana'},
  {id:'LPPR',name:'Porto / Francisco Sá Carneiro',region:'continental'},
@@ -748,7 +748,7 @@ function initialize(){
    if(!heights)return;
    const col = Math.floor(point.x-coords.x*size), row = Math.floor(point.y-coords.y*size);
    const meters = heights[row*size+col];
-   const content = meters<0?'Abaixo do nível do mar':Math.round(meters).toLocaleString('pt-PT')+' m de altitude';
+   const content = meters<0?'Abaixo do nível do mar':Math.round(meters).toLocaleString(document.documentElement.lang)+' m de altitude';
    reliefAltitude.setLatLng(latlng).setContent(content).addTo(appMap);
  }
  function hideReliefAltitude(){reliefAltitude.remove();}
@@ -886,7 +886,7 @@ function setupMapLegends(){
 setupMapLegends();
 const mapControlsPanel=$('mapControlsPanel'),toggleMapControls=$('toggleMapControls');
 const miniTimeline=$('mapMiniTimeline'),miniBack=$('mapMiniBack'),miniForward=$('mapMiniForward');
-function mfCompactUTC(t){const d=new Date(t);if(!Number.isFinite(d.getTime()))return '—';return String(d.getUTCDate()).padStart(2,'0')+' '+['JAN','FEV','MAR','ABR','MAI','JUN','JUL','AGO','SET','OUT','NOV','DEZ'][d.getUTCMonth()]+' · '+d.toISOString().slice(11,16)+'Z';}
+function mfCompactUTC(t){const d=new Date(t);if(!Number.isFinite(d.getTime()))return '—';return String(d.getUTCDate()).padStart(2,'0')+' '+(document.documentElement.lang==='en-GB'?['JAN','FEB','MAR','APR','MAY','JUN','JUL','AUG','SEP','OCT','NOV','DEC']:['JAN','FEV','MAR','ABR','MAI','JUN','JUL','AGO','SET','OUT','NOV','DEZ'])[d.getUTCMonth()]+' · '+d.toISOString().slice(11,16)+'Z';}
 function syncMiniTimeline(){
  const label=$('mfObsCompact');
  const parts=[];
@@ -927,7 +927,7 @@ function warningOnly(){return warningsOn&&!mode;}
 function setupWarningTime(){warningBase=Math.floor(Date.now()/3600000)*3600000;time.max=48;time.value=0;draw();}
 function warningPopup(id,active,planned=false){
  const make=(tag,txt,cls)=>{const e=document.createElement(tag);if(txt!==undefined)e.textContent=txt;if(cls)e.className=cls;return e;};
- const date=t=>{const d=new Date(t);return String(d.getUTCDate()).padStart(2,'0')+' '+['JAN','FEV','MAR','ABR','MAI','JUN','JUL','AGO','SET','OUT','NOV','DEZ'][d.getUTCMonth()]+' · '+String(d.getUTCHours()).padStart(2,'0')+(d.getUTCMinutes()?':'+String(d.getUTCMinutes()).padStart(2,'0'):'')+'Z';};
+ const date=t=>{const d=new Date(t);return String(d.getUTCDate()).padStart(2,'0')+' '+(document.documentElement.lang==='en-GB'?['JAN','FEB','MAR','APR','MAY','JUN','JUL','AUG','SEP','OCT','NOV','DEC']:['JAN','FEV','MAR','ABR','MAI','JUN','JUL','AGO','SET','OUT','NOV','DEZ'])[d.getUTCMonth()]+' · '+String(d.getUTCHours()).padStart(2,'0')+(d.getUTCMinutes()?':'+String(d.getUTCMinutes()).padStart(2,'0'):'')+'Z';};
  const root=make('div',undefined,'mf-warning-card');const head=make('div',undefined,'mf-warning-head');head.append(make('strong',id),make('small',planned?'Aviso meteorológico planeado':'Aviso meteorológico'));root.append(head);
  if(!active.length){root.append(make('div','Sem aviso ativo à hora selecionada','mf-warning-body'));return root;}
  for(const r of [...active].sort((a,b)=>Number(b.type==='Gravoso')-Number(a.type==='Gravoso'))){const body=make('div',undefined,'mf-warning-body');const level=make('strong',r.type.toUpperCase(),'mf-warning-level');level.style.color=r.type==='Gravoso'?'#c52222':'#856000';body.append(level);const phen=make('div',undefined,'mf-warning-phen');for(const p of String(r.phen||'').split(/[;,\n]+/).map(x=>x.trim()).filter(Boolean)){const item=make('span');const i=p.indexOf(' ');item.append(make('b',i>0?p.slice(0,i):p),make('small',i>0?p.slice(i+1):''));phen.append(item);}body.append(phen);const dates=make('div',undefined,'mf-warning-dates');for(const [label,t] of [['Início da validade',r.start],['Fim da validade',r.end]]){const cell=make('div');cell.append(make('small',label),make('strong',date(t)));dates.append(cell);}body.append(dates);if(r.note){body.append(make('strong','Descrição do aviso'),make('div',r.note,'mf-warning-note'));}window.MeteoFoxWarningAviation?.attach(body,id,r);root.append(body);}return root;
@@ -1594,7 +1594,7 @@ window.addEventListener('pagehide',()=>{
 });
 })();
 </script>
-<script src="./meteofox_warning_preview.js?v=20261204-scroll2"></script>
+<script src="./meteofox_warning_preview.js?v=20261209-language"></script>
 </body></html>
 
 <!-- Republishing validated mobile panel layout after HTTP 503. -->

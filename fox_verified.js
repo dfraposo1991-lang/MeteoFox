@@ -11,7 +11,7 @@ const sites={
 };
 const m=(value,dec=1)=>Number.isFinite(value)?value.toFixed(dec):'—';
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const utc=s=>s?new Date(s).toLocaleString('pt-PT',{timeZone:'UTC',day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})+' UTC':'—';
+const utc=s=>s?new Date(s).toLocaleString((window.MeteoFoxLanguage?.locale??'pt-PT'),{timeZone:'UTC',day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})+' UTC':'—';
 const ms=s=>s?Date.parse(s):NaN;
 const fresh=(date,h)=>Number.isFinite(ms(date))&&Date.now()-ms(date)>=-3600000&&Date.now()-ms(date)<=h*3600000;
 const near=(times,stamp)=>{if(!Array.isArray(times)||!Number.isFinite(ms(stamp)))return -1;let best=-1,diff=Infinity;times.forEach((s,i)=>{const x=Math.abs(ms(s+'Z')-ms(stamp));if(x<diff){diff=x;best=i;}});return diff<=45*60000?best:-1;};

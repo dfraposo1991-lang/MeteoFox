@@ -5,7 +5,7 @@
  const body=document.getElementById('mfWarningPreviewBody');
  const trigger=document.getElementById('openAvisos');
  const hour=3600000;
- const months=['JAN','FEV','MAR','ABR','MAI','JUN','JUL','AGO','SET','OUT','NOV','DEZ'];
+ const months=(document.documentElement.lang==='en-GB'?['JAN','FEB','MAR','APR','MAY','JUN','JUL','AUG','SEP','OCT','NOV','DEC']:['JAN','FEV','MAR','ABR','MAI','JUN','JUL','AGO','SET','OUT','NOV','DEZ']);
  const stamp=ms=>{
   const date=new Date(ms);
   const two=value=>String(value).padStart(2,'0');

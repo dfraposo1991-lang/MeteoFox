@@ -9,8 +9,8 @@ function txt(svg,value,x,y,size,color,weight,anchor){return add(svg,'text',{x:x,
 function dateOf(row){return new Date(row.valid_utc);}
 function isRussian(){return region==='Валенсия';}
 function windUnit(){return isRussian()?'км/ч':'kt';}
-function dayName(d){return d.toLocaleDateString(isRussian()?'ru-RU':'pt-PT',{timeZone:'UTC',weekday:'short',day:'numeric',month:'short'});}
-function hour(d){return d.toLocaleTimeString('pt-PT',{timeZone:'UTC',hour:'2-digit',hourCycle:'h23'}).slice(0,2)+'h';}
+function dayName(d){return d.toLocaleDateString(isRussian()?'ru-RU':(window.MeteoFoxLanguage?.locale??'pt-PT'),{timeZone:'UTC',weekday:'short',day:'numeric',month:'short'});}
+function hour(d){return d.toLocaleTimeString((window.MeteoFoxLanguage?.locale??'pt-PT'),{timeZone:'UTC',hour:'2-digit',hourCycle:'h23'}).slice(0,2)+'h';}
 function cloudIcon(cover,rain){if(rain>=0.3&&cover>=45)return '🌧';if(cover>=85)return '☁';if(cover>=55)return '☁';if(cover>=25)return '⛅';return '☀';}
 function draw(target,compact){
  var svg=$(target);if(!svg||!rows.length)return;

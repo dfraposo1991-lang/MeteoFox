@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="pt-PT"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<html lang="pt-PT"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="./meteofox_language.css?v=1"><script src="./meteofox_language.js?v=1"></script>
 <title>MeteoFox — Sondagens Skew-T ECMWF</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <style>
@@ -84,7 +84,7 @@ body.embedded .heading .sub{color:#617c90}
 .fox-tabs button.active,.fox-tabs button[aria-selected="true"]{background:#e6f1fa;border-color:#8fb8d5;color:#164d77;font-weight:700}
 [data-fox-group][hidden]{display:none!important}
 @media(max-width:700px){.fox-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}}
-</style><script defer src="./meteofox_analysis.js?v=20261123-1"></script><script defer src="./meteofox_conveccao.js?v=20261123-hodo-interactive-1"></script><style id="mf-responsive-safe-area">@media (pointer:coarse), (max-width:850px){.leaflet-container:has(.mf-warning-popup) [aria-label="Legenda de avisos"]{visibility:hidden!important}.mf-warning-popup .leaflet-popup-content{max-height: min(65dvh, 480px);overflow-y:auto;overscroll-behavior:contain}.mf-warning-popup .leaflet-popup-close-button{z-index:10!important}}@media (pointer:coarse), (max-width:850px){body{padding-top:env(safe-area-inset-top,0px);padding-left:env(safe-area-inset-left,0px);padding-right:env(safe-area-inset-right,0px);padding-bottom:env(safe-area-inset-bottom,0px)}}</style></head><body>
+</style><script defer src="./meteofox_analysis.js?v=20261123-1"></script><script defer src="./meteofox_conveccao.js?v=20261123-hodo-interactive-1"></script><style id="mf-responsive-safe-area">@media (pointer:coarse), (max-width:850px){.leaflet-container:has(.mf-warning-popup) :is([aria-label="Legenda de avisos"],[aria-label="Warning legend"]){visibility:hidden!important}.mf-warning-popup .leaflet-popup-content{max-height: min(65dvh, 480px);overflow-y:auto;overscroll-behavior:contain}.mf-warning-popup .leaflet-popup-close-button{z-index:10!important}}@media (pointer:coarse), (max-width:850px){body{padding-top:env(safe-area-inset-top,0px);padding-left:env(safe-area-inset-left,0px);padding-right:env(safe-area-inset-right,0px);padding-bottom:env(safe-area-inset-bottom,0px)}}</style></head><body>
 <div class="wrap">
 <header class="top">
  <a class="brand" id="brandProdutos" href="./index.html?tab=precipGust" title="Voltar ao MeteoFox · Produtos">
@@ -212,7 +212,7 @@ function drawHodograph(group){
 function formatValid(iso){
  const date=new Date(iso);
  if(!Number.isFinite(date.getTime()))return 'hora UTC indisponível';
- return new Intl.DateTimeFormat('pt-PT',{
+ return new Intl.DateTimeFormat(document.documentElement.lang,{
   timeZone:'UTC',weekday:'long',day:'2-digit',month:'2-digit',
   hour:'2-digit',minute:'2-digit',hourCycle:'h23'
  }).format(date)+' UTC';
@@ -220,7 +220,7 @@ function formatValid(iso){
 function formatStamp(iso){
  const d=new Date(iso);
  if(!Number.isFinite(d.getTime()))return '—';
- return new Intl.DateTimeFormat('pt-PT',{timeZone:'UTC',day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(d).replace(',','')+' UTC';
+ return new Intl.DateTimeFormat(document.documentElement.lang,{timeZone:'UTC',day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(d).replace(',','')+' UTC';
 }
 
 /* Diagnóstico de parcela de superfície: integração pseudoadiabática e
