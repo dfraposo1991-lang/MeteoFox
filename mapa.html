@@ -214,9 +214,8 @@ backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);font:700 15px Inter,
 #animateWind .wind-pause,#animateWind[aria-pressed="true"] .wind-play{display:none}
 #animateWind[aria-pressed="true"] .wind-pause{display:inline}
 .mf-wind-barb-symbol{opacity:var(--wind-barb-opacity,1)}
-.mf-wind-trail{display:none;stroke:#000}
-#largeMap:is([data-base-map="blueMarble"],[data-base-map="worldImagery"]) .mf-wind-trail{stroke:#8ddcff}
- #largeMap .mf-wind-trail[data-strong-wind]{stroke:#f04444}
+.mf-wind-trail{display:none;stroke:var(--wind-color,#000)}
+#largeMap:is([data-base-map="blueMarble"],[data-base-map="worldImagery"]) .mf-wind-trail{stroke:var(--wind-color,#8ddcff)}
 .mf-wind-animated .mf-wind-trail{display:inline;animation:mf-wind-flow var(--wind-duration) linear var(--wind-delay) infinite}
 @keyframes mf-wind-flow{
  0%{transform:translate(0,0);opacity:0}
@@ -1003,10 +1002,27 @@ function setWindAnimation(active){
  windAnimationButton.setAttribute('aria-label',active?'Parar vento':'Animar vento');
  appMap.getPane('forecastBarbs')?.classList.toggle('mf-wind-animated',active);
 }
+const windTrailColors=[
+ [20,[229,183,0]],
+ [25,[242,140,24]],
+ [30,[229,56,56]],
+ [40,[177,30,72]],
+ [50,[169,45,138]]
+];
+function windTrailColor(knots){
+ if(knots<windTrailColors[0][0])return '';
+ const upperIndex=windTrailColors.findIndex(([limit])=>knots<limit);
+ if(upperIndex===-1)return 'rgb('+windTrailColors.at(-1)[1].join(',')+')';
+ const [lower,from]=windTrailColors[upperIndex-1];
+ const [upper,to]=windTrailColors[upperIndex];
+ const fraction=(knots-lower)/(upper-lower);
+ const channels=from.map((value,index)=>Math.round(value+(to[index]-value)*fraction));
+ return 'rgb('+channels.join(',')+')';
+}
 function windTrailStyle(speed){
  return {
   spacing:13+32/(1+(speed/5)**2),
-  strong:speed*1.9438444924406>30,
+  color:windTrailColor(speed*1.9438444924406),
   duration:Math.max(.55,4/(1+speed*.22))
  };
 }
@@ -1029,7 +1045,7 @@ if(trailsOnly&&!calm){
   '<line x1="'+(x0+dx*start).toFixed(2)+'" y1="'+(y0+dy*start).toFixed(2)+
   '" x2="'+(x0+dx*end).toFixed(2)+'" y2="'+(y0+dy*end).toFixed(2)+'" opacity="'+opacity+'"/>'
  ).join('');
- trail='<g class="mf-wind-trail"'+(trailStyle.strong?' data-strong-wind':'')+' style="--wind-x:'+(dx*15).toFixed(2)+'px;--wind-y:'+(dy*15).toFixed(2)+'px;--wind-duration:'+duration+'s;--wind-delay:'+delay+'s" stroke-linecap="round" stroke-width="1.4">'+lines+'</g>';
+ trail='<g class="mf-wind-trail" style="'+(trailStyle.color?'--wind-color:'+trailStyle.color+';':'')+'--wind-x:'+(dx*15).toFixed(2)+'px;--wind-y:'+(dy*15).toFixed(2)+'px;--wind-duration:'+duration+'s;--wind-delay:'+delay+'s" stroke-linecap="round" stroke-width="1.4">'+lines+'</g>';
 }
 const svg='<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="-32 -32 64 64">'+barb+trail+'</svg>';L.marker([y[j],x[i]],{pane:'forecastBarbs',interactive:false,keyboard:false,icon:L.divIcon({className:'mf-wind-barb',html:svg,iconSize:[64,64],iconAnchor:[32,32]})}).addTo(barbs);}}}
 function refreshBarbs(){
