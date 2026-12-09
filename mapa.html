@@ -379,7 +379,13 @@ function obsClasses(item){
 let appMap=null, markers=null, data=null, sat=null;
 const mapViewStorageKey='meteofox.main-map.view.v1';
 let savedMapView=null;
-try{savedMapView=JSON.parse(sessionStorage.getItem(mapViewStorageKey));}catch{}
+try{
+ if(performance.getEntriesByType('navigation')[0]?.type==='reload'){
+  savedMapView=JSON.parse(sessionStorage.getItem(mapViewStorageKey));
+ }else{
+  sessionStorage.removeItem(mapViewStorageKey);
+ }
+}catch{}
 function formatOriginalTAF(raw){
  // Partir apenas ANTES de cada grupo de mudança; PROB30/40 TEMPO
  // constitui um único cabeçalho e deve ficar na mesma linha.
@@ -1567,9 +1573,16 @@ windAnimationButton.onclick=()=>{
  updateAnimatedWind(frame?frameStamp(grid,frame):null);
 };
 let restoringMapView=true;
+let reopeningCachedMap=false;
 restoreMapProducts().finally(()=>restoringMapView=false);
+window.addEventListener('pageshow',event=>{
+ if(!event.persisted)return;
+ reopeningCachedMap=true;
+ try{sessionStorage.removeItem(mapViewStorageKey);}catch{}
+ location.reload();
+});
 window.addEventListener('pagehide',()=>{
- if(restoringMapView)return;
+ if(restoringMapView||reopeningCachedMap)return;
  try{
   sessionStorage.setItem(mapViewStorageKey,JSON.stringify({
    satellite:sat?.satOn??true,satelliteMode:sat?.satMode,radar:!!sat?.radarOn,lightning:!!sat?.liOn,
