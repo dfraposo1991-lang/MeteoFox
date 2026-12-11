@@ -158,6 +158,7 @@ def main():
     public = Path(sys.argv[1] if len(sys.argv) > 1 else "public")
     public.mkdir(parents=True, exist_ok=True)
     import json
+    import shutil
     # Preserve the isolated OPERA preview in every Pages deployment.
     opera = ROOT / 'opera-preview'
     page = ROOT / 'opera-teste.html'
@@ -166,7 +167,6 @@ def main():
         assert all((opera / f['image']).is_file() for f in manifest['frames'])
         shutil.copy2(page, public / page.name)
         shutil.copytree(opera, public / 'opera-preview', dirs_exist_ok=True)
-    import shutil
     for name in REQUIRED:
         source = ROOT / name
         if not source.is_file() or source.stat().st_size < 100:
