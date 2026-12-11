@@ -1,6 +1,10 @@
 name: OPERA radar probe
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/opera-radar-probe.yml'
 permissions:
   contents: read
 jobs:
