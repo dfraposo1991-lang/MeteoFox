@@ -29,7 +29,8 @@ jobs:
           du -h probe/radar.h5
       - name: Inspect and render composite
         run: |
-          python -m pip install h5py numpy pillow pyproj
+          python -m pip install h5py numpy pillow pyproj rasterio
+          set -o pipefail
           /usr/bin/time -v python - <<'PY' 2>&1 | tee probe/processing.txt
           import h5py, numpy as np
           from PIL import Image
@@ -56,6 +57,42 @@ jobs:
                   rgba[mask]=(*color,255)
               Image.fromarray(rgba).save('probe/radar-native.png')
               print('Native projection preview only; not a Leaflet overlay.')
+              import rasterio, json
+              from rasterio.transform import from_origin, from_bounds
+              from rasterio.warp import reproject, Resampling
+              crs=CRS.from_user_input(where['projdef'].decode())
+              tr=Transformer.from_crs(4326,crs,always_xy=True)
+              x,y=tr.transform(where['UL_lon'],where['UL_lat'])
+              src=from_origin(x,y,float(where['xscale']),float(where['yscale']))
+              # Validate all four corner coordinates against grid geometry.
+              for corner,col,row in [('UL',0,0),('UR',raw.shape[1],0),('LL',0,raw.shape[0]),('LR',raw.shape[1],raw.shape[0])]:
+                  xx,yy=tr.transform(where[corner+'_lon'],where[corner+'_lat'])
+                  gx,gy=src*(col,row)
+                  assert np.hypot(xx-gx,yy-gy)<1500, (corner,xx-gx,yy-gy)
+              west,south,east,north=-32,30,5,47
+              merc=Transformer.from_crs(4326,3857,always_xy=True)
+              left,bottom=merc.transform(west,south)
+              right,top=merc.transform(east,north)
+              width=int(np.ceil((right-left)/1000))
+              height=int(np.ceil((top-bottom)/1000))
+              dst=from_bounds(left,bottom,right,top,width,height)
+              values=np.where(raw==a['nodata'],-9999,np.where(raw==a['undetect'],-9998,dbz)).astype('float32')
+              out=np.full((height,width),-9999,dtype='float32')
+              reproject(values,out,src_transform=src,src_crs=crs.to_wkt(),dst_transform=dst,dst_crs='EPSG:3857',src_nodata=-9999,dst_nodata=-9999,resampling=Resampling.nearest)
+              rgba=np.zeros((height,width,4),dtype=np.uint8)
+              for threshold,color in [(5,(90,180,255)),(15,(30,100,230)),(25,(20,170,70)),(35,(240,220,0)),(45,(255,100,0)),(55,(220,0,50)),(65,(150,0,190))]:
+                  rgba[out>=threshold]=(*color,255)
+              Image.fromarray(rgba).save('probe/radar-mercator.png')
+              # Lossless numeric grid: signed tenths of dBZ, special flags preserved.
+              packed=np.where(out==-9999,-32768,np.where(out==-9998,-32767,np.rint(out*10))).astype('<i2')
+              packed.tofile('probe/reflectivity.bin')
+              meta=dict(bounds=[[south,west],[north,east]],width=width,height=height,crs='EPSG:3857',scale=0.1,nodata=-32768,undetect=-32767,source=open('probe/source.txt').read().strip())
+              with open('probe/metadata.json','w') as fp: json.dump(meta,fp)
+              for label,lon,lat in [('Lisboa',-9.14,38.72),('Faro',-7.93,37.02),('Funchal',-16.91,32.65),('Ponta Delgada',-25.67,37.74)]:
+                  px,py=merc.transform(lon,lat)
+                  rr,cc=rasterio.transform.rowcol(dst,px,py)
+                  print(label,'sample',float(out[rr,cc]))
+              print('Mercator grid:',meta,'covered cells:',int((out!=-9999).sum()))
           PY
           du -h probe/*
       - name: Upload diagnostics
@@ -66,4 +103,6 @@ jobs:
           path: |
             probe/*.txt
             probe/*.png
+            probe/*.json
+            probe/*.bin
           retention-days: 3
