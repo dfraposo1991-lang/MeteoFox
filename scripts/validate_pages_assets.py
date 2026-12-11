@@ -157,6 +157,7 @@ def preserve_forecasts(public):
 def main():
     public = Path(sys.argv[1] if len(sys.argv) > 1 else "public")
     public.mkdir(parents=True, exist_ok=True)
+    import json
     # Preserve the isolated OPERA preview in every Pages deployment.
     opera = ROOT / 'opera-preview'
     page = ROOT / 'opera-teste.html'
