@@ -157,6 +157,14 @@ def preserve_forecasts(public):
 def main():
     public = Path(sys.argv[1] if len(sys.argv) > 1 else "public")
     public.mkdir(parents=True, exist_ok=True)
+    # Preserve the isolated OPERA preview in every Pages deployment.
+    opera = ROOT / 'opera-preview'
+    page = ROOT / 'opera-teste.html'
+    if page.is_file() and (opera / 'manifest.json').is_file():
+        manifest = json.loads((opera / 'manifest.json').read_text(encoding='utf-8'))
+        assert all((opera / f['image']).is_file() for f in manifest['frames'])
+        shutil.copy2(page, public / page.name)
+        shutil.copytree(opera, public / 'opera-preview', dirs_exist_ok=True)
     import shutil
     for name in REQUIRED:
         source = ROOT / name
