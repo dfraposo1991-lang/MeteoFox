@@ -1,0 +1,65 @@
+name: OPERA radar probe
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Download latest available DBZH composite
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p probe
+          endpoint=https://s3.r1.cloud.eumetsat.int
+          for day in $(date -u +%Y/%m/%d) $(date -u -d yesterday +%Y/%m/%d); do
+            aws s3 ls "s3://openradar-24h/$day/OPERA/COMP/" --endpoint-url "$endpoint" --no-sign-request | tee -a probe/list.txt
+          done
+          key=$(awk '{print $4}' probe/list.txt | grep -E '^OPERA@[0-9]{8}T[0-9]{4}@0@DBZH\.h5$' | sort | tail -1)
+          stamp=$(echo "$key" | cut -d@ -f2)
+          day="${stamp:0:4}/${stamp:4:2}/${stamp:6:2}"
+          /usr/bin/time -v aws s3 cp "s3://openradar-24h/$day/OPERA/COMP/$key" probe/radar.h5 --endpoint-url "$endpoint" --no-sign-request 2>&1 | tee probe/download.txt
+          echo "$key" > probe/source.txt
+          du -h probe/radar.h5
+      - name: Inspect and render composite
+        run: |
+          python -m pip install h5py numpy pillow pyproj
+          /usr/bin/time -v python - <<'PY' 2>&1 | tee probe/processing.txt
+          import h5py, numpy as np
+          from PIL import Image
+          from pyproj import CRS, Transformer
+          with h5py.File('probe/radar.h5') as f:
+              where = dict(f['where'].attrs)
+              print('Geography:', where)
+              for k in ('what','how'):
+                  if k in f: print(k, dict(f[k].attrs))
+              candidates=[]
+              def visit(name,obj):
+                  if isinstance(obj,h5py.Dataset) and name.endswith('/data'):
+                      attrs=dict(obj.parent['what'].attrs)
+                      if attrs.get('quantity') in (b'DBZH','DBZH'): candidates.append((name,attrs))
+              f.visititems(visit)
+              name,a=candidates[0]
+              raw=f[name][:]
+              valid=(raw!=a['nodata']) & (raw!=a['undetect'])
+              dbz=raw.astype('float32')*a['gain']+a['offset']
+              print('Shape:',raw.shape,'valid echoes:',int(valid.sum()))
+              rgba=np.zeros((*raw.shape,4),dtype=np.uint8)
+              for threshold,color in [(5,(90,180,255)),(15,(30,100,230)),(25,(20,170,70)),(35,(240,220,0)),(45,(255,100,0)),(55,(220,0,50)),(65,(150,0,190))]:
+                  mask=valid & (dbz>=threshold)
+                  rgba[mask]=(*color,255)
+              Image.fromarray(rgba).save('probe/radar-native.png')
+              print('Native projection preview only; not a Leaflet overlay.')
+          PY
+          du -h probe/*
+      - name: Upload diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: opera-radar-probe
+          path: |
+            probe/*.txt
+            probe/*.png
+          retention-days: 3
