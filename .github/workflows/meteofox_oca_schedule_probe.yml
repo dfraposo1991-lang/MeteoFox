@@ -1,0 +1,53 @@
+name: MeteoFox | Sonda de agendamento OCA
+run-name: Sonda OCA | ${{ inputs.scheduled_at }}
+on:
+  workflow_dispatch:
+    inputs:
+      scheduled_at:
+        description: Instante previsto pelo Cron Trigger (UTC)
+        required: true
+        type: string
+      worker_received_at:
+        description: Início do Worker (UTC)
+        required: true
+        type: string
+      worker_sent_at:
+        description: Envio do pedido ao GitHub (UTC)
+        required: true
+        type: string
+
+permissions: {}
+
+jobs:
+  record:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Registar instantes UTC (sem checkout nem publicação)
+        env:
+          SCHEDULED_AT: ${{ inputs.scheduled_at }}
+          WORKER_RECEIVED_AT: ${{ inputs.worker_received_at }}
+          WORKER_SENT_AT: ${{ inputs.worker_sent_at }}
+        run: |
+          python3 - <<'PY'
+          import json, os, re
+          from datetime import datetime, timezone
+
+          def time_from_env(key):
+              raw = os.environ[key]
+              if not re.fullmatch(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{3})?Z", raw):
+                  raise SystemExit(f"Instante UTC inválido: {key}")
+              return datetime.fromisoformat(raw.replace("Z", "+00:00"))
+
+          job_step = datetime.now(timezone.utc)
+          scheduled = time_from_env("SCHEDULED_AT")
+          worker_received = time_from_env("WORKER_RECEIVED_AT")
+          worker_sent = time_from_env("WORKER_SENT_AT")
+          print(json.dumps({
+              "scheduled_at": scheduled.isoformat(),
+              "worker_received_at": worker_received.isoformat(),
+              "worker_sent_at": worker_sent.isoformat(),
+              "job_first_step_at": job_step.isoformat(),
+              "run_id": os.environ["GITHUB_RUN_ID"],
+          }))
+          PY
