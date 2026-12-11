@@ -52,7 +52,8 @@ export async function probe(controller, env, {
   try {
     response = await fetcher(url, {
       method: "POST",
-      redirect: "error",
+      // Workers can reject "error" before sending; never follow redirects.
+      redirect: "manual",
       signal: AbortSignal.timeout(10000),
       headers: {
         "Accept": "application/vnd.github+json",

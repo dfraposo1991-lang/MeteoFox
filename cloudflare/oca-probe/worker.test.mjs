@@ -66,7 +66,7 @@ test("POST único para ficheiro da sonda, mede os quatro instantes e associa o r
   const [[url, options]] = f.calls;
   assert.equal(url, "https://api.github.com/repos/dfraposo1991-lang/MeteoFox/actions/workflows/meteofox_oca_schedule_probe.yml/dispatches");
   assert.equal(options.method, "POST");
-  assert.equal(options.redirect, "error");
+  assert.equal(options.redirect, "manual");
   assert.equal(options.headers.Authorization, "Bearer fake-test-token");
   assert.equal(options.headers["X-GitHub-Api-Version"], "2026-03-10");
   assert.deepEqual(JSON.parse(options.body), {
@@ -94,6 +94,7 @@ test("204 é aceitação sem ID, não sucesso do runner", async () => {
 test("API rejeitada ou resposta mal formada não expõem dados e não repetem", async () => {
   for (const [response, error] of [
     [() => new Response("fake-test-token", { status: 401 }), /github_rejected/],
+    [() => new Response(null, { status: 307, headers: { Location: "https://example.invalid/" } }), /github_rejected/],
     [() => new Response("fake-test-token", { status: 429 }), /github_rejected/],
     [() => new Response("fake-test-token", { status: 200 }), /invalid_github_ack/],
     [() => new Response('{"workflow_run_id":0}', { status: 200 }), /invalid_github_ack/],
