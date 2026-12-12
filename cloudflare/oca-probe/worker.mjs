@@ -1,5 +1,6 @@
 export const CRON = "7,17,27,37,47,57 * * * *";
 const WORKFLOW = "meteofox_oca_schedule_probe.yml";
+const PRODUCTION_WORKFLOW = "meteofox_oca_publicar.yml";
 const DAY = 24 * 60 * 60 * 1000;
 const utcPattern = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{3})?Z$/;
 const utc = (value) => utcPattern.test(value || "") ? Date.parse(value) : NaN;
@@ -47,7 +48,7 @@ export async function probe(controller, env, {
 
   stamps.worker_sent_at = iso(now());
   const url = "https://api.github.com/repos/" + repository
-    + "/actions/workflows/" + WORKFLOW + "/dispatches";
+    + "/actions/workflows/" + (env.OCA_PRODUCTION === "true" ? PRODUCTION_WORKFLOW : WORKFLOW) + "/dispatches";
   let response;
   try {
     response = await fetcher(url, {
