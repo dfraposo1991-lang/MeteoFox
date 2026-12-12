@@ -135,6 +135,11 @@
   document.addEventListener('DOMContentLoaded', start, { once: true });
 
   const english = {
+  "Índice K": "K index",
+  "TCU/CB experimental": "Experimental TCU/CB",
+  "Método NOAA/NWS · Dados ECMWF IFS": "NOAA/NWS method · ECMWF IFS data",
+  "IndexCON (referência científica)": "IndexCON (scientific reference)",
+  "Lightning · ECMWF OpenCharts ↗": "Lightning · ECMWF OpenCharts ↗",
   "Não são apresentados dados simulados.": "Simulated data are not displayed.",
   "(mm/3 h)": "(mm/3h)",
   "(parcela de superfície)": "(surface portion)",
