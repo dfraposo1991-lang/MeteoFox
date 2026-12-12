@@ -229,7 +229,7 @@ jobs:
                           (public / name).write_text(json.dumps(dict(run_utc=payload['run_utc'], frame=frame),separators=(',',':')),encoding='utf-8')
                           index['frames'].append(dict(step=frame['step'],valid_utc=frame['valid_utc'],file=name))
                       (public / f'forecast_A_{product}_index.json').write_text(json.dumps(index,separators=(',',':')),encoding='utf-8')
-                  for product in ('cloud','snow','cloud_rgb','temperature','ceiling','tcucb','lightning'):
+                  for product in ('snow','cloud_rgb','temperature','ceiling','tcucb','lightning'):
                       try:
                           name = f'forecast_A_{product}_index.json'
                           with urlopen(Request(base+name,headers={'User-Agent':'MeteoFox'}),timeout=20) as reply:
