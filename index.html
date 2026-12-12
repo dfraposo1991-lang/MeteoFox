@@ -286,12 +286,13 @@ if(navigator.userAgentData?.platform==='Android'||/\bAndroid\b/i.test(navigator.
  <p class="note">As curvas são alinhadas pela hora válida da previsão (UTC), não pelo índice da série.</p>
 </section>
 <section id="aerodromes" class="section">
- <div class="heading"><div><h2>Boletins aeronáuticos originais</h2><div class="sub">Portugal continental, Madeira e Açores</div></div><span class="status" id="aviationStatus">Por consultar</span></div>
+ <div class="heading"><div><h2>Boletins aeronáuticos originais</h2><div class="sub">Portugal continental, Madeira e Açores</div></div><button type="button" class="action" id="aviHistoryOpen">Histórico</button><span id="aviationStatus" hidden></span></div>
 
  <div class="card obs-map-wrap" id="aviationMapPanel">
-   <div class="obs-map-head"><h3>Mapa meteorológico de aeródromos</h3><span class="status" id="aviMapStatus">A carregar…</span></div>
+   <div class="obs-map-head"><h3>Mapa meteorológico de aeródromos</h3><span id="aviMapStatus" hidden></span></div>
     <div id="aviationMap" class="obs-map" role="application" aria-label="Mapa de categorias meteorológicas dos aeródromos"></div>
     <p class="obs-notice"><a href="./mapa.html?v=relevo-dinamico" style="color:#07518b;font-weight:700">⛶ Abrir mapa meteorológico em grande</a> · As imagens Meteosat animadas estão disponíveis apenas no mapa em grande, para manter esta página leve.</p>
+   <details class="aviation-parameters"><summary class="action" style="width:max-content;cursor:pointer;margin-top:10px">Show Parameters</summary>
    <div class="metar-table-grid">
 <section class="metar-table"><h3>MILITARY COLOUR CODE</h3><table><thead><tr><th>Código</th><th>Visibilidade</th><th>Teto</th></tr></thead><tbody>
 <tr><td><span class="metar-chip" style="background:#2563eb;color:white">BLU</span></td><td>≥ 8000 m</td><td>≥ 2500 ft</td></tr>
@@ -303,22 +304,20 @@ if(navigator.userAgentData?.platform==='Android'||/\bAndroid\b/i.test(navigator.
 <tr><td><span class="metar-chip" style="background:#dc2626;color:white">RED</span></td><td>&lt; 800 m</td><td>&lt; 200 ft</td></tr>
 </tbody></table></section>
 <section class="metar-table"><h3>FLIGHT CATEGORY</h3><table><thead><tr><th>Código</th><th>Visibilidade</th><th>Teto</th></tr></thead><tbody>
-<tr><td><span class="metar-chip" style="background:#16a34a;color:white">VFR</span></td><td>&gt; 5 SM</td><td>&gt; 3000 ft</td></tr>
-<tr><td><span class="metar-chip" style="background:#2563eb;color:white">MVFR</span></td><td>3–5 SM</td><td>1000–3000 ft</td></tr>
-<tr><td><span class="metar-chip" style="background:#dc2626;color:white">IFR</span></td><td>1–&lt;3 SM</td><td>500–&lt;1000 ft</td></tr>
-<tr><td><span class="metar-chip" style="background:#9333ea;color:white">LIFR</span></td><td>&lt;1 SM</td><td>&lt;500 ft</td></tr>
-</tbody></table></section></div><p class="metar-caveat">Categoria determinada pela condição mais restritiva de visibilidade e teto. SM = milha terrestre. Classificação indicativa baseada no METAR disponível; não substitui informação aeronáutica oficial.</p>
-   <p class="obs-notice">Classificação visual calculada a partir do METAR disponível. BLU/WHT/GRN/YLO1/YLO2/AMB/RED e VFR/MVFR/IFR/LIFR são escalas distintas. As observações podem estar desatualizadas; a categoria não substitui informação aeronáutica oficial. Ao selecionar um marcador são apresentados os boletins originais.</p>
+<tr><td><span class="metar-chip" style="background:#16a34a;color:white">VFR</span></td><td>&gt; 8 046,720 m</td><td>&gt; 3000 ft</td></tr>
+<tr><td><span class="metar-chip" style="background:#2563eb;color:white">MVFR</span></td><td>4 828,032–8 046,720 m</td><td>1000–3000 ft</td></tr>
+<tr><td><span class="metar-chip" style="background:#dc2626;color:white">IFR</span></td><td>1 609,344–&lt;4 828,032 m</td><td>500–&lt;1000 ft</td></tr>
+<tr><td><span class="metar-chip" style="background:#9333ea;color:white">LIFR</span></td><td>&lt;1 609,344 m</td><td>&lt;500 ft</td></tr>
+</tbody></table></section></div></details>
  </div>
  <div class="card aviation-panel">
   <div class="aviation-toolbar">
    <div class="aviation-field"><label for="airportSearch">Pesquisar aeródromo</label><input id="airportSearch" type="search" placeholder="Ex.: EGLL LFPG KJFK LPPT" autocomplete="off"></div>
    <div class="aviation-field"><label for="airportRegion">Região</label><select id="airportRegion"><option value="portugal" selected>Portugal e Ilhas</option><option value="continental">Portugal continental</option><option value="madeira">Madeira</option><option value="acores">Açores</option><option value="mundo">Mundo · ICAO</option></select></div>
-   <button type="button" class="action" id="refreshAviation">↻ Consultar dados</button><button type="button" class="action" id="aviHistoryOpen">Histórico</button>
+   <button type="button" class="action" id="refreshAviation">↻ Consultar dados</button>
   </div>
   <div class="aviation-summary"><strong id="airportHeading">Portugal e Ilhas</strong><span class="status" id="airportCount">—</span></div>
   <div id="airportReports" class="aviation-results" aria-live="polite"><p class="note">Seleciona o separador para consultar os boletins.</p></div>
-  <p class="note">Portugal: METAR e SPECI do OGIMET e NOAA, TAF da NOAA.</p>
  </div>
 </section>
 <section id="spaceWeather" class="section" aria-label="Space Weather">
