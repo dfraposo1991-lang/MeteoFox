@@ -1326,7 +1326,7 @@ function updateForecastPoint(dragging=false){
  });
  pointMarker.getElement().replaceChildren(...(content.length?content:['—']));
 }
-const pointMeteogramProducts=['cloud_rgb','ceiling','temperature','gust','rain'];
+const pointMeteogramProducts=['cloud_rgb','ceiling','temperature','gust','rain','snow'];
 const pointMeteogramRows=[
  ['hcc','Nuvens altas (%)'],['mcc','Nuvens médias (%)'],['lcc','Nuvens baixas (%)'],
  ['temperature','Temperatura a 2 m (°C)'],['direction','Direção do vento'],['wind','Vento médio (kt)'],
@@ -1380,7 +1380,7 @@ async function loadPointMeteogramProduct(product,point,request){
    ]);
    values=pointMeteogramSample(product,regionalFrame(frame,product),local,point);
   }catch{}
-  samples.push({stamp,values});
+  samples.push({stamp,values,run:Date.parse(data.run_utc),product});
  }
  return samples;
 }
@@ -1426,6 +1426,13 @@ function renderPointMeteogram(samples){
   addHeading(row,label,'row');
   for(const sample of samples){
    const cell=row.insertCell(),value=sample[key];
+   if(key==='rain'&&Number.isFinite(sample.snow)&&sample.snow>=.1){
+    const ratio=Number.isFinite(value)&&value>0?sample.snow/value:null;
+    const kind=ratio===null?'Neve':ratio>.9?'Neve predominante':ratio>=.1?'Precipitação mista':'Chuva predominante';
+    cell.textContent=(Number.isFinite(value)?number.format(value):'—')+' ❄ '+number.format(sample.snow);
+    cell.title=kind+' · Neve: '+number.format(sample.snow)+' mm de equivalente em água / 3h';
+    cell.setAttribute('aria-label',cell.title);continue;
+   }
    if(!Number.isFinite(value)){cell.textContent='—';continue;}
    if(cloud){
     cell.style.backgroundColor=colorPointCloud(value);
@@ -1482,9 +1489,11 @@ async function openForecastPointMeteogram(point,icao=null){
   loadPointMeteogramProduct(product,point,request)));
  if(request!==pointDialogRequest||!pointDialog.open)return;
  const timeline=new Map();
+ const rainRun=results[pointMeteogramProducts.indexOf('rain')]?.value?.[0]?.run;
  for(const result of results){
   if(result.status!=='fulfilled')continue;
-  for(const {stamp,values} of result.value){
+  for(const {stamp,values,run,product} of result.value){
+   if(product==='snow'&&(!Number.isFinite(rainRun)||run!==rainRun))continue;
    if(!Number.isFinite(stamp))continue;
    timeline.set(stamp,{...timeline.get(stamp),stamp,...values});
   }
