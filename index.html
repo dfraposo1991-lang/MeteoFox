@@ -379,12 +379,12 @@ async function nativeOverview(lat,lon,continental,ru){
   const icon=Number.isFinite(snow)&&snow>=.1?(frac>.9?'❄️':frac>=.1?'🌨️':n>=85?'🌧️':'🌦️'):v.rain>=.3?(n>=85?'🌧️':'🌦️'):v.hcc>=75&&v.mcc<=25&&v.lcc<=25?'🌤️':n>=85?'☁️':n>=55?'⛅':n>=25?'🌤️':'☀️';
   const sky=n>=85?'overcast':v.hcc>=75&&v.mcc<=25&&v.lcc<=25?'high':n>=55?'partly':n>=25?'little':'clear';
   const wind=Math.hypot(v.u,v.v)*1.9438444924406;
-  rows.push({step_h:meta.step,valid_utc:meta.valid_utc,temp_c:v.temperature,cloud_percent:n,rain_3h_mm:v.rain,snow_3h_mm:snow,liquid_3h_mm:snow===null?null:Math.max(0,v.rain-snow),wind_kt:wind*(ru?1.852:1),gust_kt:v.gust*(ru?1.852:1),wind_dir_deg:(Math.atan2(-v.u,-v.v)*180/Math.PI+360)%360,icon,night,sky});
+  rows.push({run_utc:base.run_utc,step_h:meta.step,valid_utc:meta.valid_utc,temp_c:v.temperature,cloud_percent:n,rain_3h_mm:v.rain,snow_3h_mm:snow,liquid_3h_mm:snow===null?null:Math.max(0,v.rain-snow),wind_kt:wind*(ru?1.852:1),gust_kt:v.gust*(ru?1.852:1),wind_dir_deg:(Math.atan2(-v.u,-v.v)*180/Math.PI+360)%360,icon,night,sky});
  }
  return rows;
 }
 </script>
-<script src="./meteofox_meteograma.js?v=20261212-native"></script>
+<script src="./meteofox_meteograma.js?v=20261212-run"></script>
 <script>
 (function(){
 'use strict';
