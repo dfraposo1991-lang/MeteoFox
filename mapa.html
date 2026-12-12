@@ -258,6 +258,7 @@ body.mf-map-menus-hidden :is(.map-header,#toggleMapControls,#mapControlsPanel,#f
 .mf-forecast-point::before,.mf-forecast-point::after{content:'';position:absolute;pointer-events:none;background:#16466f}
 .mf-forecast-point::before{width:22px;height:2px;left:-23px;top:10px;box-shadow:0 0 0 1px #fff}
 .mf-forecast-point::after{width:6px;height:6px;left:-26px;top:8px;border-radius:50%;box-shadow:0 0 0 1px #fff}
+.mf-forecast-point{will-change:transform}
 .mf-forecast-point.leaflet-dragging,.leaflet-dragging .mf-forecast-point{cursor:grabbing}
 .mf-point-forecast{width:min(760px,92vw);max-height:85dvh;box-sizing:border-box;border:1px solid #b9d2e2;border-radius:12px;padding:16px;background:#fff;color:#16466f}
 .mf-point-forecast::backdrop{background:#10283b88}
@@ -1229,7 +1230,7 @@ function visImage(url){if(!visCache.has(url)){const p=new Promise((resolve,rejec
 
 const selectedProducts=new Map(), multiLayers=new Map();
 const pointProductFrames=new Map();
-let forecastPoint=null, pointMarker=null, pointPressTimer=null;
+let forecastPoint=null, pointMarker=null, pointPressTimer=null, pointTouchDrag=false;
 let pointDialog=null, pointDialogRequest=0;
 
 function forecastCell(frame,{lat,lng}){
@@ -1324,21 +1325,26 @@ function createForecastPointMarker(){
  };
  marker.on('dragstart',()=>{
   dismissOnClick=false;
+  pointTouchDrag=touchPress;
   cancelPointPress();
  });
  marker.on('drag',()=>{
   forecastPoint=marker.getLatLng();
-  if(!redraw)redraw=requestAnimationFrame(()=>{
+  if(!pointTouchDrag&&!redraw)redraw=requestAnimationFrame(()=>{
    redraw=0;
    updateForecastPoint(true);
   });
  });
  marker.on('dragend',()=>{
   cancelDragRedraw();
+  pointTouchDrag=false;
   forecastPoint=marker.getLatLng();
   updateForecastPoint(true);
  });
- marker.on('remove',cancelDragRedraw);
+ marker.on('remove',()=>{
+  pointTouchDrag=false;
+  cancelDragRedraw();
+ });
  return marker;
 }
 let pointQuerySequence=0;
@@ -1360,6 +1366,7 @@ function updateForecastPoint(dragging=false){
   pointMarker=null;
   return;
  }
+ if(pointTouchDrag)return;
  const rows=['rain','gust','ceiling'].flatMap(product=>{
   const frame=pointProductFrames.get(product);
   const values=frame?forecastPointValues(product,frame.f,frame.local,forecastPoint):[];
