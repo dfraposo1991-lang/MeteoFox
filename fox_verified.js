@@ -98,12 +98,12 @@ async function verify(){
  }finally{if(id===request)button.disabled=false;}
 }
 function init(){
- const region=$('overview'),heading=region?.querySelector('.heading'),place=$('place');
- if(!region||!heading||!place)return;
+ const actions=$('foxVerifiedActions'),place=$('place');
+ if(!actions||!place)return;
  const button=document.createElement('button');
  button.type='button';button.id='foxVerifiedButton';button.className='action fox-trigger';
  button.textContent='✓ Fox Verified';button.setAttribute('aria-controls','foxVerifiedPanel');button.setAttribute('aria-expanded','false');
- heading.append(button);
+ actions.append(button);
  const panel=document.createElement('dialog');panel.id='foxVerifiedPanel';panel.className='fox-verified';panel.hidden=true;
  panel.setAttribute('aria-label','Fox Verified · comparação meteorológica');
  document.body.append(panel);
