@@ -366,7 +366,7 @@ if(navigator.userAgentData?.platform==='Android'||/\bAndroid\b/i.test(navigator.
 body.skew-dialog-open{overflow:hidden}
 @media(max-width:620px){.skew-modal-head h2{font-size:14px}.skew-modal{height:98dvh}}
 </style>
-<script src="./meteofox_aviation_snapshot.js?v=20261208"></script>
+<script src="./meteofox_fir.js?v=1"></script><script src="./meteofox_aviation_snapshot.js?v=20261208"></script>
 <script>
 async function nativeOverview(lat,lon,continental,ru){
  const get=async file=>{const r=await fetch('./'+file,{cache:'no-store'});if(!r.ok)throw Error(file);return r.json()};
@@ -1002,7 +1002,7 @@ function obsTile(mapInstance){
 function ensureObsMap(id){
  if(!window.L)return null;
  if(id==='aviationMap'){
-  if(!obsAviationMap){obsAviationMap=L.map(id,{zoomControl:false,scrollWheelZoom:true,zoomSnap:0}).setView([39.4,-9.4],6);(function installDoubleTapDrag(map){
+  if(!obsAviationMap){obsAviationMap=L.map(id,{zoomControl:false,scrollWheelZoom:true,zoomSnap:0}).setView([39.4,-9.4],6);window.meteofoxFirLayer?.(obsAviationMap)?.addTo(obsAviationMap);(function installDoubleTapDrag(map){
    const container=map.getContainer();
    let first=null, start=null, gesture=null, suppressUntil=0, raf=0;
    const point=t=>L.point(t.clientX,t.clientY);
