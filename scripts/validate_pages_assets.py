@@ -78,6 +78,8 @@ def preserve_forecasts(public):
             supported = (bounds, legacy) if region == "A" and product != "thetae" and allow_legacy else (bounds,)
             if not any(all(abs(a-b)<1e-5 for a,b in zip(actual, candidate)) for candidate in supported):
                 raise ValueError("Invalid grid bounds")
+            if product == "temperature" and (f.get("parameter") != "2t" or f.get("unit") != "°C"):
+                raise ValueError("Invalid 2 m temperature metadata")
             if product == "gust":
                 fields = (product, "u", "v")
             elif product == "cloud_rgb":
@@ -95,6 +97,8 @@ def preserve_forecasts(public):
                     raise ValueError("Invalid field values")
                 if product == "cloud_rgb" and any(v is None or not 0 <= v <= 100 for row in values for v in row):
                     raise ValueError(f"{field}: invalid cloud coverage")
+                if product == "temperature" and any(v is None or not -123.2 <= v <= 76.9 for row in values for v in row):
+                    raise ValueError("Invalid 2 m temperature in Celsius")
                 if product != "ceiling" and not any(v is not None for row in values for v in row):
                     raise ValueError("Empty field")
             return name,data
@@ -113,8 +117,8 @@ def preserve_forecasts(public):
         for path in public.glob(f"forecast_{region}_visibility*.json"):
             path.unlink()
     report = {}
-    for product in ("rain","gust","thetae","ceiling","tcucb","lightning","cloud_rgb","k_index"):
-        regions = ("A","B") if product in ("rain","gust","ceiling","cloud_rgb") else ("A",)
+    for product in ("rain","gust","thetae","ceiling","tcucb","lightning","cloud_rgb","temperature","k_index"):
+        regions = ("A","B") if product in ("rain","gust","ceiling","cloud_rgb","temperature") else ("A",)
         chosen = {}
         for region in regions:
             prefix = f"forecast_{region}_{product}"
@@ -128,8 +132,8 @@ def preserve_forecasts(public):
                     print(f"{prefix} {origin}: {exc}")
             if candidates:
                 chosen[region] = max(candidates,key=lambda v:(v[4],v[3]==0,v[0],-v[3]))
-            elif product == "cloud_rgb":
-                # Never publish an incomplete RGB cycle or leave a stale index.
+            elif product in ("cloud_rgb","temperature","k_index"):
+                # Omit incomplete optional grids when no complete fallback exists.
                 for path in public.glob(prefix + "_*.json"):
                     path.unlink()
             elif any(public.glob(prefix+"_*.json")):
@@ -157,7 +161,16 @@ def preserve_forecasts(public):
 def main():
     public = Path(sys.argv[1] if len(sys.argv) > 1 else "public")
     public.mkdir(parents=True, exist_ok=True)
+    import json
     import shutil
+    # Preserve the isolated OPERA preview in every Pages deployment.
+    opera = ROOT / 'opera-preview'
+    page = ROOT / 'opera-teste.html'
+    if page.is_file() and (opera / 'manifest.json').is_file():
+        manifest = json.loads((opera / 'manifest.json').read_text(encoding='utf-8'))
+        assert all((opera / f['image']).is_file() for f in manifest['frames'])
+        shutil.copy2(page, public / page.name)
+        shutil.copytree(opera, public / 'opera-preview', dirs_exist_ok=True)
     for name in REQUIRED:
         source = ROOT / name
         if not source.is_file() or source.stat().st_size < 100:

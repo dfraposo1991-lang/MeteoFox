@@ -664,7 +664,7 @@ class MeteoFoxSatellite{
    this.satLayer=satLayer;this.radarLayer=radarLayer;this.radarRenderedTime=radarLayer?Number(radFrame.time)*1000:null;this.fogLayer=null;this.satRenderedTime=satTime;this.satRenderedMode=mode;
    this.transition=null;this.syncSatelliteBorders();this.syncLightning();
    const info=[];if(satLayer)info.push((mode==='oca'?'Cloud Type Modified':mode==='fog'?'RGB Fog':'GeoColour RGB')+' · '+fmt(satTime)+' · idade '+Math.max(0,Math.round((Date.now()-satTime)/60000))+' min');
-   if(radFrame)info.push('Radar '+fmt(radFrame.time*1000));
+   if(radFrame)info.push('Radar'+' '+fmt(radFrame.time*1000)+' · idade '+Math.max(0,Math.round((Date.now()-radFrame.time*1000)/60000))+' min');
    this.state(info.join(' · ')+' · '+(satLayer?.meteofoxArchiveUsed?'Arquivo MeteoFox / WMS':'carregado'));if(satLayer&&mode!=='oca')this.warmTiles(satLayer);return true;
   }catch(e){
    clearTimeout(job.timeout);if(!valid())return false;

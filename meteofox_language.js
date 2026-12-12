@@ -135,7 +135,7 @@
   document.addEventListener('DOMContentLoaded', start, { once: true });
 
   const english = {
-  "Índice K": "K index",
+  "Índice K · Potencial de trovoada": "K index · Thunderstorm potential",
   "TCU/CB experimental": "Experimental TCU/CB",
   "Método NOAA/NWS · Dados ECMWF IFS": "NOAA/NWS method · ECMWF IFS data",
   "IndexCON (referência científica)": "IndexCON (scientific reference)",

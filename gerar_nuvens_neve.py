@@ -1,4 +1,4 @@
-"""Optional native-grid cloud and snowfall products. Never fabricate missing fields."""
+"""Optional native-grid snowfall product. Never fabricate missing fields."""
 import json
 from pathlib import Path
 from datetime import datetime,timedelta
@@ -6,6 +6,7 @@ from tempfile import TemporaryDirectory
 import numpy as np
 from eccodes import codes_grib_new_from_file,codes_get,codes_get_array,codes_release
 from ecmwf.opendata import Client
+from meteofox_domains import AREA_A
 
 def read(path,run,step,param,bounds,h):
     with path.open("rb") as f:
@@ -45,14 +46,13 @@ def main():
     m=json.loads(Path("dados_meteofox_48h/ultimo_run.json").read_text())
     run=datetime.fromisoformat(m["run"].replace("Z","+00:00"))
     out=Path("MeteoFox_48h_"+run.strftime("%Y%m%d_%HUTC"))
-    for region,h,res,bounds,last in [("A",.25,"0p25",(-40,0,25,50),93)]:
+    for region,h,res,bounds,last in [("A",.25,"0p25",AREA_A,93)]:
         client=Client(source="ecmwf",model="ifs",resol=res)
-        indexes={"cloud":[],"snow":[]}
+        indexes={"snow":[]}
         previous=None
         with TemporaryDirectory() as tmp:
             for step in range(6,last+1,3):
-                for param,product in [("sf","snow"),("tcc","cloud")]:
-                    if step==6 and param=="tcc": continue
+                for param,product in [("sf","snow")]:
                     path=Path(tmp)/"field.grib2"
                     try:
                         path.unlink(missing_ok=True)
