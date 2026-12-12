@@ -1230,7 +1230,7 @@ function visImage(url){if(!visCache.has(url)){const p=new Promise((resolve,rejec
 
 const selectedProducts=new Map(), multiLayers=new Map();
 const pointProductFrames=new Map();
-let forecastPoint=null, pointMarker=null, pointPressTimer=null, pointTouchDrag=false;
+let forecastPoint=null, pointMarker=null, pointPressTimer=null, pointDragging=false;
 let pointDialog=null, pointDialogRequest=0;
 
 function forecastCell(frame,{lat,lng}){
@@ -1318,31 +1318,38 @@ function createForecastPointMarker(){
   event.stopPropagation();
   openForecastPointMeteogram(marker.getLatLng());
  });
- let redraw=0;
+ let redraw=0, lastSample=-Infinity;
+ const sampleDrag=timestamp=>{
+  if(touchPress&&timestamp-lastSample<50){
+   redraw=requestAnimationFrame(sampleDrag);
+   return;
+  }
+  redraw=0;
+  lastSample=timestamp;
+  updateForecastPoint(true);
+ };
  const cancelDragRedraw=()=>{
   cancelAnimationFrame(redraw);
   redraw=0;
  };
  marker.on('dragstart',()=>{
   dismissOnClick=false;
-  pointTouchDrag=touchPress;
+  pointDragging=true;
+  lastSample=-Infinity;
   cancelPointPress();
  });
  marker.on('drag',()=>{
   forecastPoint=marker.getLatLng();
-  if(!pointTouchDrag&&!redraw)redraw=requestAnimationFrame(()=>{
-   redraw=0;
-   updateForecastPoint(true);
-  });
+  if(!redraw)redraw=requestAnimationFrame(sampleDrag);
  });
  marker.on('dragend',()=>{
   cancelDragRedraw();
-  pointTouchDrag=false;
+  pointDragging=false;
   forecastPoint=marker.getLatLng();
   updateForecastPoint(true);
  });
  marker.on('remove',()=>{
-  pointTouchDrag=false;
+  pointDragging=false;
   cancelDragRedraw();
  });
  return marker;
@@ -1366,7 +1373,6 @@ function updateForecastPoint(dragging=false){
   pointMarker=null;
   return;
  }
- if(pointTouchDrag)return;
  const rows=['rain','gust','ceiling'].flatMap(product=>{
   const frame=pointProductFrames.get(product);
   const values=frame?forecastPointValues(product,frame.f,frame.local,forecastPoint):[];
@@ -1385,18 +1391,23 @@ function updateForecastPoint(dragging=false){
   return labels.map(label=>values.find(v=>v.label===label)||{label,value:null,unit:''});
  });
  pointMarker??=createForecastPointMarker();
- if(!dragging)pointMarker.setLatLng(forecastPoint);
+ if(!dragging&&!pointDragging)pointMarker.setLatLng(forecastPoint);
  const content=rows.map(value=>[value.label,Number.isFinite(value.value)?formatPointValue(value):'—']);
  const element=pointMarker.getElement(),signature=JSON.stringify(content);
  if(element.dataset.forecastValues===signature)return;
  element.dataset.forecastValues=signature;
- element.replaceChildren(...content.map(([label,value])=>{
-  const row=document.createElement('div');
-  row.textContent=value;
-  row.title=label;
-  row.setAttribute('aria-label',label+': '+value);
-  return row;
- }));
+ while(element.children.length>content.length)element.lastElementChild.remove();
+ content.forEach(([label,value],index)=>{
+  let row=element.children[index];
+  if(!row){
+   row=document.createElement('div');
+   element.append(row);
+  }
+  if(row.textContent!==value)row.textContent=value;
+  if(row.title!==label)row.title=label;
+  const accessibleValue=label+': '+value;
+  if(row.getAttribute('aria-label')!==accessibleValue)row.setAttribute('aria-label',accessibleValue);
+ });
 }
 function snowEquivalent(total,regionalTotal,regionalSnow){
  if(!Number.isFinite(total)||!Number.isFinite(regionalTotal)||!Number.isFinite(regionalSnow)||regionalTotal<=0)return null;
