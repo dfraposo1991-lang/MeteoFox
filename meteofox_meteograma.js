@@ -48,8 +48,11 @@ function draw(target,compact){
   var x=left+i*col, mid=x+col/2, d=dateOf(r), precip=Math.max(0,Number(r.rain_3h_mm)||0), cover=Math.max(0,Number(r.cloud_percent)||0);
   txt(svg,hour(d),mid,55,13,'#26374b',500,'middle');
   txt(svg,r.icon||cloudIcon(cover,precip),mid,107,23,'#d3eaf4',500,'middle');
-  var bar=Math.max(0,precip/rainScale*124);
-  if(precip>0)add(svg,'rect',{x:x+6,y:266-Math.max(2,bar),width:col-12,height:Math.max(2,bar),rx:2,fill:'#3797ec'});
+  var snow=Number.isFinite(r.snow_3h_mm)&&r.snow_3h_mm>=.1?r.snow_3h_mm:0, liquid=snow?Math.max(0,precip-snow):precip;
+  if(snow&&liquid<.1)liquid=0;
+  var bar=liquid/rainScale*124, sb=snow/rainScale*124;
+  if(liquid>0)add(svg,'rect',{x:x+6,y:266-Math.max(2,bar),width:col-12,height:Math.max(2,bar),rx:2,fill:'#3797ec'});
+  if(snow>0){add(svg,'rect',{x:x+6,y:266-bar-Math.max(2,sb),width:col-12,height:Math.max(2,sb),rx:2,fill:'#b9dff5'});txt(svg,'❄ '+snow.toFixed(1),mid,Math.max(125,260-bar-sb),10,'#24577b',600,'middle');}
   txt(svg,Math.round(Number(r.temp_c))+'°',mid,303,16,'#a15b10',700,'middle');
   var degrees=Number(r.wind_dir_deg)||0;
   // Seta orientada para onde o vento sopra (180° oposto à direção meteorológica de origem).
