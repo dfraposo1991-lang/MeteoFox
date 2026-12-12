@@ -290,6 +290,10 @@ body.mf-map-menus-hidden :is(.map-header,#toggleMapControls,#mapControlsPanel,#f
 .mf-point-forecast.is-compact .mf-point-cloud-row td{height:19px;padding-block:4px}
 .mf-point-forecast.is-compact .mf-point-wind-arrow{font-size:14px}
 .mf-point-forecast.is-compact .mf-point-cloud-legend{font-size:10px}
+</style><style id="mf-mobile-language-clearance">
+@media (max-width:850px), (pointer:coarse) and (hover:none){
+ body:has(.map-header .mf-language-switch) :is(#fcBody,#mapControlsPanel,#mapBasePanel,.map-legends-panel){top:calc(94px + env(safe-area-inset-top,0px))!important}
+}
 </style></head><body>
 <header class="map-header"><a class="map-brand" href="./index.html" title="Voltar à página principal do MeteoFox"><span class="map-brand-icon"><img class="map-brand-logo" src="./MeteoFox_icon_v1_solid.svg" onerror="this.onerror=null;this.src='./meteofox-logo.png'" width="44" height="44" alt=""></span><strong>MeteoFox</strong><span>Mapa meteorológico</span></a><nav class="header-buttons" aria-label="Regiões e ferramentas do mapa">
 <button id="mainland" type="button">Continente</button><button id="islands" type="button">Açores</button><button id="madeira" type="button">Madeira</button><button id="showLegends" type="button" aria-expanded="false" aria-controls="mapLegends">Legendas</button>
