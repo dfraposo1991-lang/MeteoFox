@@ -96,16 +96,16 @@
       "utc": "2026-12-12T11:01:00Z"
     },
     "LPCS": {
-      "raw": "TAF LPCS 121100Z 1212/1221 08005KT CAVOK BECMG 1215/1217 01010KT",
-      "utc": "2026-12-12T11:00:00Z"
+      "raw": "TAF LPCS 121400Z 1215/1224 VRB05KT CAVOK BECMG 1215/1217 01010KT",
+      "utc": "2026-12-12T14:00:00Z"
     },
     "LPFL": {
-      "raw": "TAF LPFL 121100Z 1212/1221 19013KT 9999 SCT015",
-      "utc": "2026-12-12T11:00:00Z"
+      "raw": "TAF LPFL 121400Z 1215/1224 19013KT 9999 SCT015",
+      "utc": "2026-12-12T14:00:00Z"
     },
     "LPHR": {
-      "raw": "TAF LPHR 121100Z 1212/1221 10005KT 9999 FEW012 SCT020 BECMG 1213/1215 19010KT PROB30 TEMPO 1214/1221 BKN008",
-      "utc": "2026-12-12T11:00:00Z"
+      "raw": "TAF LPHR 121400Z 1215/1224 18008KT 9999 SCT006 SCT012 PROB30 TEMPO 1215/1224 BKN008",
+      "utc": "2026-12-12T14:00:00Z"
     },
     "LPLA": {
       "raw": "TAF LPLA 121101Z 1212/1312 VRB05KT 9999 FEW009 SCT020 BECMG 1302/1305 19010KT TEMPO 1302/1312 4000 SHRA BKN012 TEMPO 1311/1312 20012G25KT",
@@ -161,7 +161,7 @@
   "taf_source": "NOAA Aviation Weather Center",
   "metar_checked_utc": "2026-12-12T15:47:18.037632Z",
   "speci_checked_utc": "2026-12-12T15:47:18.037632Z",
-  "taf_checked_utc": "2026-12-12T14:56:02.489134Z",
+  "taf_checked_utc": "2026-12-12T15:52:07.148504Z",
   "history": {
     "LPAZ": [
       {
@@ -1016,6 +1016,11 @@
         "raw": "METAR LPCS 121400Z 21004KT 150V310 CAVOK 16/08 Q1024="
       },
       {
+        "type": "taf",
+        "utc": "2026-12-12T14:00:00Z",
+        "raw": "TAF LPCS 121400Z 1215/1224 VRB05KT CAVOK BECMG 1215/1217 01010KT"
+      },
+      {
         "type": "metar",
         "utc": "2026-12-12T14:30:00Z",
         "raw": "METAR LPCS 121430Z 23006KT 190V250 CAVOK 16/08 Q1023="
@@ -1266,6 +1271,11 @@
         "type": "metar",
         "utc": "2026-12-12T14:00:00Z",
         "raw": "METAR LPFL 121400Z 17013KT 9999 FEW012 18/16 Q1025="
+      },
+      {
+        "type": "taf",
+        "utc": "2026-12-12T14:00:00Z",
+        "raw": "TAF LPFL 121400Z 1215/1224 19013KT 9999 SCT015"
       },
       {
         "type": "metar",
@@ -1770,6 +1780,11 @@
         "type": "metar",
         "utc": "2026-12-12T14:00:00Z",
         "raw": "METAR LPHR 121400Z 14005KT 9999 SCT007 SCT013 19/17 Q1027="
+      },
+      {
+        "type": "taf",
+        "utc": "2026-12-12T14:00:00Z",
+        "raw": "TAF LPHR 121400Z 1215/1224 18008KT 9999 SCT006 SCT012 PROB30 TEMPO 1215/1224 BKN008"
       },
       {
         "type": "metar",
@@ -4716,7 +4731,7 @@
       "raw": "METAR LPST NIL="
     }
   },
-  "taf_attempt_utc": "2026-12-12T14:56:02.345081Z",
+  "taf_attempt_utc": "2026-12-12T15:52:03.343787Z",
   "taf_source_ok": true,
   "metar_attempt_utc": "2026-12-12T15:47:18.037628Z",
   "metar_sources_status": {
