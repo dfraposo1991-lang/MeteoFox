@@ -1,6 +1,16 @@
 name: MeteoFox | Publicar OCA 4 h
 on:
   workflow_dispatch:
+    inputs:
+      scheduled_at:
+        type: string
+        required: false
+      worker_received_at:
+        type: string
+        required: false
+      worker_sent_at:
+        type: string
+        required: false
   push:
     branches: [main]
     paths:
