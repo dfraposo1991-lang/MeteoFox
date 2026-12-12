@@ -11,13 +11,13 @@ from georeference_vis_europe import reproject
 
 STEPS=list(range(9,94,3))
 BASE='https://dfraposo1991-lang.github.io/MeteoFox/data/satellite_vis_europe/'
-def validate(m, folder, steps=STEPS, prefix="VIS"):
+def validate(m, folder):
     assert m['projection']=='EPSG:3857'
     assert re.fullmatch(r'\d{12}-v2',m['directory'])
     run=datetime.fromisoformat(m['run_utc'].replace('Z','+00:00'))
-    assert [f['step'] for f in m['frames']]==steps
+    assert [f['step'] for f in m['frames']]==STEPS
     for f in m['frames']:
-        assert f['file']==f"{prefix}_{f['step']:03d}.png"
+        assert f['file']==f"VIS_{f['step']:03d}.png"
         assert datetime.fromisoformat(f['valid_utc'].replace('Z','+00:00'))==run+timedelta(hours=f['step'])
         p=folder/m['directory']/f['file']
         assert hashlib.sha256(p.read_bytes()).hexdigest()==f['sha256']
@@ -30,15 +30,15 @@ VISIBILITY_API=v.API.replace('medium-simulated-vis', 'medium-visibility')
 PALETTE=np.array([[255,0,0],[255,128,0],[255,255,0],[0,255,0],[102,102,243]], dtype=np.int16)
 BOUNDS=[[25,-40],[50,0]]
 
-def previous(folder, endpoint=BASE, steps=STEPS, prefix="VIS"):
+def previous(folder, endpoint=BASE):
     with urlopen(endpoint+'manifest.json',timeout=30) as r: m=json.load(r)
     assert re.fullmatch(r'\d{12}-v2',m['directory'])
     d=folder/m['directory'];d.mkdir(parents=True)
-    for step in steps:
-        name=f'{prefix}_{step:03d}.png'
+    for step in STEPS:
+        name=f'VIS_{step:03d}.png'
         with urlopen(endpoint+m['directory']+'/'+name,timeout=30) as r:
             (d/name).write_bytes(r.read(8000001))
-    validate(m,folder,steps,prefix)
+    validate(m,folder)
     return m
 def mask_visibility(path, base, valid):
     with Image.open(path) as image:
@@ -88,16 +88,16 @@ def generate(folder,base,visibility=False):
     validate(m,folder)
     return m
 
-def publish_series(target, folder, manifest, steps=STEPS, prefix="VIS"):
+def publish_series(target, folder, manifest):
     target.mkdir(parents=True,exist_ok=True)
     active=target/'manifest.json'
     previous_directory=json.loads(active.read_text())['directory'] if active.is_file() else None
     directory=manifest['directory']
     if directory==previous_directory:
-        validate(manifest,target,steps,prefix)
+        validate(manifest,target)
         return
     shutil.copytree(folder/directory,target/directory,dirs_exist_ok=True)
-    validate(manifest,target,steps,prefix)
+    validate(manifest,target)
     temporary=target/'manifest.json.tmp'
     temporary.write_text(json.dumps(manifest))
     temporary.replace(active)

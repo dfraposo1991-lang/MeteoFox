@@ -45,7 +45,6 @@ on:
       - 'produtos_experimentais/previsao_ecmwf.json'
       - '.github/workflows/meteofox_site.yml'
       - 'scripts/validate_pages_assets.py'
-      - 'scripts/publish_lightning_ecmwf.py'
       - 'meteofox_domains.py'
       - 'scripts/georeference_vis_europe.py'
       - 'scripts/publish_vis_europe.py'
@@ -230,7 +229,7 @@ jobs:
                           (public / name).write_text(json.dumps(dict(run_utc=payload['run_utc'], frame=frame),separators=(',',':')),encoding='utf-8')
                           index['frames'].append(dict(step=frame['step'],valid_utc=frame['valid_utc'],file=name))
                       (public / f'forecast_A_{product}_index.json').write_text(json.dumps(index,separators=(',',':')),encoding='utf-8')
-                  for product in ('snow','cloud_rgb','temperature','ceiling','tcucb','k_index'):
+                  for product in ('snow','cloud_rgb','temperature','ceiling','tcucb','lightning'):
                       try:
                           name = f'forecast_A_{product}_index.json'
                           with urlopen(Request(base+name,headers={'User-Agent':'MeteoFox'}),timeout=20) as reply:

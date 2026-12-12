@@ -1,4 +1,4 @@
-"""Generate the K index and the experimental TCU/CB diagnostic."""
+"""Experimental environmental convection indices, not cloud or lightning forecasts."""
 import json
 from pathlib import Path
 from meteofox_domains import AREA_A
@@ -87,7 +87,7 @@ def main():
     run=datetime.fromisoformat(m["run"].replace("Z","+00:00"))
     out=Path("MeteoFox_48h_"+run.strftime("%Y%m%d_%HUTC"))
     client=Client(source="ecmwf",model="ifs",resol="0p25")
-    indexes={"tcucb":[],"k_index":[]}
+    indexes={"tcucb":[],"lightning":[],"k_index":[]}
     with TemporaryDirectory() as tmp:
         for step in range(9,94,3):
             try:
@@ -112,17 +112,25 @@ def main():
                 print("Valid cells",step,int(good.sum()),"/",good.size,flush=True)
                 if not good.any(): raise ValueError("No physically valid cells")
                 cape=np.maximum(cape,0);rh=np.clip(rh,0,100)
-                # Experimental dimensionless TCU/CB diagnosis based on MUCAPE and RH.
-                moist = np.clip((rh - 35) / 40, 0, 1)
-                buoy = np.clip(cape / 1500, 0, 1)
-                values = np.where(good, np.round(100 * buoy * moist, 1), None)
-                name = f"forecast_A_tcucb_{step:03d}.json"
-                valid = (run + timedelta(hours=step)).isoformat()
-                frame = dict(step=step, resolution=.25, valid_utc=valid, x=x.tolist(),
-                             y=y.tolist(), experimental=True, tcucb=values.tolist())
-                (out / name).write_text(json.dumps(dict(run_utc=run.isoformat(), frame=frame),
-                                                  separators=(",", ":"), allow_nan=False))
-                indexes["tcucb"].append(dict(step=step, valid_utc=valid, file=name))
+                # Índices experimentais próprios do MeteoFox, sem referência publicada
+                # identificada para as fórmulas, os limiares ou a calibração.
+                # O ECMWF fornece MUCAPE, HR a 700 hPa e T a 500 hPa:
+                # https://www.ecmwf.int/en/forecasts/datasets/open-data
+                # A escala 0–100 é adimensional. TCU/CB não prevê presença ou tipo
+                # de nuvem. Lightning não é probabilidade nem densidade de descargas.
+                # O diagnóstico oficial de descargas do IFS usa outra metodologia:
+                # https://www.ecmwf.int/en/elibrary/78808-lightning-parameterization-ecmwf-model
+                moist=np.clip((rh-35)/40,0,1)
+                buoy=np.clip(cape/1500,0,1)
+                cold=np.clip((263.15-temp)/15,0,1)
+                scores={"tcucb":100*buoy*moist,"lightning":100*buoy*moist*cold}
+                for product,a in scores.items():
+                    name=f"forecast_A_{product}_{step:03d}.json"
+                    valid=(run+timedelta(hours=step)).isoformat()
+                    frame=dict(step=step,resolution=.25,valid_utc=valid,x=x.tolist(),y=y.tolist(),experimental=True)
+                    frame[product]=np.where(good,np.round(a,1),None).tolist()
+                    (out/name).write_text(json.dumps(dict(run_utc=run.isoformat(),frame=frame),separators=(",",":"),allow_nan=False))
+                    indexes[product].append(dict(step=step,valid_utc=valid,file=name))
             except Exception as exc:
                 import traceback
                 print("Convection",step,repr(exc),flush=True)
