@@ -139,7 +139,7 @@
   "TCU/CB experimental": "Experimental TCU/CB",
   "Método NOAA/NWS · Dados ECMWF IFS": "NOAA/NWS method · ECMWF IFS data",
   "IndexCON (referência científica)": "IndexCON (scientific reference)",
-  "Lightning · ECMWF OpenCharts ↗": "Lightning · ECMWF OpenCharts ↗",
+  "ECMWF · descargas por 100 km²/h · média de 6 h": "ECMWF · flashes per 100 km²/h · 6-hour mean",
   "Não são apresentados dados simulados.": "Simulated data are not displayed.",
   "(mm/3 h)": "(mm/3h)",
   "(parcela de superfície)": "(surface portion)",
