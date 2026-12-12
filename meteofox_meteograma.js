@@ -47,7 +47,7 @@ function draw(target,compact){
  rows.forEach(function(r,i){
   var x=left+i*col, mid=x+col/2, d=dateOf(r), precip=Math.max(0,Number(r.rain_3h_mm)||0), cover=Math.max(0,Number(r.cloud_percent)||0);
   txt(svg,hour(d),mid,55,13,'#26374b',500,'middle');
-  txt(svg,cloudIcon(cover,precip),mid,107,23,'#d3eaf4',500,'middle');
+  txt(svg,r.icon||cloudIcon(cover,precip),mid,107,23,'#d3eaf4',500,'middle');
   var bar=Math.max(0,precip/rainScale*124);
   if(precip>0)add(svg,'rect',{x:x+6,y:266-Math.max(2,bar),width:col-12,height:Math.max(2,bar),rx:2,fill:'#3797ec'});
   txt(svg,Math.round(Number(r.temp_c))+'°',mid,303,16,'#a15b10',700,'middle');
@@ -103,11 +103,11 @@ function reset(){rows=[];$('meteoPreview').disabled=true;$('meteoSmallSvg').repl
 function loading(name){region=name;reset();$('meteoInfo').textContent=isRussian()?name+' · Загрузка прогноза ECMWF…':name+' · A consultar previsão ECMWF…';$('meteoModalTitle').textContent=(isRussian()?'Метеограмма · ':'Meteograma · ')+name;}
 function error(name,exception){if(name!==region)return;reset();$('meteoInfo').textContent=name+(isRussian()?' · Метеограмма недоступна: ':' · Meteograma indisponível: ')+exception.message;}
 function setForecast(name,data){
- region=name;rows=fromHourly(data);active=0;
+ region=name;rows=Array.isArray(data)?data:fromHourly(data);if(!rows.length)throw Error('Sem prazos disponíveis');active=0;
  $('meteoModalTitle').textContent=(isRussian()?'Метеограмма · ':'Meteograma · ')+name;
  draw('meteoSmallSvg',true);select(0);
- $('meteoInfo').textContent=isRussian()?name+' · ECMWF IFS 0,25° / Open-Meteo · время UTC · нажмите для увеличения':name+' · ECMWF IFS 0,25° via Open-Meteo · horas UTC · clicar para ampliar';
- $('meteoPreview').disabled=false;
+ $('meteoInfo').textContent=isRussian()?name+' · MeteoFox / ECMWF · время UTC · нажмите для увеличения':name+' · MeteoFox / ECMWF · horas UTC · clicar para ampliar';
+ $('meteoTimeSlider').max=String(rows.length-1);$('meteoPreview').disabled=false;
 }
 window.MeteoFoxMeteogram={loading:loading,error:error,setForecast:setForecast};
 function init(){
