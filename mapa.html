@@ -258,6 +258,7 @@ body.mf-map-menus-hidden :is(.map-header,#toggleMapControls,#mapControlsPanel,#f
 .mf-forecast-point::before,.mf-forecast-point::after{content:'';position:absolute;pointer-events:none;background:#16466f}
 .mf-forecast-point::before{width:22px;height:2px;left:-23px;top:10px;box-shadow:0 0 0 1px #fff}
 .mf-forecast-point::after{width:6px;height:6px;left:-26px;top:8px;border-radius:50%;box-shadow:0 0 0 1px #fff}
+.mf-forecast-point{will-change:transform}
 .mf-forecast-point.leaflet-dragging,.leaflet-dragging .mf-forecast-point{cursor:grabbing}
 .mf-point-forecast{width:min(760px,92vw);max-height:85dvh;box-sizing:border-box;border:1px solid #b9d2e2;border-radius:12px;padding:16px;background:#fff;color:#16466f}
 .mf-point-forecast::backdrop{background:#10283b88}
@@ -1229,7 +1230,7 @@ function visImage(url){if(!visCache.has(url)){const p=new Promise((resolve,rejec
 
 const selectedProducts=new Map(), multiLayers=new Map();
 const pointProductFrames=new Map();
-let forecastPoint=null, pointMarker=null, pointPressTimer=null;
+let forecastPoint=null, pointMarker=null, pointPressTimer=null, pointDragging=false;
 let pointDialog=null, pointDialogRequest=0;
 
 function forecastCell(frame,{lat,lng}){
@@ -1317,33 +1318,45 @@ function createForecastPointMarker(){
   event.stopPropagation();
   openForecastPointMeteogram(marker.getLatLng());
  });
- let redraw=0;
+ let redraw=0, lastSample=-Infinity;
+ const sampleDrag=timestamp=>{
+  if(touchPress&&timestamp-lastSample<50){
+   redraw=requestAnimationFrame(sampleDrag);
+   return;
+  }
+  redraw=0;
+  lastSample=timestamp;
+  updateForecastPoint(true);
+ };
  const cancelDragRedraw=()=>{
   cancelAnimationFrame(redraw);
   redraw=0;
  };
  marker.on('dragstart',()=>{
   dismissOnClick=false;
+  pointDragging=true;
+  lastSample=-Infinity;
   cancelPointPress();
  });
  marker.on('drag',()=>{
   forecastPoint=marker.getLatLng();
-  if(!redraw)redraw=requestAnimationFrame(()=>{
-   redraw=0;
-   updateForecastPoint(true);
-  });
+  if(!redraw)redraw=requestAnimationFrame(sampleDrag);
  });
  marker.on('dragend',()=>{
   cancelDragRedraw();
+  pointDragging=false;
   forecastPoint=marker.getLatLng();
   updateForecastPoint(true);
  });
- marker.on('remove',cancelDragRedraw);
+ marker.on('remove',()=>{
+  pointDragging=false;
+  cancelDragRedraw();
+ });
  return marker;
 }
 let pointQuerySequence=0;
 async function refreshPointQuery(stamp,cycle){
- const seq=++pointQuerySequence;pointProductFrames.clear();updateForecastPoint();
+ const seq=++pointQuerySequence;
  const products=['rain','snow','gust','ceiling'];
  const data=await Promise.all(products.map(async p=>{try{return [p,await load(p)]}catch{return [p,null]}}));
  if(seq!==pointQuerySequence)return;
@@ -1378,18 +1391,23 @@ function updateForecastPoint(dragging=false){
   return labels.map(label=>values.find(v=>v.label===label)||{label,value:null,unit:''});
  });
  pointMarker??=createForecastPointMarker();
- if(!dragging)pointMarker.setLatLng(forecastPoint);
+ if(!dragging&&!pointDragging)pointMarker.setLatLng(forecastPoint);
  const content=rows.map(value=>[value.label,Number.isFinite(value.value)?formatPointValue(value):'—']);
  const element=pointMarker.getElement(),signature=JSON.stringify(content);
  if(element.dataset.forecastValues===signature)return;
  element.dataset.forecastValues=signature;
- element.replaceChildren(...content.map(([label,value])=>{
-  const row=document.createElement('div');
-  row.textContent=value;
-  row.title=label;
-  row.setAttribute('aria-label',label+': '+value);
-  return row;
- }));
+ while(element.children.length>content.length)element.lastElementChild.remove();
+ content.forEach(([label,value],index)=>{
+  let row=element.children[index];
+  if(!row){
+   row=document.createElement('div');
+   element.append(row);
+  }
+  if(row.textContent!==value)row.textContent=value;
+  if(row.title!==label)row.title=label;
+  const accessibleValue=label+': '+value;
+  if(row.getAttribute('aria-label')!==accessibleValue)row.setAttribute('aria-label',accessibleValue);
+ });
 }
 function snowEquivalent(total,regionalTotal,regionalSnow){
  if(!Number.isFinite(total)||!Number.isFinite(regionalTotal)||!Number.isFinite(regionalSnow)||regionalTotal<=0)return null;
@@ -1754,7 +1772,7 @@ if(outline){const im=ctx.getImageData(0,0,c.width,c.height),a=im.data,copy=new U
 raster=cacheRaster(key,{canvas:c,bounds:[[south,west],[north,east]]});}
 return raster;}
 function frameStamp(d,f){return Date.parse(f.valid_utc)||Date.parse(d.run_utc)+f.step*3600000;}
-async function draw(){const seq=++drawSequence;if(warningOnly()){const dt=new Date(warningBase+Number(time.value)*3600000);valid.textContent=dt.toISOString().slice(0,13).replace('T',' ')+'Z';status.textContent='Avisos · +'+time.value+'h';refreshWarnings();return;}if(!grid||!mode||!appMap)return;const target=grid.frames[+time.value];if(!target)return;const stamp=frameStamp(grid,target);const entries=[...selectedProducts];const result=await Promise.all(entries.map(async ([p,d])=>{try{const i=d.frames.findIndex(f=>frameStamp(d,f)===stamp);if(i<0)throw Error('sem validade comum');if(rasterProducts[p])return {p,d,f:d.frames[i],img:await visImage(d.frames[i].url)};const f=regionalFrame(await ensureFrame(d,i),p),local=await localFrame(d,p,f.step);if(!Array.isArray(f[p])&&!Array.isArray(local?.[p])&&p!=='gust')throw Error('campo ausente');return {p,d,f,local};}catch(e){return {p,error:true};}}));if(seq!==drawSequence)return;removeMulti();const errors=[];for(const item of result){const {p,d,f,local,img}=item;if(item.error){errors.push(productNames[p]);continue;}const name='forecastMulti_'+p,pane=appMap.getPane(name)||appMap.createPane(name);pane.style.zIndex=String(540+Math.max(0,stackOrder.indexOf(p))*10);pane.style.pointerEvents='none';try{let l;if(img)l=L.imageOverlay(img,[[25,-40],[50,0]],{pane:name,opacity:1,interactive:false,...(p==='visibility_ecmwf'?{attribution:'ECMWF OpenCharts · CC BY 4.0'}:{})}).addTo(appMap);else if(Array.isArray(f[p])||Array.isArray(local?.[p])){l=new ForecastCanvas();l.paneName=name;l.addTo(appMap);l.setRaster(makeRaster(d,p,f,local,(p==='gust'&&selectedProducts.has('thetae')||selectedProducts.has('rain')&&['gust','tcucb'].includes(p))));}if(l){l.setOpacity(forecastOpacity.get(p)??1);multiLayers.set(p,l);}if(p==='gust'){renderedLocal=local;gustFrame=f;gustLocal=local;refreshBarbs();} }catch(e){errors.push(productNames[p]);}}if(forecastPoint)refreshPointQuery(stamp,Date.parse(grid.run_utc));if(multiLayers.size)outlineForecastAreas();const legend=el('fcLegend');legend.querySelector('[data-gust-period]')?.remove();const gustResult=result.find(item=>item.p==='gust'&&!item.error);if(gustResult){const note=document.createElement('span');note.dataset.gustPeriod='';note.textContent=Number(gustResult.f.step)===93?'Rajada máxima: últimas 3 h':'Rajada máxima: última 1 h';legend.append(note);} renderedFrame={...target,valid_utc:new Date(stamp).toISOString()};valid.textContent=new Date(stamp).toISOString().slice(0,16)+' UTC';status.textContent=entries.map(([p,d])=>productNames[p]+' ('+d.run_utc.slice(0,16)+'Z)').join(' · ')+(errors.length?' | Indisponível: '+errors.join(', '):'');refreshWarnings();updateAnimatedWind(stamp);}
+async function draw(){const seq=++drawSequence;if(warningOnly()){const dt=new Date(warningBase+Number(time.value)*3600000);valid.textContent=dt.toISOString().slice(0,13).replace('T',' ')+'Z';status.textContent='Avisos · +'+time.value+'h';refreshWarnings();return;}if(!grid||!mode||!appMap)return;const target=grid.frames[+time.value];if(!target)return;const stamp=frameStamp(grid,target);const entries=[...selectedProducts];const result=await Promise.all(entries.map(async ([p,d])=>{try{const i=d.frames.findIndex(f=>frameStamp(d,f)===stamp);if(i<0)throw Error('sem validade comum');if(rasterProducts[p])return {p,d,f:d.frames[i],img:await visImage(d.frames[i].url)};const f=regionalFrame(await ensureFrame(d,i),p),local=await localFrame(d,p,f.step);if(!Array.isArray(f[p])&&!Array.isArray(local?.[p])&&p!=='gust')throw Error('campo ausente');return {p,d,f,local};}catch(e){return {p,error:true};}}));if(seq!==drawSequence)return;removeMulti();const errors=[];for(const item of result){const {p,d,f,local,img}=item;if(item.error){errors.push(productNames[p]);continue;}const name='forecastMulti_'+p,pane=appMap.getPane(name)||appMap.createPane(name);pane.style.zIndex=String(540+Math.max(0,stackOrder.indexOf(p))*10);pane.style.pointerEvents='none';try{let l;if(img)l=L.imageOverlay(img,[[25,-40],[50,0]],{pane:name,opacity:1,interactive:false,...(p==='visibility_ecmwf'?{attribution:'ECMWF OpenCharts · CC BY 4.0'}:{})}).addTo(appMap);else if(Array.isArray(f[p])||Array.isArray(local?.[p])){l=new ForecastCanvas();l.paneName=name;l.addTo(appMap);l.setRaster(makeRaster(d,p,f,local,(p==='gust'&&selectedProducts.has('thetae')||selectedProducts.has('rain')&&['gust','tcucb'].includes(p))));}if(l){l.setOpacity(forecastOpacity.get(p)??1);multiLayers.set(p,l);}if(p==='gust'){renderedLocal=local;gustFrame=f;gustLocal=local;refreshBarbs();} }catch(e){errors.push(productNames[p]);}}const pointUpdate=forecastPoint?refreshPointQuery(stamp,Date.parse(grid.run_utc)):null;if(multiLayers.size)outlineForecastAreas();const legend=el('fcLegend');legend.querySelector('[data-gust-period]')?.remove();const gustResult=result.find(item=>item.p==='gust'&&!item.error);if(gustResult){const note=document.createElement('span');note.dataset.gustPeriod='';note.textContent=Number(gustResult.f.step)===93?'Rajada máxima: últimas 3 h':'Rajada máxima: última 1 h';legend.append(note);} renderedFrame={...target,valid_utc:new Date(stamp).toISOString()};valid.textContent=new Date(stamp).toISOString().slice(0,16)+' UTC';status.textContent=entries.map(([p,d])=>productNames[p]+' ('+d.run_utc.slice(0,16)+'Z)').join(' · ')+(errors.length?' | Indisponível: '+errors.join(', '):'');refreshWarnings();updateAnimatedWind(stamp);await pointUpdate;}
 let gustFrame=null,gustLocal=null,selectionSequence=0;
 const incompatibleForecasts={thetae:'vis_sim',vis_sim:'thetae'};
 function syncForecastChecks(pending=null){
