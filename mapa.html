@@ -1264,9 +1264,12 @@ function forecastPointValues(product,f,local,point,visibleOnly=false){
  }
  return rows;
 }
+const pointNumberFormats=new Map();
 function formatPointValue({value,unit,prefix=''}){
  const locale=document.documentElement.lang==='en-GB'?'en-GB':'pt-PT';
- return prefix+new Intl.NumberFormat(locale,{maximumFractionDigits:unit==='kt'?0:1}).format(value)+(unit==='º'?unit:unit?' '+unit:'');
+ const maximumFractionDigits=unit==='kt'?0:1,key=locale+maximumFractionDigits;
+ if(!pointNumberFormats.has(key))pointNumberFormats.set(key,new Intl.NumberFormat(locale,{maximumFractionDigits}));
+ return prefix+pointNumberFormats.get(key).format(value)+(unit==='º'?unit:unit?' '+unit:'');
 }
 function cancelPointPress(){
  clearTimeout(pointPressTimer);
@@ -1279,19 +1282,34 @@ function createForecastPointMarker(){
   icon:L.divIcon({className:'mf-forecast-point',iconSize:[0,0],iconAnchor:[-22,12]})}).addTo(appMap);
  const element=marker.getElement();
  element.setAttribute('aria-haspopup','dialog');
- let origin=null;
+ let origin=null, dismissOnClick=false, touchPress=false;
  element.addEventListener('pointerdown',event=>{
   if(event.button!==0||!event.isPrimary)return;
   origin=L.point(event.clientX,event.clientY);
+  dismissOnClick=false;
+  touchPress=event.pointerType==='touch'||mobilePlatform;
   cancelPointPress();
-  pointPressTimer=setTimeout(()=>openForecastPointMeteogram(marker.getLatLng()),600);
+  pointPressTimer=setTimeout(()=>{
+   pointPressTimer=null;
+   openForecastPointMeteogram(marker.getLatLng());
+  },600);
  });
  element.addEventListener('pointermove',event=>{
   if(origin&&origin.distanceTo(L.point(event.clientX,event.clientY))>6)cancelPointPress();
  });
- for(const type of ['pointerup','pointercancel','pointerleave','lostpointercapture']){
+ element.addEventListener('pointerup',event=>{
+  dismissOnClick=event.isPrimary&&touchPress&&pointPressTimer!==null;
+  cancelPointPress();
+ });
+ for(const type of ['pointercancel','pointerleave','lostpointercapture']){
   element.addEventListener(type,cancelPointPress);
  }
+ marker.on('click',()=>{
+  if(!dismissOnClick)return;
+  dismissOnClick=false;
+  forecastPoint=null;
+  updateForecastPoint();
+ });
  element.addEventListener('contextmenu',event=>event.preventDefault());
  element.addEventListener('keydown',event=>{
   if(event.key!=='Enter'&&event.key!==' ')return;
@@ -1299,15 +1317,28 @@ function createForecastPointMarker(){
   event.stopPropagation();
   openForecastPointMeteogram(marker.getLatLng());
  });
- marker.on('dragstart',cancelPointPress);
+ let redraw=0;
+ const cancelDragRedraw=()=>{
+  cancelAnimationFrame(redraw);
+  redraw=0;
+ };
+ marker.on('dragstart',()=>{
+  dismissOnClick=false;
+  cancelPointPress();
+ });
  marker.on('drag',()=>{
+  forecastPoint=marker.getLatLng();
+  if(!redraw)redraw=requestAnimationFrame(()=>{
+   redraw=0;
+   updateForecastPoint(true);
+  });
+ });
+ marker.on('dragend',()=>{
+  cancelDragRedraw();
   forecastPoint=marker.getLatLng();
   updateForecastPoint(true);
  });
- marker.on('dragend',()=>{
-  forecastPoint=marker.getLatLng();
-  updateForecastPoint();
- });
+ marker.on('remove',cancelDragRedraw);
  return marker;
 }
 let pointQuerySequence=0;
@@ -1332,14 +1363,17 @@ function updateForecastPoint(dragging=false){
  }
  pointMarker??=createForecastPointMarker();
  if(!dragging)pointMarker.setLatLng(forecastPoint);
- const content=rows.map(value=>{
+ const content=rows.map(value=>[value.label,Number.isFinite(value.value)?formatPointValue(value):'—']);
+ const element=pointMarker.getElement(),signature=JSON.stringify(content);
+ if(element.dataset.forecastValues===signature)return;
+ element.dataset.forecastValues=signature;
+ element.replaceChildren(...content.map(([label,value])=>{
   const row=document.createElement('div');
-  row.textContent=Number.isFinite(value.value)?formatPointValue(value):'—';
-  row.title=value.label;
-  row.setAttribute('aria-label',value.label+': '+row.textContent);
+  row.textContent=value;
+  row.title=label;
+  row.setAttribute('aria-label',label+': '+value);
   return row;
- });
- pointMarker.getElement().replaceChildren(...(content.length?content:['—']));
+ }));
 }
 const pointMeteogramProducts=['cloud_rgb','ceiling','temperature','gust','rain','snow'];
 const pointMeteogramRows=[
