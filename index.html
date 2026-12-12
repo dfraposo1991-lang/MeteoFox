@@ -419,8 +419,8 @@ function openSkew(event){
  if(event)event.preventDefault();
  previousFocus=document.activeElement;
  const verified=event&&event.currentTarget===verifyTrigger;
- title.textContent=verified?'Fox Verified · Skew-T 12Z · Lisboa':'Skew-T + Hodógrafo';
- frame.setAttribute('src',verified?'./fox-verified-skewt.html?v=20261121-fox-verified-12z&t='+Date.now():'./laboratorio.html?embedded=1&v=20261121-thermo-audit11&t='+Date.now());
+ title.textContent=verified?'Fox Verified · Skew-T 12Z':'Skew-T + Hodógrafo';
+ frame.setAttribute('src',verified?'./fox-verified-skewt.html?v=20261212-ipma&t='+Date.now():'./laboratorio.html?embedded=1&v=20261121-thermo-audit11&t='+Date.now());
  dialog.hidden=false;document.body.classList.add('skew-dialog-open');close.focus();
 }
 function closeSkew(){

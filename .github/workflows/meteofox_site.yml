@@ -5,7 +5,7 @@ on:
   # O GITHUB_TOKEN usado no refresh das sondagens não desencadeia um novo push workflow.
   # workflow_run publica o JSON atualizado assim que a geração termina com sucesso.
   workflow_run:
-    workflows: ["MeteoFox Labs | Atualizar meteograma e sondagens", "MeteoFox | Radiossondagem observada Lisboa 12Z"]
+    workflows: ["MeteoFox Labs | Atualizar meteograma e sondagens", "MeteoFox | Fox Verified IPMA"]
     types: [completed]
   push:
     branches: [main]
@@ -126,7 +126,7 @@ jobs:
           assert len(raw['meteogram_lisboa']) == 30
           assert [x['step_h'] for x in raw['meteogram_lisboa']] == list(range(3, 91, 3))
           assert len(raw['soundings']) in (9, 16)
-          assert all(set(x['cities']) == {'Porto', 'Lisboa', 'Beja'} for x in raw['soundings'])
+          assert all({'Porto', 'Lisboa', 'Beja'}.issubset(x['cities']) for x in raw['soundings'])
           target = public / 'produtos_experimentais'
           target.mkdir(exist_ok=True)
           shutil.copy2(source_data, target / 'previsao_ecmwf.json')
@@ -144,6 +144,10 @@ jobs:
                   print('Incluído:', name)
               else:
                   print('Ainda sem dados reais:', name)
+
+          verified = Path('produtos_experimentais/fox_verified_ipma')
+          if verified.is_dir():
+              shutil.copytree(verified, target / verified.name, dirs_exist_ok=True)
 
           base = 'https://dfraposo1991-lang.github.io/MeteoFox/'
           # Aceitar o conjunto previamente publicado enquanto o primeiro novo run

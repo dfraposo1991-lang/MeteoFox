@@ -1,88 +1,83 @@
 <!doctype html>
-<html lang="pt"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="./meteofox_language.css?v=1"><script src="./meteofox_language.js?v=1"></script>
-<title>MeteoFox · Fox Verified Skew-T Lisboa 12Z</title>
-<link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<html lang="pt-PT">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fox Verified · Skew-T 12Z</title>
 <style>
-:root{--bg:#f3f7fc;--panel:#fff;--line:#d4e3ef;--txt:#17364e;--muted:#627d94;--blue:#07518b;--cyan:#047ca3}
-*[hidden]{display:none!important}*{box-sizing:border-box}
-body{margin:0;padding:14px;background:var(--bg);color:var(--txt);font:13px Inter,system-ui,sans-serif}
-header{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:13px;background:#fff;border:1px solid var(--line);border-radius:11px;padding:11px 13px}
-h1{font-size:15px;margin:0;font-weight:750;color:#174b72}.spacer{flex:1}
-label{font-size:12px;color:var(--muted)}
-select{border:1px solid #c5d8e8;background:#f7fbff;color:var(--txt);border-radius:8px;padding:8px 10px;font:inherit;font-size:12px}
-select:focus-visible{outline:2px solid #0d75b6;outline-offset:2px}
-#state{border:1px solid #c5d8e8;background:#fff;color:#456a85;border-radius:10px;padding:14px;margin:10px 0;font-size:12px}
-.columns{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;align-items:start}
-.panel{min-width:0;background:var(--panel);border:1px solid var(--line);border-radius:11px;overflow:hidden;box-shadow:0 2px 10px #164c7810}
-.panel h2{margin:0;background:#07518b;color:#fff;padding:12px 14px;font-size:13px;font-weight:700}
-.panel p{margin:0;padding:9px 13px;background:#edf4fa;color:#526f87;font:11px/1.5 'DM Mono',monospace;min-height:50px}
-iframe{width:100%;height:1050px;display:block;border:0;background:#f8fafc}
-footer{font-size:11px;color:var(--muted);line-height:1.6;margin-top:13px;padding:12px 2px;border-top:1px solid var(--line)}
-@media(max-width:1100px){.columns{grid-template-columns:1fr}iframe{height:1070px}}
-@media(max-width:600px){body{padding:9px}header{align-items:flex-start}h1{width:100%}select{max-width:100%}.panel h2{font-size:12px}}
-</style></head><body>
-<header><span class="spacer"></span><label for="date">Validade observada (UTC)</label><select id="date" aria-label="Selecionar dia com previsão e observação coincidentes"><option>A verificar…</option></select></header>
-<div id="state" role="status">A procurar pares de previsão ECMWF e radiossondagem observada às 12 UTC…</div>
-<div class="columns" id="columns" hidden>
-<section class="panel"><h2>Previsão ECMWF · 12Z</h2><p id="forecastMeta">Run e validade UTC</p><iframe id="forecast" title="Skew-T previsto ECMWF Lisboa às 12 UTC"></iframe></section>
-<section class="panel"><h2>Radiossondagem observada · Lisboa 08579 · 12Z</h2><p id="observedMeta">Observação real TEMP FM35</p><iframe id="observed" title="Skew-T observado Lisboa às 12 UTC"></iframe></section>
-</div>
-<div id="ipmaFallback" hidden>
-  <div class="columns">
-    <section class="panel"><h2>Previsão ECMWF · Lisboa 12 UTC</h2><p id="fallbackForecastMeta">Selecionar previsão arquivada</p><iframe id="fallbackForecast" title="Previsão ECMWF Lisboa 12 UTC"></iframe></section>
-    <section class="panel"><h2>Observação · tefigramas oficiais IPMA</h2><p>Fonte oficial IPMA. Selecionar Lisboa e a mesma data/hora da previsão na página do IPMA. A correspondência de datas ainda não é automática.</p><iframe id="ipmaPage" title="Página oficial de tefigramas IPMA" loading="lazy" referrerpolicy="strict-origin-when-cross-origin" src="https://www.ipma.pt/pt/otempo/obs.sondagens/"></iframe><p>Se o IPMA impedir a incorporação, <a href="https://www.ipma.pt/pt/otempo/obs.sondagens/" target="_blank" rel="noopener noreferrer">abrir o tefigrama no IPMA</a>.</p></section>
-  </div>
-</div>
-<footer>Comparação apenas quando previsão e observação têm exatamente a mesma validade nominal de 12 UTC. O ECMWF deve ter sido emitido antes dessa validade. A resolução vertical do modelo é inferior à da radiossondagem. Dados observados: University of Wyoming / estação 08579 quando existe perfil bruto; alternativa visual: página oficial IPMA, sem correspondência automática de data; os diagnósticos termodinâmicos são calculados pelo MeteoFox e continuam experimentais. Nunca são substituídos por perfis fictícios.</footer>
+*{box-sizing:border-box}
+body{margin:0;background:#f0f5f9;color:#16405b;font:15px system-ui,sans-serif}
+main{max-width:1512px;margin:auto;padding:14px clamp(8px,2vw,24px)}
+.toolbar{display:flex;align-items:center;gap:12px;margin:0 0 12px}
+select{font:inherit;color:inherit;background:white;border:1px solid #aebfce;border-radius:8px;padding:6px 9px}
+.pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+figure{margin:0;min-width:0;background:white;border:1px solid #d5e0e8;border-radius:10px;overflow:hidden}
+figcaption{padding:10px 12px;font-weight:650;font-size:clamp(11px,1.35vw,15px);border-bottom:1px solid #edf2f6}
+figure svg,figure img{display:block;width:100%;height:auto;aspect-ratio:700/550;background:white}
+svg text{font:13px system-ui,sans-serif;fill:#344e62}
+[hidden]{display:none!important}
+</style>
+<main>
+ <div class="toolbar">
+  <select id="station" aria-label="Local da comparação">
+   <option value="08536">Lisboa</option><option value="08508">Açores · Lajes</option><option value="08522">Madeira · Funchal</option>
+  </select>
+  <span id="validity" role="status">A carregar…</span>
+ </div>
+ <div class="pair" id="pair" hidden>
+  <figure><figcaption>Skew-T ECMWF · 00Z +12 h</figcaption><svg id="forecast" viewBox="0 0 700 550" role="img" aria-label="Skew-T ECMWF previsto"></svg></figure>
+  <figure><figcaption>Tefigrama observado · IPMA</figcaption><img id="observed" width="700" height="550" alt="Tefigrama observado do IPMA"></figure>
+ </div>
+</main>
 <script>
-'use strict';
-const $=id=>document.getElementById(id);
-async function read(path){
- const r=await fetch(path,{cache:'no-store'});
- if(!r.ok)throw Error(path+' (HTTP '+r.status+')');
- return r.json();
+const station=document.getElementById('station');
+const svg=document.getElementById('forecast');
+const observed=document.getElementById('observed');
+const pair=document.getElementById('pair');
+const validity=document.getElementById('validity');
+const root='./produtos_experimentais/fox_verified_ipma/';
+let pairs={};
+function add(tag,attrs,label){
+ const el=document.createElementNS('http://www.w3.org/2000/svg',tag);
+ for(const [key,value] of Object.entries(attrs))el.setAttribute(key,value);
+ if(label!==undefined)el.textContent=label;
+ svg.append(el);
 }
-function showIpmaAlternative(forecasts){
- const valid=forecasts.filter(x=>x.valid_utc?.endsWith('12:00:00Z')&&Date.parse(x.run_utc)<Date.parse(x.valid_utc))
-   .sort((a,b)=>b.valid_utc.localeCompare(a.valid_utc));
- if(!valid.length)throw Error('Sem previsão ECMWF arquivada para as 12 UTC.');
- $('date').replaceChildren(...valid.map(x=>{const option=document.createElement('option');option.value=x.valid_utc;option.textContent=x.valid_utc.slice(0,10)+' · 12 UTC';return option;}));
- const render=()=>{
-  const entry=valid.find(x=>x.valid_utc===$('date').value);
-  if(!entry)return;
-  $('fallbackForecastMeta').textContent='Run '+entry.run_utc+' · válido '+entry.valid_utc+' · verificar manualmente a mesma data no IPMA';
-  $('fallbackForecast').src='./laboratorio.html?embedded=1&verify=forecast&valid='+encodeURIComponent(entry.valid_utc);
- };
- $('date').addEventListener('change',render);
- $('ipmaFallback').hidden=false;
- $('state').textContent='Modo visual IPMA: a previsão ECMWF está arquivada, mas a observação deve ser selecionada no IPMA para a mesma data e 12 UTC. Sem dados brutos não há verificação numérica automática.';
- render();
+function draw(levels){
+ svg.replaceChildren();
+ const x=(t,p)=>62+(t+80)*4.3+55*Math.log(1000/p);
+ const y=p=>34+460*Math.log(p/200)/Math.log(5);
+ for(const p of [1000,925,850,700,600,500,400,300,250,200]){
+  const py=y(p);
+  add('path',{d:'M62 '+py+'H668',stroke:'#d7e0e8'});
+  add('text',{x:52,y:py+4,'text-anchor':'end'},p);
+ }
+ for(let t=-80;t<=50;t+=10){
+  const px=x(t,1000);
+  add('path',{d:'M'+px+' 494L'+x(t,200)+' 34',stroke:'#e0e7ed'});
+  add('text',{x:px,y:516,'text-anchor':'middle'},t);
+ }
+ add('text',{x:30,y:17},'hPa');
+ add('text',{x:642,y:516},'°C');
+ for(const [field,color,label,legendX] of [['temp_c','#b83230','Temperatura',223],['dewpoint_c','#146544','Ponto de orvalho',355]]){
+  const points=levels.filter(r=>Number.isFinite(r[field])&&r.hpa>=200&&r.hpa<=1000)
+   .map(r=>x(r[field],r.hpa)+','+y(r.hpa)).join(' ');
+  add('polyline',{points,fill:'none',stroke:color,'stroke-width':3,'stroke-linejoin':'round'});
+  add('text',{x:legendX,y:539,style:'fill:'+color},label);
+ }
 }
-Promise.allSettled([
- read('./produtos_experimentais/fox_verified_skewt_previsoes.json'),
- read('./produtos_experimentais/radiossondagem_lisboa.json')
-]).then(results=>{
- const [fc,obs]=results;
- if(fc.status!=='fulfilled')throw Error('Arquivo de previsões ECMWF 12Z indisponível. Não é possível comparar datas.');
- if(obs.status!=='fulfilled'){
-  showIpmaAlternative(fc.value.forecasts||[]);
-  return;
- }
- const observed=new Map((obs.value.soundings||[]).map(x=>[x.valid_utc,x]));
- const matches=(fc.value.forecasts||[]).filter(x=>observed.has(x.valid_utc)&&Date.parse(x.run_utc)<Date.parse(x.valid_utc))
-  .sort((a,b)=>b.valid_utc.localeCompare(a.valid_utc));
- if(!matches.length){showIpmaAlternative(fc.value.forecasts||[]);return;}
- $('date').replaceChildren(...matches.map(x=>{const o=document.createElement('option');o.value=x.valid_utc;o.textContent=x.valid_utc.slice(0,10)+' · 12 UTC';return o}));
- function show(valid){
-  const f=matches.find(x=>x.valid_utc===valid),o=observed.get(valid);
-  if(!f||!o)return;
-  $('forecastMeta').textContent='Run '+f.run_utc.replace('T',' ').replace(':00Z','Z')+' · +'+f.step_h+' h · válido '+valid;
-  $('observedMeta').textContent='TEMP FM35 · 08579 · '+o.levels.length+' níveis brutos selecionados · válido '+valid;
-  $('forecast').src='./laboratorio.html?embedded=1&verify=forecast&valid='+encodeURIComponent(valid);
-  $('observed').src='./laboratorio.html?embedded=1&verify=observed&valid='+encodeURIComponent(valid);
-  $('columns').hidden=false;$('state').hidden=true;
- }
- $('date').addEventListener('change',()=>show($('date').value));
- show(matches[0].valid_utc);
-}).catch(err=>{$('state').textContent=err.message;$('date').replaceChildren(new Option('Sem par 12Z disponível',''));});
-</script></body></html>
+function render(){
+ const entry=pairs[station.value];
+ pair.hidden=true;
+ if(!entry){validity.textContent='Sem comparação disponível';return;}
+ draw(entry.levels);
+ observed.src=root+encodeURIComponent(entry.image);
+ validity.textContent=new Intl.DateTimeFormat('pt-PT',{day:'numeric',month:'short',year:'numeric',timeZone:'UTC'}).format(new Date(entry.valid_utc))+' · 12Z';
+ pair.hidden=false;
+}
+station.addEventListener('change',render);
+fetch(root+'manifest.json',{cache:'no-store'}).then(response=>{
+ if(!response.ok)throw Error(response.status);
+ return response.json();
+}).then(data=>{pairs=data;render()}).catch(render);
+</script>
+</html>

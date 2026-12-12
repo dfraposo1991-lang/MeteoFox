@@ -1,0 +1,37 @@
+name: MeteoFox | Fox Verified IPMA
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/meteofox_fox_verified_ipma.yml'
+      - 'publicar_fox_verified_ipma.py'
+  schedule:
+    - cron: '0 19 * * *'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: meteofox-labs-data
+  cancel-in-progress: false
+
+jobs:
+  publicar:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y tesseract-ocr python3-pil
+          /usr/bin/python3 publicar_fox_verified_ipma.py
+      - name: Guardar pares validados
+        run: |
+          git add -A -- produtos_experimentais
+          git diff --cached --quiet && exit 0
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m 'Atualizar pares Fox Verified IPMA'
+          git pull --rebase origin main
+          git push origin HEAD:main
