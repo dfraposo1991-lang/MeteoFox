@@ -1235,7 +1235,11 @@ function forecastPointValues(product,f,local,point,visibleOnly=false){
  };
  if(product==='gust'){
   const u=read('u'),v=read('v');
-  if(Number.isFinite(u)&&Number.isFinite(v))add(Math.hypot(u,v)*1.9438444924406,'kt',english?'Mean wind':'Vento médio');
+  if(Number.isFinite(u)&&Number.isFinite(v)){
+   const speed=Math.hypot(u,v);
+   if(speed>0)add(Math.round(pointWindDirection(u,v))%360,'º',english?'Wind direction':'Direção do vento');
+   add(speed*1.9438444924406,'kt',english?'Mean wind':'Vento médio');
+  }
   add(read('gust'),'kt',english?'Gust':'Rajada','G');
  }else if(product==='cloud_rgb'){
   const names=english?['Low clouds','Middle clouds','High clouds']:['Nuvens baixas','Nuvens médias','Nuvens altas'];
@@ -1248,7 +1252,7 @@ function forecastPointValues(product,f,local,point,visibleOnly=false){
 }
 function formatPointValue({value,unit,prefix=''}){
  const locale=document.documentElement.lang==='en-GB'?'en-GB':'pt-PT';
- return prefix+new Intl.NumberFormat(locale,{maximumFractionDigits:unit==='kt'?0:1}).format(value)+(unit?' '+unit:'');
+ return prefix+new Intl.NumberFormat(locale,{maximumFractionDigits:unit==='kt'?0:1}).format(value)+(unit==='º'?unit:unit?' '+unit:'');
 }
 function cancelPointPress(){
  clearTimeout(pointPressTimer);
@@ -1339,6 +1343,9 @@ appMap.getContainer().addEventListener('click',event=>{
  const point=icao?L.latLng(OBS_AIRPORT_POS[icao]):appMap.mouseEventToLatLng(event);
  openForecastPointMeteogram(point,icao);
 },true);
+function pointWindDirection(u,v){
+ return (Math.atan2(-u,-v)*180/Math.PI+360)%360;
+}
 function pointMeteogramSample(product,frame,local,point){
  const cell=forecastCell(local,point)||forecastCell(frame,point);
  if(!cell)return {};
@@ -1348,7 +1355,7 @@ function pointMeteogramSample(product,frame,local,point){
  const u=read('u'),v=read('v');
  const wind=Number.isFinite(u)&&Number.isFinite(v)?Math.hypot(u,v):null;
  return {gust:read('gust'),wind:wind===null?null:wind*1.9438444924406,
-  direction:wind>0?(Math.atan2(-u,-v)*180/Math.PI+360)%360:null};
+  direction:wind>0?pointWindDirection(u,v):null};
 }
 async function loadPointMeteogramProduct(product,point,request){
  const data=await load(product);
