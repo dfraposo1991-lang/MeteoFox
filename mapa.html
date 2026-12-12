@@ -1429,7 +1429,8 @@ function renderPointMeteogram(samples){
    if(key==='rain'&&Number.isFinite(sample.snow)&&sample.snow>=.1){
     const ratio=Number.isFinite(value)&&value>0?sample.snow/value:null;
     const kind=ratio===null?'Neve':ratio>.9?'Neve predominante':ratio>=.1?'Precipitação mista':'Chuva predominante';
-    cell.textContent=(Number.isFinite(value)?number.format(value):'—')+' ❄ '+number.format(sample.snow);
+    const liquid=Number.isFinite(value)?Math.max(0,value-sample.snow):null;
+    cell.textContent=(liquid===null?'— ':liquid>=.1?number.format(liquid)+' · ':'')+'❄ '+number.format(sample.snow);
     cell.title=kind+' · Neve: '+number.format(sample.snow)+' mm de equivalente em água / 3h';
     cell.setAttribute('aria-label',cell.title);continue;
    }
