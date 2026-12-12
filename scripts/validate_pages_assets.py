@@ -117,7 +117,7 @@ def preserve_forecasts(public):
         for path in public.glob(f"forecast_{region}_visibility*.json"):
             path.unlink()
     report = {}
-    for product in ("rain","gust","thetae","ceiling","tcucb","lightning","cloud_rgb","temperature","k_index"):
+    for product in ("rain","gust","thetae","ceiling","tcucb","cloud_rgb","temperature","k_index"):
         regions = ("A","B") if product in ("rain","gust","ceiling","cloud_rgb","temperature") else ("A",)
         chosen = {}
         for region in regions:

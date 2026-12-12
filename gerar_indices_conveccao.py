@@ -87,7 +87,7 @@ def main():
     run=datetime.fromisoformat(m["run"].replace("Z","+00:00"))
     out=Path("MeteoFox_48h_"+run.strftime("%Y%m%d_%HUTC"))
     client=Client(source="ecmwf",model="ifs",resol="0p25")
-    indexes={"tcucb":[],"lightning":[],"k_index":[]}
+    indexes={"tcucb":[],"k_index":[]}
     with TemporaryDirectory() as tmp:
         for step in range(9,94,3):
             try:
@@ -116,14 +116,11 @@ def main():
                 # identificada para as fórmulas, os limiares ou a calibração.
                 # O ECMWF fornece MUCAPE, HR a 700 hPa e T a 500 hPa:
                 # https://www.ecmwf.int/en/forecasts/datasets/open-data
-                # A escala 0–100 é adimensional. TCU/CB não prevê presença ou tipo
-                # de nuvem. Lightning não é probabilidade nem densidade de descargas.
-                # O diagnóstico oficial de descargas do IFS usa outra metodologia:
-                # https://www.ecmwf.int/en/elibrary/78808-lightning-parameterization-ecmwf-model
+
+                # A escala 0–100 é adimensional e descreve o potencial convectivo.
                 moist=np.clip((rh-35)/40,0,1)
                 buoy=np.clip(cape/1500,0,1)
-                cold=np.clip((263.15-temp)/15,0,1)
-                scores={"tcucb":100*buoy*moist,"lightning":100*buoy*moist*cold}
+                scores={"tcucb":100*buoy*moist}
                 for product,a in scores.items():
                     name=f"forecast_A_{product}_{step:03d}.json"
                     valid=(run+timedelta(hours=step)).isoformat()
