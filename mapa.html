@@ -252,7 +252,17 @@ body.mf-map-menus-hidden :is(.map-header,#toggleMapControls,#mapControlsPanel,#f
 :is(#toggleMapControls,#mfMapMenusToggle)[aria-expanded="false"]::after{width:2px;height:12px}
 :is(#toggleMapControls,#mfMapMenusToggle)[aria-expanded="true"]::after{display:none}
 </style>
-<style>.mf-forecast-point{font:600 13px/1.45 system-ui,sans-serif;font-variant-numeric:tabular-nums}</style></head><body>
+<style>
+.mf-forecast-point{width:max-content!important;height:auto!important;padding:4px 8px;border:1px solid #b9d2e2;border-radius:6px;background:#fff;color:#16466f;box-shadow:0 2px 6px #0004;font:600 13px/1.45 system-ui,sans-serif;font-variant-numeric:tabular-nums;white-space:nowrap;touch-action:none;user-select:none;cursor:grab}
+.mf-forecast-point.leaflet-dragging,.leaflet-dragging .mf-forecast-point{cursor:grabbing}
+.mf-point-forecast{width:min(760px,92vw);max-height:85dvh;box-sizing:border-box;border:1px solid #b9d2e2;border-radius:12px;padding:16px;background:#fff;color:#16466f}
+.mf-point-forecast::backdrop{background:#10283b88}
+.mf-point-forecast header{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.mf-point-forecast h2,.mf-point-forecast h3{margin:8px 0}
+.mf-point-forecast canvas{display:block;width:100%;height:auto}
+.mf-point-forecast details{margin-bottom:14px}
+.mf-point-forecast table{width:100%;text-align:left;font-variant-numeric:tabular-nums}
+</style></head><body>
 <header class="map-header"><a class="map-brand" href="./index.html" title="Voltar à página principal do MeteoFox"><span class="map-brand-icon"><img class="map-brand-logo" src="./MeteoFox_icon_v1_solid.svg" onerror="this.onerror=null;this.src='./meteofox-logo.png'" width="44" height="44" alt=""></span><strong>MeteoFox</strong><span>Mapa meteorológico</span></a><nav class="header-buttons" aria-label="Regiões e ferramentas do mapa">
 <button id="mainland" type="button">Continente</button><button id="islands" type="button">Açores</button><button id="madeira" type="button">Madeira</button><button id="showLegends" type="button" aria-expanded="false" aria-controls="mapLegends">Legendas</button>
 </nav></header>
@@ -1186,56 +1196,217 @@ function visImage(url){if(!visCache.has(url)){const p=new Promise((resolve,rejec
 
 const selectedProducts=new Map(), multiLayers=new Map();
 const pointProductFrames=new Map();
-let forecastPoint=null, pointTooltip=null;
+let forecastPoint=null, pointMarker=null, pointPressTimer=null;
+let pointDialog=null, pointDialogRequest=0;
 
 function forecastCell(frame,{lat,lng}){
- if(!frame||lng<frame.x[0]||lng>frame.x.at(-1)||lat<frame.y[0]||lat>frame.y.at(-1))return null;
+ if(!frame?.x||!frame?.y||frame.x.length<2||frame.y.length<2||
+    lng<frame.x[0]||lng>frame.x.at(-1)||lat<frame.y[0]||lat>frame.y.at(-1))return null;
  const nearest=(axis,value)=>Math.max(0,Math.min(axis.length-1,Math.round((value-axis[0])/(axis[1]-axis[0]))));
  return {frame,i:nearest(frame.x,lng),j:nearest(frame.y,lat)};
 }
-function forecastPointRows(point){
- const rows=[];
+function forecastPointValues(product,f,local,point,visibleOnly=false){
+ const cell=forecastCell(local,point)||forecastCell(f,point);
+ if(!cell)return [];
  const english=document.documentElement.lang==='en-GB';
- const format=new Intl.NumberFormat(english?'en-GB':'pt-PT',{maximumFractionDigits:1});
- const add=(value,unit,label)=>{
-  if(Number.isFinite(value))rows.push({text:format.format(value)+(unit?' '+unit:''),label});
+ const rows=[];
+ const read=field=>cell.frame[field]?.[cell.j]?.[cell.i];
+ const add=(value,unit,label,prefix='')=>{
+  if(Number.isFinite(value))rows.push({value,unit,label,prefix});
  };
- for(const [product,{f,local}] of pointProductFrames){
-  if(!selectedProducts.has(product))continue;
-  const cell=forecastCell(local,point)||forecastCell(f,point);
-  if(!cell)continue;
-  const read=field=>cell.frame[field]?.[cell.j]?.[cell.i];
-  if(product==='gust'){
-   const u=read('u'),v=read('v');
-   if(Number.isFinite(u)&&Number.isFinite(v))add(Math.hypot(u,v)*1.9438444924406,'kt',english?'Mean wind':'Vento médio');
-   add(read('gust'),'kt',english?'Gust':'Rajada');
-  }else if(product==='cloud_rgb'){
-   const names=english?['Low clouds','Middle clouds','High clouds']:['Nuvens baixas','Nuvens médias','Nuvens altas'];
-   cloudFields.forEach((field,i)=>{if(cloudMask[i])add(read(field),'%',names[i]);});
-  }else{
-   const unit=product==='rain'?'mm/3 h':scales[product].unit==='índice'?'':scales[product].unit;
-   add(read(product),unit,productNames[product]);
-  }
+ if(product==='gust'){
+  const u=read('u'),v=read('v');
+  if(Number.isFinite(u)&&Number.isFinite(v))add(Math.hypot(u,v)*1.9438444924406,'kt',english?'Mean wind':'Vento médio');
+  add(read('gust'),'kt',english?'Gust':'Rajada','G');
+ }else if(product==='cloud_rgb'){
+  const names=english?['Low clouds','Middle clouds','High clouds']:['Nuvens baixas','Nuvens médias','Nuvens altas'];
+  cloudFields.forEach((field,i)=>{if(!visibleOnly||cloudMask[i])add(read(field),'%',names[i]);});
+ }else{
+  const unit=product==='rain'?'mm/3 h':scales[product].unit==='índice'?'':scales[product].unit;
+  add(read(product),unit,productNames[product]);
  }
  return rows;
 }
-function updateForecastPoint(){
- const rows=forecastPoint?forecastPointRows(forecastPoint):[];
- if(!rows.length){
-  pointTooltip?.remove();
+function formatPointValue({value,unit,prefix=''}){
+ const locale=document.documentElement.lang==='en-GB'?'en-GB':'pt-PT';
+ return prefix+new Intl.NumberFormat(locale,{maximumFractionDigits:1}).format(value)+(unit?' '+unit:'');
+}
+function cancelPointPress(){
+ clearTimeout(pointPressTimer);
+ pointPressTimer=null;
+}
+function createForecastPointMarker(){
+ const pane=appMap.getPane('forecastPoint')||appMap.createPane('forecastPoint');
+ pane.style.zIndex='710';
+ const marker=L.marker(forecastPoint,{pane:'forecastPoint',draggable:true,bubblingMouseEvents:false,
+  icon:L.divIcon({className:'mf-forecast-point',iconSize:[0,0],iconAnchor:[-8,0]})}).addTo(appMap);
+ const element=marker.getElement();
+ element.setAttribute('aria-haspopup','dialog');
+ let origin=null;
+ element.addEventListener('pointerdown',event=>{
+  if(event.button!==0||!event.isPrimary)return;
+  origin=L.point(event.clientX,event.clientY);
+  cancelPointPress();
+  pointPressTimer=setTimeout(()=>openForecastPointMeteogram(marker.getLatLng()),600);
+ });
+ element.addEventListener('pointermove',event=>{
+  if(origin&&origin.distanceTo(L.point(event.clientX,event.clientY))>6)cancelPointPress();
+ });
+ for(const type of ['pointerup','pointercancel','pointerleave','lostpointercapture']){
+  element.addEventListener(type,cancelPointPress);
+ }
+ element.addEventListener('contextmenu',event=>event.preventDefault());
+ element.addEventListener('keydown',event=>{
+  if(event.key!=='Enter'&&event.key!==' ')return;
+  event.preventDefault();
+  event.stopPropagation();
+  openForecastPointMeteogram(marker.getLatLng());
+ });
+ marker.on('dragstart',cancelPointPress);
+ marker.on('drag',()=>{
+  forecastPoint=marker.getLatLng();
+  updateForecastPoint(true);
+ });
+ marker.on('dragend',()=>{
+  forecastPoint=marker.getLatLng();
+  updateForecastPoint();
+ });
+ return marker;
+}
+function updateForecastPoint(dragging=false){
+ const rows=forecastPoint?[...pointProductFrames].flatMap(([product,{f,local}])=>
+  selectedProducts.has(product)?forecastPointValues(product,f,local,forecastPoint,true):[]):[];
+ if(!forecastPoint||!selectedProducts.size||(!rows.length&&!dragging&&!pointMarker)){
+  cancelPointPress();
+  pointMarker?.remove();
+  pointMarker=null;
   return;
  }
- const content=document.createElement('div');
- for(const {text,label} of rows){
+ pointMarker??=createForecastPointMarker();
+ if(!dragging)pointMarker.setLatLng(forecastPoint);
+ const content=rows.map(value=>{
   const row=document.createElement('div');
-  row.textContent=text;
-  row.title=label;
-  row.setAttribute('aria-label',label+': '+text);
-  content.append(row);
+  row.textContent=formatPointValue(value);
+  row.title=value.label;
+  row.setAttribute('aria-label',value.label+': '+row.textContent);
+  return row;
+ });
+ pointMarker.getElement().replaceChildren(...(content.length?content:['—']));
+}
+function forecastSeriesChart(series){
+ const canvas=document.createElement('canvas');
+ canvas.width=680;canvas.height=132;
+ canvas.setAttribute('aria-hidden','true');
+ const ctx=canvas.getContext('2d');
+ if(!ctx)return canvas;
+ const values=series.filter(item=>item&&Number.isFinite(item.value));
+ const first=series[0].stamp,last=series.at(-1).stamp;
+ const low=Math.min(...values.map(item=>item.value)),high=Math.max(...values.map(item=>item.value));
+ const left=64,right=662,top=13,bottom=100;
+ ctx.font='13px system-ui';
+ ctx.fillStyle='#16466f';
+ for(const [text,x,y] of [
+  [formatPointValue({value:high,unit:''}),3,top+4],[formatPointValue({value:low,unit:''}),3,bottom+4],
+  [new Date(first).toISOString().slice(5,16).replace('T',' '),left,124],
+  [new Date(last).toISOString().slice(5,16).replace('T',' ')+'Z',right-105,124]
+ ])ctx.fillText(text,x,y);
+ ctx.strokeStyle='#b9d2e2';
+ ctx.strokeRect(left,top,right-left,bottom-top);
+ ctx.strokeStyle=ctx.fillStyle='#1678ab';
+ ctx.lineWidth=2;
+ let previous=null;
+ for(const item of series){
+  if(!Number.isFinite(item.value)){previous=null;continue;}
+  const x=left+(right-left)*(item.stamp-first)/Math.max(1,last-first);
+  const y=high===low?(top+bottom)/2:bottom-(bottom-top)*(item.value-low)/(high-low);
+  if(previous){
+   ctx.beginPath();ctx.moveTo(...previous);ctx.lineTo(x,y);ctx.stroke();
+  }
+  ctx.beginPath();ctx.arc(x,y,2,0,Math.PI*2);ctx.fill();
+  previous=[x,y];
  }
- pointTooltip??=L.tooltip({direction:'auto',offset:[8,0],opacity:.96,interactive:false,className:'mf-forecast-point'});
- pointTooltip.setLatLng(forecastPoint).setContent(content);
- if(!appMap.hasLayer(pointTooltip))pointTooltip.addTo(appMap);
+ return canvas;
+}
+function appendForecastSeries(target,samples){
+ const names=new Set(samples.flatMap(sample=>sample.values.map(value=>value.label)));
+ for(const name of names){
+  const series=samples.map(({stamp,values})=>({stamp,...values.find(value=>value.label===name)}));
+  const title=document.createElement('h3');
+  const unit=series.find(value=>value.unit)?.unit;
+  title.textContent=name+(unit?' ('+unit+')':'');
+  const details=document.createElement('details');
+  const summary=document.createElement('summary');
+  summary.textContent='Valores por hora (UTC)';
+  const table=document.createElement('table');
+  for(const sample of series){
+   const row=table.insertRow();
+   const heading=document.createElement('th');
+   heading.scope='row';
+   heading.textContent=new Date(sample.stamp).toISOString().slice(0,16).replace('T',' ')+'Z';
+   row.append(heading);
+   row.insertCell().textContent=Number.isFinite(sample.value)?formatPointValue(sample):'—';
+  }
+  details.append(summary,table);
+  target.append(title,forecastSeriesChart(series),details);
+ }
+ return names.size>0;
+}
+async function openForecastPointMeteogram(point){
+ const request=++pointDialogRequest;
+ if(!pointDialog){
+  pointDialog=document.createElement('dialog');
+  pointDialog.className='mf-point-forecast';
+  pointDialog.setAttribute('aria-labelledby','mfPointForecastTitle');
+  pointDialog.addEventListener('close',()=>pointDialogRequest++);
+  document.body.append(pointDialog);
+ }
+ const header=document.createElement('header');
+ const title=document.createElement('h2');
+ title.id='mfPointForecastTitle';
+ title.textContent='Meteograma de previsão';
+ const close=document.createElement('button');
+ close.type='button';
+ close.textContent='Fechar';
+ close.onclick=()=>pointDialog.close();
+ header.append(title,close);
+ const coords=document.createElement('p');
+ coords.textContent=point.lat.toFixed(3)+'°, '+point.lng.toFixed(3)+'°';
+ const products=Object.keys(productNames);
+ const sections=products.map(product=>{
+  const section=document.createElement('section');
+  const status=document.createElement('p');
+  status.textContent=productNames[product]+' · A carregar…';
+  section.append(status);
+  return {product,section,status};
+ });
+ pointDialog.replaceChildren(header,coords,...sections.map(item=>item.section));
+ if(!pointDialog.open)pointDialog.showModal();
+ for(const {product,section,status} of sections){
+  if(request!==pointDialogRequest)return;
+  if(rasterProducts[product]){
+   status.textContent=productNames[product]+' · Consulta por ponto indisponível.';
+   continue;
+  }
+  try{
+   const data=await load(product);
+   const samples=[];
+   for(const meta of data.frames){
+    if(request!==pointDialogRequest)return;
+    const stamp=frameStamp(data,meta);
+    let values=[];
+    try{
+     const [frame,local]=await Promise.all([ensureFrame({...data,frames:[meta]},0),localFrame(data,product,meta.step)]);
+     values=forecastPointValues(product,regionalFrame(frame,product),local,point);
+    }catch{}
+    samples.push({stamp,values});
+   }
+   if(request!==pointDialogRequest)return;
+   if(appendForecastSeries(section,samples))status.remove();
+   else status.textContent=productNames[product]+' · Sem dados para este ponto.';
+  }catch{
+   status.textContent=productNames[product]+' · Dados indisponíveis.';
+  }
+ }
 }
 appMap.on('click',event=>{
  if(event.sourceTarget!==appMap||event.originalEvent?._stopped)return;
@@ -1243,7 +1414,7 @@ appMap.on('click',event=>{
  updateForecastPoint();
 });
 document.addEventListener('keydown',event=>{
- if(event.key!=='Escape'||!forecastPoint)return;
+ if(event.key!=='Escape'||event.defaultPrevented||!forecastPoint||pointDialog?.open)return;
  forecastPoint=null;
  updateForecastPoint();
 });
