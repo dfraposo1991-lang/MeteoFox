@@ -1379,6 +1379,7 @@ async function loadPointMeteogramProduct(product,point,request){
     ensureFrame({...data,frames:[meta]},0),localFrame(data,product,meta.step)
    ]);
    values=pointMeteogramSample(product,regionalFrame(frame,product),local,point);
+   if(product==='rain')values.rainA=pointMeteogramSample(product,regionalFrame(frame,product),null,point).rain;
   }catch{}
   samples.push({stamp,values,run:Date.parse(data.run_utc),product});
  }
@@ -1500,6 +1501,10 @@ async function openForecastPointMeteogram(point,icao=null){
   }
  }
  const samples=[...timeline.values()].sort((a,b)=>a.stamp-b.stamp);
+ for(const sample of samples){
+  if(!Number.isFinite(sample.snow)||!Number.isFinite(sample.rainA)||!Number.isFinite(sample.rain)||sample.rainA<=0){sample.snow=null;continue;}
+  sample.snow=sample.rain*Math.max(0,Math.min(1,sample.snow/sample.rainA));
+ }
  if(!samples.some(sample=>pointMeteogramRows.some(([key])=>Number.isFinite(sample[key])))){
   status.textContent='Sem previsão disponível para este local.';
   return;
