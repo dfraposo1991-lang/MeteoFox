@@ -6,6 +6,7 @@ var $=function(id){return document.getElementById(id);};
 function node(tag,attrs,value){var el=document.createElementNS(svgNS,tag);Object.keys(attrs||{}).forEach(function(k){el.setAttribute(k,attrs[k]);});if(value!==undefined)el.textContent=value;return el;}
 function add(parent,tag,attrs,value){var el=node(tag,attrs,value);parent.appendChild(el);return el;}
 function txt(svg,value,x,y,size,color,weight,anchor){return add(svg,'text',{x:x,y:y,'font-family':'Inter,system-ui,sans-serif','font-size':size||13,fill:color||'#26374b','font-weight':weight||500,'text-anchor':anchor||'start'},value);}
+function fmtValue(v,d){return Number.isFinite(v)?v.toFixed(d):'—';}
 function dateOf(row){return new Date(row.valid_utc);}
 function isRussian(){return region==='Валенсия';}
 function windUnit(){return isRussian()?'км/ч':'kt';}
@@ -56,27 +57,29 @@ function draw(target,compact){
    if(r.sky==='high'){add(group,'path',{d:'M5 45 Q30 28 75 40 M12 56 Q40 40 77 48',fill:'none',stroke:'#b4c5d5','stroke-width':5,'stroke-linecap':'round'});}
    else if(r.sky!=='clear'||precip>=.3){add(group,'path',{d:'M15 63 C0 63 0 42 17 40 C18 23 43 20 50 38 C72 31 84 62 65 63 Z',fill:r.sky==='overcast'?'#9caec0':'#e6eef5',stroke:'#a0b4c7','stroke-width':2});}
    if(Number.isFinite(r.snow_3h_mm)&&r.snow_3h_mm>=.1)txt(group,'❄',45,83,24,'#438bc8',600,'middle');
-   if(precip>=.3&&!(Number.isFinite(r.snow_3h_mm)&&r.snow_3h_mm>=.1&&r.liquid_3h_mm<.1))add(group,'path',{d:'M20 68 l-5 12 M36 68 l-5 12 M62 68 l-5 12',stroke:'#3889cf','stroke-width':4,'stroke-linecap':'round'});
-  }else txt(svg,r.icon||cloudIcon(cover,precip),mid,107,23,'#d3eaf4',500,'middle');
+   if(precip>=.3&&Number.isFinite(r.snow_3h_mm)&&!(Number.isFinite(r.snow_3h_mm)&&r.snow_3h_mm>=.1&&r.liquid_3h_mm<.1))add(group,'path',{d:'M20 68 l-5 12 M36 68 l-5 12 M62 68 l-5 12',stroke:'#3889cf','stroke-width':4,'stroke-linecap':'round'});
+  }else txt(svg,Number.isFinite(r.cloud_percent)?(r.icon||cloudIcon(cover,precip)):'—',mid,107,23,'#d3eaf4',500,'middle');
   var snow=Number.isFinite(r.snow_3h_mm)&&r.snow_3h_mm>=.1?r.snow_3h_mm:0, liquid=snow?Math.max(0,precip-snow):precip;
   if(snow&&liquid<.1)liquid=0;
   var bar=liquid/rainScale*124, sb=snow/rainScale*124;
-  if(liquid>0)add(svg,'rect',{x:x+6,y:266-Math.max(2,bar),width:col-12,height:Math.max(2,bar),rx:2,fill:'#3797ec'});
+  if(liquid>0)add(svg,'rect',{x:x+6,y:266-Math.max(2,bar),width:col-12,height:Math.max(2,bar),rx:2,fill:Number.isFinite(r.snow_3h_mm)?'#3797ec':'#94a3b8'});
   if(snow>0){add(svg,'rect',{x:x+6,y:266-bar-Math.max(2,sb),width:col-12,height:Math.max(2,sb),rx:2,fill:'#b9dff5'});txt(svg,'❄ '+snow.toFixed(1),mid,Math.max(125,260-bar-sb),10,'#24577b',600,'middle');}
-  txt(svg,Math.round(Number(r.temp_c))+'°',mid,303,16,'#a15b10',700,'middle');
+  if(!Number.isFinite(r.rain_3h_mm))txt(svg,'—',mid,210,15,'#8794a3',500,'middle');
+  else if(precip>0&&!Number.isFinite(r.snow_3h_mm))txt(svg,'?',mid,Math.max(145,260-bar),11,'#64748b',600,'middle');
+  txt(svg,Number.isFinite(r.temp_c)?Math.round(r.temp_c)+'°':'—',mid,303,16,'#a15b10',700,'middle');
   var degrees=Number(r.wind_dir_deg)||0;
   // Seta orientada para onde o vento sopra (180° oposto à direção meteorológica de origem).
-  txt(svg,'↑',mid,340,25,'#1a567b',700,'middle').setAttribute('transform','rotate('+((degrees+180)%360)+' '+mid+' 333)');
-  txt(svg,String(Math.round(Number(r.wind_kt))),mid,373,15,'#26374b',600,'middle');
-  txt(svg,String(Math.round(Number(r.gust_kt))),mid,408,15,'#9b4e13',700,'middle');
+  txt(svg,Number.isFinite(r.wind_dir_deg)?'↑':'—',mid,340,25,'#1a567b',700,'middle').setAttribute('transform','rotate('+((degrees+180)%360)+' '+mid+' 333)');
+  txt(svg,fmtValue(r.wind_kt,0),mid,373,15,'#26374b',600,'middle');
+  txt(svg,fmtValue(r.gust_kt,0),mid,408,15,'#9b4e13',700,'middle');
   if(!compact&&active===i)add(svg,'rect',{x:x+1,y:33,width:col-2,height:385,rx:3,fill:'#dbeafe','fill-opacity':0.45,stroke:'#356d9b','stroke-width':1.5,'pointer-events':'none'});
   if(!compact){var hit=add(svg,'rect',{x:x,y:33,width:col,height:385,fill:'transparent',style:'cursor:pointer'});hit.addEventListener('click',function(){select(i);});}
  });
 }
 function select(i){active=Math.max(0,Math.min(rows.length-1,i));draw('meteoLargeSvg',false);if(!$('meteoDetails'))return;var r=rows[active],d=dateOf(r);
  $('meteoDetails').textContent=isRussian()?
-  region+' · '+dayName(d)+' '+hour(d)+' UTC · Осадки '+Number(r.rain_3h_mm).toFixed(2)+' мм/3 ч · Температура '+Number(r.temp_c).toFixed(1)+' °C · Ветер '+Number(r.wind_kt).toFixed(0)+' км/ч · Порывы '+Number(r.gust_kt).toFixed(0)+' км/ч · Облачность '+Math.round(r.cloud_percent)+'%':
-  region+' · '+dayName(d)+' '+hour(d)+' UTC · Chuva '+Number(r.rain_3h_mm).toFixed(2)+' mm/3h · Temperatura '+Number(r.temp_c).toFixed(1)+' °C · Vento '+Number(r.wind_kt).toFixed(0)+' kt · Rajadas '+Number(r.gust_kt).toFixed(0)+' kt · Nuvens '+Math.round(r.cloud_percent)+'%';
+  region+' · '+dayName(d)+' '+hour(d)+' UTC · Осадки '+fmtValue(r.rain_3h_mm,2)+' мм/3 ч · Температура '+fmtValue(r.temp_c,1)+' °C · Ветер '+fmtValue(r.wind_kt,0)+' км/ч · Порывы '+fmtValue(r.gust_kt,0)+' км/ч · Облачность '+fmtValue(r.cloud_percent,0)+'%':
+  region+' · '+dayName(d)+' '+hour(d)+' UTC · Precipitação total '+fmtValue(r.rain_3h_mm,2)+' mm/3h · Temperatura '+fmtValue(r.temp_c,1)+' °C · Vento '+fmtValue(r.wind_kt,0)+' kt · Rajadas '+fmtValue(r.gust_kt,0)+' kt · Nuvens '+fmtValue(r.cloud_percent,0)+'% · Neve '+fmtValue(r.snow_3h_mm,1)+' mm';
  $('meteoTimeSlider').value=String(active);
 }
 function open(){if(!rows.length)return;expanded=true;previousFocus=document.activeElement;$('meteoDialog').hidden=false;document.body.classList.add('meteo-dialog-open');select(active);$('meteoClose').focus();}
@@ -123,7 +126,7 @@ function setForecast(name,data){
  $('meteoInfo').textContent='ECMWF'+ref;
  $('meteoInfo').style.cssText='font-size:11px;color:#8794a3;text-align:right';
  $('meteoModalTitle').textContent=(isRussian()?'Метеограмма · ':'Meteograma · ')+name;
- var footer=$('meteoRunFooter');if(!footer){footer=document.createElement('div');footer.id='meteoRunFooter';footer.style.cssText='font-size:11px;color:#8794a3;text-align:right;padding:3px 12px';$('meteoDetails').parentElement.after(footer);}footer.textContent='ECMWF'+ref;
+ var footer=$('meteoRunFooter');if(!footer){footer=document.createElement('div');footer.id='meteoRunFooter';footer.style.cssText='font-size:11px;color:#8794a3;text-align:right;padding:3px 12px';$('meteoDetails').parentElement.after(footer);}footer.textContent='ECMWF'+ref+' · — sem dados · ? fase da precipitação desconhecida';
  $('meteoTimeSlider').max=String(rows.length-1);$('meteoPreview').disabled=false;
 }
 window.MeteoFoxMeteogram={loading:loading,error:error,setForecast:setForecast};
