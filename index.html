@@ -256,15 +256,7 @@ if(navigator.userAgentData?.platform==='Android'||/\bAndroid\b/i.test(navigator.
  
 </section>
 <section id="precipGust" class="section">
- <div class="card" style="margin-bottom:14px">
-  <h3>Ferramentas de previsão ECMWF</h3>
-  <div class="maptools" style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
-   <a class="action" href="./laboratorio.html?embedded=1&v=20261121-thermo-audit11" id="openSkewT" role="button" aria-haspopup="dialog" style="text-decoration:none;display:inline-flex;align-items:center;justify-content:center" title="Ampliar sondagens previstas ECMWF e hodógrafo para Porto, Lisboa e Beja">Skew-T + Hodógrafo</a>
-   <a class="action fox-trigger" href="./fox-verified-skewt.html" id="openSkewVerified" role="button" aria-haspopup="dialog" style="text-decoration:none;display:inline-flex;align-items:center;justify-content:center;margin-left:auto" title="Comparar Skew-T ECMWF das 12Z com radiossondagem real de Lisboa às mesmas 12Z">✓ Fox Verified</a>
-  </div>
-  <p class="note" style="margin-top:10px">Skew-T: Porto, Lisboa e Beja · previsão ECMWF IFS Open Data.</p>
- </div>
- <div class="heading"><div><h2>Chuva e Rajadas · ECMWF IFS</h2><div class="sub">Portugal continental e Atlântico próximo · 16°W a 6°W · resolução 0,1°</div></div></div>
+ <div class="heading"><div><div class="sub">Portugal continental e Atlântico próximo · 16°W a 6°W · resolução 0,1°</div></div></div>
  <div class="card">
   
   
@@ -283,7 +275,10 @@ if(navigator.userAgentData?.platform==='Android'||/\bAndroid\b/i.test(navigator.
   </div>
   <p class="note">Fonte: ECMWF IFS Open Data (CC BY 4.0). A chuva apresentada é acumulada nas últimas 3 horas. As cores das rajadas indicam intensidade máxima; as setas representam a direção do vento a 10 m.</p>
  </div>
-
+ <div class="maptools" style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:14px">
+  <a class="action" href="./laboratorio.html?embedded=1&v=20261121-thermo-audit11" id="openSkewT" role="button" aria-haspopup="dialog" style="text-decoration:none;display:inline-flex;align-items:center;justify-content:center" title="Ampliar sondagens previstas ECMWF e hodógrafo para Porto, Lisboa e Beja">Skew-T + Hodógrafo</a>
+  <a class="action fox-trigger" href="./fox-verified-skewt.html" id="openSkewVerified" role="button" aria-haspopup="dialog" style="text-decoration:none;display:inline-flex;align-items:center;justify-content:center;margin-left:auto" title="Comparar Skew-T ECMWF das 12Z com radiossondagem real de Lisboa às mesmas 12Z">✓ Fox Verified</a>
+ </div>
 </section>
 <section id="models" class="section">
  <div class="heading"><div><h2 style="white-space:nowrap;font-size:clamp(12px,4.2vw,22px)">Comparação de modelos numéricos</h2><div class="sub" style="white-space:nowrap;font-size:clamp(7px,2.25vw,12px)">ECMWF IFS · NOAA GFS · DWD ICON · ECMWF AIFS</div></div><span class="status" id="modelStatus">Por carregar</span></div>
