@@ -960,7 +960,11 @@ function setupMapLegends(){
 setupMapLegends();
 const mapControlsPanel=$('mapControlsPanel'),toggleMapControls=$('toggleMapControls');
 const miniTimeline=$('mapMiniTimeline'),miniBack=$('mapMiniBack'),miniForward=$('mapMiniForward');
-function mfCompactUTC(t){const d=new Date(t);if(!Number.isFinite(d.getTime()))return '—';return String(d.getUTCDate()).padStart(2,'0')+' '+(document.documentElement.lang==='en-GB'?['JAN','FEB','MAR','APR','MAY','JUN','JUL','AUG','SEP','OCT','NOV','DEC']:['JAN','FEV','MAR','ABR','MAI','JUN','JUL','AGO','SET','OUT','NOV','DEZ'])[d.getUTCMonth()]+' · '+d.toISOString().slice(11,16)+'Z';}
+const mapWeekdays={
+ 'pt-PT':['Dom','Seg','Ter','Qua','Qui','Sex','Sáb'],
+ 'en-GB':['Sun','Mon','Tue','Wed','Thu','Fri','Sat']
+};
+function mfCompactUTC(t,withWeekday=false){const d=new Date(t);if(!Number.isFinite(d.getTime()))return '—';return (withWeekday?mapWeekdays[document.documentElement.lang==='en-GB'?'en-GB':'pt-PT'][d.getUTCDay()]+' · ':'')+String(d.getUTCDate()).padStart(2,'0')+' '+(document.documentElement.lang==='en-GB'?['JAN','FEB','MAR','APR','MAY','JUN','JUL','AUG','SEP','OCT','NOV','DEC']:['JAN','FEV','MAR','ABR','MAI','JUN','JUL','AGO','SET','OUT','NOV','DEZ'])[d.getUTCMonth()]+' · '+d.toISOString().slice(11,16)+'Z';}
 function syncMiniTimeline(){
  const label=$('mfObsCompact');
  const parts=[];
@@ -1885,7 +1889,7 @@ if(mobilePlatform){
   if(hold?.handled)event.preventDefault();
  });
 }
-function syncUnified(){const obs=!!(sat&&(sat.satOn||sat.radarOn)&&sat.timeline.length),fc=!!(warningOnly()||mode&&grid);source.options[0].disabled=!obs;source.options[1].disabled=!fc;const owner=fc?'forecast':'satellite';el('mfUnifiedTime').hidden=!(obs||fc);source.value=owner;const isFc=owner==='forecast';unified.disabled=!(obs||fc);unified.max=isFc?time.max:String(Math.max(0,(sat?.timeline.length||0)-1));unified.value=isFc?time.value:String(sat?.index||0);const t=isFc?(warningOnly()?warningBase+Number(time.value)*3600000:Date.parse(renderedFrame?.valid_utc||'')):(sat?.satOn?sat.satRenderedTime:sat?.radarRenderedTime);stampLabel.textContent=mfCompactUTC(t);const runs=isFc&&grid?[...new Set([...selectedProducts.values()].map(d=>Date.parse(d.run_utc)))].filter(Number.isFinite):[];el('mfUnifiedRun').textContent=runs.length===1?'RUN '+mfCompactUTC(runs[0]):runs.length>1?'RUNS '+runs.map(mfCompactUTC).join(' / '):'';if(sat?.slider){const mobile=true;for(const e of [sat.slider,sat.back,sat.forward])e.style.display=mobile?'none':'';}syncUnifiedPlayback();}
+function syncUnified(){const obs=!!(sat&&(sat.satOn||sat.radarOn)&&sat.timeline.length),fc=!!(warningOnly()||mode&&grid);source.options[0].disabled=!obs;source.options[1].disabled=!fc;const owner=fc?'forecast':'satellite';el('mfUnifiedTime').hidden=!(obs||fc);source.value=owner;const isFc=owner==='forecast';unified.disabled=!(obs||fc);unified.max=isFc?time.max:String(Math.max(0,(sat?.timeline.length||0)-1));unified.value=isFc?time.value:String(sat?.index||0);const t=isFc?(warningOnly()?warningBase+Number(time.value)*3600000:Date.parse(renderedFrame?.valid_utc||'')):(sat?.satOn?sat.satRenderedTime:sat?.radarRenderedTime);stampLabel.textContent=mfCompactUTC(t,true);const runs=isFc&&grid?[...new Set([...selectedProducts.values()].map(d=>Date.parse(d.run_utc)))].filter(Number.isFinite):[];el('mfUnifiedRun').textContent=runs.length===1?'RUN '+mfCompactUTC(runs[0]):runs.length>1?'RUNS '+runs.map(mfCompactUTC).join(' / '):'';if(sat?.slider){const mobile=true;for(const e of [sat.slider,sat.back,sat.forward])e.style.display=mobile?'none':'';}syncUnifiedPlayback();}
 source.onchange=()=>{keyboardOwner=source.value;syncUnified();};
 function selectUnifiedStep(index){
  if(source.value==='forecast'){
