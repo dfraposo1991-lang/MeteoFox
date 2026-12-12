@@ -1495,7 +1495,8 @@ async function openForecastPointMeteogram(point,icao=null){
  for(const result of results){
   if(result.status!=='fulfilled')continue;
   for(const {stamp,values,run,product} of result.value){
-   if(product==='snow'&&(!Number.isFinite(rainRun)||run!==rainRun))continue;
+   if(Number.isFinite(rainRun)&&run!==rainRun)continue;
+   if(product==='snow'&&!Number.isFinite(rainRun))continue;
    if(!Number.isFinite(stamp))continue;
    timeline.set(stamp,{...timeline.get(stamp),stamp,...values});
   }
@@ -1509,6 +1510,7 @@ async function openForecastPointMeteogram(point,icao=null){
   status.textContent='Sem previsão disponível para este local.';
   return;
  }
+ if(Number.isFinite(rainRun)){const iso=new Date(rainRun).toISOString();title.textContent+=' · ECMWF · Run '+iso.slice(0,10).split('-').reverse().join('/')+' '+iso.slice(11,13)+'Z';}else title.textContent+=' · ECMWF · Run indisponível';
  status.replaceWith(renderPointMeteogram(samples));
 }
 appMap.on('click',event=>{
