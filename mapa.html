@@ -254,6 +254,10 @@ body.mf-map-menus-hidden :is(.map-header,#toggleMapControls,#mapControlsPanel,#f
 </style>
 <style>
 .mf-forecast-point{width:max-content!important;height:auto!important;padding:4px 8px;border:1px solid #b9d2e2;border-radius:6px;background:#fff;color:#16466f;box-shadow:0 2px 6px #0004;font:600 13px/1.45 system-ui,sans-serif;font-variant-numeric:tabular-nums;white-space:nowrap;touch-action:none;user-select:none;cursor:grab}
+/* The leader starts at the same pixel as the geographic marker anchor. */
+.mf-forecast-point::before,.mf-forecast-point::after{content:'';position:absolute;pointer-events:none;background:#16466f}
+.mf-forecast-point::before{width:22px;height:2px;left:-23px;top:10px;box-shadow:0 0 0 1px #fff}
+.mf-forecast-point::after{width:6px;height:6px;left:-26px;top:8px;border-radius:50%;box-shadow:0 0 0 1px #fff}
 .mf-forecast-point.leaflet-dragging,.leaflet-dragging .mf-forecast-point{cursor:grabbing}
 .mf-point-forecast{width:min(760px,92vw);max-height:85dvh;box-sizing:border-box;border:1px solid #b9d2e2;border-radius:12px;padding:16px;background:#fff;color:#16466f}
 .mf-point-forecast::backdrop{background:#10283b88}
@@ -1229,7 +1233,7 @@ function forecastPointValues(product,f,local,point,visibleOnly=false){
 }
 function formatPointValue({value,unit,prefix=''}){
  const locale=document.documentElement.lang==='en-GB'?'en-GB':'pt-PT';
- return prefix+new Intl.NumberFormat(locale,{maximumFractionDigits:1}).format(value)+(unit?' '+unit:'');
+ return prefix+new Intl.NumberFormat(locale,{maximumFractionDigits:unit==='kt'?0:1}).format(value)+(unit?' '+unit:'');
 }
 function cancelPointPress(){
  clearTimeout(pointPressTimer);
@@ -1239,7 +1243,7 @@ function createForecastPointMarker(){
  const pane=appMap.getPane('forecastPoint')||appMap.createPane('forecastPoint');
  pane.style.zIndex='710';
  const marker=L.marker(forecastPoint,{pane:'forecastPoint',draggable:true,bubblingMouseEvents:false,
-  icon:L.divIcon({className:'mf-forecast-point',iconSize:[0,0],iconAnchor:[-8,0]})}).addTo(appMap);
+  icon:L.divIcon({className:'mf-forecast-point',iconSize:[0,0],iconAnchor:[-22,12]})}).addTo(appMap);
  const element=marker.getElement();
  element.setAttribute('aria-haspopup','dialog');
  let origin=null;
