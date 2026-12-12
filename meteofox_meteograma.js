@@ -119,7 +119,9 @@ function setForecast(name,data){
  region=name;rows=Array.isArray(data)?data:fromHourly(data);if(!rows.length)throw Error('Sem prazos disponíveis');active=0;
  $('meteoModalTitle').textContent=(isRussian()?'Метеограмма · ':'Meteograma · ')+name;
  draw('meteoSmallSvg',true);select(0);
- $('meteoInfo').textContent=isRussian()?name+' · MeteoFox / ECMWF · время UTC · нажмите для увеличения':name+' · MeteoFox / ECMWF · horas UTC · clicar para ampliar';
+ var run=new Date(rows[0]?.run_utc),ref=Number.isFinite(run.getTime())?' · Run '+run.toISOString().slice(0,10).split('-').reverse().join('/')+' '+run.toISOString().slice(11,13)+'Z':' · Run indisponível';
+ $('meteoInfo').textContent=name+' · ECMWF'+ref+(isRussian()?' · время UTC · нажмите для увеличения':' · horas UTC · clicar para ampliar');
+ $('meteoModalTitle').textContent=(isRussian()?'Метеограмма · ':'Meteograma · ')+name+' · ECMWF'+ref;
  $('meteoTimeSlider').max=String(rows.length-1);$('meteoPreview').disabled=false;
 }
 window.MeteoFoxMeteogram={loading:loading,error:error,setForecast:setForecast};
