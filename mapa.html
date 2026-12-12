@@ -1344,7 +1344,7 @@ function createForecastPointMarker(){
 let pointQuerySequence=0;
 async function refreshPointQuery(stamp,cycle){
  const seq=++pointQuerySequence;pointProductFrames.clear();updateForecastPoint();
- const products=['rain','gust','ceiling'];
+ const products=['rain','snow','gust','ceiling'];
  const data=await Promise.all(products.map(async p=>{try{return [p,await load(p)]}catch{return [p,null]}}));
  if(seq!==pointQuerySequence)return;
  const run=Number.isFinite(cycle)?cycle:Math.max(...data.map(([,d])=>d?Date.parse(d.run_utc):-Infinity));
@@ -1354,13 +1354,29 @@ async function refreshPointQuery(stamp,cycle){
 }
 function updateForecastPoint(dragging=false){
  const english=document.documentElement.lang==='en-GB';
- const rows=forecastPoint?['rain','gust','ceiling'].flatMap(product=>{const frame=pointProductFrames.get(product),values=frame?forecastPointValues(product,frame.f,frame.local,forecastPoint):[];const labels=product==='gust'?(english?['Mean wind','Gust']:['Vento médio','Rajada']):[productNames[product]];return labels.map(label=>values.find(v=>v.label===label)||{label,value:null,unit:''});}):[];
  if(!forecastPoint){
   cancelPointPress();
   pointMarker?.remove();
   pointMarker=null;
   return;
  }
+ const rows=['rain','gust','ceiling'].flatMap(product=>{
+  const frame=pointProductFrames.get(product);
+  const values=frame?forecastPointValues(product,frame.f,frame.local,forecastPoint):[];
+  if(product==='rain'&&values.length){
+   const snow=pointProductFrames.get('snow');
+   const [regional]=forecastPointValues('rain',frame.f,null,forecastPoint);
+   const [solid]=snow?forecastPointValues('snow',snow.f,null,forecastPoint):[];
+   const amount=snowEquivalent(values[0].value,regional?.value,solid?.value);
+   if(amount>=.1){
+    const snowLabel=english?'Snow':'Neve';
+    return [{...values[0],value:values[0].value-amount},
+     {label:snowLabel,prefix:snowLabel+' ',value:amount,unit:'mm/3 h'}];
+   }
+  }
+  const labels=product==='gust'?(english?['Mean wind','Gust']:['Vento médio','Rajada']):[productNames[product]];
+  return labels.map(label=>values.find(v=>v.label===label)||{label,value:null,unit:''});
+ });
  pointMarker??=createForecastPointMarker();
  if(!dragging)pointMarker.setLatLng(forecastPoint);
  const content=rows.map(value=>[value.label,Number.isFinite(value.value)?formatPointValue(value):'—']);
@@ -1374,6 +1390,10 @@ function updateForecastPoint(dragging=false){
   row.setAttribute('aria-label',label+': '+value);
   return row;
  }));
+}
+function snowEquivalent(total,regionalTotal,regionalSnow){
+ if(!Number.isFinite(total)||!Number.isFinite(regionalTotal)||!Number.isFinite(regionalSnow)||regionalTotal<=0)return null;
+ return total*Math.max(0,Math.min(1,regionalSnow/regionalTotal));
 }
 const pointMeteogramProducts=['cloud_rgb','ceiling','temperature','gust','rain','snow'];
 const pointMeteogramRows=[
@@ -1551,10 +1571,7 @@ async function openForecastPointMeteogram(point,icao=null){
   }
  }
  const samples=[...timeline.values()].sort((a,b)=>a.stamp-b.stamp);
- for(const sample of samples){
-  if(!Number.isFinite(sample.snow)||!Number.isFinite(sample.rainA)||!Number.isFinite(sample.rain)||sample.rainA<=0){sample.snow=null;continue;}
-  sample.snow=sample.rain*Math.max(0,Math.min(1,sample.snow/sample.rainA));
- }
+ for(const sample of samples)sample.snow=snowEquivalent(sample.rain,sample.rainA,sample.snow);
  if(!samples.some(sample=>pointMeteogramRows.some(([key])=>Number.isFinite(sample[key])))){
   status.textContent='Sem previsão disponível para este local.';
   return;
