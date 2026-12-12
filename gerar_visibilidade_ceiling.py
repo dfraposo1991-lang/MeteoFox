@@ -53,7 +53,7 @@ def main():
     out=Path("MeteoFox_48h_"+run.strftime("%Y%m%d_%HUTC"))
     for region,h,res,bounds,last in [("A",.25,"0p25",AREA_A,93),("B",.1,"0p1",AREA_B,54)]:
         client=Client(source="ecmwf",model="ifs",resol=res)
-        indexes={"ceiling":[],"cloud_rgb":[]}
+        indexes={"ceiling":[],"cloud_rgb":[],"temperature":[]}
         with TemporaryDirectory() as tmp:
             for step in range(9,last+1,3):
                 fields={}
@@ -83,6 +83,15 @@ def main():
                         frame["cloud_rgb"]=frame["lcc"]
                         (out/name).write_text(json.dumps(dict(run_utc=run.isoformat(),frame=frame),separators=(",",":"),allow_nan=False))
                         indexes["cloud_rgb"].append(dict(step=step,valid_utc=valid,file=name))
+                if "2t" in fields:
+                    x,y,t,_=fields["2t"]
+                    valid=(run+timedelta(hours=step)).isoformat()
+                    name=f"forecast_{region}_temperature_{step:03d}.json"
+                    frame=dict(step=step,resolution=h,valid_utc=valid,x=x.tolist(),y=y.tolist(),
+                               experimental=False,source="ECMWF IFS Open Data",parameter="2t",unit="°C",
+                               temperature=np.round(t-273.15,1).tolist())
+                    (out/name).write_text(json.dumps(dict(run_utc=run.isoformat(),frame=frame),separators=(",",":"),allow_nan=False))
+                    indexes["temperature"].append(dict(step=step,valid_utc=valid,file=name))
                 if not all(p in fields for p in ("2t","2d")): continue
                 x,y,t,_=fields["2t"]
                 xd,yd,td,_=fields["2d"]
@@ -105,5 +114,5 @@ def main():
                     (out/name).write_text(json.dumps(dict(run_utc=run.isoformat(),frame=frame),separators=(",",":"),allow_nan=False))
                     indexes[product].append(dict(step=step,valid_utc=valid,file=name))
         for product,frames in indexes.items():
-            (out/f"forecast_{region}_{product}_index.json").write_text(json.dumps(dict(run_utc=run.isoformat(),frames=frames,experimental=product!="cloud_rgb")))
+            (out/f"forecast_{region}_{product}_index.json").write_text(json.dumps(dict(run_utc=run.isoformat(),frames=frames,experimental=product=="ceiling")))
 if __name__=="__main__": main()

@@ -1182,7 +1182,7 @@ async function load(product){
 }
 let renderedFrame=null,renderedLocal=null;
 const localIndexes=new Map();
-async function localFrame(d,product,step){if(!['rain','gust','ceiling','cloud_rgb'].includes(product)||step>54)return null;const key=d.run_utc+'|'+product;if(!localIndexes.has(key)){localIndexes.set(key,fetch('./forecast_B_'+product+'_index.json',{cache:'no-store'}).then(r=>{if(!r.ok)throw Error('B indisponível');return r.json();}).then(b=>b.run_utc===d.run_utc&&Array.isArray(b.frames)?b:null).catch(()=>null));}const b=await localIndexes.get(key);if(!b)return null;const i=b.frames.findIndex(f=>f.step===step);if(i<0)return null;try{const f=await ensureFrame(b,i);if(f.resolution!==.1||f.x.length<2||f.y.length<2||!Array.isArray(f[product])||f[product].length!==f.y.length||!f[product].every(row=>Array.isArray(row)&&row.length===f.x.length))return null;if(product==='gust'&&(!f.u||!f.v))return null;return f;}catch{return null;}}
+async function localFrame(d,product,step){if(!['rain','gust','ceiling','cloud_rgb','temperature'].includes(product)||step>54)return null;const key=d.run_utc+'|'+product;if(!localIndexes.has(key)){localIndexes.set(key,fetch('./forecast_B_'+product+'_index.json',{cache:'no-store'}).then(r=>{if(!r.ok)throw Error('B indisponível');return r.json();}).then(b=>b.run_utc===d.run_utc&&Array.isArray(b.frames)?b:null).catch(()=>null));}const b=await localIndexes.get(key);if(!b)return null;const i=b.frames.findIndex(f=>f.step===step);if(i<0)return null;try{const f=await ensureFrame(b,i);if(f.resolution!==.1||f.x.length<2||f.y.length<2||!Array.isArray(f[product])||f[product].length!==f.y.length||!f[product].every(row=>Array.isArray(row)&&row.length===f.x.length))return null;if(product==='gust'&&(!f.u||!f.v))return null;return f;}catch{return null;}}
 
 const ForecastCanvas=L.Layer.extend({
  initialize(){this.canvas=document.createElement('canvas');this.canvas.className='leaflet-zoom-hide mf-forecast-canvas';this.canvas.style.position='absolute';this.canvas.style.pointerEvents='none';this.canvas.width=2400;this.canvas.height=1800;},
@@ -1326,11 +1326,11 @@ function updateForecastPoint(dragging=false){
  });
  pointMarker.getElement().replaceChildren(...(content.length?content:['—']));
 }
-const pointMeteogramProducts=['cloud_rgb','ceiling','gust','rain'];
+const pointMeteogramProducts=['cloud_rgb','ceiling','temperature','gust','rain'];
 const pointMeteogramRows=[
  ['hcc','Nuvens altas (%)'],['mcc','Nuvens médias (%)'],['lcc','Nuvens baixas (%)'],
- ['ceiling','Ceiling (ft AGL)'],['direction','Direção do vento'],['wind','Vento médio (kt)'],
- ['gust','Rajadas (kt)'],['rain','Precipitação (mm/3 h)']
+ ['temperature','Temperatura a 2 m (°C)'],['direction','Direção do vento'],['wind','Vento médio (kt)'],
+ ['gust','Rajadas (kt)'],['rain','Precipitação (mm/3 h)'],['ceiling','Ceiling (ft AGL)']
 ];
 const pointMeteogramToggle=document.getElementById('pointMeteogramToggle');
 function setPointMeteogramPick(active){
@@ -1441,7 +1441,7 @@ function renderPointMeteogram(samples){
     cell.title=arrow.getAttribute('aria-label');
     cell.append(arrow);
    }else{
-    cell.textContent=key==='rain'?number.format(value):(key==='gust'?'G':'')+Math.round(value);
+    cell.textContent=['rain','temperature'].includes(key)?number.format(value):(key==='gust'?'G':'')+Math.round(value);
    }
   }
  }
