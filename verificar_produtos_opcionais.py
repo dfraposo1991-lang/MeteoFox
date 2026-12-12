@@ -29,7 +29,7 @@ def main():
                     assert mask.any(),"no valid cells"
                     assert np.all(mask | np.isnan(a)),"invalid non-null values"
                     assert len(x)>1 and len(y)>1 and np.allclose(np.diff(x),h) and np.allclose(np.diff(y),h),"grid spacing"
-                    assert np.allclose([x[0],x[-1],y[0],y[-1]],AREA_B if region=="B" else (-40,0,25,50) if product=="snow" else AREA_A),"bounds"
+                    assert np.allclose([x[0],x[-1],y[0],y[-1]],AREA_B if region=="B" else AREA_A),"bounds"
                     valid.append(step)
                 except Exception as exc: errors[str(step)]=str(exc) or type(exc).__name__
             status="complete" if valid==expected and all(v==100 for v in coverage.values()) else "partial" if valid else "unavailable"
