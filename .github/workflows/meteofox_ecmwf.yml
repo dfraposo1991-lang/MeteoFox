@@ -12,6 +12,7 @@ on:
       - 'descarregar_meteofox_48h.py'
       - 'gerar_meteofox_48h.py'
       - 'gerar_thetae.py'
+      - 'gerar_nuvens_neve.py'
       - 'gerar_visibilidade_ceiling.py'
       - 'gerar_indices_conveccao.py'
       - 'verificar_produtos_opcionais.py'
@@ -147,6 +148,11 @@ jobs:
         timeout-minutes: 20
         run: .venv/bin/python gerar_indices_conveccao.py
 
+      - name: Gerar nebulosidade total e neve (opcional)
+        continue-on-error: true
+        timeout-minutes: 30
+        run: .venv/bin/python gerar_nuvens_neve.py
+
       - name: Auditar produtos opcionais
         run: .venv/bin/python verificar_produtos_opcionais.py | tee -a "$GITHUB_STEP_SUMMARY"
 
@@ -182,7 +188,7 @@ jobs:
                   shutil.copy2(frame_file, out / frame_file.name)
           for frame_file in folder.glob("forecast_A_thetae_*.json"):
               shutil.copy2(frame_file, out / frame_file.name)
-          for product in ("ceiling", "tcucb", "lightning", "cloud_rgb", "temperature"):
+          for product in ("ceiling", "tcucb", "lightning", "cloud_rgb", "temperature", "cloud", "snow"):
               for frame_file in folder.glob(f"forecast_A_{product}_*.json"):
                   shutil.copy2(frame_file, out / frame_file.name)
           for frame_file in folder.glob("forecast_B_*.json"):
@@ -247,7 +253,7 @@ jobs:
                   shutil.copy2(frame_file, out / frame_file.name)
           for frame_file in source.glob("forecast_A_thetae_*.json"):
               shutil.copy2(frame_file, out / frame_file.name)
-          for product in ("ceiling", "tcucb", "lightning", "cloud_rgb", "temperature"):
+          for product in ("ceiling", "tcucb", "lightning", "cloud_rgb", "temperature", "cloud", "snow"):
               for frame_file in source.glob(f"forecast_A_{product}_*.json"):
                   shutil.copy2(frame_file, out / frame_file.name)
           for frame_file in source.glob("forecast_B_*.json"):
