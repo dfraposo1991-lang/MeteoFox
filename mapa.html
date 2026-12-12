@@ -338,7 +338,7 @@ body.mf-map-menus-hidden :is(.map-header,#toggleMapControls,#mapControlsPanel,#f
 </tbody></table></section></div><p class="metar-caveat">Categoria determinada pela condição mais restritiva de visibilidade e teto. Classificação indicativa baseada no METAR disponível; não substitui informação aeronáutica oficial.</p>
 
 </aside>
-</main><script src="./meteofox_aviation_snapshot.js?v=20261208"></script>
+</main><script src="./meteofox_fir.js?v=1"></script><script src="./meteofox_aviation_snapshot.js?v=20261208"></script>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script><script src="./meteofox_popup_layout.js?v=20261209-language"></script><script src="./meteofox_fog_mask.js"></script><script src="./meteofox_satelite.js?v=20261209-language"></script><script src="./meteofox_ru_aviation.js"></script><script src="./meteofox_warning_aviation.js?v=20261208"></script><script>
 const $=id=>document.getElementById(id);
 let airportRenderer=null;
@@ -893,6 +893,12 @@ function initialize(){
  airportsPane.style.pointerEvents='auto';
  airportRenderer=L.svg({pane:'meteofoxAirports',padding:.5});
  markers=L.layerGroup().addTo(appMap);
+ const firLayer=window.meteofoxFirLayer?.(appMap);
+ if(firLayer){
+  firLayer.addTo(appMap);
+  markers.on('add',()=>firLayer.addTo(appMap));
+  markers.on('remove',()=>firLayer.remove());
+ }
  if(window.MeteoFoxSatellite){
   sat=new MeteoFoxSatellite(appMap,$('satTools'));
   sat.onOcaSelected=()=>selectBaseMap('worldImagery');
