@@ -6,6 +6,7 @@ from tempfile import TemporaryDirectory
 import numpy as np
 from eccodes import codes_grib_new_from_file,codes_get,codes_get_array,codes_release
 from ecmwf.opendata import Client
+from meteofox_domains import AREA_A
 
 def read(path,run,step,param,bounds,h):
     with path.open("rb") as f:
@@ -45,7 +46,7 @@ def main():
     m=json.loads(Path("dados_meteofox_48h/ultimo_run.json").read_text())
     run=datetime.fromisoformat(m["run"].replace("Z","+00:00"))
     out=Path("MeteoFox_48h_"+run.strftime("%Y%m%d_%HUTC"))
-    for region,h,res,bounds,last in [("A",.25,"0p25",(-40,0,25,50),93)]:
+    for region,h,res,bounds,last in [("A",.25,"0p25",AREA_A,93)]:
         client=Client(source="ecmwf",model="ifs",resol=res)
         indexes={"snow":[]}
         previous=None
