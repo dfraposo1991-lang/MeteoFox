@@ -270,16 +270,26 @@ body.mf-map-menus-hidden :is(.map-header,#toggleMapControls,#mapControlsPanel,#f
 .mf-point-forecast{width:min(1120px,94vw)}
 .mf-point-chart-scroll{overflow:auto;max-height:62dvh;border:1px solid #d9e2ea;border-radius:8px}
 .mf-point-forecast table{width:100%;border-spacing:0;font:600 13px/1.35 system-ui,sans-serif;font-variant-numeric:tabular-nums}
-.mf-point-forecast :is(th,td){min-width:3.5rem;padding:8px;border-right:1px solid #d9e2ea;border-bottom:1px solid #d9e2ea;text-align:center;white-space:nowrap}
-.mf-point-forecast th[scope="row"]{position:sticky;left:0;background:#fff;text-align:left;z-index:1}
+.mf-point-forecast :is(th,td){min-width:3.5rem;padding:4px 8px;border-right:1px solid #d9e2ea;border-bottom:1px solid #d9e2ea;text-align:center;white-space:nowrap}
+.mf-point-forecast th[scope="row"]{background:#fff;text-align:left;font-size:11px}
 .mf-point-forecast thead th{background:#f1f5f9}
-.mf-point-forecast .mf-point-cloud-row td{height:28px}
+.mf-point-forecast .mf-point-cloud-row td{height:28px;padding-block:8px}
 .mf-point-forecast .mf-point-gust-row td{color:#9b4e13}
 .mf-point-forecast .mf-point-rain-row td{color:#155b8a}
-.mf-point-wind-arrow{display:inline-block;font-size:21px}
+.mf-point-wind-arrow{display:inline-block;font-size:18px;line-height:1}
 .mf-point-cloud-legend{display:flex;align-items:center;gap:8px;margin:6px 0 10px;font-size:12px}
 .mf-point-cloud-legend span{width:100px;height:9px;border:1px solid #d9e2ea;border-radius:3px;background:linear-gradient(to right,#f2f7fb,#a4bed4,#48769e,#173f69)}
 
+
+.mf-point-forecast.is-compact{width:calc(100vw - 12px);max-width:calc(100vw - 12px);padding:7px}
+.mf-point-forecast.is-compact header{padding:7px 8px}
+.mf-point-forecast.is-compact h2{font-size:15px;margin:2px 0}
+.mf-point-forecast.is-compact table{font-size:10px}
+.mf-point-forecast.is-compact :is(th,td){min-width:2.55rem;padding:3px 4px}
+.mf-point-forecast.is-compact th[scope="row"]{font-size:9px}
+.mf-point-forecast.is-compact .mf-point-cloud-row td{height:19px;padding-block:4px}
+.mf-point-forecast.is-compact .mf-point-wind-arrow{font-size:14px}
+.mf-point-forecast.is-compact .mf-point-cloud-legend{font-size:10px}
 </style></head><body>
 <header class="map-header"><a class="map-brand" href="./index.html" title="Voltar à página principal do MeteoFox"><span class="map-brand-icon"><img class="map-brand-logo" src="./MeteoFox_icon_v1_solid.svg" onerror="this.onerror=null;this.src='./meteofox-logo.png'" width="44" height="44" alt=""></span><strong>MeteoFox</strong><span>Mapa meteorológico</span></a><nav class="header-buttons" aria-label="Regiões e ferramentas do mapa">
 <button id="mainland" type="button">Continente</button><button id="islands" type="button">Açores</button><button id="madeira" type="button">Madeira</button><button id="showLegends" type="button" aria-expanded="false" aria-controls="mapLegends">Legendas</button>
@@ -1396,7 +1406,7 @@ function renderPointMeteogram(samples){
   row.append(th);
   return th;
  };
- addHeading(days,'Dia UTC','row');
+ addHeading(days,'Dia','row');
  addHeading(hours,'Hora UTC','row');
  let dayKey=null,dayHeading;
  const formatDay=new Intl.DateTimeFormat('pt-PT',{timeZone:'UTC',weekday:'short',day:'numeric',month:'short'});
@@ -1443,6 +1453,10 @@ async function openForecastPointMeteogram(point,icao=null){
  if(!pointDialog){
   pointDialog=document.createElement('dialog');
   pointDialog.className='mf-point-forecast';
+  const compactLayout=matchMedia('(max-width:850px)');
+  const syncLayout=()=>pointDialog.classList.toggle('is-compact',mobilePlatform||compactLayout.matches);
+  compactLayout.addEventListener('change',syncLayout);
+  syncLayout();
   pointDialog.setAttribute('aria-labelledby','mfPointForecastTitle');
   pointDialog.addEventListener('close',()=>pointDialogRequest++);
   document.body.append(pointDialog);
@@ -1450,7 +1464,7 @@ async function openForecastPointMeteogram(point,icao=null){
  const header=document.createElement('header');
  const title=document.createElement('h2');
  title.id='mfPointForecastTitle';
- title.textContent='Meteograma de previsão · '+(icao||point.lat.toFixed(3)+'°, '+point.lng.toFixed(3)+'°');
+ title.textContent='Meteograma · '+(icao||point.lat.toFixed(3)+'°, '+point.lng.toFixed(3)+'°');
  const close=document.createElement('button');
  close.type='button';
  close.textContent='Fechar';
