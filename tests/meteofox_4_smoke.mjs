@@ -52,6 +52,17 @@ await page.route(/tilecache\.rainviewer\.com/,respondPNG);
 await page.route(/tile\.openstreetmap\.org/,respondPNG);
 await page.route(/view\.eumetsat\.int/,respondPNG);
 
+const nativeCycle=new Date(Math.floor(Date.now()/21600000)*21600000).toISOString();
+const nativeFrames=Array.from({length:29},(_,i)=>({step:9+i*3,valid_utc:new Date(Date.parse(nativeCycle)+(9+i*3)*3600000).toISOString()}));
+await page.route(/\/forecast_A_(rain|gust|temperature|cloud_rgb|snow)_index\.json$/,r=>{
+ const p=r.request().url().match(/forecast_A_(rain|gust|temperature|cloud_rgb|snow)_index/)[1];
+ return r.fulfill({json:{run_utc:nativeCycle,frames:nativeFrames.map(f=>({...f,file:'forecast_A_'+p+'_'+String(f.step).padStart(3,'0')+'.json'}))}});
+});
+await page.route(/\/forecast_A_(rain|gust|temperature|cloud_rgb|snow)_\d{3}\.json$/,r=>{
+ const [,p,step]=r.request().url().match(/forecast_A_(rain|gust|temperature|cloud_rgb|snow)_(\d{3})/);
+ const values={rain:{rain:[[1,1],[1,1]]},gust:{gust:[[20,20],[20,20]],u:[[3,3],[3,3]],v:[[4,4],[4,4]]},temperature:{temperature:[[18,18],[18,18]]},cloud_rgb:{lcc:[[20,20],[20,20]],mcc:[[30,30],[30,30]],hcc:[[40,40],[40,40]]},snow:{snow:[[0,0],[0,0]]}};
+ return r.fulfill({json:{run_utc:nativeCycle,frame:{step:Number(step),resolution:.25,x:[-.5,-.25],y:[39.25,39.5],...values[p]}}});
+});
 const moduleName=process.argv[2]||'all';
 const enabled=name=>moduleName==='all'||moduleName===name;
 try{
@@ -64,7 +75,9 @@ try{
  assert.ok((await page.locator('#summary').innerText()).includes('км/ч'));
  assert.ok((await page.locator('#gust').innerText()).includes('км/ч'));
  assert.ok((await page.locator('#hours').innerText()).includes('км/ч'));
- assert.ok((await page.locator('#meteoLargeSvg').textContent()).includes('км/ч'));
+ await page.waitForFunction(()=>document.querySelector('#meteoLargeSvg')?.textContent?.includes('км/ч'),null,{timeout:30000});
+ assert.ok((await page.locator('#meteoLargeSvg').textContent()).includes('18°'));
+ assert.ok((await page.locator('#meteoInfo').textContent()).includes('Run'));
  assert.equal(await page.locator('#foxVerifiedButton').isVisible(),true,'Fox Verified deve existir também para Valência');
  await page.locator('#place').selectOption('Lisboa');
  await page.waitForFunction(()=>document.querySelector('#placeTitle')?.textContent?.includes('Lisboa'),{timeout:15000});
