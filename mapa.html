@@ -1255,7 +1255,7 @@ function forecastPointValues(product,f,local,point,visibleOnly=false){
   const names=english?['Low clouds','Middle clouds','High clouds']:['Nuvens baixas','Nuvens médias','Nuvens altas'];
   cloudFields.forEach((field,i)=>{if(!visibleOnly||cloudMask[i])add(read(field),'%',names[i]);});
  }else{
-  const unit=product==='rain'?'mm/3 h':scales[product].unit==='índice'?'':scales[product].unit;
+  const unit=product==='ceiling'?'ft':product==='rain'?'mm/3 h':scales[product].unit==='índice'?'':scales[product].unit;
   add(read(product),unit,productNames[product]);
  }
  return rows;
