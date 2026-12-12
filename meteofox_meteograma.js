@@ -47,9 +47,22 @@ function draw(target,compact){
  rows.forEach(function(r,i){
   var x=left+i*col, mid=x+col/2, d=dateOf(r), precip=Math.max(0,Number(r.rain_3h_mm)||0), cover=Math.max(0,Number(r.cloud_percent)||0);
   txt(svg,hour(d),mid,55,13,'#26374b',500,'middle');
-  txt(svg,cloudIcon(cover,precip),mid,107,23,'#d3eaf4',500,'middle');
-  var bar=Math.max(0,precip/rainScale*124);
-  if(precip>0)add(svg,'rect',{x:x+6,y:266-Math.max(2,bar),width:col-12,height:Math.max(2,bar),rx:2,fill:'#3797ec'});
+  if(r.sky){
+   var group=add(svg,'g',{transform:'translate('+(mid-17)+' 78) scale(.43)'});
+   if(r.sky!=='overcast'){
+    if(r.night)add(group,'path',{d:'M48 9 C15 4 5 41 22 58 C36 73 58 66 66 47 C34 55 25 25 48 9Z',fill:'#77b7f5',stroke:'#3d79bb','stroke-width':2});
+    else{add(group,'circle',{cx:36,cy:34,r:23,fill:'#ffc83d',stroke:'#ef9a16','stroke-width':3});for(var k=0;k<8;k++){var a=k*Math.PI/4;add(group,'line',{x1:36+28*Math.cos(a),y1:34+28*Math.sin(a),x2:36+34*Math.cos(a),y2:34+34*Math.sin(a),stroke:'#efb329','stroke-width':4,'stroke-linecap':'round'});}}
+   }
+   if(r.sky==='high'){add(group,'path',{d:'M5 45 Q30 28 75 40 M12 56 Q40 40 77 48',fill:'none',stroke:'#b4c5d5','stroke-width':5,'stroke-linecap':'round'});}
+   else if(r.sky!=='clear'||precip>=.3){add(group,'path',{d:'M15 63 C0 63 0 42 17 40 C18 23 43 20 50 38 C72 31 84 62 65 63 Z',fill:r.sky==='overcast'?'#9caec0':'#e6eef5',stroke:'#a0b4c7','stroke-width':2});}
+   if(Number.isFinite(r.snow_3h_mm)&&r.snow_3h_mm>=.1)txt(group,'❄',45,83,24,'#438bc8',600,'middle');
+   if(precip>=.3&&!(Number.isFinite(r.snow_3h_mm)&&r.snow_3h_mm>=.1&&r.liquid_3h_mm<.1))add(group,'path',{d:'M20 68 l-5 12 M36 68 l-5 12 M62 68 l-5 12',stroke:'#3889cf','stroke-width':4,'stroke-linecap':'round'});
+  }else txt(svg,r.icon||cloudIcon(cover,precip),mid,107,23,'#d3eaf4',500,'middle');
+  var snow=Number.isFinite(r.snow_3h_mm)&&r.snow_3h_mm>=.1?r.snow_3h_mm:0, liquid=snow?Math.max(0,precip-snow):precip;
+  if(snow&&liquid<.1)liquid=0;
+  var bar=liquid/rainScale*124, sb=snow/rainScale*124;
+  if(liquid>0)add(svg,'rect',{x:x+6,y:266-Math.max(2,bar),width:col-12,height:Math.max(2,bar),rx:2,fill:'#3797ec'});
+  if(snow>0){add(svg,'rect',{x:x+6,y:266-bar-Math.max(2,sb),width:col-12,height:Math.max(2,sb),rx:2,fill:'#b9dff5'});txt(svg,'❄ '+snow.toFixed(1),mid,Math.max(125,260-bar-sb),10,'#24577b',600,'middle');}
   txt(svg,Math.round(Number(r.temp_c))+'°',mid,303,16,'#a15b10',700,'middle');
   var degrees=Number(r.wind_dir_deg)||0;
   // Seta orientada para onde o vento sopra (180° oposto à direção meteorológica de origem).
@@ -103,11 +116,11 @@ function reset(){rows=[];$('meteoPreview').disabled=true;$('meteoSmallSvg').repl
 function loading(name){region=name;reset();$('meteoInfo').textContent=isRussian()?name+' · Загрузка прогноза ECMWF…':name+' · A consultar previsão ECMWF…';$('meteoModalTitle').textContent=(isRussian()?'Метеограмма · ':'Meteograma · ')+name;}
 function error(name,exception){if(name!==region)return;reset();$('meteoInfo').textContent=name+(isRussian()?' · Метеограмма недоступна: ':' · Meteograma indisponível: ')+exception.message;}
 function setForecast(name,data){
- region=name;rows=fromHourly(data);active=0;
+ region=name;rows=Array.isArray(data)?data:fromHourly(data);if(!rows.length)throw Error('Sem prazos disponíveis');active=0;
  $('meteoModalTitle').textContent=(isRussian()?'Метеограмма · ':'Meteograma · ')+name;
  draw('meteoSmallSvg',true);select(0);
- $('meteoInfo').textContent=isRussian()?name+' · ECMWF IFS 0,25° / Open-Meteo · время UTC · нажмите для увеличения':name+' · ECMWF IFS 0,25° via Open-Meteo · horas UTC · clicar para ampliar';
- $('meteoPreview').disabled=false;
+ $('meteoInfo').textContent=isRussian()?name+' · MeteoFox / ECMWF · время UTC · нажмите для увеличения':name+' · MeteoFox / ECMWF · horas UTC · clicar para ampliar';
+ $('meteoTimeSlider').max=String(rows.length-1);$('meteoPreview').disabled=false;
 }
 window.MeteoFoxMeteogram={loading:loading,error:error,setForecast:setForecast};
 function init(){
