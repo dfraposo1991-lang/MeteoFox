@@ -1510,8 +1510,9 @@ async function openForecastPointMeteogram(point,icao=null){
   status.textContent='Sem previsão disponível para este local.';
   return;
  }
- if(Number.isFinite(rainRun)){const iso=new Date(rainRun).toISOString();title.textContent+=' · ECMWF · Run '+iso.slice(0,10).split('-').reverse().join('/')+' '+iso.slice(11,13)+'Z';}else title.textContent+=' · ECMWF · Run indisponível';
- status.replaceWith(renderPointMeteogram(samples));
+ const footer=document.createElement('div');footer.style.cssText='font-size:11px;color:#8794a3;text-align:right;padding:3px 8px';
+ if(Number.isFinite(rainRun)){const iso=new Date(rainRun).toISOString();footer.textContent='ECMWF · Run '+iso.slice(0,10).split('-').reverse().join('/')+' '+iso.slice(11,13)+'Z';}else footer.textContent='ECMWF · Run indisponível';
+ status.replaceWith(renderPointMeteogram(samples),footer);
 }
 appMap.on('click',event=>{
  if(event.sourceTarget!==appMap||event.originalEvent?._stopped)return;

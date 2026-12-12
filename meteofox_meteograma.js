@@ -112,7 +112,7 @@ function fromHourly(data){
  }
  return output;
 }
-function reset(){rows=[];$('meteoPreview').disabled=true;$('meteoSmallSvg').replaceChildren();$('meteoLargeSvg').replaceChildren();}
+function reset(){if($('meteoRunFooter'))$('meteoRunFooter').textContent='';rows=[];$('meteoPreview').disabled=true;$('meteoSmallSvg').replaceChildren();$('meteoLargeSvg').replaceChildren();}
 function loading(name){region=name;reset();$('meteoInfo').textContent=isRussian()?name+' · Загрузка прогноза ECMWF…':name+' · A consultar previsão ECMWF…';$('meteoModalTitle').textContent=(isRussian()?'Метеограмма · ':'Meteograma · ')+name;}
 function error(name,exception){if(name!==region)return;reset();$('meteoInfo').textContent=name+(isRussian()?' · Метеограмма недоступна: ':' · Meteograma indisponível: ')+exception.message;}
 function setForecast(name,data){
@@ -120,8 +120,10 @@ function setForecast(name,data){
  $('meteoModalTitle').textContent=(isRussian()?'Метеограмма · ':'Meteograma · ')+name;
  draw('meteoSmallSvg',true);select(0);
  var run=new Date(rows[0]?.run_utc),ref=Number.isFinite(run.getTime())?' · Run '+run.toISOString().slice(0,10).split('-').reverse().join('/')+' '+run.toISOString().slice(11,13)+'Z':' · Run indisponível';
- $('meteoInfo').textContent=name+' · ECMWF'+ref+(isRussian()?' · время UTC · нажмите для увеличения':' · horas UTC · clicar para ampliar');
- $('meteoModalTitle').textContent=(isRussian()?'Метеограмма · ':'Meteograma · ')+name+' · ECMWF'+ref;
+ $('meteoInfo').textContent='ECMWF'+ref;
+ $('meteoInfo').style.cssText='font-size:11px;color:#8794a3;text-align:right';
+ $('meteoModalTitle').textContent=(isRussian()?'Метеограмма · ':'Meteograma · ')+name;
+ var footer=$('meteoRunFooter');if(!footer){footer=document.createElement('div');footer.id='meteoRunFooter';footer.style.cssText='font-size:11px;color:#8794a3;text-align:right;padding:3px 12px';$('meteoDetails').parentElement.after(footer);}footer.textContent='ECMWF'+ref;
  $('meteoTimeSlider').max=String(rows.length-1);$('meteoPreview').disabled=false;
 }
 window.MeteoFoxMeteogram={loading:loading,error:error,setForecast:setForecast};
