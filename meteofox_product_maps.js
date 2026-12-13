@@ -54,6 +54,49 @@ const productMaps = (() => {
   ctx.imageSmoothingEnabled=false;
   ctx.drawImage(image,x(west),y(north),x(east)-x(west),y(south)-y(north),0,0,width,height);
  }
+ // Match the projected plot and colour-bar rectangles used by both PNG renderers.
+ function frameChart(canvas, map, id){
+  canvas.width=1037;canvas.height=1650;
+  const ctx=canvas.getContext('2d'), w=canvas.width, h=canvas.height;
+  const left=.08*w, top=.095*h, plotW=.8*w, plotH=.865*h;
+  const ceiling=id==='ecmwfCeiling';
+  const colors=ceiling?ceilingColors:['#FF0000','#FF8000','#FFFF00','#00FF00','#6666F3'];
+  const labels=ceiling?['0','200','500','1000','1500','3000','5000','∞']:['0','100','500','1000','5000','10000'];
+  ctx.fillStyle='white';ctx.fillRect(0,0,w,h);
+  ctx.imageSmoothingEnabled=false;
+  ctx.drawImage(map,left,top,plotW,plotH);
+  ctx.fillStyle='#222';ctx.textAlign='center';ctx.font='34px sans-serif';
+  ctx.fillText(ceiling?'Ceiling [ft AGL] | ECMWF IFS':'Visibilidade [m] | ECMWF',w*.47,h*.048);
+  ctx.font='20px sans-serif';
+  function gridLine(x1,y1,x2,y2){
+   ctx.beginPath();ctx.setLineDash([2,4]);ctx.strokeStyle='#7776';
+   ctx.moveTo(x1,y1);ctx.lineTo(x2,y2);ctx.stroke();ctx.setLineDash([]);
+  }
+  for(let lon=west;lon<=east;lon++){
+   const x=left+px(lon)*plotW/width, label=Math.abs(lon).toFixed(1)+'°W';
+   gridLine(x,top,x,top+plotH);
+   ctx.fillText(label,x,top-12);ctx.fillText(label,x,top+plotH+28);
+  }
+  ctx.textAlign='right';
+  for(let lat=Math.ceil(south);lat<=north;lat++){
+   const y=top+py(lat)*plotH/height;
+   gridLine(left,y,left+plotW,y);
+   ctx.fillText(lat.toFixed(1)+'°N',left-8,y+7);
+  }
+  ctx.strokeStyle='#222';ctx.lineWidth=2;ctx.strokeRect(left,top,plotW,plotH);
+  const x=.912*w,y=.17*h,barW=.026*w,barH=.70*h,band=barH/colors.length;
+  ctx.textAlign='center';ctx.font='22px sans-serif';
+  ctx.fillText(ceiling?'ft AGL':'m',x+barW/2,y-14);
+  ctx.font='17px sans-serif';ctx.textAlign='left';
+  labels.forEach((label,i)=>{
+   const edge=y+barH-i*band;
+   if(i<colors.length){
+    ctx.fillStyle=colors[i];ctx.fillRect(x,edge-band,barW,band+1);
+   }
+   ctx.fillStyle='#222';ctx.fillText(label,x+barW+4,edge+5);
+  });
+  ctx.strokeRect(x,y,barW,barH);
+ }
  async function renderOne(id,draw,run,step,token){
   const canvas=document.getElementById(id),status=canvas.nextElementSibling;
   canvas.hidden=true;status.hidden=false;status.textContent='A carregar…';
@@ -67,7 +110,7 @@ const productMaps = (() => {
     ctx.stroke();return buffer;
    });
    if(token!==generation)return;
-   canvas.width=width;canvas.height=height;canvas.getContext('2d').drawImage(chart,0,0);
+   frameChart(canvas,chart,id);
    canvas.hidden=false;status.hidden=true;
   }catch{if(token===generation)status.textContent='A aguardar carta deste run e prazo.'}
  }
