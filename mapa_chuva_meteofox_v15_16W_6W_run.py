@@ -105,11 +105,6 @@ def legenda_utc(data):
 
 
 def criar_mapa():
-    if not FICHEIRO_GRIB.exists():
-        raise FileNotFoundError(
-            f"Não encontrei {FICHEIRO_GRIB.name} na pasta {PASTA}"
-        )
-
     lons, lats, chuva, ciclo, validade, passo = ler_grib(FICHEIRO_GRIB)
 
     limites = [0.2, 0.5, 1, 2, 3, 4, 5, 7, 10, 15, 20, 50]

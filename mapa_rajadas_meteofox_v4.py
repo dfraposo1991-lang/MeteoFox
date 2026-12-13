@@ -106,10 +106,6 @@ def legenda_utc(data):
 
 
 def make_map():
-    if not GRIB.exists():
-        raise FileNotFoundError(
-            f"Nao encontrei {GRIB.name} em {PASTA}. Primeiro descarrega os dados."
-        )
     fields = read_fields(GRIB)
     data = fields["10fg"]
     x, y = data["x"], data["y"]

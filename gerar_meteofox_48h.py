@@ -16,7 +16,7 @@ import hashlib
 import shutil
 import tempfile
 from pathlib import Path
-from meteofox_domains import AREA_A, AREA_B
+from meteofox_domains import AREA_A, AREA_B, restored
 from datetime import datetime, timedelta, timezone
 import importlib.util
 import json
@@ -191,6 +191,16 @@ def render_area_b_cards(out, run, frames, run_folder, rain_module, wind_module):
         (root / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
 
 
+def restored_wind_rain(out, region, steps):
+    frames = []
+    for step in steps:
+        prefix = f"forecast_{region}_"
+        rain, gust = [json.loads((out / f"{prefix}{product}_{step:03d}.json").read_text())["frame"]
+                      for product in ("rain", "gust")]
+        frames.append({**rain, **gust})
+    return frames
+
+
 def main():
     if not MANIFESTO.exists():
         raise FileNotFoundError("Primeiro executa descarregar_meteofox_48h.py no PowerShell.")
@@ -198,51 +208,54 @@ def main():
     run = datetime.strptime(manifest["run"], "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
     run_folder = DATOS / manifest["pasta"]
     steps = [int(v) for v in manifest["passos"]]
-    def path(p):
-        return run_folder / f"step_{p:03d}_025.grib2"
-    absent = [p for p in steps if not path(p).exists()]
-    if absent:
-        raise FileNotFoundError(f"Faltam os GRIB2 dos passos {absent}. Repete o descarregamento.")
-
     rain_module = carregar_modulo(FONTE_CHUVA, "meteofx_chuva_aprovada")
     wind_module = carregar_modulo(FONTE_RAJADAS, "meteofx_rajadas_aprovadas")
     out = BASE / f"MeteoFox_48h_{run:%Y%m%d_%H}UTC"
     out.mkdir(exist_ok=True)
-    previous = ler_passo(path(6))["tp"]
-    if previous["cycle"] != run or previous["step"] != 6:
-        raise RuntimeError("Acumulado +6h inválido")
-    interactive = []
+    if restored("A_rain", "A_gust"):
+        interactive = restored_wind_rain(out, "A", steps)
+    else:
+        def path(p):
+            return run_folder / f"step_{p:03d}_025.grib2"
+        absent = [p for p in steps if not path(p).exists()]
+        if absent:
+            raise FileNotFoundError(f"Faltam os GRIB2 dos passos {absent}. Repete o descarregamento.")
 
-    print(f"Run ECMWF: {run} | {len(steps)} passos")
-    for step in steps:
-        print(f"Passo +{step:02d} h: a ler GRIB2...", flush=True)
-        grib_file = path(step)
-        data = ler_passo(grib_file)
-        current = data["tp"]
-        if current["cycle"] != run or current["step"] != step:
-            raise RuntimeError(f"Run ou passo diferente dentro de {grib_file.name}")
-        for n in ("10fg", "10u", "10v"):
-            if n not in data and n == "10fg" and step > 54:
-                continue
-            if data[n]["cycle"] != run or data[n]["step"] != step:
-                raise RuntimeError(f"Diferenca de Run/passo em {grib_file.name} ({n})")
+        previous = ler_passo(path(6))["tp"]
+        if previous["cycle"] != run or previous["step"] != 6:
+            raise RuntimeError("Acumulado +6h inválido")
+        interactive = []
 
-        # ECMWF operacional tp acumula desde o inicio do Run.
-        # Diferença consecutiva = precipitação em cada intervalo de 3 h.
-        if previous is None:
-            rain_3h = np.maximum(current["value"], 0)
-        else:
-            if not (np.array_equal(current["x"], previous["x"]) and
-                    np.array_equal(current["y"], previous["y"])):
-                raise RuntimeError("Grelha da precipitação alterou entre passos")
-            rain_3h = np.maximum(current["value"] - previous["value"], 0)
-        # Primeiro prazo sem acumulado anterior: não rotular como 3h.
-        interactive.append(dict(step=step, resolution=0.25, valid_utc=(run+timedelta(hours=step)).isoformat(),
-            x=current["x"].tolist(), y=current["y"].tolist(),
-            rain=np.round(rain_3h,2).tolist() if previous is not None else None,
-            gust=np.round(data["10fg"]["value"]*CONV_KT,2).tolist() if "10fg" in data else None,
-            u=np.round(data["10u"]["value"],2).tolist(), v=np.round(data["10v"]["value"],2).tolist()))
-        previous = current
+        print(f"Run ECMWF: {run} | {len(steps)} passos")
+        for step in steps:
+            print(f"Passo +{step:02d} h: a ler GRIB2...", flush=True)
+            grib_file = path(step)
+            data = ler_passo(grib_file)
+            current = data["tp"]
+            if current["cycle"] != run or current["step"] != step:
+                raise RuntimeError(f"Run ou passo diferente dentro de {grib_file.name}")
+            for n in ("10fg", "10u", "10v"):
+                if n not in data and n == "10fg" and step > 54:
+                    continue
+                if data[n]["cycle"] != run or data[n]["step"] != step:
+                    raise RuntimeError(f"Diferenca de Run/passo em {grib_file.name} ({n})")
+
+            # ECMWF operacional tp acumula desde o inicio do Run.
+            # Diferença consecutiva = precipitação em cada intervalo de 3 h.
+            if previous is None:
+                rain_3h = np.maximum(current["value"], 0)
+            else:
+                if not (np.array_equal(current["x"], previous["x"]) and
+                        np.array_equal(current["y"], previous["y"])):
+                    raise RuntimeError("Grelha da precipitação alterou entre passos")
+                rain_3h = np.maximum(current["value"] - previous["value"], 0)
+            # Primeiro prazo sem acumulado anterior: não rotular como 3h.
+            interactive.append(dict(step=step, resolution=0.25, valid_utc=(run+timedelta(hours=step)).isoformat(),
+                x=current["x"].tolist(), y=current["y"].tolist(),
+                rain=np.round(rain_3h,2).tolist() if previous is not None else None,
+                gust=np.round(data["10fg"]["value"]*CONV_KT,2).tolist() if "10fg" in data else None,
+                u=np.round(data["10u"]["value"],2).tolist(), v=np.round(data["10v"]["value"],2).tolist()))
+            previous = current
     (out / "forecast_grid.json").write_text(json.dumps(dict(run_utc=run.isoformat(),frames=interactive),allow_nan=False,separators=(",",":")),encoding="utf-8")
     # Separate products while retaining the legacy file for older clients.
     for product, fields in (("rain", ("rain",)), ("gust", ("gust", "u", "v"))):
@@ -256,9 +269,10 @@ def main():
             index["frames"].append(dict(step=frame["step"], valid_utc=frame["valid_utc"], file=name))
         (out / f"forecast_A_{product}_index.json").write_text(json.dumps(index, separators=(",", ":")), encoding="utf-8")
     # Region B: separate same-cycle frames, never interpolate coarse data.
-    local = []
+    reuse_b = restored("B_rain", "B_gust")
+    local = restored_wind_rain(out, "B", range(9, 55, 3)) if reuse_b else []
     previous_b = None
-    for step in range(6,55,3):
+    for step in ([] if reuse_b else range(6,55,3)):
         try:
             data_b = ler_passo(run_folder / f"step_{step:03d}_01.grib2", AREA_B)
             c = data_b["tp"]
@@ -285,7 +299,8 @@ def main():
             index["frames"].append(dict(step=frame["step"],valid_utc=frame["valid_utc"],file=name))
         (out / f"forecast_B_{product}_index.json").write_text(json.dumps(index,separators=(",",":")),encoding="utf-8")
     try:
-        render_area_b_cards(out, run, local, run_folder, rain_module, wind_module)
+        if not restored("cards"):
+            render_area_b_cards(out, run, local, run_folder, rain_module, wind_module)
     except Exception as exc:
         print(f"Cartas Área B indisponíveis: {exc}", flush=True)
     quality = quality_report(run, interactive, local, GRIB_QUALITY)

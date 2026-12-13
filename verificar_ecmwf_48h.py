@@ -67,6 +67,16 @@ def cycle_ready(client, expected):
     return True
 
 
+def published_base(run):
+    from scripts.validate_pages_assets import remote
+    try:
+        report = remote("forecast_products_status.json") or {}
+        return all(report.get(product, {}).get("cycle_utc") == run.isoformat()
+                   for product in ("rain", "gust"))
+    except (OSError, ValueError, AttributeError):
+        return False
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--tries", type=int, default=10)
@@ -85,14 +95,15 @@ def main():
     for attempt in range(1, args.tries + 1):
         print(f"Verificação {attempt}/{args.tries} em {datetime.now(UTC):%H:%M:%S} UTC", flush=True)
         try:
-            if not args.cycle:
+            reuse_base = os.getenv("ECMWF_ONLY_025") == "false" and published_base(expected)
+            if not args.cycle and not reuse_base:
                 scheduled = expected_cycle(datetime.now(UTC))
                 latest = normalize_date(client.latest(stream="oper", type="fc", levtype="sfc", step=9, param=list(PARAMETERS)))
                 candidate = max(expected, scheduled, latest)
                 if candidate != expected:
                     print(f"  Atualizar ciclo esperado: {expected.isoformat()} -> {candidate.isoformat()}", flush=True)
                     expected = candidate
-            ready = cycle_ready(client, expected)
+            ready = reuse_base or cycle_ready(client, expected)
         except Exception as exc:
             ready = False
             print(f"  ECMWF ainda indisponível ou erro de ligação: {exc}", flush=True)

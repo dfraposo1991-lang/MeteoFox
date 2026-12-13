@@ -101,6 +101,10 @@ jobs:
           fi
           echo "- Esperar ciclo ECMWF completo: $(($(date +%s)-started)) s" >> "$GITHUB_STEP_SUMMARY"
 
+      - name: Recuperar produtos publicados do mesmo ciclo
+        if: env.ECMWF_ONLY_025 != 'true'
+        run: python -m scripts.reuse_ecmwf
+
       - name: Instalar dependências meteorológicas
         run: |
           start=$(date +%s)
@@ -128,6 +132,7 @@ jobs:
           echo "- Descarregar GRIB ECMWF 0,25°: $(($(date +%s)-start)) s" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Verificar todos os GRIB2
+        if: ${{ !(contains(env.ECMWF_RESTORED, 'A_rain') && contains(env.ECMWF_RESTORED, 'A_gust')) }}
         run: |
           .venv/bin/python - <<'PY'
           import json
@@ -148,6 +153,7 @@ jobs:
           echo "- Gerar grelhas e cartas Área B: $(($(date +%s)-start)) s" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Gerar Theta-E 850 hPa (produto opcional)
+        if: ${{ !contains(env.ECMWF_RESTORED, 'A_thetae') }}
         continue-on-error: true
         timeout-minutes: 20
         run: .venv/bin/python gerar_thetae.py
@@ -163,6 +169,7 @@ jobs:
         run: .venv/bin/python gerar_indices_conveccao.py
 
       - name: Gerar neve (opcional)
+        if: ${{ !contains(env.ECMWF_RESTORED, 'A_snow') }}
         continue-on-error: true
         timeout-minutes: 30
         run: .venv/bin/python gerar_nuvens_neve.py
