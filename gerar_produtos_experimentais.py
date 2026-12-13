@@ -2,7 +2,7 @@
 """Produtos experimentais MeteoFox ECMWF: meteograma Lisboa 90h e Skew-T 3 cidades.
 
 Processo ISOLADO: nunca modifica index.html, mapa.html, satélite ou os 32 PNG.
-Obtenção ECMWF IFS Open Data 0p25 de um ÚNICO ciclo, mais leve que 0p1.
+ECMWF IFS de um único ciclo: superfície a 0p25 e sondagens a 0p1.
 Saída: produtos_experimentais/previsao_ecmwf.json (só após validação total).
 """
 from __future__ import annotations
@@ -22,8 +22,7 @@ LOCATIONS = {
     "Lajes": (38.77, -27.09),
     "Funchal": (32.65, -16.89),
 }
-LEVELS = (1000, 975, 950, 925, 900, 850, 800, 700, 600, 500, 400, 300, 250, 200)
-FALLBACK_LEVELS = (1000, 925, 850, 700, 600, 500, 400, 300, 250, 200)
+SOUNDING_LEVELS = (1000, 925, 850, 700, 600, 500, 400, 300, 250, 200)
 METEOGRAM_STEPS = tuple(range(3, 91, 3))
 SOUNDING_STEPS = tuple(range(9, 55, 3))
 SURFACE_PARAMS = ("2t", "2d", "msl", "tcc", "tp", "10u", "10v", "10fg")
@@ -188,9 +187,10 @@ def request(client, cycle, step, params, target, levtype="sfc", levels=None):
 def produce(cycle, output):
     from ecmwf.opendata import Client
     client = Client(source="ecmwf", model="ifs", resol="0p25")
+    pressure_client = Client(source="ecmwf", model="ifs", resol="0p1")
     surface_required = {p: {p} for p in SURFACE_PARAMS}
     result = {
-        "model": "ECMWF IFS Open Data", "resolution": "0p25",
+        "model": "ECMWF IFS Open Data", "resolution": "0p25", "soundings_resolution": "0p1",
         "run_utc": cycle.isoformat().replace("+00:00", "Z"),
         "license": "ECMWF Open Data, CC BY 4.0",
         "locations": {n: {"latitude": lat, "longitude": lon} for n, (lat, lon) in LOCATIONS.items()},
@@ -209,20 +209,10 @@ def produce(cycle, output):
             if step in SOUNDING_STEPS:
                 print(f"ECMWF +{step:03d} h | perfil vertical expandido", flush=True)
                 path = scratch / "pressure.grib2"
-                try:
-                    request(client, cycle, step, PRESSURE_PARAMS, path, levtype="pl", levels=LEVELS)
-                    required = {p: {f"{p}@{level}" for level in LEVELS} for p in PRESSURE_PARAMS}
-                    fields = extract_grib(path, step, cycle, required, LOCATIONS)
-                    selected_levels = LEVELS
-                except Exception as exc:
-                    # Se os níveis adicionais não estiverem disponíveis, preservar
-                    # a atualização operacional com os 10 níveis comprovados.
-                    print(f"Perfil expandido indisponível: {exc}; fallback seguro", flush=True)
-                    request(client, cycle, step, PRESSURE_PARAMS, path, levtype="pl", levels=FALLBACK_LEVELS)
-                    required = {p: {f"{p}@{level}" for level in FALLBACK_LEVELS} for p in PRESSURE_PARAMS}
-                    fields = extract_grib(path, step, cycle, required, LOCATIONS)
-                    selected_levels = FALLBACK_LEVELS
-                result["soundings"].append(build_sounding(fields, step, cycle, selected_levels))
+                request(pressure_client, cycle, step, PRESSURE_PARAMS, path, levtype="pl", levels=SOUNDING_LEVELS)
+                required = {p: {f"{p}@{level}" for level in SOUNDING_LEVELS} for p in PRESSURE_PARAMS}
+                fields = extract_grib(path, step, cycle, required, LOCATIONS)
+                result["soundings"].append(build_sounding(fields, step, cycle, SOUNDING_LEVELS))
         # A sondagem e o hodógrafo usam os 16 prazos +9..+54 h.
         # O meteograma +3..+90 h permanece integralmente inalterado.
     if len(result["meteogram_lisboa"]) != 30 or len(result["soundings"]) != len(SOUNDING_STEPS):

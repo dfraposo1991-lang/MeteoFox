@@ -9,9 +9,9 @@ on:
       - 'arquivar_previsoes_skewt_12z.py'
       - '.github/workflows/meteofox_labs_refresh.yml'
   schedule:
-    # IFS Open Data 0p25. Começar a verificar depois do início da disseminação.
+    # Sondagens 0p1: verificar após a disponibilização estimada.
     # Novo ciclo pretendido 18/00/06/12 UTC, respetivamente.
-    - cron: '25 2,8,14,20 * * *'
+    - cron: '45 2,9,14,21 * * *'
 
 permissions:
   contents: write
@@ -36,7 +36,7 @@ jobs:
           python-version: '3.12'
       - name: Instalar leitor meteorológico
         run: python -m pip install 'ecmwf-opendata>=0.3,<1' 'eccodes>=2.38,<3'
-      - name: Verificar se o ciclo 0p25 está completo e é novo
+      - name: Verificar superfície 0p25 e sondagens 0p1 do mesmo ciclo
         id: verificar
         run: |
           python - <<'PY'
@@ -48,9 +48,10 @@ jobs:
           client=Client(source="ecmwf",model="ifs",resol="0p25")
           # A verificação não descarrega GRIB; os 30 ficheiros são validados no gerador.
           surface=client.latest(stream="oper",type="fc",levtype="sfc",step=90,param=list(SURFACE_PARAMS))
-          pressure=client.latest(stream="oper",type="fc",levtype="pl",step=54,param=list(PRESSURE_PARAMS))
+          pressure_client=Client(source="ecmwf",model="ifs",resol="0p1")
+          pressure=pressure_client.latest(stream="oper",type="fc",levtype="pl",step=54,param=list(PRESSURE_PARAMS))
           if surface!=pressure:
-              raise RuntimeError(f"Ciclo 0p25 ainda incompleto: superfície={surface}, pressão={pressure}")
+              raise RuntimeError(f"Ciclo comum ainda incompleto: superfície={surface}, pressão={pressure}")
           selected=surface.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
           existing=Path("produtos_experimentais/previsao_ecmwf.json")
           prior=json.loads(existing.read_text()) if existing.exists() else {}
@@ -61,7 +62,7 @@ jobs:
           print(f"Ciclo confirmado: {selected}; último ciclo guardado: {previous}")
           Path("selected_cycle.txt").write_text(selected)
           with open(os.environ["GITHUB_OUTPUT"],"a") as output:
-              output.write("changed="+("false" if selected==previous and schema_current else "true")+"\n")
+              output.write("changed="+("false" if selected==previous and schema_current and prior.get("soundings_resolution")=="0p1" else "true")+"\n")
           PY
       - name: Gerar 30 períodos de Lisboa e 16 sondagens previstas
         if: steps.verificar.outputs.changed == 'true'
@@ -75,6 +76,7 @@ jobs:
           data=json.loads(Path("produtos_experimentais/previsao_ecmwf.json").read_text())
           assert len(data["meteogram_lisboa"])==30
           assert [x["step_h"] for x in data["meteogram_lisboa"]]==list(range(3,91,3))
+          assert data["soundings_resolution"] == "0p1"
           assert len(data["soundings"])==16
           assert [x["step_h"] for x in data["soundings"]]==list(range(9,55,3))
           assert all(set(x["cities"])=={"Porto","Lisboa","Beja","Faro","Lajes","Funchal"} for x in data["soundings"])
@@ -93,7 +95,7 @@ jobs:
             echo "Sem novos dados. Versão existente mantida."
             exit 0
           fi
-          git commit -m "Atualizar meteograma Lisboa e sondagens ECMWF 0p25"
+          git commit -m "Atualizar meteograma Lisboa e sondagens ECMWF 0p1"
           git fetch origin "${{ github.ref_name }}"
           git rebase "origin/${{ github.ref_name }}"
           git push origin "HEAD:${{ github.ref_name }}"
