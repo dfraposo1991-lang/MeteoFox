@@ -3,7 +3,7 @@
 
 Usa ECMWF GRIB2 com:
   - 10fg (rajada maxima dos desde o processamento anterior), m/s -> kt
-  - 10u, 10v (componentes do vento a 10 m), direcao das setas
+  - 10u, 10v (componentes do vento a 10 m), barbelas meteorológicas
 
 Executar no Ubuntu/WSL na mesma pasta do GRIB2:
   python3 mapa_rajadas_meteofox_v3.py
@@ -169,22 +169,13 @@ def make_map():
                         cmap=cmap, extend="max", antialiased=True,
                         transform=crs, zorder=2)
 
-    # Vetores orientados pela direcao REAL de deslocamento do vento medio.
-    # Normalizacao a comprimento constante: NAO representam intensidade,
-    # apenas direcao. A intensidade das rajadas e dada pelas cores.
-    skip = 13   # aprox. 1 seta por 1,3 graus em cada direcao
-    X, Y = np.meshgrid(x[::skip], y[::skip])
-    U = u[::skip, ::skip]
-    V = v[::skip, ::skip]
-    speed = np.hypot(U, V)
-    unit_u = np.divide(U, speed, out=np.zeros_like(U), where=speed > .3)
-    unit_v = np.divide(V, speed, out=np.zeros_like(V), where=speed > .3)
-    arrows = speed > .3
-    ax.quiver(X[arrows], Y[arrows], unit_u[arrows], unit_v[arrows],
-              color="#172B3D", pivot="middle", width=.0026,
-              headwidth=3.5, headlength=4.2, headaxislength=3.8,
-              scale=18, scale_units="width", angles="uv",
-              transform=crs, zorder=4)
+    # Barbelas meteorológicas do vento a 10 m, com os incrementos em nós do mapa interativo.
+    sample = slice(2, None, 5)
+    X, Y = np.meshgrid(x[sample], y[sample])
+    ax.barbs(X, Y, u[sample, sample] * KNOTS_PER_MS, v[sample, sample] * KNOTS_PER_MS,
+             length=4, linewidth=.55, color="#172B3D", pivot="tip",
+             barb_increments={"half": 5, "full": 10, "flag": 50},
+             transform=crs, zorder=4)
 
     ax.coastlines(resolution="10m", linewidth=.8, color="#141414", zorder=5)
     ax.add_feature(cfeature.BORDERS.with_scale("10m"), linewidth=.6,
@@ -216,7 +207,7 @@ def make_map():
                        ticks=levels, spacing="uniform", extendrect=True)
     bar.ax.tick_params(labelsize=9, length=2)
     bar.outline.set_linewidth(.7)
-    cax.set_title("kt", fontsize=10, pad=6)
+    cax.set_title("Rajadas\n(kt)", fontsize=10, pad=6)
 
     cycle, step = data["cycle"], data["step"]
     valid = cycle + timedelta(hours=step)
