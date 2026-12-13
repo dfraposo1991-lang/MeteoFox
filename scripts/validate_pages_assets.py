@@ -250,6 +250,12 @@ def main():
             raise RuntimeError(f"Missing in Pages package: {asset}")
     preserve_forecasts(public)
     preserve_area_b_cards(public)
+    (public / "MeteoFox_animacao_48h.html").write_text(
+        '<!doctype html><html lang="pt"><meta charset="utf-8"><title>Produtos MeteoFox</title>'
+        '<meta http-equiv="refresh" content="0;url=./index.html?tab=precipGust">'
+        '<a href="./index.html?tab=precipGust">Abrir cartas da Área B no MeteoFox</a></html>',
+        encoding="utf-8",
+    )
     import subprocess
     try:
         subprocess.run([sys.executable, "-m", "pip", "install", "pillow", "numpy", "scipy"], check=True, timeout=120)

@@ -151,72 +151,20 @@ jobs:
               shutil.copytree(verified, target / verified.name, dirs_exist_ok=True)
 
           base = 'https://dfraposo1991-lang.github.io/MeteoFox/'
-          # Aceitar o conjunto previamente publicado enquanto o primeiro novo run
-          # (+9 a +54 h) ainda não tiver sido gerado.
           import json
           from urllib.error import HTTPError
-          old_steps = list(range(3, 49, 3))
-          new_steps = list(range(9, 55, 3))
-          existing_metadata = None
-          try:
-              manifest_req = Request('https://dfraposo1991-lang.github.io/MeteoFox/meteofox_ecmwf_manifest.json',
-                  headers={'Cache-Control': 'no-cache'})
-              with urlopen(manifest_req, timeout=20) as response:
-                  existing_metadata = json.load(response)
-          except (HTTPError, OSError, ValueError) as exc:
-              print('Manifesto ainda não disponível:', exc)
-          published_images = set((existing_metadata or {}).get('images', {}))
-          expected_new = {f'{kind}_{step:03d}.png' for step in new_steps for kind in ('chuva','rajadas')}
-          selected_steps = new_steps if published_images == expected_new else old_steps
-          files = ['MeteoFox_animacao_48h.html']
-          files += [f'{kind}_{step:03d}.png'
-                    for step in selected_steps
-                    for kind in ('chuva', 'rajadas')]
 
-          def download(name):
-              req = Request(base + name, headers={
-                  'User-Agent': 'MeteoFox-GitHub-Actions/1.0',
-                  'Cache-Control': 'no-cache',
-              })
-              with urlopen(req, timeout=30) as reply:
-                  assert reply.status == 200, f'Erro HTTP no ficheiro {name}'
-                  contents = reply.read()
-              minimum = 1000 if name.endswith('.html') else 10000
-              if len(contents) < minimum:
-                  raise RuntimeError(f'Ficheiro ausente ou incompleto: {name}')
-              (public / name).write_bytes(contents)
-              return name
-
-          # Se algum mapa nao estiver acessivel, a publicacao falha.
-          # A versao antiga permanece no GitHub Pages.
-          with ThreadPoolExecutor(max_workers=6) as pool:
-              for name in pool.map(download, files):
-                  print('Conservado:', name)
-
-          # Preservar a identificação do ciclo ECMWF ao republicar a interface.
-          # Nunca republicar cartas sem o manifesto correspondente e hashes verificados.
-          from urllib.error import HTTPError
-          import hashlib
+          # O manifesto da grelha identifica o ciclo. As cartas Área B têm manifesto próprio.
           metadata_url = base + 'meteofox_ecmwf_manifest.json'
           try:
-              req = Request(metadata_url, headers={'Cache-Control': 'no-cache',
-                                                   'User-Agent': 'MeteoFox-GitHub-Actions/1.0'})
-              with urlopen(req, timeout=20) as reply:
-                  metadata = json.loads(reply.read(500000))
+              with urlopen(Request(metadata_url, headers={'Cache-Control': 'no-cache'}), timeout=20) as reply:
+                  metadata = json.load(reply)
               assert metadata.get('schema') == 1, 'Manifesto ECMWF com versão desconhecida'
-              images = metadata.get('images', {})
-              assert set(images) == set(files[1:]), 'Lista de cartas incompleta no manifesto'
-              for name, checksum in images.items():
-                  actual = hashlib.sha256((public / name).read_bytes()).hexdigest()
-                  assert actual == checksum, f'Manifesto ECMWF incompatível: {name}'
+              metadata.pop('images', None)
               (public / 'meteofox_ecmwf_manifest.json').write_text(
-                  json.dumps(metadata, indent=2, ensure_ascii=False), encoding='utf-8'
-              )
-              print('Conservado manifesto do ciclo ECMWF:', metadata['cycle_utc'])
+                  json.dumps(metadata, indent=2, ensure_ascii=False), encoding='utf-8')
           except HTTPError as exc:
-              if exc.code == 404:
-                  raise RuntimeError('Manifesto ECMWF ausente: executar produção ECMWF ou recuperação de uma produção válida antes de republicar a interface') from exc
-              else:
+              if exc.code != 404:
                   raise
 
           try:
@@ -289,8 +237,7 @@ jobs:
           except Exception as exc:
               print('Grelha interativa ainda indisponível:', exc)
           (public / '.nojekyll').write_text('', encoding='utf-8')
-          assert len([p for p in public.glob('*.png') if p.name.startswith(('chuva_', 'rajadas_'))]) == 32, 'Faltam mapas ECMWF'
-          print('Site pronto: index.html, mapa.html, meteofox_satelite.js, animacao e 32 mapas ECMWF')
+          print('Site pronto: interface e grelhas ECMWF')
           PY
 
       - name: Validar e completar recursos obrigatórios do site

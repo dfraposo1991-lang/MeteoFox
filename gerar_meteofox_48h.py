@@ -9,7 +9,8 @@ Requer, na mesma pasta:
   mapa_rajadas_meteofox_v4.py
   dados_meteofox_48h/ultimo_run.json e GRIB2 descarregados
 
-Cria pasta de resultados com 32 PNG e uma página HTML animada.
+Produz grelhas ECMWF e, quando a Área B está completa, 32 cartas PNG a 0,1°.
+
 """
 import hashlib
 import shutil
@@ -19,7 +20,6 @@ from meteofox_domains import AREA_A, AREA_B
 from datetime import datetime, timedelta, timezone
 import importlib.util
 import json
-import html
 import numpy as np
 from eccodes import codes_grib_new_from_file, codes_get, codes_get_array, codes_release
 
@@ -153,61 +153,6 @@ def quality_report(run, regional, local, inventory):
     return result
 
 
-def criar_html(run, steps, output):
-    run_iso = datetime.strptime(run, '%d/%m/%Y %H:%M').replace(tzinfo=timezone.utc).isoformat().replace('+00:00','Z')
-    names = json.dumps([f"{v:03d}" for v in steps])
-    values = json.dumps([int(s) for s in steps])
-    content = r'''<!doctype html>
-<html lang="pt"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>MeteoFox | Chuva e Rajadas</title>
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
-<style>
-:root{color-scheme:dark}*{box-sizing:border-box}body{margin:0;background:#111f2c;color:#edf4fb;font-family:Inter,Arial,Helvetica,sans-serif}
-header{padding:17px 22px 5px}h1{font-size:23px;margin:0 0 6px}p{margin:0;color:#9cb6ca;font-size:13px}
-main{padding:15px 20px 25px}.controls{display:flex;align-items:center;gap:13px;flex-wrap:wrap;padding:14px 0}
-button{border:1px solid #547389;background:#27465d;color:white;padding:9px 16px;border-radius:7px;cursor:pointer}
-button:hover{background:#3b6481}input[type=range]{flex:1;min-width:140px;accent-color:#4aafd6}
-.panels{display:grid;grid-template-columns:1fr 1fr;gap:16px}
-.image-wrap{background:#fff}
-.times{display:flex;justify-content:space-between;align-items:baseline;gap:12px;margin:0;padding:8px 12px;min-height:30px;color:#52677a;font:400 11px/1.5 Inter,Arial,sans-serif;background:#fff;border:0;box-shadow:none}
-.times span{padding:0;background:none;border:0;box-shadow:none;text-shadow:none}
-.times span:last-child{text-align:right}
-.panel{background:#fff;border-radius:6px;overflow:hidden}.panel h2{background:#213a50;color:white;margin:0;padding:8px 12px;font-size:15px}
-.panel img{display:block;width:100%;height:auto}.foot{padding:14px 0;color:#91adc0;font-size:12px}
-@media(max-width:850px){.panels{grid-template-columns:1fr}main{padding:10px}}
-</style></head><body>
-<header><h1>MeteoFox · ECMWF IFS · Chuva e Rajadas</h1>
-<p>ECMWF IFS Open Data (CC BY 4.0)</p></header>
-<main><div class="controls"><button id="play">▶ Reproduzir</button>
-<button id="previous">◀</button><button id="next">▶</button><input id="position" type="range" min="0" value="0"></div>
-<div class="panels"><div class="panel"><h2>Precipitação em 3 horas · mm</h2><div class="image-wrap"><div class="times"><span class="run"></span><span class="valid"></span></div><img id="rain" alt="Precipitação ECMWF"></div></div>
-<div class="panel"><h2>Rajadas máximas · kt</h2><div class="image-wrap"><div class="times"><span class="run"></span><span class="valid"></span></div><img id="wind" alt="Rajadas ECMWF"></div></div></div>
-<div class="foot">Use a linha temporal para consultar cada passo. Os vetores mostram a direção do vento a 10 m, não a direção das rajadas.</div></main>
-<script>
-const files = FILES_PLACEHOLDER, hours = HOURS_PLACEHOLDER;
-const rain=document.getElementById('rain'),wind=document.getElementById('wind');
-const slider=document.getElementById('position'),play=document.getElementById('play');
-const cycle=Date.parse(RUN_ISO_PLACEHOLDER);
-const formatUTC=value=>new Intl.DateTimeFormat('pt-PT',{timeZone:'UTC',weekday:'long',day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(new Date(value))+' UTC';
-let n=0,timer=null;slider.max=hours.length-1;
-function render(){let s=files[n];rain.src='chuva_'+s+'.png';wind.src='rajadas_'+s+'.png';
-slider.value=n;document.querySelectorAll('.times').forEach(el=>{el.querySelector('.run').textContent='run ECMWF '+formatUTC(cycle);el.querySelector('.valid').textContent='válido '+formatUTC(cycle+hours[n]*3600000);});}
-function stop(){if(timer){clearInterval(timer);timer=null;}play.textContent='▶ Reproduzir';}
-function step(dir){n=(n+dir+hours.length)%hours.length;render();}
-play.addEventListener('click',()=>{if(timer){stop();return;}play.textContent='⏸ Pausar';
-timer=setInterval(()=>step(1),1100);});
-slider.addEventListener('input',()=>{n=Number(slider.value);render();});
-document.getElementById('previous').addEventListener('click',()=>step(-1));
-document.getElementById('next').addEventListener('click',()=>step(1));
-render();
-</script></body></html>'''
-    content = (content.replace("FILES_PLACEHOLDER", names)
-                     .replace("HOURS_PLACEHOLDER", values)
-                     .replace("RUN_ISO_PLACEHOLDER", json.dumps(run_iso)))
-    (output / "MeteoFox_animacao_48h.html").write_text(content, encoding="utf-8")
-
-
 def render_area_b_cards(out, run, frames, rain_module, wind_module):
     if [frame["step"] for frame in frames] != list(range(9, 55, 3)):
         print("Cartas da Área B: aguardar os 16 prazos a 0,1°", flush=True)
@@ -295,33 +240,6 @@ def main():
             gust=np.round(data["10fg"]["value"]*CONV_KT,2).tolist() if "10fg" in data else None,
             u=np.round(data["10u"]["value"],2).tolist(), v=np.round(data["10v"]["value"],2).tolist()))
         previous = current
-        if step > 54:
-            continue
-        # Preservar exatamente o recorte das cartas aprovadas.
-        ix = np.flatnonzero((current["x"] >= -16.15) & (current["x"] <= -5.85))
-        iy = np.flatnonzero((current["y"] >= 34.35) & (current["y"] <= 45.15))
-        data = {k: dict(d, x=d["x"][ix], y=d["y"][iy], value=d["value"][np.ix_(iy,ix)]) for k,d in data.items()}
-        current = data["tp"]
-        rain_3h = (current["value"] if step==9 else rain_3h[np.ix_(iy,ix)])
-
-        # Injetar dados processados nas funções originais aprovadas:
-        # cores, tamanho das cartas, vetores, etiquetas e coordenadas ficam iguais.
-        rain_module.FICHEIRO_GRIB = grib_file
-        rain_module.SAIDA = out / f"chuva_{step:03d}.png"
-        rain_module.ler_grib = lambda _path, c=current, mm=rain_3h: (
-            c["x"], c["y"], mm, c["cycle"],
-            c["cycle"] + timedelta(hours=c["step"]), c["step"]
-        )
-        rain_module.criar_mapa()
-
-        wind_module.GRIB = grib_file
-        wind_module.OUTPUT = out / f"rajadas_{step:03d}.png"
-        wind_module.read_fields = lambda _path, all_data=data: {
-            k: all_data[k] for k in ("10fg", "10u", "10v")
-        }
-        wind_module.make_map()
-        del data
-
     (out / "forecast_grid.json").write_text(json.dumps(dict(run_utc=run.isoformat(),frames=interactive),allow_nan=False,separators=(",",":")),encoding="utf-8")
     # Separate products while retaining the legacy file for older clients.
     for product, fields in (("rain", ("rain",)), ("gust", ("gust", "u", "v"))):
@@ -370,10 +288,7 @@ def main():
     quality = quality_report(run, interactive, local, GRIB_QUALITY)
     (out / "ecmwf_quality.json").write_text(json.dumps(quality,allow_nan=False,indent=2),encoding="utf-8")
     print("ECMWF QUALITY:", json.dumps({"run":quality["run_utc"],"warnings":quality["warnings"]}),flush=True)
-    criar_html(run.strftime("%d/%m/%Y %H:%M"), [p for p in steps if p<=54], out)
     print("\nCONCLUÍDO")
-    print("Ficheiros PNG:", len([p for p in steps if p<=54]) * 2)
-    print("Abrir no navegador:", out / "MeteoFox_animacao_48h.html")
 
 
 if __name__ == "__main__":
