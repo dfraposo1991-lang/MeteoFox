@@ -11,6 +11,9 @@ Requer, na mesma pasta:
 
 Cria pasta de resultados com 32 PNG e uma página HTML animada.
 """
+import hashlib
+import shutil
+import tempfile
 from pathlib import Path
 from meteofox_domains import AREA_A, AREA_B
 from datetime import datetime, timedelta, timezone
@@ -205,6 +208,41 @@ render();
     (output / "MeteoFox_animacao_48h.html").write_text(content, encoding="utf-8")
 
 
+def render_area_b_cards(out, run, frames, rain_module, wind_module):
+    if [frame["step"] for frame in frames] != list(range(9, 55, 3)):
+        print("Cartas da Área B: aguardar os 16 prazos a 0,1°", flush=True)
+        return
+    root = out / "produtos_area_b"
+    directory = run.strftime("%Y%m%d%H")
+    with tempfile.TemporaryDirectory(dir=out) as scratch:
+        cards = Path(scratch) / directory
+        cards.mkdir()
+        rain_module.OESTE, rain_module.ESTE, rain_module.SUL, rain_module.NORTE = AREA_B
+        wind_module.WEST, wind_module.EAST, wind_module.SOUTH, wind_module.NORTH = AREA_B
+        images = {}
+        for frame in frames:
+            step = frame["step"]
+            x, y = np.asarray(frame["x"]), np.asarray(frame["y"])
+            valid = run + timedelta(hours=step)
+            rain = np.asarray(frame["rain"])
+            rain_module.SAIDA = cards / f"chuva_{step:03d}.png"
+            rain_module.ler_grib = lambda _, x=x, y=y, rain=rain, valid=valid, step=step: (x, y, rain, run, valid, step)
+            rain_module.criar_mapa()
+            wind = {key: dict(x=x, y=y, step=step, cycle=run, value=np.asarray(frame[field]) / factor)
+                    for key, field, factor in (("10fg", "gust", CONV_KT), ("10u", "u", 1), ("10v", "v", 1))}
+            wind_module.OUTPUT = cards / f"rajadas_{step:03d}.png"
+            wind_module.read_fields = lambda _, wind=wind: wind
+            wind_module.make_map()
+        for image in cards.glob("*.png"):
+            images[image.name] = hashlib.sha256(image.read_bytes()).hexdigest()
+        if len(images) != 32:
+            raise RuntimeError("Pacote de cartas Área B incompleto")
+        root.mkdir(exist_ok=True)
+        shutil.copytree(cards, root / directory, dirs_exist_ok=True)
+        manifest = dict(cycle_utc=run.isoformat(), resolution=.1, area="B", directory=directory, images=images)
+        (root / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+
+
 def main():
     if not MANIFESTO.exists():
         raise FileNotFoundError("Primeiro executa descarregar_meteofox_48h.py no PowerShell.")
@@ -325,6 +363,10 @@ def main():
             (out / name).write_text(json.dumps(dict(run_utc=run.isoformat(),frame={k:frame[k] for k in keys}),allow_nan=False,separators=(",",":")),encoding="utf-8")
             index["frames"].append(dict(step=frame["step"],valid_utc=frame["valid_utc"],file=name))
         (out / f"forecast_B_{product}_index.json").write_text(json.dumps(index,separators=(",",":")),encoding="utf-8")
+    try:
+        render_area_b_cards(out, run, local, rain_module, wind_module)
+    except Exception as exc:
+        print(f"Cartas Área B indisponíveis: {exc}", flush=True)
     quality = quality_report(run, interactive, local, GRIB_QUALITY)
     (out / "ecmwf_quality.json").write_text(json.dumps(quality,allow_nan=False,indent=2),encoding="utf-8")
     print("ECMWF QUALITY:", json.dumps({"run":quality["run_utc"],"warnings":quality["warnings"]}),flush=True)

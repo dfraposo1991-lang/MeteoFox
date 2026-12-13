@@ -161,6 +161,59 @@ def preserve_forecasts(public):
         print(product,report[product])
     (public/"forecast_products_status.json").write_text(json.dumps(report,indent=2))
 
+def preserve_area_b_cards(public):
+    """Keep only a complete 0.1° card set from one cycle."""
+    from concurrent.futures import ThreadPoolExecutor
+    from datetime import datetime
+    from hashlib import sha256
+    import json
+    from urllib.request import urlopen
+
+    root = public / "produtos_area_b"
+    base = "https://dfraposo1991-lang.github.io/MeteoFox/produtos_area_b/"
+    names = {f"{kind}_{step:03d}.png" for kind in ("chuva", "rajadas") for step in range(9, 55, 3)}
+
+    def download(name):
+        with urlopen(base + name, timeout=15) as result:
+            return result.read()
+
+    def verify(manifest, read):
+        directory = datetime.fromisoformat(manifest["cycle_utc"].replace("Z", "+00:00")).strftime("%Y%m%d%H")
+        if (manifest.get("area"), manifest.get("resolution"), manifest.get("directory")) != ("B", .1, directory):
+            raise ValueError("Metadados das cartas Área B inválidos")
+        if set(manifest["images"]) != names:
+            raise ValueError("Conjunto de cartas Área B incompleto")
+
+        def load(name):
+            body = read(f"{directory}/{name}")
+            if not body.startswith(b"\x89PNG\r\n\x1a\n") or sha256(body).hexdigest() != manifest["images"][name]:
+                raise ValueError(f"Carta Área B inválida: {name}")
+            return name, body
+
+        with ThreadPoolExecutor(max_workers=6) as pool:
+            return directory, dict(pool.map(load, names))
+
+    local = root / "manifest.json"
+    try:
+        if local.is_file():
+            verify(json.loads(local.read_bytes()), lambda name: (root / name).read_bytes())
+            return
+    except (OSError, ValueError, KeyError) as error:
+        print(f"Cartas locais Área B rejeitadas: {error}")
+        local.unlink(missing_ok=True)
+    try:
+        manifest = json.loads(download("manifest.json"))
+        directory, images = verify(manifest, download)
+    except (OSError, ValueError, KeyError) as error:
+        print(f"Sem cartas Área B publicadas para conservar: {error}")
+        return
+    target = root / directory
+    target.mkdir(parents=True, exist_ok=True)
+    for name, body in images.items():
+        (target / name).write_bytes(body)
+    local.write_text(json.dumps(manifest), encoding="utf-8")
+
+
 def main():
     public = Path(sys.argv[1] if len(sys.argv) > 1 else "public")
     public.mkdir(parents=True, exist_ok=True)
@@ -196,6 +249,7 @@ def main():
         if not (public / asset).is_file():
             raise RuntimeError(f"Missing in Pages package: {asset}")
     preserve_forecasts(public)
+    preserve_area_b_cards(public)
     import subprocess
     try:
         subprocess.run([sys.executable, "-m", "pip", "install", "pillow", "numpy", "scipy"], check=True, timeout=120)

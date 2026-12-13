@@ -270,7 +270,7 @@ if(navigator.userAgentData?.platform==='Android'||/\bAndroid\b/i.test(navigator.
     </div>
     <p id="ecmwfMessage" class="note" aria-live="polite" hidden></p>
   </div>
-  <p class="note">Fonte: ECMWF IFS Open Data (CC BY 4.0). A chuva apresentada é acumulada nas últimas 3 horas. As cores das rajadas indicam intensidade máxima; as setas representam a direção do vento a 10 m.</p>
+  <p class="note">Fonte: ECMWF IFS Open Data (CC BY 4.0) · Área B a 0,1°. A chuva apresentada é acumulada nas últimas 3 horas. As cores das rajadas indicam intensidade máxima; as setas representam a direção do vento a 10 m.</p>
  </div>
  <div class="maptools" style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:14px">
   <a class="action" href="./laboratorio.html?embedded=1&v=20261121-thermo-audit11" id="openSkewT" role="button" aria-haspopup="dialog" style="text-decoration:none;display:inline-flex;align-items:center;justify-content:center" title="Ampliar sondagens previstas ECMWF e hodógrafo para Porto, Lisboa e Beja">Skew-T + Hodógrafo</a>
@@ -918,14 +918,19 @@ function ecmwfValidUTC(cycle,step){
  const valid=new Date(Date.parse(cycle)+step*3600000);
  return new Intl.DateTimeFormat(document.documentElement.lang,{timeZone:'UTC',weekday:'long',day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}).format(valid)+' UTC';
 }
+let ecmwfCardsPath=null;
 async function ecmwfLoadCycle(){
  try{
-  const resp=await fetch('./meteofox_ecmwf_manifest.json?v='+Date.now(),{cache:'no-store'});
+  const resp=await fetch('./produtos_area_b/manifest.json?v='+Date.now(),{cache:'no-store'});
   if(!resp.ok)throw Error('Manifesto indisponível');
   const manifest=await resp.json();
-  if(Number.isFinite(Date.parse(manifest.cycle_utc)))ecmwfCycleUTC=manifest.cycle_utc;
-  const actual=Object.keys(manifest.images||{}).filter(name=>/^chuva_\d{3}\.png$/.test(name)).sort();
-  const expected=ECMWF_STEPS.map(step=>'chuva_'+String(step).padStart(3,'0')+'.png');
+  const cycle=Date.parse(manifest.cycle_utc);
+  const stamp=Number.isFinite(cycle)?new Date(cycle).toISOString().slice(0,13).replace(/\D/g,''):'';
+  if(!stamp||manifest.directory!==stamp||manifest.area!=='B'||manifest.resolution!==.1)throw Error('Cartas da Área B a 0,1° indisponíveis');
+  ecmwfCycleUTC=manifest.cycle_utc;
+  ecmwfCardsPath='./produtos_area_b/'+stamp+'/';
+  const actual=Object.keys(manifest.images||{}).sort();
+  const expected=['chuva','rajadas'].flatMap(product=>ECMWF_STEPS.map(step=>product+'_'+String(step).padStart(3,'0')+'.png'));
   if(JSON.stringify(actual)!==JSON.stringify(expected))throw Error('As cartas +9 a +54 h ainda não foram publicadas');
   ecmwfImagesReady=true;
   $('ecmwfMessage').hidden=true;
@@ -945,8 +950,8 @@ function ecmwfRender(i){
  const step=String(ECMWF_STEPS[ecmwfAt]).padStart(3,'0');
  // Cada ciclo tem endereços distintos: o navegador nunca reutiliza imagens do run anterior.
  const runVersion=ecmwfCycleUTC?'?run='+encodeURIComponent(ecmwfCycleUTC):'';
- $('ecmwfRain').src='./chuva_'+step+'.png'+runVersion;
- $('ecmwfGust').src='./rajadas_'+step+'.png'+runVersion;
+ $('ecmwfRain').src=ecmwfCardsPath+'chuva_'+step+'.png'+runVersion;
+ $('ecmwfGust').src=ecmwfCardsPath+'rajadas_'+step+'.png'+runVersion;
  $('ecmwfSlider').value=String(ecmwfAt);
  
  const runText='run ECMWF '+mfDateUTC(ecmwfCycleUTC);

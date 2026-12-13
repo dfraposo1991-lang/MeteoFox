@@ -205,6 +205,9 @@ jobs:
           for product in ("ceiling", "tcucb", "cloud_rgb", "temperature", "snow", "k_index"):
               for frame_file in folder.glob(f"forecast_A_{product}_*.json"):
                   shutil.copy2(frame_file, out / frame_file.name)
+          regional_cards = folder / "produtos_area_b"
+          if (regional_cards / "manifest.json").is_file():
+              shutil.copytree(regional_cards, out / regional_cards.name, dirs_exist_ok=True)
           for frame_file in folder.glob("forecast_B_*.json"):
               shutil.copy2(frame_file, out / frame_file.name)
           (out / "cycle.txt").write_text(run + "\n", encoding="utf-8")
@@ -270,6 +273,9 @@ jobs:
           for product in ("ceiling", "tcucb", "cloud_rgb", "temperature", "snow", "k_index"):
               for frame_file in source.glob(f"forecast_A_{product}_*.json"):
                   shutil.copy2(frame_file, out / frame_file.name)
+          regional_cards = source / "produtos_area_b"
+          if (regional_cards / "manifest.json").is_file():
+              shutil.copytree(regional_cards, out / regional_cards.name, dirs_exist_ok=True)
           for frame_file in source.glob("forecast_B_*.json"):
               shutil.copy2(frame_file, out / frame_file.name)
           animation = source / "MeteoFox_animacao_48h.html"
