@@ -1,7 +1,7 @@
 """Experimental environmental convection indices, not cloud or lightning forecasts."""
 import json
 from pathlib import Path
-from meteofox_domains import AREA_A
+from meteofox_domains import AREA_A, restored
 from datetime import datetime,timedelta
 from tempfile import TemporaryDirectory
 import numpy as np
@@ -87,15 +87,18 @@ def main():
     run=datetime.fromisoformat(m["run"].replace("Z","+00:00"))
     out=Path("MeteoFox_48h_"+run.strftime("%Y%m%d_%HUTC"))
     client=Client(source="ecmwf",model="ifs",resol="0p25")
-    indexes={"tcucb":[],"k_index":[]}
+    indexes={p: [] for p in ("tcucb", "k_index") if not restored("A_" + p)}
     with TemporaryDirectory() as tmp:
         for step in range(9,94,3):
             try:
-                indexes["k_index"].append(write_k_frame(client, run, step, tmp, out))
+                if "k_index" in indexes:
+                    indexes["k_index"].append(write_k_frame(client, run, step, tmp, out))
             except Exception:
                 import traceback
                 print("K index", step, repr(run), flush=True)
                 traceback.print_exc()
+            if "tcucb" not in indexes:
+                continue
             try:
                 fields={}
                 for lev,param,level in [("sfc","mucape",None),("pl","r",700),("pl","t",500)]:

@@ -3,7 +3,7 @@ import json
 import time
 import os
 from pathlib import Path
-from meteofox_domains import AREA_A, AREA_B
+from meteofox_domains import AREA_A, AREA_B, restored
 from datetime import datetime,timedelta
 from tempfile import TemporaryDirectory
 from urllib.error import HTTPError, URLError
@@ -69,8 +69,12 @@ def main():
     for region,h,res,bounds,last in [("A",.25,"0p25",AREA_A,93),("B",.1,"0p1",AREA_B,54)]:
         if region == "B" and os.environ.get("ECMWF_ONLY_025") == "true":
             continue
+        required = {"ceiling": ("2t", "2d", "lcc"), "cloud_rgb": ("lcc", "mcc", "hcc"), "temperature": ("2t",)}
+        indexes = {product: [] for product in required if not restored(f"{region}_{product}")}
+        if not indexes:
+            continue
+        needed = {field for product in indexes for field in required[product]}
         client=Client(source="ecmwf",model="ifs",resol=res)
-        indexes={"ceiling":[],"cloud_rgb":[],"temperature":[]}
         with TemporaryDirectory() as tmp:
             for step in range(9,last+1,3):
                 if region=="B" and area_b_index_missing(run, step):
@@ -78,6 +82,9 @@ def main():
                     continue
                 fields={}
                 for params in [("2t","2d"),("lcc",),("mcc","hcc")]:
+                    params = tuple(p for p in params if p in needed)
+                    if not params:
+                        continue
                     path=Path(tmp)/"fields.grib2"
                     try:
                         path.unlink(missing_ok=True)
@@ -92,7 +99,7 @@ def main():
                         for p in params: fields[p]=read(path,run,step,p,bounds,h)
                     except Exception as exc:
                         print(region,step,params,repr(exc),flush=True)
-                if all(p in fields for p in ("lcc","mcc","hcc")):
+                if "cloud_rgb" in indexes and all(p in fields for p in ("lcc","mcc","hcc")):
                     x,y,low,_=fields["lcc"]
                     if all(np.array_equal(x,fields[p][0]) and np.array_equal(y,fields[p][1]) for p in ("mcc","hcc")):
                         valid=(run+timedelta(hours=step)).isoformat()
@@ -103,7 +110,7 @@ def main():
                         frame["cloud_rgb"]=frame["lcc"]
                         (out/name).write_text(json.dumps(dict(run_utc=run.isoformat(),frame=frame),separators=(",",":"),allow_nan=False))
                         indexes["cloud_rgb"].append(dict(step=step,valid_utc=valid,file=name))
-                if "2t" in fields:
+                if "temperature" in indexes and "2t" in fields:
                     x,y,t,_=fields["2t"]
                     valid=(run+timedelta(hours=step)).isoformat()
                     name=f"forecast_{region}_temperature_{step:03d}.json"
@@ -112,7 +119,7 @@ def main():
                                temperature=np.round(t-273.15,1).tolist())
                     (out/name).write_text(json.dumps(dict(run_utc=run.isoformat(),frame=frame),separators=(",",":"),allow_nan=False))
                     indexes["temperature"].append(dict(step=step,valid_utc=valid,file=name))
-                if not all(p in fields for p in ("2t","2d")): continue
+                if "ceiling" not in indexes or not all(p in fields for p in ("2t","2d")): continue
                 x,y,t,_=fields["2t"]
                 xd,yd,td,_=fields["2d"]
                 if not (np.array_equal(x,xd) and np.array_equal(y,yd)): continue

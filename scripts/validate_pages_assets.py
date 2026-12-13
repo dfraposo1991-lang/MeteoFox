@@ -19,97 +19,107 @@ REQUIRED = (
 OPTIONAL = ("favicon.ico", "MeteoFox_logo_v1.svg")
 
 
+import json, math
+from datetime import datetime, timedelta
+from urllib.request import Request, urlopen
+from urllib.error import HTTPError, URLError
+import time
+from concurrent.futures import ThreadPoolExecutor
+base = "https://dfraposo1991-lang.github.io/MeteoFox/"
+
+
+def remote(name):
+    for attempt in range(4):
+        try:
+            with urlopen(Request(base + name, headers={"User-Agent":"MeteoFox", "Cache-Control":"no-cache"}), timeout=30) as response:
+                return json.load(response)
+        except HTTPError as exc:
+            if exc.code == 404:
+                return None
+            if exc.code not in (429, 500, 502, 503, 504) or attempt == 3:
+                raise
+        except (URLError, TimeoutError):
+            if attempt == 3:
+                raise
+        delay = 2 ** (attempt + 1)
+        print(f"{name}: retry {attempt+1}/3 in {delay}s", flush=True)
+        time.sleep(delay)
+
+
+def dt(value):
+    return datetime.fromisoformat(value.replace("Z", "+00:00"))
+
+
+def collect(region, product, reader, *, allow_legacy=False, expected_cycle=None):
+    prefix = f"forecast_{region}_{product}"
+    index = reader(prefix + "_index.json")
+    if index is None:
+        return None
+    cycle = dt(index["run_utc"])
+    if expected_cycle is not None and cycle != expected_cycle:
+        return None
+    expected = set(range(9, 55 if region == "B" else 94, 3))
+    frames = index["frames"]
+    if {m["step"] for m in frames} != expected or len(frames) != len(expected):
+        raise ValueError(f"{prefix}: incomplete forecast")
+    bounds_target = AREA_C if product == 'thetae' else AREA_B if region == 'B' else AREA_A
+    resolution = .1 if region == "B" else (.5 if product == "thetae" else .25)
+    def check(meta):
+        step = meta["step"]
+        name = f"{prefix}_{step:03d}.json"
+        if meta["file"] != name:
+            raise ValueError("Unexpected frame filename")
+        data = reader(name)
+        f = data["frame"]
+        if dt(data["run_utc"]) != cycle or f["step"] != step or dt(f["valid_utc"]) != cycle + timedelta(hours=step):
+            raise ValueError("Mixed forecast cycles")
+        if dt(meta["valid_utc"]) != dt(f["valid_utc"]):
+            raise ValueError("Invalid index validity")
+        x, y = f["x"], f["y"]
+        if f["resolution"] != resolution or any(len(a)<2 or any(abs(v-u-resolution)>1e-5 for u,v in zip(a,a[1:])) for a in (x,y)):
+            raise ValueError("Invalid grid resolution")
+        bounds = bounds_target
+        legacy = (-40,0,25,50)
+        actual = (x[0],x[-1],y[0],y[-1])
+        supported = (bounds, legacy) if region == "A" and product != "thetae" and allow_legacy else (bounds,)
+        if not any(all(abs(a-b)<1e-5 for a,b in zip(actual, candidate)) for candidate in supported):
+            raise ValueError("Invalid grid bounds")
+        if product == "temperature" and (f.get("parameter") != "2t" or f.get("unit") != "°C"):
+            raise ValueError("Invalid 2 m temperature metadata")
+        if product == "gust":
+            fields = (product, "u", "v")
+        elif product == "cloud_rgb":
+            fields = (product, "lcc", "mcc", "hcc")
+        else:
+            fields = (product,)
+        for field in fields:
+            values = f[field]
+            # IFS may omit 10fg beyond +54h; preserve explicit missing data.
+            if values is None and product == 'gust' and field == 'gust' and region == 'A' and step > 54:
+                continue
+            if not isinstance(values, list) or len(values)!=len(y) or any(len(row)!=len(x) for row in values):
+                raise ValueError("Invalid field shape")
+            if any(v is not None and (not isinstance(v,(int,float)) or not math.isfinite(v)) for row in values for v in row):
+                raise ValueError("Invalid field values")
+            if product == "cloud_rgb" and any(v is None or not 0 <= v <= 100 for row in values for v in row):
+                raise ValueError(f"{field}: invalid cloud coverage")
+            if product == "temperature" and any(v is None or not -123.2 <= v <= 76.9 for row in values for v in row):
+                raise ValueError("Invalid 2 m temperature in Celsius")
+            if product != "ceiling" and not any(v is not None for row in values for v in row):
+                raise ValueError("Empty field")
+        return name,data
+    with ThreadPoolExecutor(max_workers=6) as pool:
+        files = dict(pool.map(check, frames))
+    geometries = {(data["frame"]["x"][0],data["frame"]["x"][-1],data["frame"]["y"][0],data["frame"]["y"][-1]) for data in files.values()}
+    if len(geometries) != 1:
+        raise ValueError("Mixed forecast bounds")
+    files[prefix+"_index.json"] = index
+    missing = sum(data['frame'].get(product) is None for name,data in files.items() if name != prefix+'_index.json')
+    return cycle, files, missing, geometries.pop() == bounds_target
+
+
 def preserve_forecasts(public):
     """Choose a complete, internally consistent product, never mix cycles."""
-    import json, math
-    from datetime import datetime, timedelta
-    from urllib.request import Request, urlopen
-    from urllib.error import HTTPError, URLError
-    import time
-    from concurrent.futures import ThreadPoolExecutor
-    base = "https://dfraposo1991-lang.github.io/MeteoFox/"
-    def remote(name):
-        for attempt in range(4):
-            try:
-                with urlopen(Request(base + name, headers={"User-Agent":"MeteoFox", "Cache-Control":"no-cache"}), timeout=30) as response:
-                    return json.load(response)
-            except HTTPError as exc:
-                if exc.code == 404:
-                    return None
-                if exc.code not in (429, 500, 502, 503, 504) or attempt == 3:
-                    raise
-            except (URLError, TimeoutError):
-                if attempt == 3:
-                    raise
-            delay = 2 ** (attempt + 1)
-            print(f"{name}: retry {attempt+1}/3 in {delay}s", flush=True)
-            time.sleep(delay)
-    def dt(value):
-        return datetime.fromisoformat(value.replace("Z", "+00:00"))
-    def collect(region, product, reader, *, allow_legacy=False):
-        prefix = f"forecast_{region}_{product}"
-        index = reader(prefix + "_index.json")
-        if index is None:
-            return None
-        cycle = dt(index["run_utc"])
-        expected = set(range(9, 55 if region == "B" else 94, 3))
-        frames = index["frames"]
-        if {m["step"] for m in frames} != expected or len(frames) != len(expected):
-            raise ValueError(f"{prefix}: incomplete forecast")
-        bounds_target = AREA_C if product == 'thetae' else AREA_B if region == 'B' else AREA_A
-        resolution = .1 if region == "B" else (.5 if product == "thetae" else .25)
-        def check(meta):
-            step = meta["step"]
-            name = f"{prefix}_{step:03d}.json"
-            if meta["file"] != name:
-                raise ValueError("Unexpected frame filename")
-            data = reader(name)
-            f = data["frame"]
-            if dt(data["run_utc"]) != cycle or f["step"] != step or dt(f["valid_utc"]) != cycle + timedelta(hours=step):
-                raise ValueError("Mixed forecast cycles")
-            if dt(meta["valid_utc"]) != dt(f["valid_utc"]):
-                raise ValueError("Invalid index validity")
-            x, y = f["x"], f["y"]
-            if f["resolution"] != resolution or any(len(a)<2 or any(abs(v-u-resolution)>1e-5 for u,v in zip(a,a[1:])) for a in (x,y)):
-                raise ValueError("Invalid grid resolution")
-            bounds = bounds_target
-            legacy = (-40,0,25,50)
-            actual = (x[0],x[-1],y[0],y[-1])
-            supported = (bounds, legacy) if region == "A" and product != "thetae" and allow_legacy else (bounds,)
-            if not any(all(abs(a-b)<1e-5 for a,b in zip(actual, candidate)) for candidate in supported):
-                raise ValueError("Invalid grid bounds")
-            if product == "temperature" and (f.get("parameter") != "2t" or f.get("unit") != "°C"):
-                raise ValueError("Invalid 2 m temperature metadata")
-            if product == "gust":
-                fields = (product, "u", "v")
-            elif product == "cloud_rgb":
-                fields = (product, "lcc", "mcc", "hcc")
-            else:
-                fields = (product,)
-            for field in fields:
-                values = f[field]
-                # IFS may omit 10fg beyond +54h; preserve explicit missing data.
-                if values is None and product == 'gust' and field == 'gust' and region == 'A' and step > 54:
-                    continue
-                if not isinstance(values, list) or len(values)!=len(y) or any(len(row)!=len(x) for row in values):
-                    raise ValueError("Invalid field shape")
-                if any(v is not None and (not isinstance(v,(int,float)) or not math.isfinite(v)) for row in values for v in row):
-                    raise ValueError("Invalid field values")
-                if product == "cloud_rgb" and any(v is None or not 0 <= v <= 100 for row in values for v in row):
-                    raise ValueError(f"{field}: invalid cloud coverage")
-                if product == "temperature" and any(v is None or not -123.2 <= v <= 76.9 for row in values for v in row):
-                    raise ValueError("Invalid 2 m temperature in Celsius")
-                if product != "ceiling" and not any(v is not None for row in values for v in row):
-                    raise ValueError("Empty field")
-            return name,data
-        with ThreadPoolExecutor(max_workers=6) as pool:
-            files = dict(pool.map(check, frames))
-        geometries = {(data["frame"]["x"][0],data["frame"]["x"][-1],data["frame"]["y"][0],data["frame"]["y"][-1]) for data in files.values()}
-        if len(geometries) != 1:
-            raise ValueError("Mixed forecast bounds")
-        files[prefix+"_index.json"] = index
-        missing = sum(data['frame'].get(product) is None for name,data in files.items() if name != prefix+'_index.json')
-        return cycle, files, missing, geometries.pop() == bounds_target
     def local(name):
         p = public / name
         return json.loads(p.read_text()) if p.is_file() else None
@@ -117,7 +127,7 @@ def preserve_forecasts(public):
         for path in public.glob(f"forecast_{region}_visibility*.json"):
             path.unlink()
     report = {}
-    for product in ("rain","gust","thetae","ceiling","tcucb","cloud_rgb","temperature","k_index"):
+    for product in ("rain","gust","thetae","ceiling","tcucb","cloud_rgb","temperature","k_index","snow"):
         regions = ("A","B") if product in ("rain","gust","ceiling","cloud_rgb","temperature") else ("A",)
         chosen = {}
         for region in regions:
@@ -136,7 +146,7 @@ def preserve_forecasts(public):
                               if regional is not None and candidate[0] == regional[0]]
             if candidates:
                 chosen[region] = max(candidates,key=lambda v:(v[4],v[3]==0,v[0],-v[3]))
-            elif region == "B" or product in ("cloud_rgb","temperature","k_index"):
+            elif region == "B" or product in ("cloud_rgb","temperature","k_index","snow"):
                 # Omit incomplete optional grids when no complete fallback exists.
                 for path in public.glob(prefix + "_*.json"):
                     path.unlink()

@@ -109,26 +109,40 @@ def index_fields(cycle, step):
         return set()
 
 
-def area_b_ready(cycle_text, runs, report, read_index=index_fields):
+def missing_products(cycle_text, runs, report, cards, read_index=index_fields):
     title = f"{AREA_B_NAME} · {cycle_text}"
     if any(run.get("display_title") == title or run.get("status") != "completed"
            for run in runs if run.get("head_branch") == "main"):
         return []
     cycle = datetime.fromisoformat(cycle_text.replace("Z", "+00:00"))
+    stamp = cycle.isoformat()
+    # Do not recover an older run after the regional base has advanced.
+    if any(report.get(p, {}).get("cycle_utc", "") > stamp for p in ("rain", "gust")):
+        return []
+    regional = [p for p in ("rain", "gust", "cloud_rgb", "temperature", "ceiling",
+                            "k_index", "tcucb", "snow", "thetae")
+                if report.get(p, {}).get("cycle_utc") != stamp]
+    expected = {f"{kind}_{step:03d}.png" for kind in ("chuva", "rajadas") for step in AREA_B_STEPS}
+    have_cards = (cards.get("cycle_utc", "").replace("Z", "+00:00") == stamp
+                  and cards.get("directory") == cycle.strftime("%Y%m%d%H")
+                  and cards.get("resolution") == .1 and cards.get("area") == "B"
+                  and set(cards.get("images", {})) == expected)
+    if not have_cards and all(report.get(p, {}).get("region_b_cycle_utc") == stamp for p in ("rain", "gust")):
+        regional.append("cartas Área B")
     missing = {
         name for name in AREA_B_FIELDS
         if (row := report.get(name, {})).get("cycle_utc") == cycle.isoformat()
         and row.get("region_b_cycle_utc") != cycle.isoformat()
     }
     if not missing:
-        return []
+        return regional
     with ThreadPoolExecutor(max_workers=4) as executor:
         fields = list(executor.map(lambda step: read_index(cycle, step), AREA_B_STEPS))
     common = set.intersection(*fields)
     if "rain" in missing and WIND_RAIN_FIELDS <= common:
         if not WIND_RAIN_FIELDS <= read_index(cycle, 6):
             missing.discard("rain")
-    return sorted(name for name in missing if AREA_B_FIELDS[name] <= common)
+    return regional + sorted(name for name in missing if AREA_B_FIELDS[name] <= common)
 
 
 def main():
@@ -164,7 +178,13 @@ def main():
             except (urllib.error.URLError, TimeoutError, ValueError) as error:
                 print(f"Área B: estado publicado indisponível: {error}")
             else:
-                ready = area_b_ready(cycle, runs, report)
+                try:
+                    cards = public_json("https://dfraposo1991-lang.github.io/MeteoFox/produtos_area_b/manifest.json")
+                except urllib.error.HTTPError as error:
+                    if error.code != 404:
+                        raise
+                    cards = {}
+                ready = missing_products(cycle, runs, report, cards)
                 if ready:
                     status, _ = request_json(
                         base + "/actions/workflows/meteofox_ecmwf.yml/dispatches", token, method="POST",
