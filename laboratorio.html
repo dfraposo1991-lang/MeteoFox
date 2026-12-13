@@ -70,6 +70,18 @@ body.embedded .heading{display:none}
 body.embedded .heading h2{color:#173e5c}
 body.embedded .heading .sub{color:#617c90}
 
+/* Keep the forecast control available while inspecting either diagram. */
+body.embedded .toolbar{position:sticky;top:0;z-index:2}
+body.embedded .skew,body.embedded .hodo{min-width:0;height:auto}
+@media(min-width:700px){
+ body.embedded .sounding-layout{grid-template-columns:minmax(0,1.55fr) minmax(0,1fr)}
+ body.embedded .skew,body.embedded .hodo{width:100%;max-height:calc(100dvh - 290px)}
+}
+@media(max-width:699px){
+ body.embedded .toolbar{gap:6px;padding:8px}
+ body.embedded .sounding-layout{grid-template-columns:minmax(0,1fr)}
+}
+
 /* Fox Analysis: compact synthesis and grouped diagnostics */
 .fox-analysis{border-color:#bfd5e5;background:#f5f9fc}
 .fox-analysis-head{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}

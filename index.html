@@ -947,6 +947,8 @@ async function ecmwfLoadCycle(){
 }
 let ecmwfAt=0,ecmwfTimer=null,ecmwfReady=false;
 function ecmwfRender(i){
+ if(!ecmwfImagesReady)return;
+ $('ecmwfMessage').hidden=true;
  ecmwfAt=(i+ECMWF_STEPS.length)%ECMWF_STEPS.length;
  const step=String(ECMWF_STEPS[ecmwfAt]).padStart(3,'0');
  // Cada ciclo tem endereços distintos: o navegador nunca reutiliza imagens do run anterior.
@@ -970,8 +972,15 @@ function ecmwfInit(){
  $('ecmwfNext').onclick=()=>{ecmwfStop();ecmwfRender(ecmwfAt+1)};
  $('ecmwfSlider').oninput=e=>{ecmwfStop();ecmwfRender(Number(e.target.value))};
  $('ecmwfPlay').onclick=()=>{if(ecmwfTimer){ecmwfStop();return}$('ecmwfPlay').textContent='Ⅱ Pausar';ecmwfTimer=setInterval(()=>ecmwfRender(ecmwfAt+1),1100)};
- const unavailable=()=>{$('ecmwfMessage').hidden=false;$('ecmwfMessage').textContent='Não foi possível carregar as cartas ECMWF.'};
- $('ecmwfRain').onerror=unavailable;$('ecmwfGust').onerror=unavailable;
+ const images=[$('ecmwfRain'),$('ecmwfGust')];
+ function updateImageStatus(){
+  if(!ecmwfImagesReady)return;
+  const failed=images.some(img=>img.complete && img.naturalWidth===0);
+  const message=$('ecmwfMessage');
+  message.hidden=!failed;
+  if(failed)message.textContent='Não foi possível carregar as cartas ECMWF.';
+ }
+ for(const img of images){img.onload=updateImageStatus;img.onerror=updateImageStatus;}
  ecmwfLoadCycle();
 }
 // Tap the left/right half of a product image; scrolling and pinch gestures remain native.
