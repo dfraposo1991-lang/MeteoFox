@@ -392,7 +392,7 @@ function obsMetarParsed(item){
   if(/^(RMK|TEMPO|BECMG|NOSIG)$/.test(t))break;
   if(/^Q\d{4}$/.test(t)||/^A\d{4}$/.test(t))break;
   if(t==='CAVOK'){visibility=10000;cloudStatus=true;continue;}
-  if(/^(?:FEW|SCT|BKN|OVC|VV)\d{3}(?:CB|TCU)?$/.test(t)||/^(?:NSC|NCD|SKC|CLR)$/.test(t))cloudStatus=true;
+  if(/^(?:(?:FEW|SCT|BKN|OVC)\d{3}(?:CB|TCU|\/\/\/)?|VV\d{3})$/.test(t)||/^(?:NSC|NCD|SKC|CLR)$/.test(t))cloudStatus=true;
   if(/^\d{4}(?:NDV)?$/.test(t)){
     const m=Number(t.slice(0,4));
     if(m===9999)visibility=10000;
