@@ -1,10 +1,10 @@
 name: MeteoFox | Vigia de agendamento ECMWF
 
 # Independente do processo de mapas. Nunca publica nem altera GitHub Pages.
-# Cada verificação ocorre >70 min após o cron ECMWF correspondente.
+# Duas verificações por janela, depois do cron ECMWF correspondente.
 on:
   schedule:
-    - cron: '17 4,11,16,23 * * *'
+    - cron: '17 0,4,5,11,12,16,17,23 * * *'
   workflow_dispatch:
   push:
     branches: [meteofox-ecmwf-watchdog-v1]

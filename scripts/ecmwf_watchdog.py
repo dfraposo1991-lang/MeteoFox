@@ -11,6 +11,7 @@ from datetime import datetime, timedelta, timezone
 import json
 import os
 import sys
+from concurrent.futures import ThreadPoolExecutor
 import urllib.error
 import urllib.request
 
@@ -76,6 +77,58 @@ def request_json(url: str, token: str, method="GET", payload=None):
         return reply.status, reply.read()
 
 
+AREA_B_NAME = "MeteoFox | Completar Área B"
+AREA_B_STEPS = range(9, 55, 3)
+WIND_RAIN_FIELDS = {"tp", "10fg", "10u", "10v"}
+AREA_B_FIELDS = {
+    "rain": WIND_RAIN_FIELDS,
+    "gust": WIND_RAIN_FIELDS,
+    "cloud_rgb": {"lcc", "mcc", "hcc"},
+    "temperature": {"2t", "2d"},
+    "ceiling": {"2t", "2d", "lcc"},
+}
+
+
+def public_json(url):
+    request = urllib.request.Request(url, headers={"Cache-Control": "no-cache"})
+    with urllib.request.urlopen(request, timeout=12) as reply:
+        return json.load(reply)
+
+
+def index_fields(cycle, step):
+    stamp = cycle.strftime("%Y%m%d")
+    hour = cycle.strftime("%H")
+    url = (f"https://data.ecmwf.int/forecasts/{stamp}/{hour}z/ifs/0p1/oper/"
+           f"{stamp}{hour}0000-{step}h-oper-fc-sfc.index")
+    try:
+        with urllib.request.urlopen(url, timeout=8) as reply:
+            return {json.loads(line).get("param") for line in reply if line.strip()}
+    except (urllib.error.URLError, TimeoutError, ValueError):
+        return set()
+
+
+def area_b_ready(cycle_text, runs, report, read_index=index_fields):
+    title = f"{AREA_B_NAME} · {cycle_text}"
+    if any(run.get("display_title") == title or run.get("status") != "completed"
+           for run in runs if run.get("head_branch") == "main"):
+        return []
+    cycle = datetime.fromisoformat(cycle_text.replace("Z", "+00:00"))
+    missing = {
+        name for name in AREA_B_FIELDS
+        if (row := report.get(name, {})).get("cycle_utc") == cycle.isoformat()
+        and row.get("region_b_cycle_utc") != cycle.isoformat()
+    }
+    if not missing:
+        return []
+    with ThreadPoolExecutor(max_workers=4) as executor:
+        fields = list(executor.map(lambda step: read_index(cycle, step), AREA_B_STEPS))
+    common = set.intersection(*fields)
+    if "rain" in missing and WIND_RAIN_FIELDS <= common:
+        if not WIND_RAIN_FIELDS <= read_index(cycle, 6):
+            missing.discard("rain")
+    return sorted(name for name in missing if AREA_B_FIELDS[name] <= common)
+
+
 def main():
     repo = os.environ["GITHUB_REPOSITORY"]
     token = os.environ["GITHUB_TOKEN"]
@@ -103,6 +156,22 @@ def main():
             with open(summary, "a", encoding="utf-8") as f:
                 f.write(f"- Execução existente: [#{matched['id']}]({matched['html_url']})"
                         f" | atraso {delay:+.1f} minutos | estado `{matched['status']}`\n")
+        if matched["status"] == "completed":
+            try:
+                report = public_json("https://dfraposo1991-lang.github.io/MeteoFox/forecast_products_status.json")
+            except (urllib.error.URLError, TimeoutError, ValueError) as error:
+                print(f"Área B: estado publicado indisponível: {error}")
+            else:
+                ready = area_b_ready(cycle, runs, report)
+                if ready:
+                    status, _ = request_json(
+                        base + "/actions/workflows/meteofox_ecmwf.yml/dispatches", token, method="POST",
+                        payload={"ref": "main", "inputs": {"cycle": cycle, "area_b_retry": "true"}})
+                    if status != 204:
+                        raise RuntimeError(f"Despacho Área B rejeitado (HTTP {status})")
+                    print(f"Área B: complemento solicitado para {cycle}: {', '.join(ready)}", flush=True)
+                else:
+                    print("Área B: sem complemento pronto ou já solicitado", flush=True)
     elif decision == "recover":
         # GitHub devolve HTTP 204 quando o despacho foi aceite.
         status, _ = request_json(
