@@ -172,56 +172,109 @@ def preserve_forecasts(public):
     (public/"forecast_products_status.json").write_text(json.dumps(report,indent=2))
 
 def preserve_area_b_cards(public):
-    """Keep only a complete 0.1° card set from one cycle."""
-    from concurrent.futures import ThreadPoolExecutor
-    from datetime import datetime
+    """Advance the Products panel only when all four charts share a complete cycle."""
     from hashlib import sha256
-    import json
-    from urllib.request import urlopen
 
     root = public / "produtos_area_b"
-    base = "https://dfraposo1991-lang.github.io/MeteoFox/produtos_area_b/"
-    names = {f"{kind}_{step:03d}.png" for kind in ("chuva", "rajadas") for step in range(9, 55, 3)}
+    manifest_path = root / "manifest.json"
+    steps = set(range(9, 55, 3))
+    png_names = {f"{kind}_{step:03d}.png" for kind in ("chuva", "rajadas") for step in steps}
+    visibility_root = "data/visibility_ecmwf_europe"
+    expected_errors = (OSError, ValueError, KeyError, TypeError, AttributeError)
 
     def download(name):
-        with urlopen(base + name, timeout=15) as result:
-            return result.read()
+        with urlopen(base + "produtos_area_b/" + name, timeout=30) as response:
+            return response.read()
 
-    def verify(manifest, read):
-        directory = datetime.fromisoformat(manifest["cycle_utc"].replace("Z", "+00:00")).strftime("%Y%m%d%H")
-        if (manifest.get("area"), manifest.get("resolution"), manifest.get("directory")) != ("B", .1, directory):
+    def read_json(path):
+        return json.loads(path.read_bytes()) if path.is_file() else None
+
+    def checked_png(read, name, digest):
+        body = read(name)
+        if not body.startswith(b"\x89PNG\r\n\x1a\n") or sha256(body).hexdigest() != digest:
+            raise ValueError(f"Carta inválida: {name}")
+        return body
+
+    def load_bundle(manifest, read_cards, read_ceiling, read_visibility):
+        cycle = dt(manifest["cycle_utc"])
+        directory = cycle.strftime("%Y%m%d%H")
+        if (manifest["area"], manifest["resolution"], manifest["directory"]) != ("B", .1, directory):
             raise ValueError("Metadados das cartas Área B inválidos")
-        if set(manifest["images"]) != names:
-            raise ValueError("Conjunto de cartas Área B incompleto")
+        if set(manifest["images"]) != png_names:
+            raise ValueError("Conjunto de chuva e rajadas incompleto")
 
-        def load(name):
-            body = read(f"{directory}/{name}")
-            if not body.startswith(b"\x89PNG\r\n\x1a\n") or sha256(body).hexdigest() != manifest["images"][name]:
-                raise ValueError(f"Carta Área B inválida: {name}")
-            return name, body
+        files = {}
+        if read_ceiling is not None:
+            ceiling = collect("B", "ceiling", read_ceiling, expected_cycle=cycle)
+            if ceiling is None:
+                raise ValueError("Ceiling indisponível para o ciclo")
+            files.update({name: json.dumps(payload, separators=(",", ":"), allow_nan=False).encode()
+                          for name, payload in ceiling[1].items()})
+
+            visibility = json.loads(read_visibility("manifest.json"))
+            vis_dir = cycle.strftime("%Y%m%d%H%M") + "-v2"
+            if (dt(visibility["run_utc"]) != cycle or visibility["directory"] != vis_dir
+                    or visibility["product"] != "medium-visibility"
+                    or visibility["projection"] != "EPSG:3857"
+                    or visibility["bounds"] != [[25, -40], [50, 0]]):
+                raise ValueError("Visibilidade incompatível com o ciclo")
+            frames = [frame for frame in visibility["frames"] if frame["step"] in steps]
+            if len(frames) != len(steps) or {frame["step"] for frame in frames} != steps:
+                raise ValueError("Visibilidade incompleta")
+            for frame in frames:
+                step = frame["step"]
+                if (frame["file"] != f"VIS_{step:03d}.png"
+                        or dt(frame["valid_utc"]) != cycle + timedelta(hours=step)):
+                    raise ValueError("Prazo de visibilidade inválido")
+            visibility["frames"] = frames
+            files["visibility/manifest.json"] = json.dumps(visibility).encode()
+
+        def rain_or_gust(name):
+            return name, checked_png(read_cards, f"{directory}/{name}", manifest["images"][name])
+
+        def visibility_png(frame):
+            name = vis_dir + "/" + frame["file"]
+            return "visibility/" + name, checked_png(read_visibility, name, frame["sha256"])
 
         with ThreadPoolExecutor(max_workers=6) as pool:
-            return directory, dict(pool.map(load, names))
+            files.update(pool.map(rain_or_gust, png_names))
+            if read_ceiling is not None:
+                files.update(pool.map(visibility_png, frames))
+        return files
 
-    local = root / "manifest.json"
-    try:
-        if local.is_file():
-            verify(json.loads(local.read_bytes()), lambda name: (root / name).read_bytes())
+    def install(manifest, files):
+        target = root / manifest["directory"]
+        for name, body in files.items():
+            path = target / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(body)
+        manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+
+    previous = remote("produtos_area_b/manifest.json")
+    candidate = read_json(manifest_path)
+    if candidate and (not previous or dt(candidate["cycle_utc"]) >= dt(previous["cycle_utc"])):
+        try:
+            files = load_bundle(candidate, lambda name: (root / name).read_bytes(),
+                                lambda name: read_json(public / name),
+                                lambda name: (public / visibility_root / name).read_bytes())
+        except expected_errors as error:
+            print(f"Ciclo de Produtos ainda incompleto: {error}")
+        else:
+            install(dict(candidate, complete_products=True), files)
             return
-    except (OSError, ValueError, KeyError) as error:
-        print(f"Cartas locais Área B rejeitadas: {error}")
-        local.unlink(missing_ok=True)
-    try:
-        manifest = json.loads(download("manifest.json"))
-        directory, images = verify(manifest, download)
-    except (OSError, ValueError, KeyError) as error:
-        print(f"Sem cartas Área B publicadas para conservar: {error}")
-        return
-    target = root / directory
-    target.mkdir(parents=True, exist_ok=True)
-    for name, body in images.items():
-        (target / name).write_bytes(body)
-    local.write_text(json.dumps(manifest), encoding="utf-8")
+
+    if previous:
+        directory = dt(previous["cycle_utc"]).strftime("%Y%m%d%H")
+        if previous.get("complete_products") is True:
+            files = load_bundle(previous, download,
+                                lambda name: json.loads(download(f"{directory}/{name}")),
+                                lambda name: download(f"{directory}/visibility/{name}"))
+        else:
+            # Bootstrap from a deployment predating the shared four-chart cycle.
+            files = load_bundle(previous, download, None, None)
+        install(previous, files)
+    else:
+        manifest_path.unlink(missing_ok=True)
 
 
 def main():
@@ -258,8 +311,6 @@ def main():
     for asset in REQUIRED:
         if not (public / asset).is_file():
             raise RuntimeError(f"Missing in Pages package: {asset}")
-    preserve_forecasts(public)
-    preserve_area_b_cards(public)
     (public / "MeteoFox_animacao_48h.html").write_text(
         '<!doctype html><html lang="pt"><meta charset="utf-8"><title>Produtos MeteoFox</title>'
         '<meta http-equiv="refresh" content="0;url=./index.html?tab=precipGust">'
@@ -272,6 +323,8 @@ def main():
         subprocess.run([sys.executable, str(ROOT / "scripts/publish_vis_europe.py"), str(public)], check=True, timeout=1260)
     except (subprocess.SubprocessError, OSError) as exc:
         print("Optional VIS packaging failed:", exc)
+    preserve_area_b_cards(public)
+    preserve_forecasts(public)
     print(f"PASS: {len(REQUIRED)} essential MeteoFox files packaged and checked")
 
 if __name__ == "__main__":

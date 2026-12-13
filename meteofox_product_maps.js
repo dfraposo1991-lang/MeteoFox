@@ -26,11 +26,16 @@ const productMaps = (() => {
   if(!frame)throw Error('Prazo indisponível');
   return frame;
  }
+ function productsRoot(run){
+  const directory=new Date(run).toISOString().slice(0,13).replace(/[-T]/g,'');
+  return './produtos_area_b/'+directory+'/';
+ }
  async function drawCeiling(ctx,run,step){
-  const index=await cached('ceiling/'+run,()=>json('./forecast_B_ceiling_index.json'));
+  const root=productsRoot(run);
+  const index=await cached('ceiling/'+run,()=>json(root+'forecast_B_ceiling_index.json'));
   const meta=checkCycle(index,run,step);
   if(meta.file!=='forecast_B_ceiling_'+String(step).padStart(3,'0')+'.json')throw Error('Ficheiro inválido');
-  const payload=await json('./'+meta.file+'?run='+encodeURIComponent(run));
+  const payload=await json(root+meta.file+'?run='+encodeURIComponent(run));
   const f=payload.frame;
   if(Date.parse(payload.run_utc)!==Date.parse(run)||f.step!==step||Date.parse(f.valid_utc)!==Date.parse(meta.valid_utc)||f.resolution!==.1)throw Error('Grelha incompatível');
   // Sample the numeric heights and cloud coverage before choosing a colour band.
@@ -68,7 +73,7 @@ const productMaps = (() => {
   ctx.putImageData(pixels,0,0);
  }
  async function drawVisibility(ctx,run,step){
-  const root='./data/visibility_ecmwf_europe/';
+  const root=productsRoot(run)+'visibility/';
   const index=await cached('visibility/'+run,()=>json(root+'manifest.json'));
   const frame=checkCycle(index,run,step);
   if(index.product!=='medium-visibility'||index.projection!=='EPSG:3857'||JSON.stringify(index.bounds)!=='[[25,-40],[50,0]]'||!/^\d{12}-v2$/.test(index.directory)||frame.file!=='VIS_'+String(step).padStart(3,'0')+'.png')throw Error('Carta incompatível');
