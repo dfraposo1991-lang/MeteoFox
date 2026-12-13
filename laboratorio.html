@@ -82,6 +82,13 @@ body.embedded .skew,body.embedded .hodo{min-width:0;height:auto}
  body.embedded .sounding-layout{grid-template-columns:minmax(0,1fr)}
 }
 
+@media (pointer:coarse), (max-width:699px){
+ #skewSlider,.toolbar label[for="skewSlider"]{display:none}
+ body.embedded .toolbar{position:static;margin-bottom:6px;gap:6px;padding:6px}
+ .skew-scroll .skew,.hodo-scroll .hodo{min-width:0}
+ body.embedded .skew,body.embedded .hodo{max-height:none}
+}
+
 /* Fox Analysis: compact synthesis and grouped diagnostics */
 .fox-analysis{border-color:#bfd5e5;background:#f5f9fc}
 .fox-analysis-head{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
