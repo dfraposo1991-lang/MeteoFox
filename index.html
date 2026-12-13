@@ -220,6 +220,15 @@ th{color:#536f84}th,td{border-bottom-color:#e2ebf2}
 @media(max-width:780px){.metar-table-grid{grid-template-columns:1fr}}
 </style><link rel="stylesheet" href="./meteofox_meteograma.css"><link rel="stylesheet" href="./fox_verified.css?v=lightbox20261119">
 <style>#models .heading{flex-wrap:wrap}#models .heading>div{min-width:0;max-width:100%}#models .heading h2{white-space:nowrap}</style><style id="mf-responsive-safe-area">@media (pointer:coarse), (max-width:850px){.leaflet-container:has(.mf-warning-popup) :is([aria-label="Legenda de avisos"],[aria-label="Warning legend"]){visibility:hidden!important}.mf-warning-popup .leaflet-popup-content{max-height: min(65dvh, 480px);overflow-y:auto;overscroll-behavior:contain}.mf-warning-popup .leaflet-popup-close-button{z-index:10!important}}@media (pointer:coarse), (max-width:850px){body{padding-top:env(safe-area-inset-top,0px);padding-left:env(safe-area-inset-left,0px);padding-right:env(safe-area-inset-right,0px);padding-bottom:env(safe-area-inset-bottom,0px)}}</style><style id="mf-android-header">
+.mf-android #ecmwfExpand{display:none}
+#aviHistory{
+ position:fixed;inset:50vh auto auto 50vw;top:50dvh;transform:translate(-50%,-50%);margin:0;
+ box-sizing:border-box;width:min(900px,calc(100vw - 24px));max-height:85vh;max-height:85dvh;
+ overflow:auto;overscroll-behavior:contain;background:var(--card,#fff);color:inherit;
+ border:1px solid #8799ad;border-radius:12px;padding:16px
+}
+#aviHistory label,#aviHistory input,#aviHistory select{max-width:100%;box-sizing:border-box}
+#aviHistoryRows p{overflow-wrap:anywhere}
 .mf-android .top {
  display:grid;
  grid-template-columns:minmax(0,1fr) auto;
@@ -319,7 +328,6 @@ if(navigator.userAgentData?.platform==='Android'||/\bAndroid\b/i.test(navigator.
     </div>
     <p id="ecmwfMessage" class="note" aria-live="polite" hidden></p>
   </div>
-  <p class="note">Fonte: ECMWF IFS Open Data (CC BY 4.0) · Área B. Precipitação, rajadas e ceiling a 0,1°. Visibilidade ECMWF OpenCharts na resolução de origem. A chuva apresentada é acumulada nas últimas 3 horas. A escala de cores indica a intensidade das rajadas em nós. As barbelas representam o vento a 10 m.</p>
  </div>
  <div class="maptools" style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:14px">
   <a class="action" href="./laboratorio.html?embedded=1&v=20261121-thermo-audit11" id="openSkewT" role="button" aria-haspopup="dialog" style="text-decoration:none;display:inline-flex;align-items:center;justify-content:center" title="Ampliar sondagens previstas ECMWF e hodógrafo para Porto, Lisboa e Beja">Skew-T + Hodógrafo</a>
@@ -1352,8 +1360,8 @@ document.querySelectorAll('[data-synop-hours]').forEach(btn=>btn.addEventListene
 </script>
 
 <script src="./fox_verified.js?v=20261212-overview-footer" defer></script>
-<dialog id="aviHistory" style="width:min(900px,92vw);max-height:85vh;overflow:auto;background:var(--card,#fff);color:inherit;border:1px solid #8799ad;border-radius:12px;padding:16px">
-<div style="display:flex;justify-content:space-between;align-items:center"><h3>Histórico aeronáutico · 24 h UTC</h3><button class="action" id="aviHistoryClose">Fechar</button></div>
+<dialog id="aviHistory" aria-labelledby="aviHistoryTitle">
+<div style="display:flex;justify-content:space-between;align-items:center"><h3 id="aviHistoryTitle">Histórico aeronáutico · 24 h UTC</h3><button class="action" id="aviHistoryClose">Fechar</button></div>
 <label>Pesquisar aeródromo <input type="search" id="aviHistorySearch" placeholder="ICAO ou nome"></label>
 <select id="aviHistoryStation" aria-label="Aeródromo"></select>
 <select id="aviHistoryType" aria-label="Tipo"><option value="">Todos</option><option>METAR</option><option>SPECI</option><option>TAF</option><option>TAF AMD</option><option>TAF COR</option></select>
