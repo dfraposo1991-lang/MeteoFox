@@ -125,13 +125,15 @@ def criar_mapa():
     cmap.set_over("#710A0C")
     norm = BoundaryNorm(limites, ncolors=cmap.N)
 
-    proj = ccrs.PlateCarree()
-    # Figura mais compacta para reduzir margens brancas mantendo o estilo v15.
-    fig = plt.figure(figsize=(9.7, 10.0), facecolor="white")
-
-    # Área cartográfica mais ampla.
-    ax = fig.add_axes([0.025, 0.035, 0.85, 0.865], projection=proj)
+    proj = ccrs.PlateCarree()  # Coordenadas da grelha ECMWF em graus.
+    projection = ccrs.Mercator.GOOGLE
+    left, bottom = projection.transform_point(OESTE, SUL, proj)
+    right, top = projection.transform_point(ESTE, NORTE, proj)
+    ratio = (right - left) / (top - bottom)
+    fig = plt.figure(figsize=(8.65 * ratio / .80, 10.0), facecolor="white")
+    ax = fig.add_axes([0.08, 0.04, 0.80, 0.865], projection=projection)
     ax.set_extent([OESTE, ESTE, SUL, NORTE], crs=proj)
+    ax.set_aspect("equal", adjustable="box")
     ax.set_facecolor("#FFFFFF")
     ax.add_feature(
         cfeature.LAND.with_scale("10m"),
@@ -159,8 +161,11 @@ def criar_mapa():
         linewidth=0.6, edgecolor="#252525", zorder=4
     )
 
-    xticks = np.array([-16.0, -14.0, -12.0, -10.0, -8.0, -6.0])
-    yticks = np.arange(35, 46, 2.5)
+    # Ticks outside the data domain expand Matplotlib's map limits.
+    lon_spacing = 1 if ESTE - OESTE <= 6 else 2
+    lat_spacing = 1 if NORTE - SUL <= 6 else 2.5
+    xticks = np.arange(np.ceil(OESTE / lon_spacing), np.floor(ESTE / lon_spacing) + 1) * lon_spacing
+    yticks = np.arange(np.ceil(SUL / lat_spacing), np.floor(NORTE / lat_spacing) + 1) * lat_spacing
     ax.set_xticks(xticks, crs=proj)
     ax.set_yticks(yticks, crs=proj)
     ax.xaxis.set_major_formatter(
@@ -173,7 +178,7 @@ def criar_mapa():
         axis="both", which="major",
         labelsize=9, length=2, colors="#222222",
         top=True, labeltop=True, bottom=True, labelbottom=True,
-        left=True, labelleft=True, right=True, labelright=True,
+        left=True, labelleft=True, right=True, labelright=False,
         pad=3
     )
     ax.gridlines(

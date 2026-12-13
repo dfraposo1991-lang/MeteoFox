@@ -4,6 +4,7 @@ import json
 import os
 from pathlib import Path
 
+from meteofox_domains import AREA_B
 from scripts.validate_pages_assets import collect, remote, preserve_area_b_cards
 
 PRODUCTS = {
@@ -36,8 +37,10 @@ def main():
     ready = restore(out, run)
     preserve_area_b_cards(out)
     manifest = out / "produtos_area_b/manifest.json"
-    if manifest.exists() and datetime.fromisoformat(json.loads(manifest.read_text())["cycle_utc"].replace("Z", "+00:00")) == run:
-        ready.append("cards")
+    if manifest.exists():
+        cards = json.loads(manifest.read_text())
+        if cards.get("bounds") == list(AREA_B) and datetime.fromisoformat(cards["cycle_utc"].replace("Z", "+00:00")) == run:
+            ready.append("cards")
     print("Reutilizar neste ciclo:", ready, flush=True)
     with Path(os.environ["GITHUB_ENV"]).open("a") as env:
         print("ECMWF_RESTORED=" + ",".join(ready), file=env)

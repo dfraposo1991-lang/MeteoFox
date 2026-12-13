@@ -3,7 +3,7 @@
 
 Usa ECMWF GRIB2 com:
   - 10fg (rajada maxima dos desde o processamento anterior), m/s -> kt
-  - 10u, 10v (componentes do vento a 10 m), direcao das setas
+  - 10u, 10v (componentes do vento a 10 m), barbelas meteorológicas
 
 Executar no Ubuntu/WSL na mesma pasta do GRIB2:
   python3 mapa_rajadas_meteofox_v3.py
@@ -155,10 +155,15 @@ def make_map():
     cmap.set_over("#7C7C7C")
     norm = BoundaryNorm(levels, cmap.N)
 
-    crs = ccrs.PlateCarree()
-    fig = plt.figure(figsize=(9.7, 10.0), facecolor="white")
-    ax = fig.add_axes([0.025, 0.035, 0.85, 0.865], projection=crs)
+    crs = ccrs.PlateCarree()  # Coordenadas da grelha ECMWF em graus.
+    projection = ccrs.Mercator.GOOGLE
+    left, bottom = projection.transform_point(WEST, SOUTH, crs)
+    right, top = projection.transform_point(EAST, NORTH, crs)
+    ratio = (right - left) / (top - bottom)
+    fig = plt.figure(figsize=(8.65 * ratio / .80, 10.0), facecolor="white")
+    ax = fig.add_axes([0.08, 0.04, 0.80, 0.865], projection=projection)
     ax.set_extent([WEST, EAST, SOUTH, NORTH], crs=crs)
+    ax.set_aspect("equal", adjustable="box")
     ax.set_facecolor("#FFFFFF")
     ax.add_feature(cfeature.LAND.with_scale("10m"), facecolor="#FCFCFC",
                    edgecolor="none", zorder=0)
@@ -169,29 +174,23 @@ def make_map():
                         cmap=cmap, extend="max", antialiased=True,
                         transform=crs, zorder=2)
 
-    # Vetores orientados pela direcao REAL de deslocamento do vento medio.
-    # Normalizacao a comprimento constante: NAO representam intensidade,
-    # apenas direcao. A intensidade das rajadas e dada pelas cores.
-    skip = 13   # aprox. 1 seta por 1,3 graus em cada direcao
-    X, Y = np.meshgrid(x[::skip], y[::skip])
-    U = u[::skip, ::skip]
-    V = v[::skip, ::skip]
-    speed = np.hypot(U, V)
-    unit_u = np.divide(U, speed, out=np.zeros_like(U), where=speed > .3)
-    unit_v = np.divide(V, speed, out=np.zeros_like(V), where=speed > .3)
-    arrows = speed > .3
-    ax.quiver(X[arrows], Y[arrows], unit_u[arrows], unit_v[arrows],
-              color="#172B3D", pivot="middle", width=.0026,
-              headwidth=3.5, headlength=4.2, headaxislength=3.8,
-              scale=18, scale_units="width", angles="uv",
-              transform=crs, zorder=4)
+    # Barbelas meteorológicas do vento a 10 m, com os incrementos em nós do mapa interativo.
+    sample = slice(2, None, 5)
+    X, Y = np.meshgrid(x[sample], y[sample])
+    ax.barbs(X, Y, u[sample, sample] * KNOTS_PER_MS, v[sample, sample] * KNOTS_PER_MS,
+             length=4, linewidth=.55, color="#172B3D", pivot="tip",
+             barb_increments={"half": 5, "full": 10, "flag": 50},
+             transform=crs, zorder=4)
 
     ax.coastlines(resolution="10m", linewidth=.8, color="#141414", zorder=5)
     ax.add_feature(cfeature.BORDERS.with_scale("10m"), linewidth=.6,
                    edgecolor="#252525", zorder=5)
 
-    lon_ticks = np.arange(-16, -5.99, 2)
-    lat_ticks = np.arange(35, 46, 2.5)
+    # Ticks outside the data domain expand Matplotlib's map limits.
+    lon_spacing = 1 if EAST - WEST <= 6 else 2
+    lat_spacing = 1 if NORTH - SOUTH <= 6 else 2.5
+    lon_ticks = np.arange(np.ceil(WEST / lon_spacing), np.floor(EAST / lon_spacing) + 1) * lon_spacing
+    lat_ticks = np.arange(np.ceil(SOUTH / lat_spacing), np.floor(NORTH / lat_spacing) + 1) * lat_spacing
     ax.set_xticks(lon_ticks, crs=crs)
     ax.set_yticks(lat_ticks, crs=crs)
     ax.xaxis.set_major_formatter(LongitudeFormatter(number_format=".1f", degree_symbol="°"))
@@ -199,7 +198,7 @@ def make_map():
     ax.tick_params(axis="both", which="major", labelsize=9, length=2,
                    colors="#222222", top=True, labeltop=True,
                    bottom=True, labelbottom=True,
-                   left=True, labelleft=True, right=True, labelright=True,
+                   left=True, labelleft=True, right=True, labelright=False,
                    pad=3)
     ax.gridlines(crs=crs, xlocs=FixedLocator(lon_ticks),
                  ylocs=FixedLocator(lat_ticks), linewidth=.45,
@@ -213,7 +212,7 @@ def make_map():
                        ticks=levels, spacing="uniform", extendrect=True)
     bar.ax.tick_params(labelsize=9, length=2)
     bar.outline.set_linewidth(.7)
-    cax.set_title("kt", fontsize=10, pad=6)
+    cax.set_title("Rajadas\n(kt)", fontsize=10, pad=6)
 
     cycle, step = data["cycle"], data["step"]
     valid = cycle + timedelta(hours=step)
