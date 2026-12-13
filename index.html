@@ -973,7 +973,7 @@ async function ecmwfLoadCycle(){
   ecmwfImagesReady=true;
   $('ecmwfMessage').hidden=true;
   for(const id of ['ecmwfPrevious','ecmwfNext'])$(id).disabled=false;
-  ecmwfRender(ecmwfAt);
+  await ecmwfRender(ecmwfAt);
  }catch(err){
   ecmwfImagesReady=false;
   $('ecmwfMessage').hidden=false;$('ecmwfMessage').textContent='A aguardar as cartas ECMWF: '+err.message;
@@ -1027,6 +1027,15 @@ panorama.addEventListener('close',()=>{
 });
 function ecmwfInit(){
  if(ecmwfReady)return;ecmwfReady=true;
+ document.addEventListener('keydown',event=>{
+  if(!ecmwfImagesReady||!viewer.getClientRects().length||event.defaultPrevented||event.isComposing||event.altKey||event.metaKey||event.ctrlKey)return;
+  if(event.target.closest('input,textarea,select,[contenteditable="true"]')||document.querySelector('#skewDialog:not([hidden]),#meteoDialog:not([hidden])'))return;
+  const last=ECMWF_STEPS.length-1;
+  const steps={ArrowLeft:-1,ArrowDown:-1,ArrowRight:1,ArrowUp:1,PageDown:-3,PageUp:3,Home:-last,End:last};
+  if(!Object.hasOwn(steps,event.key))return;
+  event.preventDefault();
+  ecmwfRender(Math.max(0,Math.min(last,ecmwfAt+steps[event.key])));
+ });
  $('ecmwfPrevious').onclick=()=>{ecmwfRender(ecmwfAt-1)};
  $('ecmwfNext').onclick=()=>{ecmwfRender(ecmwfAt+1)};
  const images=[$('ecmwfRain'),$('ecmwfGust')];

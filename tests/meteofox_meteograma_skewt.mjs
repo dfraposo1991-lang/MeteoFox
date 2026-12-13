@@ -80,19 +80,11 @@ try{
  await page.waitForFunction(()=>document.getElementById('skewDialog')?.hidden===true,{timeout:3000});
  assert.equal(await page.locator('#skewDialog').isVisible(),false,'Esc fecha o modal mesmo com foco no iframe');
  assert.equal(await page.locator('#meteoDialog').isVisible(),false,'Meteograma permanece independente');
- await page.locator('#ecmwfSlider').fill('0');
  await page.locator('#ecmwfNext').focus();
- await page.keyboard.press('ArrowRight');
- assert.equal(await page.locator('#ecmwfSlider').inputValue(),'1','Setas sem focar diretamente o cursor de Produtos');
- await page.keyboard.press('Home');
- assert.equal(await page.locator('#ecmwfSlider').inputValue(),'0');
- await page.locator('#ecmwfSlider').focus();
- await page.keyboard.press('ArrowRight');
- assert.equal(await page.locator('#ecmwfSlider').inputValue(),'1');
- await page.keyboard.press('End');
- assert.equal(await page.locator('#ecmwfSlider').inputValue(),'15');
- await page.keyboard.press('Home');
- assert.equal(await page.locator('#ecmwfSlider').inputValue(),'0');
+ for(const [key,hours] of [['Home',9],['ArrowRight',12],['End',54],['Home',9]]){
+  await page.keyboard.press(key);
+  await page.waitForFunction(h=>document.querySelector('#ecmwfTimeStep').textContent==='+'+h+' h',hours);
+ }
  await page.locator('[data-tab="overview"]').click();
  assert.ok(calls.some(x=>x>40)&&calls.some(x=>x<34)&&calls.some(x=>x>38&&x<39),'ECMWF requests must use regional coordinates');
 

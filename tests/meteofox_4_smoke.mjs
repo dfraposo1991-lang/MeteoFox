@@ -88,17 +88,19 @@ try{
  const first=await page.locator('#ecmwfRain').getAttribute('src');
  assert.equal(await page.locator('#visSimSlider').count(),0,'SW Europe retirado dos Produtos');
  await page.locator('#ecmwfNext').click();
+ await page.waitForFunction(()=>document.querySelector('#ecmwfTimeStep').textContent==='+12 h');
  const r=await page.locator('#ecmwfRain').getAttribute('src'),w=await page.locator('#ecmwfGust').getAttribute('src');
  assert.equal(first,expectedUrl('chuva','009'));assert.equal(r,expectedUrl('chuva','012'));assert.equal(w,expectedUrl('rajadas','012'));
  assert.equal(await page.locator('#visSimSlider').count(),0);
  // Testar os dezasseis prazos atuais (+9 a +54 h).
+ await page.locator('#ecmwfPrevious').click();
  for(let i=0;i<16;i++){
-  await page.locator('#ecmwfSlider').fill(String(i));
+  if(i)await page.locator('#ecmwfNext').click();
+  await page.waitForFunction(h=>document.querySelector('#ecmwfTimeStep').textContent==='+'+h+' h',9+i*3);
   const step=String(9+i*3).padStart(3,'0');
   assert.equal(await page.locator('#ecmwfRain').getAttribute('src'),expectedUrl('chuva',step));
   assert.equal(await page.locator('#ecmwfGust').getAttribute('src'),expectedUrl('rajadas',step));
  }
- await page.locator('#ecmwfSlider').fill('15');
  assert.equal(await page.locator('#ecmwfRain').getAttribute('src'),expectedUrl('chuva','054'));
  assert.equal(await page.locator('#ecmwfGust').getAttribute('src'),expectedUrl('rajadas','054'));
  // Regressão de cache: a mesma carta de um novo run deve usar URL diferente.
