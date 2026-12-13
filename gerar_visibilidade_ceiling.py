@@ -5,6 +5,8 @@ from pathlib import Path
 from meteofox_domains import AREA_A, AREA_B
 from datetime import datetime,timedelta
 from tempfile import TemporaryDirectory
+from urllib.error import HTTPError, URLError
+from urllib.request import Request, urlopen
 import numpy as np
 from eccodes import codes_grib_new_from_file,codes_get,codes_get_array,codes_release
 from ecmwf.opendata import Client
@@ -47,6 +49,18 @@ def read(path,run,step,param,bounds,h):
             finally: codes_release(g)
     raise ValueError("Missing "+param)
 
+def area_b_index_missing(run, step):
+    stamp = run.strftime("%Y%m%d%H")
+    url = (f"https://data.ecmwf.int/forecasts/{stamp[:8]}/{stamp[8:]}z/ifs/0p1/oper/"
+           f"{stamp}0000-{step}h-oper-fc-sfc.index")
+    try:
+        with urlopen(Request(url, method="HEAD"), timeout=8):
+            return False
+    except HTTPError as exc:
+        return exc.code == 404
+    except (URLError, TimeoutError):
+        return False
+
 def main():
     m=json.loads(Path("dados_meteofox_48h/ultimo_run.json").read_text())
     run=datetime.fromisoformat(m["run"].replace("Z","+00:00"))
@@ -56,6 +70,9 @@ def main():
         indexes={"ceiling":[],"cloud_rgb":[],"temperature":[]}
         with TemporaryDirectory() as tmp:
             for step in range(9,last+1,3):
+                if region=="B" and area_b_index_missing(run, step):
+                    print(f"B +{step}: índice ECMWF 0,1° indisponível (404)", flush=True)
+                    continue
                 fields={}
                 for params in [("2t","2d"),("lcc",),("mcc","hcc")]:
                     path=Path(tmp)/"fields.grib2"
