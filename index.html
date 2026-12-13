@@ -70,6 +70,24 @@ if (location.pathname.endsWith('/') && !location.search && !location.hash) {
 .top .brand .brand-copy h1{margin:0!important;line-height:1.15}
 .top .brand .brand-copy small{margin-top:4px}
 @media(max-width:600px){.top .brand.meteologo-link{gap:10px!important}.top .brand .logo,.top .brand .logo img{width:48px!important;height:48px!important;min-width:48px!important;min-height:48px!important}.top .brand .logo{flex-basis:48px!important}.top .brand .brand-copy small{letter-spacing:.07em;white-space:normal}}
+
+.ecmwf-extra-map{display:grid;place-items:center;background:white;min-height:5rem}
+.ecmwf-extra-map canvas{display:block;width:100%;height:auto;max-height:70vh;object-fit:contain}
+.ecmwf-extra-map [hidden]{display:none}
+.ecmwf-scale{display:flex;justify-content:center;flex-wrap:wrap;gap:3px 8px;padding:4px;font-size:10px}
+.ecmwf-scale span{white-space:nowrap}.ecmwf-scale i{display:inline-block;width:.8em;height:.8em;margin-right:3px}
+#ecmwfTime{display:block;font-size:12px;margin:4px 0}
+#ecmwfPanorama{box-sizing:border-box;width:100vw;height:100dvh;max-width:none;max-height:none;margin:0;padding:clamp(4px,1vw,12px);border:0;background:var(--panel);color:var(--txt)}
+#ecmwfPanorama::backdrop{background:#101820}
+#ecmwfPanorama .ecmwf-native{display:flex;flex-direction:column;height:100%}
+#ecmwfPanorama .ecmwf-controls{margin:0;gap:4px}
+#ecmwfPanorama .ecmwf-fields{flex:1;min-height:0;grid-template:repeat(2,minmax(0,1fr))/repeat(2,minmax(0,1fr));gap:4px}
+#ecmwfPanorama .ecmwf-field{display:flex;flex-direction:column;min-height:0}
+#ecmwfPanorama h4{font-size:clamp(10px,1.3vw,16px);padding:3px 6px}
+#ecmwfPanorama .mf-image-wrap,#ecmwfPanorama .ecmwf-extra-map{flex:1;min-height:0;display:grid;grid-template:minmax(0,1fr)/minmax(0,1fr);place-items:center}
+#ecmwfPanorama .mf-image-times{display:none}
+#ecmwfPanorama img,#ecmwfPanorama canvas{width:100%;height:100%;max-height:none;object-fit:contain;background:white}
+@media(max-width:750px){#ecmwfViewer .ecmwf-fields{grid-template-columns:repeat(2,minmax(0,1fr))}}
 </style>
 <style id="meteofox-v1-brand"> 
 /* MeteoFox professional visual refresh. Overrides only the original palette/layout. */
@@ -257,20 +275,25 @@ if(navigator.userAgentData?.platform==='Android'||/\bAndroid\b/i.test(navigator.
 </section>
 <section id="precipGust" class="section">
  <div class="card">
-  <div class="ecmwf-native" aria-label="Produtos ECMWF: chuva e rajadas">
+  <dialog id="ecmwfPanorama" aria-label="Panorâmica das cartas ECMWF"></dialog>
+  <div class="ecmwf-native" id="ecmwfViewer" aria-label="Cartas ECMWF da Área B">
     <div class="ecmwf-controls">
       <button class="action" id="ecmwfPrevious" type="button">◀ Anterior</button>
       <button class="action" id="ecmwfPlay" type="button">▶ Animar</button>
       <button class="action" id="ecmwfNext" type="button">Seguinte ▶</button>
-      <input id="ecmwfSlider" aria-label="Prazo comum da chuva e rajadas" type="range" min="0" max="15" step="1" value="0">
+      <button class="action" id="ecmwfExpand" type="button" aria-haspopup="dialog">Panorâmica</button>
+      <input id="ecmwfSlider" aria-label="Prazo comum das quatro cartas" type="range" min="0" max="15" step="1" value="0">
     </div>
+    <output id="ecmwfTime"></output>
     <div class="ecmwf-fields">
       <div class="ecmwf-field"><h4>Precipitação acumulada em 3 h · mm</h4><div class="mf-image-wrap"><div class="mf-image-times" aria-label="Run e validade da precipitação"><span id="ecmwfRainRun">run —</span><span id="ecmwfRainValid">válido —</span></div><img id="ecmwfRain" alt="Mapa ECMWF de precipitação em 3 horas" loading="lazy"></div></div>
       <div class="ecmwf-field"><h4>Rajadas máximas · kt</h4><div class="mf-image-wrap"><div class="mf-image-times" aria-label="Run e validade das rajadas"><span id="ecmwfGustRun">run —</span><span id="ecmwfGustValid">válido —</span></div><img id="ecmwfGust" alt="Mapa ECMWF de rajadas" loading="lazy"></div></div>
+      <div class="ecmwf-field ecmwf-extra"><h4>Ceiling · ft AGL</h4><div class="ecmwf-extra-map"><canvas id="ecmwfCeiling" role="img" aria-label="Ceiling · ft AGL, Área B" hidden></canvas><p>A aguardar carta deste run e prazo.</p></div><div class="ecmwf-scale" aria-label="Legenda em ft"><span><i style="background:#92204F"></i>0–200</span> <span><i style="background:#D22D38"></i>200–500</span> <span><i style="background:#E76A2F"></i>500–1000</span> <span><i style="background:#F6B13D"></i>1000–1500</span> <span><i style="background:#E9E44A"></i>1500–3000</span> <span><i style="background:#39AF69"></i>3000–5000</span> <span><i style="background:#D7E7EE"></i>≥5000</span></div></div>
+      <div class="ecmwf-field ecmwf-extra"><h4>Visibilidade · m</h4><div class="ecmwf-extra-map"><canvas id="ecmwfVisibility" role="img" aria-label="Visibilidade · m, Área B" hidden></canvas><p>A aguardar carta deste run e prazo.</p></div><div class="ecmwf-scale" aria-label="Legenda em m"><span><i style="background:#FF0000"></i>0–100</span> <span><i style="background:#FF8000"></i>100–500</span> <span><i style="background:#FFFF00"></i>500–1000</span> <span><i style="background:#00FF00"></i>1000–5000</span> <span><i style="background:#6666F3"></i>5000–10000</span></div></div>
     </div>
     <p id="ecmwfMessage" class="note" aria-live="polite" hidden></p>
   </div>
-  <p class="note">Fonte: ECMWF IFS Open Data (CC BY 4.0) · Área B a 0,1°. A chuva apresentada é acumulada nas últimas 3 horas. A escala de cores indica a intensidade das rajadas em nós. As barbelas representam o vento a 10 m.</p>
+  <p class="note">Fonte: ECMWF IFS Open Data (CC BY 4.0) · Área B. Precipitação, rajadas e ceiling a 0,1°. Visibilidade ECMWF OpenCharts na resolução de origem. A chuva apresentada é acumulada nas últimas 3 horas. A escala de cores indica a intensidade das rajadas em nós. As barbelas representam o vento a 10 m.</p>
  </div>
  <div class="maptools" style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:14px">
   <a class="action" href="./laboratorio.html?embedded=1&v=20261121-thermo-audit11" id="openSkewT" role="button" aria-haspopup="dialog" style="text-decoration:none;display:inline-flex;align-items:center;justify-content:center" title="Ampliar sondagens previstas ECMWF e hodógrafo para Porto, Lisboa e Beja">Skew-T + Hodógrafo</a>
@@ -436,7 +459,7 @@ document.addEventListener('keydown',event=>{if(!dialog.hidden&&event.key==='Esca
 window.addEventListener('message',event=>{if(event.origin===location.origin&&event.source===frame.contentWindow&&event.data?.type==='meteofox-skew-close')closeSkew()});
 })();
 </script>
-<script src="./meteofox_keyboard.js"></script>
+<script src="./meteofox_product_maps.js"></script><script src="./meteofox_keyboard.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script><script src="./meteofox_popup_layout.js?v=20261209-language"></script>
 <script>
@@ -947,6 +970,8 @@ async function ecmwfLoadCycle(){
 }
 let ecmwfAt=0,ecmwfTimer=null,ecmwfReady=false;
 function ecmwfRender(i){
+ if(!ecmwfImagesReady)return;
+ $('ecmwfMessage').hidden=true;
  ecmwfAt=(i+ECMWF_STEPS.length)%ECMWF_STEPS.length;
  const step=String(ECMWF_STEPS[ecmwfAt]).padStart(3,'0');
  // Cada ciclo tem endereços distintos: o navegador nunca reutiliza imagens do run anterior.
@@ -956,6 +981,8 @@ function ecmwfRender(i){
  }
  $('ecmwfSlider').value=String(ecmwfAt);
  
+ productMaps.render(ecmwfCycleUTC,ECMWF_STEPS[ecmwfAt]);
+ $('ecmwfTime').textContent='+'+ECMWF_STEPS[ecmwfAt]+' h · run '+mfDateUTC(ecmwfCycleUTC)+' · válido '+ecmwfValidUTC(ecmwfCycleUTC,ECMWF_STEPS[ecmwfAt]);
  const runText='run ECMWF '+mfDateUTC(ecmwfCycleUTC);
  const validText='válido '+(ecmwfCycleUTC?mfDateUTC(Date.parse(ecmwfCycleUTC)+ECMWF_STEPS[ecmwfAt]*3600000):'—');
  for(const name of ['ecmwfRain','ecmwfGust']){
@@ -964,14 +991,34 @@ function ecmwfRender(i){
  }
 }
 function ecmwfStop(){if(ecmwfTimer){clearInterval(ecmwfTimer);ecmwfTimer=null}$('ecmwfPlay').textContent='▶ Animar'}
+const panorama=$('ecmwfPanorama'),viewer=$('ecmwfViewer'),expand=$('ecmwfExpand');
+expand.onclick=()=>{
+ if(panorama.open){panorama.close();return;}
+ panorama.append(viewer);
+ expand.textContent='Fechar panorâmica';
+ panorama.showModal();
+ expand.focus();
+};
+panorama.addEventListener('close',()=>{
+ panorama.after(viewer);
+ expand.textContent='Panorâmica';
+ expand.focus();
+});
 function ecmwfInit(){
  if(ecmwfReady)return;ecmwfReady=true;
  $('ecmwfPrevious').onclick=()=>{ecmwfStop();ecmwfRender(ecmwfAt-1)};
  $('ecmwfNext').onclick=()=>{ecmwfStop();ecmwfRender(ecmwfAt+1)};
  $('ecmwfSlider').oninput=e=>{ecmwfStop();ecmwfRender(Number(e.target.value))};
  $('ecmwfPlay').onclick=()=>{if(ecmwfTimer){ecmwfStop();return}$('ecmwfPlay').textContent='Ⅱ Pausar';ecmwfTimer=setInterval(()=>ecmwfRender(ecmwfAt+1),1100)};
- const unavailable=()=>{$('ecmwfMessage').hidden=false;$('ecmwfMessage').textContent='Não foi possível carregar as cartas ECMWF.'};
- $('ecmwfRain').onerror=unavailable;$('ecmwfGust').onerror=unavailable;
+ const images=[$('ecmwfRain'),$('ecmwfGust')];
+ function updateImageStatus(){
+  if(!ecmwfImagesReady)return;
+  const failed=images.some(img=>img.complete && img.naturalWidth===0);
+  const message=$('ecmwfMessage');
+  message.hidden=!failed;
+  if(failed)message.textContent='Não foi possível carregar as cartas ECMWF.';
+ }
+ for(const img of images){img.onload=updateImageStatus;img.onerror=updateImageStatus;}
  ecmwfLoadCycle();
 }
 // Tap the left/right half of a product image; scrolling and pinch gestures remain native.

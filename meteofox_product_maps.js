@@ -1,0 +1,79 @@
+// Supplementary Area B charts. Coordinates are geographic, displayed in Web Mercator.
+const productMaps = (() => {
+ const west=-10, east=-6, south=36.9, north=42.2;
+ const merc=lat=>Math.log(Math.tan(Math.PI/4+lat*Math.PI/360));
+ const width=400, height=Math.round(width*(merc(north)-merc(south))/((east-west)*Math.PI/180));
+ const px=lon=>(lon-west)*width/(east-west);
+ const py=lat=>(merc(north)-merc(lat))*height/(merc(north)-merc(south));
+ // Natural Earth 1:10m coast and international boundary, clipped to Area B.
+ const outlines=[[[-7.27,38.618],[-7.293,38.656],[-7.27,38.738],[-7.151,38.819],[-7.105,38.827]],[[-8.191,42.062],[-8.222,42.154]],[[-7.105,38.827],[-7.056,38.855],[-7.066,38.905],[-6.973,39.014],[-7.0,39.085],[-7.065,39.115]],[[-7.065,39.115],[-7.157,39.105],[-7.168,39.171],[-7.258,39.211],[-7.251,39.271],[-7.327,39.341],[-7.314,39.457],[-7.399,39.494],[-7.516,39.594],[-7.557,39.68],[-7.021,39.694],[-7.0,39.803],[-6.928,39.862],[-6.925,39.918],[-6.88,40.009],[-6.956,40.103],[-7.016,40.119],[-7.043,40.181],[-7.016,40.226],[-6.878,40.265],[-6.794,40.356],[-6.857,40.442],[-6.813,40.515],[-6.85,40.582],[-6.814,40.647],[-6.839,40.758],[-6.837,40.84],[-6.816,40.857],[-6.942,41.016],[-6.907,41.056],[-6.804,41.064],[-6.755,41.159],[-6.647,41.268],[-6.496,41.295],[-6.379,41.397],[-6.321,41.411],[-6.28,41.497],[-6.206,41.57],[-6.272,41.628],[-6.366,41.664],[-6.461,41.677],[-6.542,41.659],[-6.577,41.74],[-6.524,41.867],[-6.576,41.883],[-6.572,41.943],[-6.609,41.962],[-6.623,41.941],[-6.728,41.931],[-6.825,41.984],[-6.855,41.943],[-6.992,41.966],[-7.051,41.942],[-7.145,41.987],[-7.2,41.964],[-7.198,41.902],[-7.219,41.879],[-7.392,41.842],[-7.443,41.806],[-7.469,41.853],[-7.516,41.865],[-7.547,41.832],[-7.606,41.826],[-7.623,41.842],[-7.607,41.873],[-7.722,41.899],[-7.897,41.858],[-7.906,41.914],[-7.945,41.867],[-7.994,41.864],[-8.049,41.816],[-8.18,41.811],[-8.177,41.85],[-8.22,41.868],[-8.23,41.905],[-8.095,42.041],[-8.138,42.073],[-8.204,42.07],[-8.222,42.154],[-8.347,42.102],[-8.627,42.051],[-8.671,42.0],[-8.751,41.969]],[[-7.414,37.193],[-7.469,37.476],[-7.529,37.557],[-7.514,37.601],[-7.472,37.637],[-7.444,37.73],[-7.307,37.851],[-7.273,37.977],[-7.16,37.997],[-7.123,38.04],[-7.024,38.023],[-6.948,38.197],[-7.104,38.174],[-7.167,38.272],[-7.359,38.446],[-7.27,38.618]],[[-6.315,36.9],[-6.223,36.902],[-6.195,36.932],[-6.345,36.9]],[[-6.447,36.9],[-6.5,36.96],[-6.893,37.167],[-6.918,37.215],[-6.853,37.295],[-6.931,37.234],[-6.963,37.234],[-6.928,37.172],[-7.101,37.224],[-7.127,37.215],[-7.086,37.206],[-7.414,37.193],[-7.408,37.165],[-7.49,37.179],[-7.82,36.999],[-7.991,37.014],[-7.977,36.987],[-8.035,37.038],[-8.179,37.088],[-8.439,37.083],[-8.58,37.124],[-8.879,37.047],[-8.946,37.008],[-8.998,37.021],[-8.914,37.17],[-8.923,37.2],[-8.881,37.232],[-8.867,37.277],[-8.883,37.31],[-8.816,37.418],[-8.795,37.535],[-8.827,37.601],[-8.799,37.698],[-8.758,37.707],[-8.752,37.731],[-8.809,37.723],[-8.805,37.902],[-8.895,37.953],[-8.816,38.062],[-8.774,38.187],[-8.795,38.359],[-8.878,38.449],[-8.943,38.481],[-8.905,38.486],[-8.799,38.426],[-8.607,38.419],[-8.736,38.452],[-8.753,38.488],[-8.737,38.522],[-8.773,38.565],[-8.813,38.529],[-8.78,38.505],[-8.788,38.481],[-8.906,38.512],[-8.955,38.505],[-8.992,38.459],[-9.049,38.441],[-9.231,38.419],[-9.19,38.473],[-9.184,38.552],[-9.253,38.665],[-9.145,38.681],[-9.108,38.659],[-9.114,38.679],[-9.052,38.694],[-8.943,38.776],[-8.963,38.851],[-8.986,38.849],[-9.012,38.913],[-8.943,39.015],[-8.827,39.049],[-8.765,39.098],[-8.836,39.057],[-8.936,39.041],[-9.1,38.83],[-9.113,38.714],[-9.285,38.699],[-9.322,38.67],[-9.405,38.704],[-9.472,38.702],[-9.492,38.708],[-9.497,38.81],[-9.423,38.931],[-9.437,39.029],[-9.351,39.197],[-9.354,39.316],[-9.409,39.375],[-9.353,39.368],[-9.261,39.418],[-9.218,39.406],[-9.23,39.441],[-9.09,39.579],[-9.072,39.68],[-8.868,40.125],[-8.853,40.139],[-8.785,40.119],[-8.896,40.165],[-8.908,40.201],[-8.865,40.275],[-8.753,40.641],[-8.745,40.619],[-8.71,40.653],[-8.69,40.647],[-8.696,40.674],[-8.662,40.67],[-8.642,40.694],[-8.664,40.724],[-8.573,40.756],[-8.668,40.747],[-8.684,40.783],[-8.646,40.824],[-8.655,40.845],[-8.751,40.653],[-8.655,40.994],[-8.666,41.133],[-8.648,41.153],[-8.686,41.159],[-8.737,41.25],[-8.829,41.648],[-8.827,41.683],[-8.696,41.722],[-8.83,41.695],[-8.88,41.737],[-8.875,41.85],[-8.763,41.932],[-8.751,41.969],[-8.795,41.926],[-8.881,41.893],[-8.895,42.119],[-8.827,42.131],[-8.847,42.161],[-8.8,42.2]],[[-7.956,36.981],[-7.904,36.966],[-7.853,36.987],[-7.86,37.0],[-7.904,36.975],[-7.956,36.981]],[[-9.041,38.868],[-9.061,38.852],[-9.08,38.82],[-9.041,38.849],[-9.041,38.868]]];
+ const ceilingLimits=[0,200,500,1000,1500,3000,5000];
+ const ceilingColors=['#92204F','#D22D38','#E76A2F','#F6B13D','#E9E44A','#39AF69','#D7E7EE'];
+ const cache=new Map();
+ let generation=0;
+ function cached(key,load){
+  if(!cache.has(key))cache.set(key,load().catch(error=>{cache.delete(key);throw error}));
+  return cache.get(key);
+ }
+ async function json(url){
+  const response=await fetch(url,{cache:'no-store'});
+  if(!response.ok)throw Error('Indisponível');
+  return response.json();
+ }
+ function checkCycle(index,run,step){
+  if(Date.parse(index.run_utc)!==Date.parse(run))throw Error('Outro ciclo');
+  const valid=Date.parse(run)+step*3600000;
+  const frame=index.frames.find(f=>f.step===step && Date.parse(f.valid_utc)===valid);
+  if(!frame)throw Error('Prazo indisponível');
+  return frame;
+ }
+ async function drawCeiling(ctx,run,step){
+  const index=await cached('ceiling/'+run,()=>json('./forecast_B_ceiling_index.json'));
+  const meta=checkCycle(index,run,step);
+  if(meta.file!=='forecast_B_ceiling_'+String(step).padStart(3,'0')+'.json')throw Error('Ficheiro inválido');
+  const payload=await json('./'+meta.file+'?run='+encodeURIComponent(run));
+  const f=payload.frame;
+  if(Date.parse(payload.run_utc)!==Date.parse(run)||f.step!==step||Date.parse(f.valid_utc)!==Date.parse(meta.valid_utc)||f.resolution!==.1)throw Error('Grelha incompatível');
+  f.ceiling.forEach((row,j)=>row.forEach((value,i)=>{
+   if(!Number.isFinite(value)||value<0)return;
+   ctx.fillStyle=ceilingColors[ceilingLimits.findLastIndex(limit=>value>=limit)];
+   const left=Math.round(px(f.x[i]-.05)), top=Math.round(py(f.y[j]+.05));
+   ctx.fillRect(left,top,Math.round(px(f.x[i]+.05))-left,Math.round(py(f.y[j]-.05))-top);
+  }));
+ }
+ async function drawVisibility(ctx,run,step){
+  const root='./data/visibility_ecmwf_europe/';
+  const index=await cached('visibility/'+run,()=>json(root+'manifest.json'));
+  const frame=checkCycle(index,run,step);
+  if(index.product!=='medium-visibility'||index.projection!=='EPSG:3857'||JSON.stringify(index.bounds)!=='[[25,-40],[50,0]]'||!/^\d{12}-v2$/.test(index.directory)||frame.file!=='VIS_'+String(step).padStart(3,'0')+'.png')throw Error('Carta incompatível');
+  const image=new Image();
+  image.src=root+index.directory+'/'+frame.file+'?v='+encodeURIComponent(frame.sha256);
+  await image.decode();
+  const x=lon=>(lon+40)*image.width/40;
+  const y=lat=>(merc(50)-merc(lat))*image.height/(merc(50)-merc(25));
+  ctx.imageSmoothingEnabled=false;
+  ctx.drawImage(image,x(west),y(north),x(east)-x(west),y(south)-y(north),0,0,width,height);
+ }
+ async function renderOne(id,draw,run,step,token){
+  const canvas=document.getElementById(id),status=canvas.nextElementSibling;
+  canvas.hidden=true;status.hidden=false;status.textContent='A carregar…';
+  try{
+   const chart=await cached(id+'/'+run+'/'+step,async()=>{
+    const buffer=document.createElement('canvas');buffer.width=width;buffer.height=height;
+    const ctx=buffer.getContext('2d');ctx.fillStyle='#fafafa';ctx.fillRect(0,0,width,height);
+    await draw(ctx,run,step);
+    ctx.strokeStyle='#384655';ctx.lineWidth=1.2;ctx.beginPath();
+    for(const line of outlines)line.forEach(([lon,lat],i)=>{if(i)ctx.lineTo(px(lon),py(lat));else ctx.moveTo(px(lon),py(lat))});
+    ctx.stroke();return buffer;
+   });
+   if(token!==generation)return;
+   canvas.width=width;canvas.height=height;canvas.getContext('2d').drawImage(chart,0,0);
+   canvas.hidden=false;status.hidden=true;
+  }catch{if(token===generation)status.textContent='A aguardar carta deste run e prazo.'}
+ }
+ return {render(run,step){
+  const token=++generation;
+  renderOne('ecmwfCeiling',drawCeiling,run,step,token);
+  renderOne('ecmwfVisibility',drawVisibility,run,step,token);
+ }};
+})();
