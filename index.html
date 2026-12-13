@@ -918,7 +918,7 @@ function ecmwfValidUTC(cycle,step){
  const valid=new Date(Date.parse(cycle)+step*3600000);
  return new Intl.DateTimeFormat(document.documentElement.lang,{timeZone:'UTC',weekday:'long',day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}).format(valid)+' UTC';
 }
-let ecmwfCardsPath=null;
+let ecmwfCardsPath=null,ecmwfCardHashes={};
 async function ecmwfLoadCycle(){
  try{
   const resp=await fetch('./produtos_area_b/manifest.json?v='+Date.now(),{cache:'no-store'});
@@ -932,6 +932,7 @@ async function ecmwfLoadCycle(){
   const actual=Object.keys(manifest.images||{}).sort();
   const expected=['chuva','rajadas'].flatMap(product=>ECMWF_STEPS.map(step=>product+'_'+String(step).padStart(3,'0')+'.png'));
   if(JSON.stringify(actual)!==JSON.stringify(expected))throw Error('As cartas +9 a +54 h ainda não foram publicadas');
+  ecmwfCardHashes=manifest.images;
   ecmwfImagesReady=true;
   $('ecmwfMessage').hidden=true;
   for(const id of ['ecmwfSlider','ecmwfPlay','ecmwfPrevious','ecmwfNext'])$(id).disabled=false;
@@ -949,9 +950,10 @@ function ecmwfRender(i){
  ecmwfAt=(i+ECMWF_STEPS.length)%ECMWF_STEPS.length;
  const step=String(ECMWF_STEPS[ecmwfAt]).padStart(3,'0');
  // Cada ciclo tem endereços distintos: o navegador nunca reutiliza imagens do run anterior.
- const runVersion=ecmwfCycleUTC?'?run='+encodeURIComponent(ecmwfCycleUTC):'';
- $('ecmwfRain').src=ecmwfCardsPath+'chuva_'+step+'.png'+runVersion;
- $('ecmwfGust').src=ecmwfCardsPath+'rajadas_'+step+'.png'+runVersion;
+ for(const [id,product] of [['ecmwfRain','chuva'],['ecmwfGust','rajadas']]){
+  const file=product+'_'+step+'.png';
+  $(id).src=ecmwfCardsPath+file+'?v='+encodeURIComponent(ecmwfCardHashes[file]);
+ }
  $('ecmwfSlider').value=String(ecmwfAt);
  
  const runText='run ECMWF '+mfDateUTC(ecmwfCycleUTC);

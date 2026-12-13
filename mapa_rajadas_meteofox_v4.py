@@ -156,8 +156,8 @@ def make_map():
     norm = BoundaryNorm(levels, cmap.N)
 
     crs = ccrs.PlateCarree()
-    fig = plt.figure(figsize=(9.7, 10.0), facecolor="white")
-    ax = fig.add_axes([0.025, 0.035, 0.85, 0.865], projection=crs)
+    fig = plt.figure(figsize=(8.65 * (EAST - WEST) / (NORTH - SOUTH) + 1.65, 10.0), facecolor="white")
+    ax = fig.add_axes([0.08, 0.04, 0.80, 0.865], projection=crs)
     ax.set_extent([WEST, EAST, SOUTH, NORTH], crs=crs)
     ax.set_facecolor("#FFFFFF")
     ax.add_feature(cfeature.LAND.with_scale("10m"), facecolor="#FCFCFC",
@@ -190,8 +190,11 @@ def make_map():
     ax.add_feature(cfeature.BORDERS.with_scale("10m"), linewidth=.6,
                    edgecolor="#252525", zorder=5)
 
-    lon_ticks = np.arange(-16, -5.99, 2)
-    lat_ticks = np.arange(35, 46, 2.5)
+    # Ticks outside the data domain expand Matplotlib's map limits.
+    lon_spacing = 1 if EAST - WEST <= 6 else 2
+    lat_spacing = 1 if NORTH - SOUTH <= 6 else 2.5
+    lon_ticks = np.arange(np.ceil(WEST / lon_spacing), np.floor(EAST / lon_spacing) + 1) * lon_spacing
+    lat_ticks = np.arange(np.ceil(SOUTH / lat_spacing), np.floor(NORTH / lat_spacing) + 1) * lat_spacing
     ax.set_xticks(lon_ticks, crs=crs)
     ax.set_yticks(lat_ticks, crs=crs)
     ax.xaxis.set_major_formatter(LongitudeFormatter(number_format=".1f", degree_symbol="°"))
@@ -199,7 +202,7 @@ def make_map():
     ax.tick_params(axis="both", which="major", labelsize=9, length=2,
                    colors="#222222", top=True, labeltop=True,
                    bottom=True, labelbottom=True,
-                   left=True, labelleft=True, right=True, labelright=True,
+                   left=True, labelleft=True, right=True, labelright=False,
                    pad=3)
     ax.gridlines(crs=crs, xlocs=FixedLocator(lon_ticks),
                  ylocs=FixedLocator(lat_ticks), linewidth=.45,

@@ -187,7 +187,7 @@ def render_area_b_cards(out, run, frames, run_folder, rain_module, wind_module):
             raise RuntimeError("Pacote de cartas Área B incompleto")
         root.mkdir(exist_ok=True)
         shutil.copytree(cards, root / directory, dirs_exist_ok=True)
-        manifest = dict(cycle_utc=run.isoformat(), resolution=.1, area="B", directory=directory, images=images)
+        manifest = dict(cycle_utc=run.isoformat(), resolution=.1, area="B", bounds=list(AREA_B), directory=directory, images=images)
         (root / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
 
 
