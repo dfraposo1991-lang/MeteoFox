@@ -1137,7 +1137,9 @@ function obsMetarParsed(item){
   const layer=t.match(/^(BKN|OVC|VV)(\d{3}|\/\/\/)/);
   if(layer){
    if(layer[2]!=='///'){ceiling=Math.min(ceiling,Number(layer[2])*100);hasCeiling=true;}
-   else return {raw,complete:false,visibility,ceiling:null,reason:'Teto indeterminado (VV/// ou nuvens sem altura)'};
+   else return {raw,complete:false,visibility,ceiling:null,
+    manualUnknownVerticalVisibility:t.replace(/=$/,'')==='VV///'&&!tokens.slice(0,i).includes('AUTO'),
+    reason:'Teto indeterminado (VV/// ou nuvens sem altura)'};
   }
   if(/^(?:\+|-|VC)?(?:TS|SH|FZ|FG|GR|GS|SQ|FC|DS|SS|RA|SN|PL)/.test(t)&&
      !/^(?:\d{6}Z|\d{4}KT)$/.test(t))significant=true;
@@ -1160,6 +1162,10 @@ function currentObservation(d,id){
 }
 function obsClasses(item){
  const p=obsMetarParsed(item);
+ if(p?.manualUnknownVerticalVisibility){
+  const [code,color]=MILITARY_SCALE[MILITARY_SCALE.length-1];
+  return {code,color,flight:'LIFR',parsed:p};
+ }
  if(!p||!p.complete)return {color:'#89939e',code:'—',flight:'Indisponível',parsed:p};
  const v=p.visibility,c=p.ceiling;
  const band=MILITARY_SCALE.find(([name,color,vis,base])=>v>=vis&&c>=base)||MILITARY_SCALE[MILITARY_SCALE.length-1];
