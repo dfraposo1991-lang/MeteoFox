@@ -33,12 +33,39 @@ const productMaps = (() => {
   const payload=await json('./'+meta.file+'?run='+encodeURIComponent(run));
   const f=payload.frame;
   if(Date.parse(payload.run_utc)!==Date.parse(run)||f.step!==step||Date.parse(f.valid_utc)!==Date.parse(meta.valid_utc)||f.resolution!==.1)throw Error('Grelha incompatível');
-  f.ceiling.forEach((row,j)=>row.forEach((value,i)=>{
-   if(!Number.isFinite(value)||value<0)return;
-   ctx.fillStyle=ceilingColors[ceilingLimits.findLastIndex(limit=>value>=limit)];
-   const left=Math.round(px(f.x[i]-.05)), top=Math.round(py(f.y[j]+.05));
-   ctx.fillRect(left,top,Math.round(px(f.x[i]+.05))-left,Math.round(py(f.y[j]-.05))-top);
-  }));
+  // Sample the numeric heights and cloud coverage before choosing a colour band.
+  const pixels=ctx.getImageData(0,0,width,height);
+  const palette=ceilingColors.map(color=>parseInt(color.slice(1),16));
+  const dx=f.x[1]-f.x[0],dy=f.y[1]-f.y[0];
+  const cols=Array.from({length:width},(_,col)=>{
+   const lon=west+(col+.5)*(east-west)/width;
+   const pos=Math.max(0,Math.min(f.x.length-1,(lon-f.x[0])/dx));
+   const i=Math.min(Math.floor(pos),f.x.length-2);
+   return {i,s:pos-i};
+  });
+  const northY=merc(north),extent=northY-merc(south);
+  for(let row=0;row<height;row++){
+   const lat=Math.atan(Math.sinh(northY-(row+.5)*extent/height))*180/Math.PI;
+   const pos=Math.max(0,Math.min(f.y.length-1,(lat-f.y[0])/dy));
+   const j=Math.min(Math.floor(pos),f.y.length-2),t=pos-j;
+   const lower=f.ceiling[j],upper=f.ceiling[j+1];
+   for(let col=0;col<width;col++){
+    const {i,s}=cols[col];
+    const heights=[lower[i],lower[i+1],upper[i],upper[i+1]];
+    const weights=[(1-s)*(1-t),s*(1-t),(1-s)*t,s*t];
+    let coverage=0,sum=0;
+    for(let n=0;n<4;n++)if(Number.isFinite(heights[n])){
+     coverage+=weights[n];sum+=weights[n]*heights[n];
+    }
+    if(coverage<.5)continue;
+    const value=sum/coverage;
+    if(value<ceilingLimits[0])continue;
+    const rgb=palette[ceilingLimits.findLastIndex(limit=>value>=limit)];
+    const k=4*(row*width+col);
+    pixels.data[k]=rgb>>16;pixels.data[k+1]=(rgb>>8)&255;pixels.data[k+2]=rgb&255;
+   }
+  }
+  ctx.putImageData(pixels,0,0);
  }
  async function drawVisibility(ctx,run,step){
   const root='./data/visibility_ecmwf_europe/';
