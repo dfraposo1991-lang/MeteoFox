@@ -246,7 +246,12 @@ if(navigator.userAgentData?.platform==='Android'||/\bAndroid\b/i.test(navigator.
  document.documentElement.classList.add('mf-android');
 }
 </script>
-</head>
+<style>
+.aviation-codes{display:flex;flex-wrap:wrap;gap:6px;margin:5px 0}
+.aviation-code{font:bold 12px/1.3 system-ui;color:#183c54;background:#edf3f7;border:1px solid #d5dee6;border-left:6px solid;padding:4px 7px;border-radius:6px}
+.metar-table [data-aviation-scale] :is(th,td){text-align:center;padding:3px 6px}
+.metar-table [data-aviation-scale] td:nth-child(2){font-weight:bold;width:4em}
+</style></head>
 <body>
 <div class="wrap">
 <header class="top">
@@ -338,21 +343,8 @@ if(navigator.userAgentData?.platform==='Android'||/\bAndroid\b/i.test(navigator.
     <p class="obs-notice"><a href="./mapa.html?v=relevo-dinamico" style="color:#07518b;font-weight:700">⛶ Abrir mapa meteorológico em grande</a> · As imagens Meteosat animadas estão disponíveis apenas no mapa em grande, para manter esta página leve.</p>
    <details class="aviation-parameters"><summary class="action" style="width:max-content;cursor:pointer;margin-top:10px">Show Parameters</summary>
    <div class="metar-table-grid">
-<section class="metar-table"><h3>MILITARY COLOUR CODE</h3><table><thead><tr><th>Código</th><th>Visibilidade</th><th>Teto</th></tr></thead><tbody>
-<tr><td><span class="metar-chip" style="background:#2563eb;color:white">BLU</span></td><td>≥ 8000 m</td><td>≥ 2500 ft</td></tr>
-<tr><td><span class="metar-chip" style="background:#f8fafc;color:#192735">WHT</span></td><td>5000–&lt;8000 m</td><td>1500–&lt;2500 ft</td></tr>
-<tr><td><span class="metar-chip" style="background:#16a34a;color:white">GRN</span></td><td>3700–&lt;5000 m</td><td>700–&lt;1500 ft</td></tr>
-<tr><td><span class="metar-chip" style="background:#facc15;color:#192735">YLO1</span></td><td>2500–&lt;3700 m</td><td>500–&lt;700 ft</td></tr>
-<tr><td><span class="metar-chip" style="background:#eab308;color:#192735">YLO2</span></td><td>1600–&lt;2500 m</td><td>300–&lt;500 ft</td></tr>
-<tr><td><span class="metar-chip" style="background:#f59e0b;color:#192735">AMB</span></td><td>800–&lt;1600 m</td><td>200–&lt;300 ft</td></tr>
-<tr><td><span class="metar-chip" style="background:#dc2626;color:white">RED</span></td><td>&lt; 800 m</td><td>&lt; 200 ft</td></tr>
-</tbody></table></section>
-<section class="metar-table"><h3>FLIGHT CATEGORY</h3><table><thead><tr><th>Código</th><th>Visibilidade</th><th>Teto</th></tr></thead><tbody>
-<tr><td><span class="metar-chip" style="background:#16a34a;color:white">VFR</span></td><td>&gt; 8 000 m</td><td>&gt; 3000 ft</td></tr>
-<tr><td><span class="metar-chip" style="background:#2563eb;color:white">MVFR</span></td><td>5 000–8 000 m</td><td>1000–3000 ft</td></tr>
-<tr><td><span class="metar-chip" style="background:#dc2626;color:white">IFR</span></td><td>1 500–&lt;5 000 m</td><td>500–&lt;1000 ft</td></tr>
-<tr><td><span class="metar-chip" style="background:#9333ea;color:white">LIFR</span></td><td>&lt;1 500 m</td><td>&lt;500 ft</td></tr>
-</tbody></table></section></div></details>
+<section class="metar-table"><h3>MILITARY COLOUR CODE</h3><table data-aviation-scale="military"><thead><tr><th>Vis (m)</th><th>Cor</th><th>Clg (ft)</th></tr></thead></table></section>
+<section class="metar-table"><h3>FLIGHT CATEGORY</h3><table data-aviation-scale="flight"><thead><tr><th>Vis (SM)</th><th>Cor</th><th>Clg (ft)</th></tr></thead></table></section></div></details>
  </div>
  <div class="card aviation-panel">
   <div class="aviation-toolbar">
@@ -410,7 +402,7 @@ if(navigator.userAgentData?.platform==='Android'||/\bAndroid\b/i.test(navigator.
 body.skew-dialog-open{overflow:hidden}
 @media(max-width:620px){.skew-modal-head h2{font-size:14px}.skew-modal{height:98dvh}}
 </style>
-<script src="./meteofox_fir.js?v=1"></script><script src="./meteofox_aviation_snapshot.js?v=20261208"></script>
+<script src="./meteofox_fir.js?v=1"></script><script src="./meteofox_aviation_codes.js"></script><script src="./meteofox_aviation_snapshot.js?v=20261208"></script>
 <script>
 async function nativeOverview(lat,lon,continental,ru){
  const get=async file=>{const r=await fetch('./'+file,{cache:'no-store'});if(!r.ok)throw Error(file);return r.json()};
@@ -740,7 +732,7 @@ function aviationRenderWorld(){
  const results=codes.map(id=>{
   const m=worldAviation.metar?.[id],sp=currentSpeci(m,worldAviation.speci?.[id]),t=worldAviation.taf?.[id];
   const isAmd=/\bAMD\b/i.test(t?.raw||'');
-  return `<article class="aviation-card" data-icao="${id}"><div class="aviation-card-head"><div><h3>${id} · Consulta mundial</h3><small>Última recolha: ${safe(aviationDateUTC(worldAviation.checked_utc))} · A cobertura depende da NOAA</small></div></div>
+  return `<article class="aviation-card" data-icao="${id}"><div class="aviation-card-head"><div><h3>${id} · Consulta mundial</h3>${aviationCodeBadges(obsClasses(sp||m))}<small>Última recolha: ${safe(aviationDateUTC(worldAviation.checked_utc))} · A cobertura depende da NOAA</small></div></div>
   <div class="aviation-bulletins">
   ${aviationReport('METAR',m,origin)}
   ${sp?.raw?.trim()?aviationReport('SPECI',sp,origin):''}
@@ -782,7 +774,7 @@ function aviationRender(){
  $('airportReports').innerHTML=airports.map(a=>{
    const m=d.metar?.[a.id],sp=currentSpeci(m,d.speci?.[a.id]),t=d.taf?.[a.id];
    const isAmd=/\bAMD\b/i.test(t?.raw||'');
-   return `<article class="aviation-card" data-icao="${a.id}"><div class="aviation-card-head"><div><h3>${safe(a.id)} · ${safe(a.name)}</h3><small>${a.region==='continental'?'Portugal continental':a.region==='madeira'?'Madeira':'Açores'}</small></div></div>
+   return `<article class="aviation-card" data-icao="${a.id}"><div class="aviation-card-head"><div><h3>${safe(a.id)} · ${safe(a.name)}</h3>${aviationCodeBadges(obsClasses(sp||m))}<small>${a.region==='continental'?'Portugal continental':a.region==='madeira'?'Madeira':'Açores'}</small></div></div>
     <div class="aviation-bulletins">
     ${aviationReport('METAR',m,d.metar_source||'OGIMET')}
     ${sp?.raw?.trim()?aviationReport('SPECI',sp,d.speci_source||'OGIMET'):''}
@@ -1238,7 +1230,6 @@ function obsMetarParsed(item){
  return {raw,complete,visibility,ceiling:hasCeiling?ceiling:Infinity,significant,
   reason:complete?'':'Visibilidade ou informação de nebulosidade ausente/não reconhecida'};
 }
-const MILITARY_SCALE=[["BLU","#2563eb",8000,2500],["WHT","#f8fafc",5000,1500],["GRN","#16a34a",3700,700],["YLO1","#facc15",2500,500],["YLO2","#eab308",1600,300],["AMB","#f59e0b",800,200],["RED","#dc2626",0,0]];
 // SPECI only supersedes a METAR when its full UTC timestamp is strictly newer.
 function currentSpeci(m,s){
  if(!s?.raw?.trim()||!m?.raw?.trim())return null;
@@ -1272,8 +1263,7 @@ function obsAviationPopup(a,d){
   '</strong></p><pre>'+safe(name.startsWith('TAF')?formatTAF(v.raw):v.raw)+'</pre></section>':'';
  const p=cat.parsed;
  return '<div class="obs-popup"><h4>'+safe(id)+' · '+safe(a.name)+'</h4>'+
-  '<span class="cat" style="border-left:5px solid '+cat.color+'">Cor: '+safe(cat.code)+'</span>'+
-  '<span class="cat">Voo: '+safe(cat.flight)+'</span>'+
+  aviationCodeBadges(cat)+
   '<p>'+safe((sp||m)?.raw?((sp?'SPECI · ':'METAR · ')+obsFreshness(sp||m)):'Sem METAR disponível')+'</p>'+mfMetarAge(sp||m)+
   (p?.complete?'<p>Visibilidade: '+(p.visibility>=10000?'≥ 10 km':p.visibility.toFixed(0)+' m')+
   ' · Teto: '+(Number.isFinite(p.ceiling)?p.ceiling+' ft':'sem teto limitativo reportado')+'</p>':'<p>Classificação indisponível por dados insuficientes</p>')+

@@ -7,7 +7,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from meteofox_domains import AREA_A, AREA_B, AREA_C
 REQUIRED = (
-    "meteofox_product_maps.js", "index.html", "mapa.html", "space-weather.html", "laboratorio.html",
+    "meteofox_aviation_codes.js", "meteofox_product_maps.js", "index.html", "mapa.html", "space-weather.html", "laboratorio.html",
     "meteofox-logo.png", "MeteoFox_icon_v1_solid.svg",
     "meteofox-favicon-32.png", "meteofox_satelite.js",
     "meteofox_language.js", "meteofox_language.css",

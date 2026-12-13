@@ -295,6 +295,11 @@ body.mf-map-menus-hidden :is(.map-header,#toggleMapControls,#mapControlsPanel,#f
 @media (max-width:850px), (pointer:coarse) and (hover:none){
  body:has(.map-header .mf-language-switch) :is(#fcBody,#mapControlsPanel,#mapBasePanel,.map-legends-panel){top:calc(94px + env(safe-area-inset-top,0px))!important}
 }
+</style><style>
+.aviation-codes{display:flex;flex-wrap:wrap;gap:6px;margin:5px 0}
+.aviation-code{font:bold 12px/1.3 system-ui;color:#183c54;background:#edf3f7;border:1px solid #d5dee6;border-left:6px solid;padding:4px 7px;border-radius:6px}
+.metar-table [data-aviation-scale] :is(th,td){text-align:center;padding:3px 6px}
+.metar-table [data-aviation-scale] td:nth-child(2){font-weight:bold;width:4em}
 </style></head><body>
 <header class="map-header"><a class="map-brand" href="./index.html" title="Voltar à página principal do MeteoFox"><span class="map-brand-icon"><img class="map-brand-logo" src="./MeteoFox_icon_v1_solid.svg" onerror="this.onerror=null;this.src='./meteofox-logo.png'" width="44" height="44" alt=""></span><strong>MeteoFox</strong><span>Mapa meteorológico</span></a><nav class="header-buttons" aria-label="Regiões e ferramentas do mapa">
 <button id="mainland" type="button">Continente</button><button id="islands" type="button">Açores</button><button id="madeira" type="button">Madeira</button><button id="showLegends" type="button" aria-expanded="false" aria-controls="mapLegends">Legendas</button>
@@ -321,24 +326,11 @@ body.mf-map-menus-hidden :is(.map-header,#toggleMapControls,#mapControlsPanel,#f
 <aside id="mapLegends" class="map-legends-panel" hidden aria-label="Tabelas de cores METAR e categorias de voo">
 <div class="map-legends-head"><strong>Legendas meteorológicas</strong><button id="closeLegends" type="button" aria-label="Fechar legendas">✕</button></div>
 <div class="metar-table-grid">
-<section class="metar-table"><h3>MILITARY COLOUR CODE</h3><table><thead><tr><th>Código</th><th>Visibilidade</th><th>Teto</th></tr></thead><tbody>
-<tr><td><span class="metar-chip" style="background:#2563eb;color:white">BLU</span></td><td>≥ 8000 m</td><td>≥ 2500 ft</td></tr>
-<tr><td><span class="metar-chip" style="background:#f8fafc;color:#192735">WHT</span></td><td>5000–&lt;8000 m</td><td>1500–&lt;2500 ft</td></tr>
-<tr><td><span class="metar-chip" style="background:#16a34a;color:white">GRN</span></td><td>3700–&lt;5000 m</td><td>700–&lt;1500 ft</td></tr>
-<tr><td><span class="metar-chip" style="background:#facc15;color:#192735">YLO1</span></td><td>2500–&lt;3700 m</td><td>500–&lt;700 ft</td></tr>
-<tr><td><span class="metar-chip" style="background:#eab308;color:#192735">YLO2</span></td><td>1600–&lt;2500 m</td><td>300–&lt;500 ft</td></tr>
-<tr><td><span class="metar-chip" style="background:#f59e0b;color:#192735">AMB</span></td><td>800–&lt;1600 m</td><td>200–&lt;300 ft</td></tr>
-<tr><td><span class="metar-chip" style="background:#dc2626;color:white">RED</span></td><td>&lt; 800 m</td><td>&lt; 200 ft</td></tr>
-</tbody></table></section>
-<section class="metar-table"><h3>FLIGHT CATEGORY</h3><table><thead><tr><th>Código</th><th>Visibilidade</th><th>Teto</th></tr></thead><tbody>
-<tr><td><span class="metar-chip" style="background:#16a34a;color:white">VFR</span></td><td>&gt; 8 000 m</td><td>&gt; 3000 ft</td></tr>
-<tr><td><span class="metar-chip" style="background:#2563eb;color:white">MVFR</span></td><td>5 000–8 000 m</td><td>1000–3000 ft</td></tr>
-<tr><td><span class="metar-chip" style="background:#dc2626;color:white">IFR</span></td><td>1 500–&lt;5 000 m</td><td>500–&lt;1000 ft</td></tr>
-<tr><td><span class="metar-chip" style="background:#9333ea;color:white">LIFR</span></td><td>&lt;1 500 m</td><td>&lt;500 ft</td></tr>
-</tbody></table></section></div><p class="metar-caveat">Categoria determinada pela condição mais restritiva de visibilidade e teto. Classificação indicativa baseada no METAR disponível; não substitui informação aeronáutica oficial.</p>
+<section class="metar-table"><h3>MILITARY COLOUR CODE</h3><table data-aviation-scale="military"><thead><tr><th>Vis (m)</th><th>Cor</th><th>Clg (ft)</th></tr></thead></table></section>
+<section class="metar-table"><h3>FLIGHT CATEGORY</h3><table data-aviation-scale="flight"><thead><tr><th>Vis (SM)</th><th>Cor</th><th>Clg (ft)</th></tr></thead></table></section></div><p class="metar-caveat">Categoria determinada pela condição mais restritiva de visibilidade e teto. Classificação indicativa baseada no METAR disponível; não substitui informação aeronáutica oficial.</p>
 
 </aside>
-</main><script src="./meteofox_fir.js?v=1"></script><script src="./meteofox_aviation_snapshot.js?v=20261208"></script>
+</main><script src="./meteofox_fir.js?v=1"></script><script src="./meteofox_aviation_codes.js"></script><script src="./meteofox_aviation_snapshot.js?v=20261208"></script>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script><script src="./meteofox_popup_layout.js?v=20261209-language"></script><script src="./meteofox_fog_mask.js"></script><script src="./meteofox_satelite.js?v=20261209-language"></script><script src="./meteofox_ru_aviation.js"></script><script src="./meteofox_warning_aviation.js?v=20261208"></script><script>
 const $=id=>document.getElementById(id);
 let airportRenderer=null;
@@ -426,7 +418,6 @@ function obsMetarParsed(item){
  return {raw,complete,visibility,ceiling:hasCeiling?ceiling:Infinity,significant,
   reason:complete?'':'Visibilidade ou informação de nebulosidade ausente/não reconhecida'};
 }
-const MILITARY_SCALE=[["BLU","#2563eb",8000,2500],["WHT","#f8fafc",5000,1500],["GRN","#16a34a",3700,700],["YLO1","#facc15",2500,500],["YLO2","#eab308",1600,300],["AMB","#f59e0b",800,200],["RED","#dc2626",0,0]];
 // SPECI only supersedes a METAR when its full UTC timestamp is strictly newer.
 function currentSpeci(m,s){
  if(!s?.raw?.trim()||!m?.raw?.trim())return null;
@@ -544,13 +535,13 @@ function paintMarkers(){
    const m=data?.metar?.[a.id],t=data?.taf?.[a.id],s=currentSpeci(m,data?.speci?.[a.id]);
    if(a.id==='LEVC'){
     return '<div class="popup" lang="ru"><h3>LEVC · Аэропорт Валенсии</h3>'+
-     '<div><span class="cat" style="border-left:5px solid '+c.color+'">'+safe(c.code)+'</span> <span class="cat">'+safe(c.flight)+'</span></div>'+
+     aviationCodeBadges(c)+
      russianReportBlock('METAR',m)+(s?russianReportBlock('SPECI',s):'')+
      russianReportBlock(/\bAMD\b/.test(t?.raw||'')?'TAF AMD':'TAF',t)+
      '<p class="ru-disclaimer">Автоматическая расшифровка на русском языке. Для полётов используйте официальные сообщения.</p></div>';
    }
    return '<div class="popup"><h3>'+safe(a.id)+' · '+safe(a.name)+'</h3>'+
-     '<div><span class="cat" style="border-left:5px solid '+c.color+'">'+safe(c.code)+'</span> <span class="cat">'+safe(c.flight)+'</span></div>'+
+     aviationCodeBadges(c)+
      (!m?.raw?'<p>Sem METAR disponível</p>':'')+
      reportBlock('METAR',m)+(data?.metar_nil?.[a.id]&&data.metar_nil[a.id].utc>m?.utc?'<p style="color:#b45309">NIL recebido: '+safe(aviationDateUTC(data.metar_nil[a.id].utc))+' · último METAR válido preservado</p>':'')+(s?.raw?reportBlock('SPECI',s):'')+reportBlock(/\bAMD\b/.test(t?.raw||'')?'TAF AMD':'TAF',t)+
      (!m?.raw&&!t?.raw?'<p>Sem boletins disponíveis.</p>':'')+'</div>';

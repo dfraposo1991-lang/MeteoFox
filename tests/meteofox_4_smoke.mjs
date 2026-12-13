@@ -192,7 +192,12 @@ try{
  assert.equal(embeddedPopup.maxHeight,'none','TAF popup deve crescer em altura');
  assert.ok(embeddedPopup.widths[0]!==embeddedPopup.widths[1],'METAR e TAF devem ter caixas independentes');
  assert.ok(embeddedPopup.popupWidth>340,'Largura do popup não limitada a 340px');
- assert.equal(await page.locator('#aerodromes .metar-table:first-child tbody tr').count(),7);
+ assert.deepEqual(await page.locator('[data-aviation-scale="military"] tbody tr td:nth-child(2)').allTextContents(),['BLU','WHT','GRN','YLO','AMB','RED']);
+ assert.deepEqual(await page.evaluate(()=>{
+  const category=obsClasses({raw:'METAR LPCR 131800Z 22005KT 1600 BKN003 15/14 Q1015'});
+  const box=document.createElement('div');box.innerHTML=aviationCodeBadges(category);
+  return [...box.querySelectorAll('.aviation-code')].map(b=>[b.textContent,b.style.borderLeftColor]);
+ }),[['YLO','rgb(250, 204, 21)'],['LIFR','rgb(147, 51, 234)']]);
  assert.equal(await page.locator('#aerodromes .metar-table:nth-child(2) tbody tr').count(),4);
  await page.goto('http://127.0.0.1:8765/mapa.html',{waitUntil:'domcontentloaded',timeout:45000});
  await page.waitForSelector('#satTools button',{state:'attached',timeout:25000});
@@ -265,7 +270,12 @@ try{
  assert.equal(await page.locator('#showLegends').getAttribute('aria-expanded'),'true');
  await page.locator('#closeLegends').click();
  assert.equal(await page.locator('#mapLegends').isHidden(),true);
- assert.equal(await page.locator('.metar-table:first-child tbody tr').count(),7);
+ assert.deepEqual(await page.locator('[data-aviation-scale="military"] tbody tr td:nth-child(2)').allTextContents(),['BLU','WHT','GRN','YLO','AMB','RED']);
+ assert.deepEqual(await page.evaluate(()=>{
+  const category=obsClasses({raw:'METAR LPCR 131800Z 22005KT 1600 BKN003 15/14 Q1015'});
+  const box=document.createElement('div');box.innerHTML=aviationCodeBadges(category);
+  return [...box.querySelectorAll('.aviation-code')].map(b=>[b.textContent,b.style.borderLeftColor]);
+ }),[['YLO','rgb(250, 204, 21)'],['LIFR','rgb(147, 51, 234)']]);
  assert.equal(await page.locator('.metar-table:nth-child(2) tbody tr').count(),4);
  const togglePanel=page.locator('#toggleMapControls');
  const controlPanel=page.locator('#mapControlsPanel');
