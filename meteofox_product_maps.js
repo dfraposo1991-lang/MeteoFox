@@ -10,7 +10,6 @@ const productMaps = (() => {
  const ceilingLimits=[0,200,500,1000,1500,3000,5000];
  const ceilingColors=['#92204F','#D22D38','#E76A2F','#F6B13D','#E9E44A','#39AF69','#D7E7EE'];
  const cache=new Map();
- let generation=0;
  function cached(key,load){
   if(!cache.has(key))cache.set(key,load().catch(error=>{cache.delete(key);throw error}));
   return cache.get(key);
@@ -97,9 +96,7 @@ const productMaps = (() => {
   });
   ctx.strokeRect(x,y,barW,barH);
  }
- async function renderOne(id,draw,run,step,token){
-  const canvas=document.getElementById(id),status=canvas.nextElementSibling;
-  canvas.hidden=true;status.hidden=false;status.textContent='A carregar…';
+ async function prepareOne(id,draw,run,step){
   try{
    const chart=await cached(id+'/'+run+'/'+step,async()=>{
     const buffer=document.createElement('canvas');buffer.width=width;buffer.height=height;
@@ -109,14 +106,22 @@ const productMaps = (() => {
     for(const line of outlines)line.forEach(([lon,lat],i)=>{if(i)ctx.lineTo(px(lon),py(lat));else ctx.moveTo(px(lon),py(lat))});
     ctx.stroke();return buffer;
    });
-   if(token!==generation)return;
-   frameChart(canvas,chart,id);
-   canvas.hidden=false;status.hidden=true;
-  }catch{if(token===generation)status.textContent='A aguardar carta deste run e prazo.'}
+   return chart;
+  }catch{return null}
  }
- return {render(run,step){
-  const token=++generation;
-  renderOne('ecmwfCeiling',drawCeiling,run,step,token);
-  renderOne('ecmwfVisibility',drawVisibility,run,step,token);
- }};
+ const products=[['ecmwfCeiling',drawCeiling],['ecmwfVisibility',drawVisibility]];
+ return {
+  prepare(run,step){
+   return Promise.all(products.map(([id,draw])=>prepareOne(id,draw,run,step)));
+  },
+  display(charts){
+   products.forEach(([id],i)=>{
+    const canvas=document.getElementById(id),status=canvas.nextElementSibling;
+    if(charts[i])frameChart(canvas,charts[i],id);
+    else status.textContent='A aguardar carta deste run e prazo.';
+    canvas.hidden=!charts[i];
+    status.hidden=Boolean(charts[i]);
+   });
+  }
+ };
 })();
