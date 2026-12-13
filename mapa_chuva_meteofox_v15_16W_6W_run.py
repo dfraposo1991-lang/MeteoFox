@@ -125,13 +125,15 @@ def criar_mapa():
     cmap.set_over("#710A0C")
     norm = BoundaryNorm(limites, ncolors=cmap.N)
 
-    proj = ccrs.PlateCarree()
-    # Figura mais compacta para reduzir margens brancas mantendo o estilo v15.
-    fig = plt.figure(figsize=(8.65 * (ESTE - OESTE) / (NORTE - SUL) + 1.65, 10.0), facecolor="white")
-
-    # Área cartográfica mais ampla.
-    ax = fig.add_axes([0.08, 0.04, 0.80, 0.865], projection=proj)
+    proj = ccrs.PlateCarree()  # Coordenadas da grelha ECMWF em graus.
+    projection = ccrs.Mercator.GOOGLE
+    left, bottom = projection.transform_point(OESTE, SUL, proj)
+    right, top = projection.transform_point(ESTE, NORTE, proj)
+    ratio = (right - left) / (top - bottom)
+    fig = plt.figure(figsize=(8.65 * ratio / .80, 10.0), facecolor="white")
+    ax = fig.add_axes([0.08, 0.04, 0.80, 0.865], projection=projection)
     ax.set_extent([OESTE, ESTE, SUL, NORTE], crs=proj)
+    ax.set_aspect("equal", adjustable="box")
     ax.set_facecolor("#FFFFFF")
     ax.add_feature(
         cfeature.LAND.with_scale("10m"),

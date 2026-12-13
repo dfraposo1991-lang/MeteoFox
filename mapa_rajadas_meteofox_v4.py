@@ -155,10 +155,15 @@ def make_map():
     cmap.set_over("#7C7C7C")
     norm = BoundaryNorm(levels, cmap.N)
 
-    crs = ccrs.PlateCarree()
-    fig = plt.figure(figsize=(8.65 * (EAST - WEST) / (NORTH - SOUTH) + 1.65, 10.0), facecolor="white")
-    ax = fig.add_axes([0.08, 0.04, 0.80, 0.865], projection=crs)
+    crs = ccrs.PlateCarree()  # Coordenadas da grelha ECMWF em graus.
+    projection = ccrs.Mercator.GOOGLE
+    left, bottom = projection.transform_point(WEST, SOUTH, crs)
+    right, top = projection.transform_point(EAST, NORTH, crs)
+    ratio = (right - left) / (top - bottom)
+    fig = plt.figure(figsize=(8.65 * ratio / .80, 10.0), facecolor="white")
+    ax = fig.add_axes([0.08, 0.04, 0.80, 0.865], projection=projection)
     ax.set_extent([WEST, EAST, SOUTH, NORTH], crs=crs)
+    ax.set_aspect("equal", adjustable="box")
     ax.set_facecolor("#FFFFFF")
     ax.add_feature(cfeature.LAND.with_scale("10m"), facecolor="#FCFCFC",
                    edgecolor="none", zorder=0)
