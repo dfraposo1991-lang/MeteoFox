@@ -153,7 +153,7 @@ def quality_report(run, regional, local, inventory):
     return result
 
 
-def render_area_b_cards(out, run, frames, rain_module, wind_module):
+def render_area_b_cards(out, run, frames, run_folder, rain_module, wind_module):
     if [frame["step"] for frame in frames] != list(range(9, 55, 3)):
         print("Cartas da Área B: aguardar os 16 prazos a 0,1°", flush=True)
         return
@@ -170,6 +170,9 @@ def render_area_b_cards(out, run, frames, rain_module, wind_module):
             x, y = np.asarray(frame["x"]), np.asarray(frame["y"])
             valid = run + timedelta(hours=step)
             rain = np.asarray(frame["rain"])
+            grib_file = run_folder / f"step_{step:03d}_01.grib2"
+            rain_module.FICHEIRO_GRIB = grib_file
+            wind_module.GRIB = grib_file
             rain_module.SAIDA = cards / f"chuva_{step:03d}.png"
             rain_module.ler_grib = lambda _, x=x, y=y, rain=rain, valid=valid, step=step: (x, y, rain, run, valid, step)
             rain_module.criar_mapa()
@@ -282,7 +285,7 @@ def main():
             index["frames"].append(dict(step=frame["step"],valid_utc=frame["valid_utc"],file=name))
         (out / f"forecast_B_{product}_index.json").write_text(json.dumps(index,separators=(",",":")),encoding="utf-8")
     try:
-        render_area_b_cards(out, run, local, rain_module, wind_module)
+        render_area_b_cards(out, run, local, run_folder, rain_module, wind_module)
     except Exception as exc:
         print(f"Cartas Área B indisponíveis: {exc}", flush=True)
     quality = quality_report(run, interactive, local, GRIB_QUALITY)
