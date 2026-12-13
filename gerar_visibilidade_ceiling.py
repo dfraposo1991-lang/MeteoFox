@@ -1,6 +1,7 @@
 """Conditional LCL proxy and cloud RGB; not operational aviation forecasts."""
 import json
 import time
+import os
 from pathlib import Path
 from meteofox_domains import AREA_A, AREA_B
 from datetime import datetime,timedelta
@@ -66,6 +67,8 @@ def main():
     run=datetime.fromisoformat(m["run"].replace("Z","+00:00"))
     out=Path("MeteoFox_48h_"+run.strftime("%Y%m%d_%HUTC"))
     for region,h,res,bounds,last in [("A",.25,"0p25",AREA_A,93),("B",.1,"0p1",AREA_B,54)]:
+        if region == "B" and os.environ.get("ECMWF_ONLY_025") == "true":
+            continue
         client=Client(source="ecmwf",model="ifs",resol=res)
         indexes={"ceiling":[],"cloud_rgb":[],"temperature":[]}
         with TemporaryDirectory() as tmp:

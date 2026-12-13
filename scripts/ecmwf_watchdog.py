@@ -52,6 +52,8 @@ def evaluate(now: datetime, runs: list[dict]):
     for run in runs:
         if run.get("event") not in ("schedule", "workflow_dispatch"):
             continue
+        if run.get("display_title") == "MeteoFox | ECMWF antecipado 0,25°":
+            continue
         if run.get("head_branch") != "main":
             continue
         created_raw = run.get("created_at") or ""

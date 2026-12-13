@@ -112,6 +112,9 @@ def descarregar():
     else:
         print("Todos os prazos descarregados!")
     # Region B is optional: failure must not block the regional forecast.
+    if os.environ.get("ECMWF_ONLY_025") == "true":
+        print("Execução antecipada: apenas grelha de 0,25°", flush=True)
+        return
     high = Client(source="ecmwf", model="ifs", resol="0p1")
     for passo in range(6,55,3):
         destino = pasta_run / f"step_{passo:03d}_01.grib2"

@@ -1,5 +1,5 @@
 name: MeteoFox | ECMWF 48h
-run-name: ${{ inputs.area_b_retry && format('MeteoFox | Completar Área B · {0}', inputs.cycle) || 'MeteoFox | ECMWF 48h' }}
+run-name: ${{ (github.event.schedule == '49 7,19 * * *' || github.event.schedule == '42 0,12 * * *') && 'MeteoFox | ECMWF antecipado 0,25°' || inputs.area_b_retry && format('MeteoFox | Completar Área B · {0}', inputs.cycle) || 'MeteoFox | ECMWF 48h' }}
 
 on:
   # Gerar imediatamente novo conjunto quando a configuração dos prazos é alterada.
@@ -38,6 +38,9 @@ on:
     - cron: '45 9 * * *'
     - cron: '40 14 * * *'
     - cron: '45 21 * * *'
+    # 15 min após a disponibilização estimada do IFS Open Data 0,25°.
+    - cron: '49 7,19 * * *'
+    - cron: '42 0,12 * * *'
 
 permissions:
   contents: read
@@ -47,6 +50,9 @@ permissions:
 concurrency:
   group: meteofox-ecmwf-geracao
   cancel-in-progress: ${{ github.event_name == 'push' && github.event.head_commit.message == 'Replace obsolete Zone A build and retain Theta-E Zone C' }}
+
+env:
+  ECMWF_ONLY_025: ${{ github.event.schedule == '49 7,19 * * *' || github.event.schedule == '42 0,12 * * *' }}
 
 jobs:
   gerar:
@@ -85,7 +91,10 @@ jobs:
         shell: bash
         run: |
           started=$(date +%s)
-          if [[ -n "$ECMWF_REQUESTED_CYCLE" ]]; then
+          if [[ "$ECMWF_ONLY_025" == "true" ]]; then
+            cycle=$(python -c 'from verificar_ecmwf_48h import early_cycle; print(early_cycle())')
+            python verificar_ecmwf_48h.py --tries 4 --interval 600 --cycle "$cycle"
+          elif [[ -n "$ECMWF_REQUESTED_CYCLE" ]]; then
             python verificar_ecmwf_48h.py --tries 10 --interval 600 --cycle "$ECMWF_REQUESTED_CYCLE"
           else
             python verificar_ecmwf_48h.py --tries 10 --interval 600

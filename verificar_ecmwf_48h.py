@@ -35,6 +35,18 @@ def expected_cycle(now):
     return (now - timedelta(days=1)).replace(hour=12, minute=0, second=0, microsecond=0)
 
 
+def early_cycle(now=None):
+    """Ciclo mais recente com janela antecipada UTC já decorrida."""
+    now = (now or datetime.now(UTC)).astimezone(UTC)
+    for hour, minute, cycle_hour in ((19, 49, 12), (12, 42, 6), (7, 49, 0), (0, 42, 18)):
+        if (now.hour, now.minute) >= (hour, minute):
+            day = now - timedelta(days=1) if hour == 0 else now
+            break
+    else:
+        day, cycle_hour = now - timedelta(days=1), 12
+    return day.replace(hour=cycle_hour, minute=0, second=0, microsecond=0).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
 def normalize_date(value):
     if isinstance(value, str):
         value = datetime.fromisoformat(value.replace("Z", "+00:00"))
