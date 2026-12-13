@@ -9,7 +9,7 @@ const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42
 const respondPNG=r=>r.fulfill({status:200,contentType:'image/png',body:png,headers:{'access-control-allow-origin':'*'}});
 let mockCycleUTC='2026-11-20T06:00:00Z';
 const mockDirectory=()=>mockCycleUTC.slice(0,13).replace(/\D/g,'');
-const expectedUrl=(kind,step)=>'./produtos_area_b/'+mockDirectory()+'/'+kind+'_'+step+'.png?run='+encodeURIComponent(mockCycleUTC);
+const expectedUrl=(kind,step)=>'http://127.0.0.1:8765/produtos_area_b/'+mockDirectory()+'/'+kind+'_'+step+'.png?v=ok';
 const current=Math.floor(Date.now()/600000)*600000;
 const frames=Array.from({length:5},(_,i)=>current-(4-i)*600000);
 await page.route(/\/(chuva|rajadas)_\d{3}\.png(?:\?.*)?$/,respondPNG);
