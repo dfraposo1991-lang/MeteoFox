@@ -130,9 +130,13 @@ def preserve_forecasts(public):
                         candidates.append((result[0],origin,result[1],result[2],result[3]))
                 except (ValueError,KeyError,TypeError,AttributeError) as exc:
                     print(f"{prefix} {origin}: {exc}")
+            if region == "B":
+                regional = chosen.get("A")
+                candidates = [candidate for candidate in candidates
+                              if regional is not None and candidate[0] == regional[0]]
             if candidates:
                 chosen[region] = max(candidates,key=lambda v:(v[4],v[3]==0,v[0],-v[3]))
-            elif product in ("cloud_rgb","temperature","k_index"):
+            elif region == "B" or product in ("cloud_rgb","temperature","k_index"):
                 # Omit incomplete optional grids when no complete fallback exists.
                 for path in public.glob(prefix + "_*.json"):
                     path.unlink()
@@ -141,8 +145,7 @@ def preserve_forecasts(public):
         if "A" not in chosen:
             report[product] = {"status":"unavailable"}
             continue
-        # B is usable only when it matches A. Prefer a previous matching pair
-        # over mixing regional cycles; an unmatched B remains archived on Pages.
+        # A is selected first. B can only supplement that same cycle.
         for region,(cycle,origin,files,missing,_) in chosen.items():
             prefix = f"forecast_{region}_{product}"
             for p in public.glob(prefix+"_*.json"):
