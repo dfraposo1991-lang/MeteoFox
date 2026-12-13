@@ -55,6 +55,14 @@ class QualityTests(unittest.TestCase):
     def test_complete_run_is_valid(self):
         self.assertEqual(audit(*sample(), now=NOW)["status"], "OK")
 
+    def test_additional_sounding_city_is_validated(self):
+        items = sample()
+        cities = items[2]["soundings"][0]["cities"]
+        cities["Faro"] = copy.deepcopy(cities["Beja"])
+        self.assertEqual(audit(*items, now=NOW)["status"], "OK")
+        cities["Faro"][0]["hpa"] = 990
+        self.assertTrue(any("Faro" in e for e in audit(*items, now=NOW)["errors"]))
+
     def test_missing_ecmwf_frame_is_error(self):
         items = sample()
         del items[0]["images"]["chuva_027.png"]

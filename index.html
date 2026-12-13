@@ -86,7 +86,6 @@ if (location.pathname.endsWith('/') && !location.search && !location.hash) {
 #ecmwfViewer .ecmwf-controls,#ecmwfViewer .ecmwf-fields{grid-row:3}
 #ecmwfTimeStep{white-space:nowrap}
 #ecmwfViewer #ecmwfTimeStep{display:none}
-#ecmwfPanorama #ecmwfTimeStep{display:inline}
 #ecmwfPanorama #ecmwfViewer .ecmwf-controls,#ecmwfPanorama #ecmwfViewer .ecmwf-fields{grid-row:2}
 #ecmwfPanorama{box-sizing:border-box;width:100vw;height:100dvh;max-width:none;max-height:none;margin:0;padding:3px;border:0;background:var(--panel);color:var(--txt)}
 #ecmwfPanorama::backdrop{background:#101820}
@@ -103,6 +102,14 @@ if (location.pathname.endsWith('/') && !location.search && !location.hash) {
 #ecmwfPanorama .ecmwf-field:nth-child(2) img{object-position:left bottom}
 #ecmwfPanorama .ecmwf-field:nth-child(3) canvas{object-position:right top}
 #ecmwfPanorama .ecmwf-field:nth-child(4) canvas{object-position:left top}
+/* Em ecrãs largos, a informação temporal cabe nas margens laterais das cartas. */
+@media(min-width:700px) and (min-aspect-ratio:3/2){
+ #ecmwfPanorama #ecmwfViewer{position:relative;grid-template-rows:minmax(0,1fr) auto;row-gap:0}
+ #ecmwfPanorama #ecmwfViewer .ecmwf-controls,#ecmwfPanorama #ecmwfViewer .ecmwf-fields{grid-row:1}
+ #ecmwfPanorama #ecmwfExpand{position:absolute;inset:0 auto auto 0;z-index:1}
+ #ecmwfPanorama #ecmwfTime{position:absolute;inset:4px 0 auto 34px;grid-area:auto;pointer-events:none}
+ #ecmwfPanorama .ecmwf-fields{gap:0}
+}
 @media(max-width:750px){#ecmwfViewer .ecmwf-fields{grid-template-columns:repeat(2,minmax(0,1fr))}}
 </style>
 <style id="meteofox-v1-brand"> 

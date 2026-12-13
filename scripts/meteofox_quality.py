@@ -146,7 +146,7 @@ def audit(maps, vis, lab, now=None):
             if not isinstance(sounding, dict):
                 continue
             cities = sounding.get("cities")
-            if not isinstance(cities, dict) or set(cities) != CITIES:
+            if not isinstance(cities, dict) or not CITIES.issubset(cities):
                 errors.append(f"sondagens[{idx}]: cidades incompletas")
                 continue
             for city, levels in cities.items():
@@ -192,7 +192,7 @@ def main():
     parser.add_argument("--local", action="store_true", help="Dados disponíveis no checkout, para testes isolados")
     opts = parser.parse_args()
     sources = [
-        ("cartas", "meteofox_ecmwf_manifest.json", BASE+"meteofox_ecmwf_manifest.json"),
+        ("cartas", "produtos_area_b/manifest.json", BASE+"produtos_area_b/manifest.json"),
         ("satélite", "data/satellite_times.json", VIS),
         ("laboratório", "produtos_experimentais/previsao_ecmwf.json", LAB),
     ]
