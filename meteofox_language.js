@@ -136,6 +136,7 @@
 
   const english = {
   "Potencial de Trovoada": "Thunderstorm Potential",
+  "Potencial de Convecção · Índice K": "Convective Potential · K Index",
   "TCU/CB experimental": "Experimental TCU/CB",
   "Método NOAA/NWS · Dados ECMWF IFS": "NOAA/NWS method · ECMWF IFS data",
   "IndexCON (referência científica)": "IndexCON (scientific reference)",
