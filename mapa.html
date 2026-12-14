@@ -1545,6 +1545,7 @@ function drawPointCloudCut(canvas,samples,hours){
  });
  const first=Math.ceil(x[0]),last=Math.floor(x.at(-1));
  const rgba=ctx.createImageData(width,height);
+ const coverageMask=new Float32Array(width*height);
  const columns=samples.map(({profile})=>{
   if(!profile)return null;
   const pixels=new Float32Array(height*5);
@@ -1590,10 +1591,24 @@ function drawPointCloudCut(canvas,samples,hours){
     rgba.data[index+c]=((columns[left]?.[offset+c]||0)*leftWeight+(columns[right]?.[offset+c]||0)*rightWeight)/alpha;
    }
    const coverage=(columns[left]?.[offset+4]||0)*leftWeight+(columns[right]?.[offset+4]||0)*rightWeight;
-   // Feather the cloud boundary independently from the opacity of the forecast value.
-   const edge=Math.max(0,Math.min(1,(coverage-.19)/.49));
-   const feather=edge*edge*(3-2*edge);
-   rgba.data[index+3]=255*alpha/coverage*feather;
+   coverageMask[y*width+px]=coverage;
+   rgba.data[index+3]=255*alpha/coverage;
+  }
+ }
+ // Round the coverage mask near its boundary. The colour and opacity inside
+ // the cloud still come directly from the interpolated forecast intensity.
+ const radius=Math.max(1,Math.min(7,Math.round(height*.016)));
+ for(let y=0;y<height;y++){
+  const above=Math.max(0,y-radius)*width,below=Math.min(height-1,y+radius)*width,row=y*width;
+  for(let px=Math.max(first,0);px<=Math.min(last,width-1);px++){
+   const index=row+px,coverage=coverageMask[index];
+   if(coverage===0||coverage>=.75)continue;
+   const left=Math.max(first,0,px-radius),right=Math.min(last,width-1,px+radius);
+   const averaged=(4*coverage+2*(coverageMask[row+left]+coverageMask[row+right]+
+    coverageMask[above+px]+coverageMask[below+px])+coverageMask[above+left]+
+    coverageMask[above+right]+coverageMask[below+left]+coverageMask[below+right])/16;
+   const edge=Math.max(0,Math.min(1,(averaged-.19)/.49));
+   rgba.data[index*4+3]*=edge*edge*(3-2*edge);
   }
  }
  ctx.putImageData(rgba,0,0);
