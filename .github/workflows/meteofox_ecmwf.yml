@@ -15,6 +15,8 @@ on:
       - 'gerar_thetae.py'
       - 'gerar_nuvens_neve.py'
       - 'gerar_visibilidade_ceiling.py'
+      - 'gerar_perfis_meteograma.py'
+      - 'gerar_produtos_experimentais.py'
       - 'gerar_indices_conveccao.py'
       - 'verificar_produtos_opcionais.py'
       - 'verificar_ecmwf_48h.py'
@@ -163,6 +165,11 @@ jobs:
         timeout-minutes: 20
         run: .venv/bin/python gerar_visibilidade_ceiling.py
 
+      - name: Gerar perfis verticais dos meteogramas (opcional)
+        continue-on-error: true
+        timeout-minutes: 8
+        run: .venv/bin/python gerar_perfis_meteograma.py
+
       - name: Gerar índices experimentais de convecção
         continue-on-error: true
         timeout-minutes: 20
@@ -201,7 +208,7 @@ jobs:
                   shutil.copy2(frame_file, out / frame_file.name)
           for frame_file in folder.glob("forecast_A_thetae_*.json"):
               shutil.copy2(frame_file, out / frame_file.name)
-          for product in ("ceiling", "tcucb", "cloud_rgb", "temperature", "snow", "k_index"):
+          for product in ("ceiling", "tcucb", "cloud_rgb", "temperature", "snow", "k_index", "cloud_profile"):
               for frame_file in folder.glob(f"forecast_A_{product}_*.json"):
                   shutil.copy2(frame_file, out / frame_file.name)
           regional_cards = folder / "produtos_area_b"
@@ -263,7 +270,7 @@ jobs:
                   shutil.copy2(frame_file, out / frame_file.name)
           for frame_file in source.glob("forecast_A_thetae_*.json"):
               shutil.copy2(frame_file, out / frame_file.name)
-          for product in ("ceiling", "tcucb", "cloud_rgb", "temperature", "snow", "k_index"):
+          for product in ("ceiling", "tcucb", "cloud_rgb", "temperature", "snow", "k_index", "cloud_profile"):
               for frame_file in source.glob(f"forecast_A_{product}_*.json"):
                   shutil.copy2(frame_file, out / frame_file.name)
           regional_cards = source / "produtos_area_b"
