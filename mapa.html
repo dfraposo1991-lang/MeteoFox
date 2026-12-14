@@ -1515,7 +1515,10 @@ function readPointCloudProfile(frame,cell){
  return profileLevels.length>=2?profileLevels:null;
 }
 const pointCloudStyles=[
- null,[49,124,122,.34,.92],[65,148,211,.38,.65],[228,150,78,.10,.25]
+ null,
+ {light:[67,156,147],dark:[15,83,79],minOpacity:.53,maxOpacity:.98},
+ {light:[78,158,218],dark:[18,78,149],minOpacity:.49,maxOpacity:.95},
+ {light:[228,150,78],dark:[228,150,78],minOpacity:.10,maxOpacity:.25}
 ];
 const pointCloudAltitudes=[45000,40000,35000,30000,25000,20000,15000,10000,5000,4000,3000,2000,1000,0];
 
@@ -1545,12 +1548,14 @@ function drawPointCloudCut(canvas,samples,hours){
    const weight=(altitude-lower.height)/(upper.height-lower.height);
    const add=(level,mix)=>{
     if(!level.kind)return;
-    const [red,green,blue,min,max]=pointCloudStyles[level.kind];
-    const opacity=(min+(max-min)*level.strength)*mix;
+    const {light,dark,minOpacity,maxOpacity}=pointCloudStyles[level.kind];
+    // Expand the colour range close to ice saturation.
+    const intensity=level.kind===2?Math.sqrt(level.strength):level.strength;
+    const opacity=(minOpacity+(maxOpacity-minOpacity)*intensity)*mix;
     const index=y*4;
-    pixels[index]+=red*opacity;
-    pixels[index+1]+=green*opacity;
-    pixels[index+2]+=blue*opacity;
+    for(let channel=0;channel<3;channel++){
+     pixels[index+channel]+=(light[channel]+(dark[channel]-light[channel])*intensity)*opacity;
+    }
     pixels[index+3]+=opacity;
    };
    add(lower,1-weight);
