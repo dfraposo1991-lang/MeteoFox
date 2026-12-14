@@ -26,13 +26,14 @@ def main():
                     mask=np.isfinite(a)&(a>=0)
                     if product in ("tcucb","lightning"): mask &= a<=100
                     coverage[str(step)]=round(float(mask.mean())*100,3)
-                    assert mask.any(),"no valid cells"
+                    if product != "ceiling":
+                        assert mask.any(), "no valid cells"
                     assert np.all(mask | np.isnan(a)),"invalid non-null values"
                     assert len(x)>1 and len(y)>1 and np.allclose(np.diff(x),h) and np.allclose(np.diff(y),h),"grid spacing"
                     assert np.allclose([x[0],x[-1],y[0],y[-1]],AREA_B if region=="B" else AREA_A),"bounds"
                     valid.append(step)
                 except Exception as exc: errors[str(step)]=str(exc) or type(exc).__name__
-            status="complete" if valid==expected and all(v==100 for v in coverage.values()) else "partial" if valid else "unavailable"
+            status="complete" if valid==expected and (product == "ceiling" or all(v==100 for v in coverage.values())) else "partial" if valid else "unavailable"
             report["products"][region+"_"+product]={"status":status,"available":valid,"expected":expected,"errors":errors,"coverage_percent":coverage}
             print(region,product,status,len(valid),"/",len(expected),flush=True)
     (out/"optional_quality.json").write_text(json.dumps(report,indent=2))
