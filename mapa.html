@@ -1515,7 +1515,7 @@ function readPointCloudProfile(frame,cell){
  return profileLevels.length>=2?profileLevels:null;
 }
 const pointCloudStyles=[
- null,[49,124,122,.16,.92],[82,162,218,.12,.43],[228,150,78,.10,.25]
+ null,[49,124,122,.34,.92],[65,148,211,.38,.65],[228,150,78,.10,.25]
 ];
 const pointCloudAltitudes=[45000,40000,35000,30000,25000,20000,15000,10000,5000,4000,3000,2000,1000,0];
 
@@ -1746,7 +1746,7 @@ async function openForecastPointMeteogram(point,icao=null){
  header.append(title,actions);
  const legend=document.createElement('p');
  legend.className='mf-point-cloud-legend';
- for(const [color,label] of [['#3e8581','T − Td ≤ 2 °C'],['#c9e2f4','Saturação em relação ao gelo'],
+ for(const [color,label] of [['#3e8581','T − Td ≤ 2 °C'],['#a0cae9','Saturação em relação ao gelo'],
                             ['#fae3c9','Só cobertura IFS + HR ≥ 90%']]){
   const item=document.createElement('span');
   item.textContent=label;
