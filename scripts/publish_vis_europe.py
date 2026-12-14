@@ -4,7 +4,6 @@ from pathlib import Path
 from datetime import datetime, timedelta, timezone
 from urllib.request import urlopen
 from PIL import Image, PngImagePlugin
-import numpy as np
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 import gerar_visivel_swe_48h as v
 from scripts.georeference_vis_europe import AREA_A_SIZE, LEGACY_BOUNDS, reproject
@@ -15,7 +14,7 @@ BASE='https://dfraposo1991-lang.github.io/MeteoFox/data/satellite_vis_europe/'
 def validate(m, folder, steps=STEPS):
     assert m['projection']=='EPSG:3857'
     wide=m.get('product')=='medium-visibility' and m.get('bounds')==BOUNDS
-    assert re.fullmatch(r'\d{12}-v[345]' if wide else r'\d{12}-v2',m['directory'])
+    assert re.fullmatch(r'\d{12}-v[3456]' if wide else r'\d{12}-v2',m['directory'])
     if m.get('product')=='medium-visibility':
         assert m['bounds'] in (LEGACY_BOUNDS, BOUNDS)
     run=datetime.fromisoformat(m['run_utc'].replace('Z','+00:00'))
@@ -31,13 +30,12 @@ def validate(m, folder, steps=STEPS):
     return run
 VISIBILITY_BASE=BASE.replace('satellite_vis_europe', 'visibility_ecmwf_europe')
 VISIBILITY_API=v.API.replace('medium-simulated-vis', 'medium-visibility')
-PALETTE=np.array([[255,0,0],[255,128,0],[255,255,0],[0,255,0],[102,102,243],[153,153,153]], dtype=np.int16)
 WEST, EAST, SOUTH, NORTH = AREA_A
 BOUNDS = [[SOUTH, WEST], [NORTH, EAST]]
 
 def previous(folder, endpoint=BASE):
     with urlopen(endpoint+'manifest.json',timeout=30) as r: m=json.load(r)
-    assert re.fullmatch(r'\d{12}-v[2345]',m['directory'])
+    assert re.fullmatch(r'\d{12}-v[23456]',m['directory'])
     d=folder/m['directory'];d.mkdir(parents=True)
     for step in STEPS:
         name=f'VIS_{step:03d}.png'
@@ -45,49 +43,16 @@ def previous(folder, endpoint=BASE):
             (d/name).write_bytes(r.read(8000001))
     validate(m,folder)
     return m
-def classify_visibility(image):
-    """Recover the official colour classes and bridge only thin dark strokes."""
-    rgb = image.astype(np.int16)
-    distances = np.stack([np.max(np.abs(rgb - colour), axis=2) for colour in PALETTE])
-    classes = distances.argmin(axis=0)
-    labels = np.where(distances.min(axis=0) <= 14, classes + 1, 0)
-    colours = np.vstack([[0, 0, 0], PALETTE])
-    brightness = rgb.sum(axis=2)
-    height, width = labels.shape
-    repairs = np.zeros_like(labels)
-    conflict = np.zeros_like(labels, dtype=bool)
-
-    # Work in source pixels: an annotation must be darker than the same
-    # class on opposite sides. Never blend RGB values across a class edge.
-    for dy, dx in ((0, 1), (1, 0), (1, 1), (1, -1)):
-        for distance in (1, 2, 3):
-            y, x = dy * distance, dx * distance
-            ay, ax = abs(y), abs(x)
-            middle = np.s_[ay:height-ay, ax:width-ax]
-            before = labels[ay-y:height-ay-y, ax-x:width-ax-x]
-            after = labels[ay+y:height-ay+y, ax+x:width-ax+x]
-            dark = brightness[middle] + 35 < colours.sum(axis=1)[before]
-            bridge = (labels[middle] == 0) & (before != 0) & (before == after) & dark
-            found = repairs[middle]
-            conflict[middle] |= bridge & (found != 0) & (found != before)
-            found[bridge] = before[bridge]
-    labels = np.where(conflict | (repairs == 0), labels, repairs)
-    rgba = np.zeros((*labels.shape, 4), dtype=np.uint8)
-    rgba[:, :, :3] = colours[labels]
-    rgba[:, :, 3] = (labels != 0) * 255
-    return rgba
-
-
 def render_visibility(source, target, base, valid):
     metadata = PngImagePlugin.PngInfo()
     metadata.add_text('Source', f'ECMWF OpenCharts | ENS Control visibility | CC BY 4.0 | run {v.iso(base)} | valid {v.iso(valid)}')
     metadata.add_text('Bounds', f'EPSG:3857; geographic corner coordinates SW {BOUNDS[0]}; NE {BOUNDS[1]}')
-    reproject(source, target, BOUNDS, AREA_A_SIZE, classify=classify_visibility, pnginfo=metadata)
+    reproject(source, target, BOUNDS, AREA_A_SIZE, order=0, pnginfo=metadata)
 
 
 def generate(folder,base,visibility=False,steps=STEPS):
     v.PROJECTION='opencharts_europe'
-    directory=base.strftime('%Y%m%d%H%M')+('-v5' if visibility else '-v2')
+    directory=base.strftime('%Y%m%d%H%M')+('-v6' if visibility else '-v2')
     d=folder/directory;d.mkdir(parents=True)
     frames=[];seen=set()
     for step in steps:
@@ -133,7 +98,7 @@ def publish_series(target, folder, manifest):
     temporary.write_text(json.dumps(manifest))
     temporary.replace(active)
     # Pages publishes the complete package together. Retire only the replaced series.
-    if previous_directory and re.fullmatch(r'\d{12}-v[2345]',previous_directory):
+    if previous_directory and re.fullmatch(r'\d{12}-v[23456]',previous_directory):
         shutil.rmtree(target/previous_directory)
 
 def package_visibility(public, base, root, manifest):
@@ -142,7 +107,7 @@ def package_visibility(public, base, root, manifest):
     new=root/'visibility-new'
     new.mkdir()
     choice=old
-    if manifest is None or validate(manifest,old)!=base or not manifest['directory'].endswith('-v5'):
+    if manifest is None or validate(manifest,old)!=base or not manifest['directory'].endswith('-v6'):
         try:
             manifest=generate(new,base,visibility=True)
             choice=new
