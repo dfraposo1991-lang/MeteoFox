@@ -76,8 +76,8 @@ const productMaps = (() => {
   const root=productsRoot(run)+'visibility/';
   const index=await cached('visibility/'+run,()=>json(root+'manifest.json'));
   const frame=checkCycle(index,run,step);
-  const bounds=/-v[345]$/.test(index.directory)?[[22.5,-49],[50.5,19]]:[[25,-40],[50,0]];
-  if(index.product!=='medium-visibility'||index.projection!=='EPSG:3857'||JSON.stringify(index.bounds)!==JSON.stringify(bounds)||!/^\d{12}-v[2345]$/.test(index.directory)||frame.file!=='VIS_'+String(step).padStart(3,'0')+'.png')throw Error('Carta incompatível');
+  const bounds=/-v[3456]$/.test(index.directory)?[[22.5,-49],[50.5,19]]:[[25,-40],[50,0]];
+  if(index.product!=='medium-visibility'||index.projection!=='EPSG:3857'||JSON.stringify(index.bounds)!==JSON.stringify(bounds)||!/^\d{12}-v[23456]$/.test(index.directory)||frame.file!=='VIS_'+String(step).padStart(3,'0')+'.png')throw Error('Carta incompatível');
   const image=new Image();
   image.src=root+index.directory+'/'+frame.file+'?v='+encodeURIComponent(frame.sha256);
   await image.decode();
