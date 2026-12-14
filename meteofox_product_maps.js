@@ -76,9 +76,8 @@ const productMaps = (() => {
   const root=productsRoot(run)+'visibility/';
   const index=await cached('visibility/'+run,()=>json(root+'manifest.json'));
   const frame=checkCycle(index,run,step);
-  const version=index.directory?.endsWith('-v3')?'v3':'v2';
-  const bounds=version==='v3'?[[22.5,-49],[50.5,19]]:[[25,-40],[50,0]];
-  if(index.product!=='medium-visibility'||index.projection!=='EPSG:3857'||JSON.stringify(index.bounds)!==JSON.stringify(bounds)||!/^\d{12}-v[23]$/.test(index.directory)||frame.file!=='VIS_'+String(step).padStart(3,'0')+'.png')throw Error('Carta incompatível');
+  const bounds=/-v[34]$/.test(index.directory)?[[22.5,-49],[50.5,19]]:[[25,-40],[50,0]];
+  if(index.product!=='medium-visibility'||index.projection!=='EPSG:3857'||JSON.stringify(index.bounds)!==JSON.stringify(bounds)||!/^\d{12}-v[234]$/.test(index.directory)||frame.file!=='VIS_'+String(step).padStart(3,'0')+'.png')throw Error('Carta incompatível');
   const image=new Image();
   image.src=root+index.directory+'/'+frame.file+'?v='+encodeURIComponent(frame.sha256);
   await image.decode();
@@ -94,8 +93,8 @@ const productMaps = (() => {
   const ctx=canvas.getContext('2d'), w=canvas.width, h=canvas.height;
   const left=.08*w, top=.095*h, plotW=.8*w, plotH=.865*h;
   const ceiling=id==='ecmwfCeiling';
-  const colors=ceiling?ceilingColors:['#FF0000','#FF8000','#FFFF00','#00FF00','#6666F3'];
-  const labels=ceiling?['0','200','500','1000','1500','3000','5000','∞']:['0','100','500','1000','5000','10000'];
+  const colors=ceiling?ceilingColors:['#FF0000','#FF8000','#FFFF00','#00FF00','#6666F3','#999999'];
+  const labels=ceiling?['0','200','500','1000','1500','3000','5000','∞']:['0','100','500','1000','5000','10000','20000'];
   ctx.fillStyle='white';ctx.fillRect(0,0,w,h);
   ctx.imageSmoothingEnabled=false;
   ctx.drawImage(map,left,top,plotW,plotH);

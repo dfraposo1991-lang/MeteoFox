@@ -15,8 +15,7 @@ BASE='https://dfraposo1991-lang.github.io/MeteoFox/data/satellite_vis_europe/'
 def validate(m, folder, steps=STEPS):
     assert m['projection']=='EPSG:3857'
     wide=m.get('product')=='medium-visibility' and m.get('bounds')==BOUNDS
-    version='v3' if wide else 'v2'
-    assert re.fullmatch(r'\d{12}-'+version,m['directory'])
+    assert re.fullmatch(r'\d{12}-v[34]' if wide else r'\d{12}-v2',m['directory'])
     if m.get('product')=='medium-visibility':
         assert m['bounds'] in (LEGACY_BOUNDS, BOUNDS)
     run=datetime.fromisoformat(m['run_utc'].replace('Z','+00:00'))
@@ -32,13 +31,13 @@ def validate(m, folder, steps=STEPS):
     return run
 VISIBILITY_BASE=BASE.replace('satellite_vis_europe', 'visibility_ecmwf_europe')
 VISIBILITY_API=v.API.replace('medium-simulated-vis', 'medium-visibility')
-PALETTE=np.array([[255,0,0],[255,128,0],[255,255,0],[0,255,0],[102,102,243]], dtype=np.int16)
+PALETTE=np.array([[255,0,0],[255,128,0],[255,255,0],[0,255,0],[102,102,243],[153,153,153]], dtype=np.int16)
 WEST, EAST, SOUTH, NORTH = AREA_A
 BOUNDS = [[SOUTH, WEST], [NORTH, EAST]]
 
 def previous(folder, endpoint=BASE):
     with urlopen(endpoint+'manifest.json',timeout=30) as r: m=json.load(r)
-    assert re.fullmatch(r'\d{12}-v[23]',m['directory'])
+    assert re.fullmatch(r'\d{12}-v[234]',m['directory'])
     d=folder/m['directory'];d.mkdir(parents=True)
     for step in STEPS:
         name=f'VIS_{step:03d}.png'
@@ -52,7 +51,9 @@ def mask_visibility(path, base, valid):
     rgb=rgba[:, :, :3].astype(np.int16)
     distances=np.stack([np.max(np.abs(rgb-color), axis=2) for color in PALETTE])
     classes=distances.argmin(axis=0)
-    visible=(distances.min(axis=0)<=40)&(rgba[:, :, 3]>0)
+    # Keep neutral grey close to the source swatch so coastlines remain transparent.
+    tolerance=np.where(classes==len(PALETTE)-1,12,40)
+    visible=(distances.min(axis=0)<=tolerance)&(rgba[:, :, 3]>0)
     rgba[:]=0
     rgba[visible, :3]=PALETTE[classes[visible]]
     rgba[visible, 3]=255
@@ -63,7 +64,7 @@ def mask_visibility(path, base, valid):
 
 def generate(folder,base,visibility=False,steps=STEPS):
     v.PROJECTION='opencharts_europe'
-    directory=base.strftime('%Y%m%d%H%M')+('-v3' if visibility else '-v2')
+    directory=base.strftime('%Y%m%d%H%M')+('-v4' if visibility else '-v2')
     d=folder/directory;d.mkdir(parents=True)
     frames=[];seen=set()
     for step in steps:
@@ -110,7 +111,7 @@ def publish_series(target, folder, manifest):
     temporary.write_text(json.dumps(manifest))
     temporary.replace(active)
     # Pages publishes the complete package together. Retire only the replaced series.
-    if previous_directory and re.fullmatch(r'\d{12}-v[23]',previous_directory):
+    if previous_directory and re.fullmatch(r'\d{12}-v[234]',previous_directory):
         shutil.rmtree(target/previous_directory)
 
 def package_visibility(public, base, root, manifest):
@@ -119,7 +120,7 @@ def package_visibility(public, base, root, manifest):
     new=root/'visibility-new'
     new.mkdir()
     choice=old
-    if manifest is None or validate(manifest,old)!=base or manifest.get('bounds')!=BOUNDS:
+    if manifest is None or validate(manifest,old)!=base or not manifest['directory'].endswith('-v4'):
         try:
             manifest=generate(new,base,visibility=True)
             choice=new
