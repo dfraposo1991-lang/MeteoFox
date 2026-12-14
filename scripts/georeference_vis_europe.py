@@ -7,15 +7,20 @@ import numpy as np
 from PIL import Image
 from scipy.ndimage import map_coordinates
 
-def reproject(src, dst):
+LEGACY_BOUNDS = [[25, -40], [50, 0]]
+AREA_A_SIZE = (2040, 1064)
+
+
+def reproject(src, dst, bounds=LEGACY_BOUNDS, size=(1200, 962)):
+    (south, west), (north, east) = bounds
     with Image.open(src) as im:
         if im.size != (2000,1800):
             raise ValueError(f'Unexpected source dimensions: {im.size}')
         rgb = np.asarray(im.convert('RGB'))
-    w,h=1200,962
-    lon=-40+(np.arange(w)+.5)*40/w
+    w,h=size
+    lon=west+(np.arange(w)+.5)*(east-west)/w
     merc=lambda lat: np.arcsinh(np.tan(np.deg2rad(lat)))
-    lat=np.rad2deg(np.arctan(np.sinh(merc(50)-(np.arange(h)+.5)*(merc(50)-merc(25))/h)))
+    lat=np.rad2deg(np.arctan(np.sinh(merc(north)-(np.arange(h)+.5)*(merc(north)-merc(south))/h)))
     lam,phi=np.meshgrid(np.deg2rad(lon),np.deg2rad(lat))
     r=2171.70492*np.tan(np.pi/4-phi/2)
     x=804.919552+r*np.sin(lam)

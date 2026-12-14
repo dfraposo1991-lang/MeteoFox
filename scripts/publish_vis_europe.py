@@ -7,13 +7,18 @@ from PIL import Image, PngImagePlugin
 import numpy as np
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 import gerar_visivel_swe_48h as v
-from scripts.georeference_vis_europe import reproject
+from scripts.georeference_vis_europe import AREA_A_SIZE, LEGACY_BOUNDS, reproject
+from meteofox_domains import AREA_A
 
 STEPS=list(range(9,94,3))
 BASE='https://dfraposo1991-lang.github.io/MeteoFox/data/satellite_vis_europe/'
 def validate(m, folder, steps=STEPS):
     assert m['projection']=='EPSG:3857'
-    assert re.fullmatch(r'\d{12}-v2',m['directory'])
+    wide=m.get('product')=='medium-visibility' and m.get('bounds')==BOUNDS
+    version='v3' if wide else 'v2'
+    assert re.fullmatch(r'\d{12}-'+version,m['directory'])
+    if m.get('product')=='medium-visibility':
+        assert m['bounds'] in (LEGACY_BOUNDS, BOUNDS)
     run=datetime.fromisoformat(m['run_utc'].replace('Z','+00:00'))
     assert [f['step'] for f in m['frames']]==steps
     for f in m['frames']:
@@ -22,17 +27,18 @@ def validate(m, folder, steps=STEPS):
         p=folder/m['directory']/f['file']
         assert hashlib.sha256(p.read_bytes()).hexdigest()==f['sha256']
         with Image.open(p) as im:
-            assert im.size==(1200,962) and im.mode=='RGBA'
+            assert im.size==(AREA_A_SIZE if wide else (1200,962)) and im.mode=='RGBA'
             im.load()
     return run
 VISIBILITY_BASE=BASE.replace('satellite_vis_europe', 'visibility_ecmwf_europe')
 VISIBILITY_API=v.API.replace('medium-simulated-vis', 'medium-visibility')
 PALETTE=np.array([[255,0,0],[255,128,0],[255,255,0],[0,255,0],[102,102,243]], dtype=np.int16)
-BOUNDS=[[25,-40],[50,0]]
+WEST, EAST, SOUTH, NORTH = AREA_A
+BOUNDS = [[SOUTH, WEST], [NORTH, EAST]]
 
 def previous(folder, endpoint=BASE):
     with urlopen(endpoint+'manifest.json',timeout=30) as r: m=json.load(r)
-    assert re.fullmatch(r'\d{12}-v2',m['directory'])
+    assert re.fullmatch(r'\d{12}-v[23]',m['directory'])
     d=folder/m['directory'];d.mkdir(parents=True)
     for step in STEPS:
         name=f'VIS_{step:03d}.png'
@@ -52,12 +58,12 @@ def mask_visibility(path, base, valid):
     rgba[visible, 3]=255
     metadata=PngImagePlugin.PngInfo()
     metadata.add_text('Source', f'ECMWF OpenCharts | ENS Control visibility | CC BY 4.0 | run {v.iso(base)} | valid {v.iso(valid)}')
-    metadata.add_text('Bounds', 'EPSG:3857; geographic corner coordinates SW [25,-40]; NE [50,0]')
+    metadata.add_text('Bounds', f'EPSG:3857; geographic corner coordinates SW {BOUNDS[0]}; NE {BOUNDS[1]}')
     Image.fromarray(rgba).save(path, pnginfo=metadata)
 
 def generate(folder,base,visibility=False,steps=STEPS):
     v.PROJECTION='opencharts_europe'
-    directory=base.strftime('%Y%m%d%H%M')+'-v2'
+    directory=base.strftime('%Y%m%d%H%M')+('-v3' if visibility else '-v2')
     d=folder/directory;d.mkdir(parents=True)
     frames=[];seen=set()
     for step in steps:
@@ -76,9 +82,11 @@ def generate(folder,base,visibility=False,steps=STEPS):
         seen.add(digest)
         src=folder/'source.png';src.write_bytes(blob)
         name=f'VIS_{step:03d}.png'
-        reproject(src,d/name)
         if visibility:
+            reproject(src,d/name,BOUNDS,AREA_A_SIZE)
             mask_visibility(d/name, base, vt)
+        else:
+            reproject(src,d/name)
         src.unlink()
         frames.append(dict(step=step,file=name,valid_utc=v.iso(vt),sha256=hashlib.sha256((d/name).read_bytes()).hexdigest()))
         if step!=steps[-1]:time.sleep(5)
@@ -102,7 +110,7 @@ def publish_series(target, folder, manifest):
     temporary.write_text(json.dumps(manifest))
     temporary.replace(active)
     # Pages publishes the complete package together. Retire only the replaced series.
-    if previous_directory and re.fullmatch(r'\d{12}-v2',previous_directory):
+    if previous_directory and re.fullmatch(r'\d{12}-v[23]',previous_directory):
         shutil.rmtree(target/previous_directory)
 
 def package_visibility(public, base, root, manifest):
@@ -111,7 +119,7 @@ def package_visibility(public, base, root, manifest):
     new=root/'visibility-new'
     new.mkdir()
     choice=old
-    if manifest is None or validate(manifest,old)!=base:
+    if manifest is None or validate(manifest,old)!=base or manifest.get('bounds')!=BOUNDS:
         try:
             manifest=generate(new,base,visibility=True)
             choice=new
