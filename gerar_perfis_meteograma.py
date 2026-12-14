@@ -89,7 +89,12 @@ def cloud_levels(surface, pressure, coverage, levels):
         # 11 bits of height (32 ft plus one; zero is unavailable), 2 of kind, 3 of intensity.
         altitude = np.where(good, np.rint(height / 32) + 1, 0).astype(np.uint16)
         packed = altitude | (kind.astype(np.uint16) << 11) | (np.rint(strength * 7).astype(np.uint16) << 13)
-        return np.where(good, packed, 0).astype("<u2")
+        # Signed temperature in tenths of °C, followed by RH in percent.
+        # The profile word marks unavailable samples for both payloads.
+        temperature = np.where(good, np.rint(temp * 10), 0).astype("<i2").view("<u2")
+        humidity = np.where(good, np.rint(np.clip(rh, 0, 100)), 0).astype(np.uint8)
+        thermodynamics = np.stack((temperature & 255, temperature >> 8, humidity), axis=-1).astype(np.uint8)
+        return np.where(good, packed, 0).astype("<u2"), thermodynamics
 
     surface_valid = np.isfinite(sp) & (sp > 0) & np.isfinite(surface_t)
     slices = [encode(sp, surface_t, saturation(surface_td - 273.15), surface_valid)]
@@ -104,7 +109,8 @@ def cloud_levels(surface, pressure, coverage, levels):
         previous_pressure = np.where(above, level, previous_pressure)
         previous_t = np.where(above, temp, previous_t)
         slices.append(encode(level, temp, vapour, above))
-    return np.stack(slices)
+    profiles, thermodynamics = zip(*slices)
+    return np.stack(profiles), np.stack(thermodynamics)
 
 
 def write_frame(client, run, step, scratch, out, visibility_available):
@@ -128,11 +134,12 @@ def write_frame(client, run, step, scratch, out, visibility_available):
                 and datetime.fromisoformat(frame["valid_utc"]) == datetime.fromisoformat(valid)
                 and all(frame[key] == values for key, values in axis.items())):
             coverage = {key: np.asarray(frame[key], dtype=float) for key in coverage}
-    packed = cloud_levels(surface, pressure, coverage, levels)
+    packed, thermodynamics = cloud_levels(surface, pressure, coverage, levels)
     if not packed.any():
         raise ValueError("Perfil sem níveis válidos")
     frame = dict(step=step, resolution=.25, valid_utc=valid, **axis,
-                 profile_format=1, levels=len(packed), profile=b64encode(packed.tobytes()).decode("ascii"))
+                 profile_format=1, levels=len(packed), profile=b64encode(packed.tobytes()).decode("ascii"),
+                 thermodynamics=b64encode(thermodynamics.tobytes()).decode("ascii"))
     if visibility_available:
         try:
             request(client, run, step, ("vis",), path)
