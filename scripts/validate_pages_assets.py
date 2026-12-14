@@ -222,11 +222,14 @@ def preserve_area_b_cards(public):
                           for name, payload in ceiling[1].items()})
 
             visibility = json.loads(read_visibility("manifest.json"))
-            vis_dir = cycle.strftime("%Y%m%d%H%M") + "-v2"
-            if (dt(visibility["run_utc"]) != cycle or visibility["directory"] != vis_dir
+            vis_dir = visibility["directory"]
+            legacy = vis_dir == cycle.strftime("%Y%m%d%H%M") + "-v2"
+            current = vis_dir == cycle.strftime("%Y%m%d%H%M") + "-v3"
+            bounds = [[25, -40], [50, 0]] if legacy else [[22.5, -49], [50.5, 19]]
+            if (dt(visibility["run_utc"]) != cycle or not (legacy or current)
                     or visibility["product"] != "medium-visibility"
                     or visibility["projection"] != "EPSG:3857"
-                    or visibility["bounds"] != [[25, -40], [50, 0]]):
+                    or visibility["bounds"] != bounds):
                 raise ValueError("Visibilidade incompatível com o ciclo")
             frames = [frame for frame in visibility["frames"] if frame["step"] in steps]
             if len(frames) != len(steps) or {frame["step"] for frame in frames} != steps:

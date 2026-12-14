@@ -76,12 +76,15 @@ const productMaps = (() => {
   const root=productsRoot(run)+'visibility/';
   const index=await cached('visibility/'+run,()=>json(root+'manifest.json'));
   const frame=checkCycle(index,run,step);
-  if(index.product!=='medium-visibility'||index.projection!=='EPSG:3857'||JSON.stringify(index.bounds)!=='[[25,-40],[50,0]]'||!/^\d{12}-v2$/.test(index.directory)||frame.file!=='VIS_'+String(step).padStart(3,'0')+'.png')throw Error('Carta incompatível');
+  const version=index.directory?.endsWith('-v3')?'v3':'v2';
+  const bounds=version==='v3'?[[22.5,-49],[50.5,19]]:[[25,-40],[50,0]];
+  if(index.product!=='medium-visibility'||index.projection!=='EPSG:3857'||JSON.stringify(index.bounds)!==JSON.stringify(bounds)||!/^\d{12}-v[23]$/.test(index.directory)||frame.file!=='VIS_'+String(step).padStart(3,'0')+'.png')throw Error('Carta incompatível');
   const image=new Image();
   image.src=root+index.directory+'/'+frame.file+'?v='+encodeURIComponent(frame.sha256);
   await image.decode();
-  const x=lon=>(lon+40)*image.width/40;
-  const y=lat=>(merc(50)-merc(lat))*image.height/(merc(50)-merc(25));
+  const [[southBound,westBound],[northBound,eastBound]]=bounds;
+  const x=lon=>(lon-westBound)*image.width/(eastBound-westBound);
+  const y=lat=>(merc(northBound)-merc(lat))*image.height/(merc(northBound)-merc(southBound));
   ctx.imageSmoothingEnabled=false;
   ctx.drawImage(image,x(west),y(north),x(east)-x(west),y(south)-y(north),0,0,width,height);
  }
