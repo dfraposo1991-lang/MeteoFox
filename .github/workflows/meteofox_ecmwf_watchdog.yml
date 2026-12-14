@@ -1,13 +1,13 @@
 name: MeteoFox | Vigia de agendamento ECMWF
 
 # Independente do processo de mapas. Nunca publica nem altera GitHub Pages.
-# Duas verificações por janela, depois do cron ECMWF correspondente.
+# Verifica a publicação mesmo fora das janelas do produtor.
 on:
   schedule:
-    - cron: '17 0,4,5,11,12,16,17,23 * * *'
+    - cron: '8,23,38,53 * * * *'
   workflow_dispatch:
   push:
-    branches: [meteofox-ecmwf-watchdog-v1]
+    branches: [fix-ecmwf-watchdog-publication]
     paths:
       - 'scripts/ecmwf_watchdog.py'
       - 'tests/test_ecmwf_watchdog.py'
@@ -24,7 +24,7 @@ concurrency:
 
 jobs:
   testes:
-    name: Verificar janelas horárias e proteção contra duplicados
+    name: Verificar ciclos publicados e proteção contra duplicados
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
@@ -43,11 +43,11 @@ jobs:
           PY
 
   vigiar:
-    name: Medir atraso e recuperar um ciclo sem execução
+    name: Identificar e recuperar ciclos por publicar
     needs: testes
     if: github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
       - name: Verificar agendamento e disparar recuperação apenas se necessário

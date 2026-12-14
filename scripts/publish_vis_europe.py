@@ -7,15 +7,15 @@ from PIL import Image, PngImagePlugin
 import numpy as np
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 import gerar_visivel_swe_48h as v
-from georeference_vis_europe import reproject
+from scripts.georeference_vis_europe import reproject
 
 STEPS=list(range(9,94,3))
 BASE='https://dfraposo1991-lang.github.io/MeteoFox/data/satellite_vis_europe/'
-def validate(m, folder):
+def validate(m, folder, steps=STEPS):
     assert m['projection']=='EPSG:3857'
     assert re.fullmatch(r'\d{12}-v2',m['directory'])
     run=datetime.fromisoformat(m['run_utc'].replace('Z','+00:00'))
-    assert [f['step'] for f in m['frames']]==STEPS
+    assert [f['step'] for f in m['frames']]==steps
     for f in m['frames']:
         assert f['file']==f"VIS_{f['step']:03d}.png"
         assert datetime.fromisoformat(f['valid_utc'].replace('Z','+00:00'))==run+timedelta(hours=f['step'])
@@ -55,12 +55,12 @@ def mask_visibility(path, base, valid):
     metadata.add_text('Bounds', 'EPSG:3857; geographic corner coordinates SW [25,-40]; NE [50,0]')
     Image.fromarray(rgba).save(path, pnginfo=metadata)
 
-def generate(folder,base,visibility=False):
+def generate(folder,base,visibility=False,steps=STEPS):
     v.PROJECTION='opencharts_europe'
     directory=base.strftime('%Y%m%d%H%M')+'-v2'
     d=folder/directory;d.mkdir(parents=True)
     frames=[];seen=set()
-    for step in STEPS:
+    for step in steps:
         api=VISIBILITY_API if visibility else v.API
         raw,_=v.get_bytes(api+'?'+v.urlencode(v.params_for(base,step,layer=not visibility)))
         data=json.loads(raw)['data']
@@ -81,11 +81,11 @@ def generate(folder,base,visibility=False):
             mask_visibility(d/name, base, vt)
         src.unlink()
         frames.append(dict(step=step,file=name,valid_utc=v.iso(vt),sha256=hashlib.sha256((d/name).read_bytes()).hexdigest()))
-        if step!=93:time.sleep(5)
+        if step!=steps[-1]:time.sleep(5)
     m=dict(projection='EPSG:3857',directory=directory,run_utc=v.iso(base),frames=frames,credit='ECMWF CC BY 4.0')
     if visibility:
         m.update(product='medium-visibility', bounds=BOUNDS)
-    validate(m,folder)
+    validate(m,folder,steps)
     return m
 
 def publish_series(target, folder, manifest):

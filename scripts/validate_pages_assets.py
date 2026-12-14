@@ -180,11 +180,21 @@ def preserve_area_b_cards(public):
     steps = set(range(9, 55, 3))
     png_names = {f"{kind}_{step:03d}.png" for kind in ("chuva", "rajadas") for step in steps}
     visibility_root = "data/visibility_ecmwf_europe"
-    expected_errors = (OSError, ValueError, KeyError, TypeError, AttributeError)
+    expected_errors = (OSError, ValueError, KeyError, TypeError, AttributeError, AssertionError)
 
     def download(name):
-        with urlopen(base + "produtos_area_b/" + name, timeout=30) as response:
-            return response.read()
+        url = base + "produtos_area_b/" + name
+        for attempt in range(4):
+            try:
+                with urlopen(url, timeout=30) as response:
+                    return response.read()
+            except HTTPError as exc:
+                if exc.code not in (429, 500, 502, 503, 504) or attempt == 3:
+                    raise
+            except (URLError, TimeoutError):
+                if attempt == 3:
+                    raise
+            time.sleep(2 ** (attempt + 1))
 
     def read_json(path):
         return json.loads(path.read_bytes()) if path.is_file() else None
@@ -254,9 +264,25 @@ def preserve_area_b_cards(public):
     candidate = read_json(manifest_path)
     if candidate and (not previous or dt(candidate["cycle_utc"]) >= dt(previous["cycle_utc"])):
         try:
-            files = load_bundle(candidate, lambda name: (root / name).read_bytes(),
-                                lambda name: read_json(public / name),
-                                lambda name: (public / visibility_root / name).read_bytes())
+            visibility_path = public / visibility_root
+            cycle = dt(candidate["cycle_utc"])
+            visibility = read_json(visibility_path / "manifest.json") or {}
+            if dt(visibility.get("run_utc", "1970-01-01T00:00:00Z")) != cycle:
+                # A delayed regional recovery may need visibility from an older
+                # cycle than the one currently shown on the interactive map.
+                from tempfile import TemporaryDirectory
+                from scripts.publish_vis_europe import generate
+                with TemporaryDirectory() as temporary:
+                    region_visibility = Path(temporary)
+                    manifest = generate(region_visibility, cycle, visibility=True, steps=sorted(steps))
+                    (region_visibility / "manifest.json").write_text(json.dumps(manifest))
+                    files = load_bundle(candidate, lambda name: (root / name).read_bytes(),
+                                        lambda name: read_json(public / name),
+                                        lambda name: (region_visibility / name).read_bytes())
+            else:
+                files = load_bundle(candidate, lambda name: (root / name).read_bytes(),
+                                    lambda name: read_json(public / name),
+                                    lambda name: (visibility_path / name).read_bytes())
         except expected_errors as error:
             print(f"Ciclo de Produtos ainda incompleto: {error}")
         else:
@@ -324,6 +350,16 @@ def main():
     except (subprocess.SubprocessError, OSError) as exc:
         print("Optional VIS packaging failed:", exc)
     preserve_area_b_cards(public)
+    manifest_path = public / "meteofox_ecmwf_manifest.json"
+    previous_main = remote(manifest_path.name)
+    if previous_main and manifest_path.is_file():
+        candidate = json.loads(manifest_path.read_text())
+        if dt(previous_main["cycle_utc"]) > dt(candidate["cycle_utc"]):
+            grid = remote("forecast_grid.json")
+            if grid is None or dt(grid["run_utc"]) != dt(previous_main["cycle_utc"]):
+                raise ValueError("A grelha principal publicada não corresponde ao manifesto")
+            (public / "forecast_grid.json").write_text(json.dumps(grid, separators=(",", ":")))
+            manifest_path.write_text(json.dumps(previous_main))
     preserve_forecasts(public)
     print(f"PASS: {len(REQUIRED)} essential MeteoFox files packaged and checked")
 
