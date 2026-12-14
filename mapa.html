@@ -297,6 +297,15 @@ body.mf-map-menus-hidden :is(.map-header,#toggleMapControls,#mapControlsPanel,#f
 .mf-point-wind-arrow{display:inline-block;font-size:1.35em;line-height:1}
 .mf-point-cloud-legend{display:flex;flex-wrap:wrap;gap:2px 9px;margin:0;font-size:clamp(8px,1.25vw,12px);line-height:1.2}
 .mf-point-cloud-legend span::before{content:"";display:inline-block;width:10px;height:6px;margin-right:3px;border-radius:2px;background:var(--swatch)}
+@media(orientation:portrait){
+ .mf-point-forecast.is-android .mf-point-chart{overflow-x:auto;overflow-y:hidden;scrollbar-width:thin}
+ .mf-point-forecast.is-android table{--point-label-width:8rem;width:max(100%,calc(var(--point-label-width) + var(--point-hours)*3.25rem));font-size:11px}
+ .mf-point-forecast.is-android th[scope="row"]{position:sticky;left:0;z-index:2;font-size:10px}
+ .mf-point-forecast.is-android thead th[scope="colgroup"]{font-size:11px}
+ .mf-point-forecast.is-android .mf-point-cloud-cut .mf-point-cloud-axis{position:sticky;left:0;z-index:2;border-right:1px solid #d9e2ea}
+ .mf-point-forecast.is-android .mf-point-cloud-axis span{font-size:9px}
+ .mf-point-forecast.is-android .mf-point-cloud-axis span.is-minor{font-size:7px}
+}
 @media(max-height:360px){
  .mf-point-forecast{padding:3px;gap:2px}
  .mf-point-forecast header{padding:3px 5px}
@@ -1714,6 +1723,8 @@ async function openForecastPointMeteogram(point,icao=null){
  if(!pointDialog){
   pointDialog=document.createElement('dialog');
   pointDialog.className='mf-point-forecast';
+  const platform=navigator.userAgentData?.platform||navigator.userAgent;
+  pointDialog.classList.toggle('is-android',/Android/i.test(platform));
   pointDialog.setAttribute('aria-labelledby','mfPointForecastTitle');
   pointDialog.addEventListener('close',()=>{
    pointDialogRequest++;
