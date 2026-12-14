@@ -94,7 +94,9 @@ def visibility_class(image, lat, lon):
     x = int((lon + 40) / 40 * image.width)
     y = int((merc(50) - merc(lat)) / (merc(50) - merc(25)) * image.height)
     red, green, blue, alpha = image.getpixel((x, y))
-    return BANDS.get((red, green, blue), "Classe não indicada") if alpha else "Classe não indicada"
+    if not alpha:
+        return "Sem restrição assinalada"
+    return BANDS.get((red, green, blue), "Classe não indicada")
 
 
 def sky_description(coverage):
@@ -204,7 +206,7 @@ def render(run, rows):
             if amount > 0:
                 description += (" Representar água ou superfícies molhadas compatíveis com precipitação "
                                 "nas três horas anteriores. A acumulação não confirma chuva à hora exata.")
-            if visibility[index] != "Classe não indicada":
+            if visibility[index] in BANDS.values():
                 description += (f" Ajustar o horizonte à visibilidade de {visibility[index]}. "
                                 "A classe não identifica a causa da redução.")
             body.append(f"<tr><th scope='row'>{local:%d/%m · %H:%M}</th><td>{valid:%H:%M}Z</td>"
@@ -233,7 +235,8 @@ td,th{{white-space:nowrap;padding:.65rem;border-bottom:1px solid #e4ecf1;vertica
 <footer><p>Radiação média nas três horas até à validade indicada. Nebulosidade e visibilidade na hora válida.
 A precipitação também é acumulada nas três horas até à validade e não identifica o instante da chuva.
 A visibilidade é uma classe da carta ECMWF, lida na mesma coordenada usada para a radiação e as nuvens.
-Uma área sem cor na carta fica assinalada como «Classe não indicada».</p>
+Uma área transparente fica assinalada como «Sem restrição assinalada».
+A distância de visibilidade não é confirmada nesses pontos.</p>
 <p>Fontes: ECMWF IFS Open Data, ECMWF OpenCharts e
 <a href="{SITE}mapa.html">MeteoFox</a>.</p></footer></main></html>"""
 
