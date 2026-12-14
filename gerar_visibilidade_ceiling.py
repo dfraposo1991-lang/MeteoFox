@@ -134,7 +134,7 @@ def main():
                         products["ceiling"]=(125*delta*3.280839895,good&(lcc>=62.5),"conditional_surface_lcl_proxy")
                 valid=(run+timedelta(hours=step)).isoformat()
                 for product,(a,mask,method) in products.items():
-                    if not mask.any(): continue
+                    # An empty mask is a valid forecast when the input fields exist.
                     name=f"forecast_{region}_{product}_{step:03d}.json"
                     frame=dict(step=step,resolution=h,valid_utc=valid,x=x.tolist(),y=y.tolist(),experimental=True,method=method)
                     frame[product]=np.where(mask,np.round(a,1),None).tolist()
