@@ -260,44 +260,51 @@ body.mf-map-menus-hidden :is(.map-header,#toggleMapControls,#mapControlsPanel,#f
 .mf-forecast-point::after{width:6px;height:6px;left:-26px;top:8px;border-radius:50%;box-shadow:0 0 0 1px #fff}
 .mf-forecast-point{will-change:transform}
 .mf-forecast-point.leaflet-dragging,.leaflet-dragging .mf-forecast-point{cursor:grabbing}
-.mf-point-forecast{width:min(760px,92vw);max-height:85dvh;box-sizing:border-box;border:1px solid #b9d2e2;border-radius:12px;padding:16px;background:#fff;color:#16466f}
+.mf-point-forecast{position:fixed;inset:0;margin:auto;box-sizing:border-box;width:min(1240px,calc(100dvw - 16px));height:min(780px,calc(100dvh - 16px));max-width:none;max-height:none;overflow:hidden;border:1px solid #b9d2e2;border-radius:12px;padding:clamp(4px,1vw,12px);background:#fff;color:#16466f}
+.mf-point-forecast[open]{display:flex;flex-direction:column;gap:4px}
+.mf-point-forecast.is-maximized{width:100dvw;height:100dvh;border-radius:0;padding:max(4px,env(safe-area-inset-top)) max(4px,env(safe-area-inset-right)) max(4px,env(safe-area-inset-bottom)) max(4px,env(safe-area-inset-left))}
 .mf-point-forecast::backdrop{background:#10283b88}
-.mf-point-forecast header{display:flex;align-items:center;justify-content:space-between;gap:12px}
-.mf-point-forecast h2,.mf-point-forecast h3{margin:8px 0}
+.mf-point-forecast header{display:flex;align-items:center;justify-content:space-between;gap:5px;padding:clamp(4px,1dvh,10px) clamp(5px,1vw,12px);flex:none}
+.mf-point-forecast h2{min-width:0;margin:0;font-size:clamp(12px,2.1vw,22px);overflow-wrap:anywhere;line-height:1.15}
+.mf-point-actions{display:flex;gap:4px;flex:none}
+.mf-point-actions button{min-height:32px;padding:3px 7px;font:inherit;font-size:clamp(10px,1.3vw,13px);cursor:pointer}
+.mf-point-actions .mf-point-maximize{width:32px;padding:0;display:grid;place-items:center}
+.mf-point-maximize::before{content:"";width:11px;height:11px;border:1.5px solid currentColor}
+.mf-point-maximize[aria-pressed="true"]::before{width:8px;height:8px;box-shadow:3px -3px 0 -1px ButtonFace,4px -4px 0 -1px currentColor;transform:translate(-1px,1px)}
+.mf-point-run{color:#53687d;text-align:right;font-size:clamp(8px,1.25vw,11px);line-height:1.2;padding-inline:3px}
 
 #pointMeteogramToggle{pointer-events:auto;display:inline-flex;align-items:center;justify-content:center;flex:none}
 #pointMeteogramToggle svg{display:block;width:19px;height:19px}
 #largeMap.mf-meteogram-pick,#largeMap.mf-meteogram-pick :is(.leaflet-interactive,.leaflet-marker-icon){cursor:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2226%22%20height%3D%2226%22%20viewBox%3D%220%200%2032%2032%22%20fill%3D%22none%22%20stroke%3D%22%23000%22%20stroke-width%3D%222.6%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cg%20stroke%3D%22%23fff%22%20stroke-width%3D%225.6%22%3E%3Cpath%20d%3D%22M25%2010c0%205-9%2015-9%2015S7%2015%207%2010a9%209%200%201%201%2018%200Z%22%2F%3E%3Ccircle%20cx%3D%2216%22%20cy%3D%2210%22%20r%3D%224%22%2F%3E%3Cpath%20d%3D%22m10%2023-3%202%209%206%209-6-3-2%22%2F%3E%3C%2Fg%3E%3Cg%20stroke%3D%22%23000%22%20stroke-width%3D%222.8%22%3E%3Cpath%20d%3D%22M25%2010c0%205-9%2015-9%2015S7%2015%207%2010a9%209%200%201%201%2018%200Z%22%2F%3E%3Ccircle%20cx%3D%2216%22%20cy%3D%2210%22%20r%3D%224%22%2F%3E%3Cpath%20d%3D%22m10%2023-3%202%209%206%209-6-3-2%22%2F%3E%3C%2Fg%3E%3C%2Fsvg%3E") 13 20,crosshair}
-.mf-point-forecast{width:min(1120px,94vw)}
-.mf-point-chart-scroll{overflow:auto;max-height:62dvh;border:1px solid #d9e2ea;border-radius:8px}
-.mf-point-forecast table{width:100%;border-spacing:0;font:600 13px/1.35 system-ui,sans-serif;font-variant-numeric:tabular-nums}
-.mf-point-forecast :is(th,td){min-width:3.5rem;padding:4px 8px;border-right:1px solid #d9e2ea;border-bottom:1px solid #d9e2ea;text-align:center;white-space:nowrap}
-.mf-point-forecast th[scope="row"]{background:#fff;text-align:left;font-size:11px}
+.mf-point-chart{flex:1;min-width:0;min-height:0;border:1px solid #d9e2ea;border-radius:6px;container-type:inline-size}
+.mf-point-forecast table{--point-label-width:clamp(58px,17cqw,160px);width:100%;table-layout:fixed;border-spacing:0;font:600 clamp(2px,calc((100cqw - var(--point-label-width)) / var(--point-hours) * .32),13px)/1.15 system-ui,sans-serif;font-variant-numeric:tabular-nums}
+.mf-point-label-column{width:var(--point-label-width)}
+.mf-point-forecast :is(th,td){min-width:0;padding:1px 0;border-right:1px solid #d9e2ea;border-bottom:1px solid #d9e2ea;text-align:center;overflow-wrap:anywhere}
+.mf-point-forecast :is(tbody tr,thead tr:not(.mf-point-cloud-cut)){height:clamp(12px,3.55dvh,29px)}
+.mf-point-forecast th[scope="row"]{background:#fff;text-align:left;padding-inline:3px;font-size:clamp(6px,1.5cqw,11px)}
 .mf-point-forecast thead th{background:#f1f5f9}
-.mf-point-forecast .mf-point-cloud-cut td{position:relative;padding:0;height:440px;border:0;background:#fff}
-.mf-point-forecast .mf-point-cloud-cut.is-unavailable td{height:44px;color:#53687d}
+.mf-point-forecast thead th[scope="colgroup"]{font-size:clamp(7px,1.4cqw,13px)}
+.mf-point-forecast .mf-point-cloud-cut td{position:relative;padding:0;border:0;background:#fff}
+.mf-point-forecast .mf-point-cloud-cut.is-unavailable td{font-size:clamp(8px,1.5cqw,12px);color:#53687d}
 .mf-point-cloud-cut canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
-.mf-point-cloud-axis span{position:absolute;right:4px;transform:translateY(-50%);font-size:10px;font-weight:500;color:#29425a}
+.mf-point-cloud-axis span{position:absolute;right:3px;transform:translateY(-50%);font-size:clamp(5px,1.15cqw,10px);font-weight:500;color:#29425a;white-space:nowrap}
 .mf-point-cloud-axis span:first-child{transform:none}
 .mf-point-cloud-axis span:last-child{transform:translateY(-100%)}
-.mf-point-cloud-axis span.is-minor{font-size:8px;color:#5f7489}
+.mf-point-cloud-axis span.is-minor{font-size:clamp(4px,1cqw,8px);color:#5f7489}
+.mf-point-cloud-cut.is-short .mf-point-cloud-axis span.is-minor{visibility:hidden}
 .mf-point-forecast .mf-point-gust-row td{color:#9b4e13}
 .mf-point-forecast .mf-point-rain-row td{color:#155b8a}
-.mf-point-wind-arrow{display:inline-block;font-size:18px;line-height:1}
-.mf-point-cloud-legend{display:flex;flex-wrap:wrap;gap:4px 12px;margin:6px 0 10px;font-size:12px}
-.mf-point-cloud-legend span::before{content:"";display:inline-block;width:11px;height:7px;margin-right:5px;border-radius:2px;background:var(--swatch)}
-
-
-.mf-point-forecast.is-compact{width:calc(100vw - 12px);max-width:calc(100vw - 12px);padding:7px}
-.mf-point-forecast.is-compact header{padding:7px 8px}
-.mf-point-forecast.is-compact h2{font-size:15px;margin:2px 0}
-.mf-point-forecast.is-compact table{font-size:10px}
-.mf-point-forecast.is-compact :is(th,td){min-width:2.55rem;padding:3px 4px}
-.mf-point-forecast.is-compact th[scope="row"]{font-size:9px}
-.mf-point-forecast.is-compact .mf-point-cloud-cut:not(.is-unavailable) td{height:350px;padding:0}
-.mf-point-forecast.is-compact .mf-point-cloud-axis span.is-minor{font-size:7px}
-.mf-point-forecast.is-compact .mf-point-wind-arrow{font-size:14px}
-.mf-point-forecast.is-compact .mf-point-cloud-legend{font-size:10px}
+.mf-point-wind-arrow{display:inline-block;font-size:1.35em;line-height:1}
+.mf-point-cloud-legend{display:flex;flex-wrap:wrap;gap:2px 9px;margin:0;font-size:clamp(8px,1.25vw,12px);line-height:1.2}
+.mf-point-cloud-legend span::before{content:"";display:inline-block;width:10px;height:6px;margin-right:3px;border-radius:2px;background:var(--swatch)}
+@media(max-height:360px){
+ .mf-point-forecast{padding:3px;gap:2px}
+ .mf-point-forecast header{padding:3px 5px}
+ .mf-point-actions button{min-height:25px}
+ .mf-point-forecast :is(tbody tr,thead tr:not(.mf-point-cloud-cut)){height:11px}
+ .mf-point-forecast :is(th,td){padding-block:0}
+ .mf-point-forecast table{line-height:1}
+}
 </style><style id="mf-mobile-language-clearance">
 @media (max-width:850px), (pointer:coarse) and (hover:none){
  body:has(.map-header .mf-language-switch) :is(#fcBody,#mapControlsPanel,#mapBasePanel,.map-legends-panel){top:calc(94px + env(safe-area-inset-top,0px))!important}
@@ -1583,6 +1590,19 @@ function drawPointCloudCut(canvas,samples,hours){
  }
 }
 
+function fitPointCloudCut(row,chart,scroll,draw){
+ const observer=new ResizeObserver(([entry])=>{
+  const table=row.closest('table');
+  const otherHeight=Array.from(table.rows).reduce((sum,item)=>
+   sum+(item===row?0:item.getBoundingClientRect().height),0);
+  row.style.height=Math.max(0,Math.floor(entry.contentRect.height-otherHeight))+'px';
+  row.classList.toggle('is-short',chart.clientHeight<315);
+  draw?.();
+ });
+ observer.observe(scroll);
+ scroll.cloudCutObserver=observer;
+}
+
 function addPointCloudCut(head,hours,samples,scroll){
  const row=head.insertRow(1);
  row.className='mf-point-cloud-cut';
@@ -1593,6 +1613,7 @@ function addPointCloudCut(head,hours,samples,scroll){
  if(!samples.some(sample=>sample.profile)){
   row.classList.add('is-unavailable');
   chart.textContent='Perfil vertical indisponível para este local e run.';
+  fitPointCloudCut(row,chart,scroll);
   return;
  }
  for(const altitude of pointCloudAltitudes){
@@ -1606,17 +1627,23 @@ function addPointCloudCut(head,hours,samples,scroll){
  canvas.setAttribute('role','img');
  canvas.setAttribute('aria-label','Corte vertical de nuvens em pés acima do terreno, alinhado com as horas de validade UTC');
  chart.append(canvas);
- const observer=new ResizeObserver(()=>drawPointCloudCut(canvas,samples,hours));
- observer.observe(chart);
- scroll.cloudCutObserver=observer;
+ fitPointCloudCut(row,chart,scroll,()=>drawPointCloudCut(canvas,samples,hours));
 }
 
 function renderPointMeteogram(samples){
  const scroll=document.createElement('div');
- scroll.className='mf-point-chart-scroll';
+ scroll.className='mf-point-chart';
  scroll.tabIndex=0;
  scroll.setAttribute('aria-label','Meteograma por prazo de previsão');
  const table=document.createElement('table');
+ table.style.setProperty('--point-hours',samples.length);
+ const columns=document.createElement('colgroup');
+ const labels=document.createElement('col');
+ labels.className='mf-point-label-column';
+ const times=document.createElement('col');
+ times.span=samples.length;
+ columns.append(labels,times);
+ table.append(columns);
  const head=table.createTHead(),days=head.insertRow(),hours=head.insertRow();
  const addHeading=(row,text,scope)=>{
   const th=document.createElement('th');
@@ -1682,14 +1709,11 @@ async function openForecastPointMeteogram(point,icao=null){
  if(!pointDialog){
   pointDialog=document.createElement('dialog');
   pointDialog.className='mf-point-forecast';
-  const compactLayout=matchMedia('(max-width:850px)');
-  const syncLayout=()=>pointDialog.classList.toggle('is-compact',mobilePlatform||compactLayout.matches);
-  compactLayout.addEventListener('change',syncLayout);
-  syncLayout();
   pointDialog.setAttribute('aria-labelledby','mfPointForecastTitle');
   pointDialog.addEventListener('close',()=>{
    pointDialogRequest++;
-   pointDialog.querySelector('.mf-point-chart-scroll')?.cloudCutObserver?.disconnect();
+   pointDialog.classList.remove('is-maximized');
+   pointDialog.querySelector('.mf-point-chart')?.cloudCutObserver?.disconnect();
   });
   document.body.append(pointDialog);
  }
@@ -1701,7 +1725,25 @@ async function openForecastPointMeteogram(point,icao=null){
  close.type='button';
  close.textContent='Fechar';
  close.onclick=()=>pointDialog.close();
- header.append(title,close);
+ const maximize=document.createElement('button');
+ maximize.type='button';
+ maximize.className='mf-point-maximize';
+ const syncMaximize=()=>{
+  const expanded=pointDialog.classList.contains('is-maximized');
+  const label=expanded?'Restaurar tamanho do meteograma':'Maximizar meteograma';
+  maximize.setAttribute('aria-pressed',String(expanded));
+  maximize.setAttribute('aria-label',label);
+  maximize.title=label;
+ };
+ maximize.onclick=()=>{
+  pointDialog.classList.toggle('is-maximized');
+  syncMaximize();
+ };
+ syncMaximize();
+ const actions=document.createElement('div');
+ actions.className='mf-point-actions';
+ actions.append(maximize,close);
+ header.append(title,actions);
  const legend=document.createElement('p');
  legend.className='mf-point-cloud-legend';
  for(const [color,label] of [['#3e8581','T − Td ≤ 2 °C'],['#c9e2f4','Saturação em relação ao gelo'],
@@ -1714,7 +1756,7 @@ async function openForecastPointMeteogram(point,icao=null){
  const status=document.createElement('p');
  status.setAttribute('role','status');
  status.textContent='A carregar previsão…';
- pointDialog.querySelector('.mf-point-chart-scroll')?.cloudCutObserver?.disconnect();
+ pointDialog.querySelector('.mf-point-chart')?.cloudCutObserver?.disconnect();
  pointDialog.replaceChildren(header,legend,status);
  if(!pointDialog.open)pointDialog.showModal();
  const results=await Promise.allSettled(pointMeteogramProducts.map(product=>
@@ -1737,7 +1779,7 @@ async function openForecastPointMeteogram(point,icao=null){
   status.textContent='Sem previsão disponível para este local.';
   return;
  }
- const footer=document.createElement('div');footer.style.cssText='font-size:11px;color:#8794a3;text-align:right;padding:3px 8px';
+ const footer=document.createElement('div');footer.className='mf-point-run';
  if(Number.isFinite(rainRun)){const iso=new Date(rainRun).toISOString();footer.textContent='ECMWF · Run '+iso.slice(0,10).split('-').reverse().join('/')+' '+iso.slice(11,13)+'Z';}else footer.textContent='ECMWF · Run indisponível';
  status.replaceWith(renderPointMeteogram(samples),footer);
 }
