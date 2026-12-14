@@ -269,6 +269,9 @@ body.mf-map-menus-hidden :is(.map-header,#toggleMapControls,#mapControlsPanel,#f
 #pointMeteogramToggle svg{display:block;width:19px;height:19px}
 #largeMap.mf-meteogram-pick,#largeMap.mf-meteogram-pick :is(.leaflet-interactive,.leaflet-marker-icon){cursor:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2226%22%20height%3D%2226%22%20viewBox%3D%220%200%2032%2032%22%20fill%3D%22none%22%20stroke%3D%22%23000%22%20stroke-width%3D%222.6%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cg%20stroke%3D%22%23fff%22%20stroke-width%3D%225.6%22%3E%3Cpath%20d%3D%22M25%2010c0%205-9%2015-9%2015S7%2015%207%2010a9%209%200%201%201%2018%200Z%22%2F%3E%3Ccircle%20cx%3D%2216%22%20cy%3D%2210%22%20r%3D%224%22%2F%3E%3Cpath%20d%3D%22m10%2023-3%202%209%206%209-6-3-2%22%2F%3E%3C%2Fg%3E%3Cg%20stroke%3D%22%23000%22%20stroke-width%3D%222.8%22%3E%3Cpath%20d%3D%22M25%2010c0%205-9%2015-9%2015S7%2015%207%2010a9%209%200%201%201%2018%200Z%22%2F%3E%3Ccircle%20cx%3D%2216%22%20cy%3D%2210%22%20r%3D%224%22%2F%3E%3Cpath%20d%3D%22m10%2023-3%202%209%206%209-6-3-2%22%2F%3E%3C%2Fg%3E%3C%2Fsvg%3E") 13 20,crosshair}
 .mf-point-forecast{width:min(1120px,94vw)}
+.mf-point-vertical{margin-top:12px;border-top:1px solid #d9e2ea;padding-top:8px}
+.mf-point-vertical summary{cursor:pointer;font-weight:600}
+.mf-point-vertical p{font-size:12px;line-height:1.5;margin:8px 0}
 .mf-point-chart-scroll{overflow:auto;max-height:62dvh;border:1px solid #d9e2ea;border-radius:8px}
 .mf-point-forecast table{width:100%;border-spacing:0;font:600 13px/1.35 system-ui,sans-serif;font-variant-numeric:tabular-nums}
 .mf-point-forecast :is(th,td){min-width:3.5rem;padding:4px 8px;border-right:1px solid #d9e2ea;border-bottom:1px solid #d9e2ea;text-align:center;white-space:nowrap}
@@ -331,7 +334,7 @@ body.mf-map-menus-hidden :is(.map-header,#toggleMapControls,#mapControlsPanel,#f
 
 </aside>
 </main><script src="./meteofox_fir.js?v=1"></script><script src="./meteofox_aviation_codes.js"></script><script src="./meteofox_aviation_snapshot.js?v=20261208"></script>
-<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script><script src="./meteofox_popup_layout.js?v=20261209-language"></script><script src="./meteofox_fog_mask.js"></script><script src="./meteofox_satelite.js?v=20261209-language"></script><script src="./meteofox_ru_aviation.js"></script><script src="./meteofox_warning_aviation.js?v=20261208"></script><script>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script><script src="./meteofox_popup_layout.js?v=20261209-language"></script><script src="./meteofox_fog_mask.js"></script><script src="./meteofox_satelite.js?v=20261209-language"></script><script src="./meteofox_ru_aviation.js"></script><script src="./meteofox_warning_aviation.js?v=20261208"></script><script src="./meteofox_point_clouds.js"></script><script>
 const $=id=>document.getElementById(id);
 let airportRenderer=null;
 const VALENCIA_DATA_URL='https://raw.githubusercontent.com/dfraposo1991-lang/MeteoFox/main/data/aviation_valencia.json';
@@ -1238,7 +1241,7 @@ function visImage(url){if(!visCache.has(url)){const p=new Promise((resolve,rejec
 const selectedProducts=new Map(), multiLayers=new Map();
 const pointProductFrames=new Map();
 let forecastPoint=null, pointMarker=null, pointPressTimer=null, pointDragging=false;
-let pointDialog=null, pointDialogRequest=0;
+let pointDialog=null, pointDialogRequest=0, pointCloudRequest=null;
 
 function forecastCell(frame,{lat,lng}){
  if(!frame?.x||!frame?.y||frame.x.length<2||frame.y.length<2||
@@ -1473,6 +1476,13 @@ async function loadPointMeteogramProduct(product,point,request){
     ensureFrame({...data,frames:[meta]},0),localFrame(data,product,meta.step)
    ]);
    values=pointMeteogramSample(product,regionalFrame(frame,product),local,point);
+   if(product==='cloud_rgb'){
+    const cell=frame.resolution===.25&&Date.parse(frame.valid_utc)===stamp?forecastCell(frame,point):null;
+    if(cell){
+     const cover=['lcc','mcc','hcc'].map(field=>frame[field]?.[cell.j]?.[cell.i]);
+     if(cover.every(Number.isFinite))values.verticalCloud={lat:frame.y[cell.j],lng:frame.x[cell.i],cover};
+    }
+   }
    if(product==='rain')values.rainA=pointMeteogramSample(product,regionalFrame(frame,product),null,point).rain;
   }catch{}
   samples.push({stamp,values,run:Date.parse(data.run_utc),product});
@@ -1553,6 +1563,8 @@ function renderPointMeteogram(samples){
 }
 async function openForecastPointMeteogram(point,icao=null){
  const request=++pointDialogRequest;
+ pointCloudRequest?.abort();
+ pointCloudRequest=new AbortController();
  if(!pointDialog){
   pointDialog=document.createElement('dialog');
   pointDialog.className='mf-point-forecast';
@@ -1561,7 +1573,10 @@ async function openForecastPointMeteogram(point,icao=null){
   compactLayout.addEventListener('change',syncLayout);
   syncLayout();
   pointDialog.setAttribute('aria-labelledby','mfPointForecastTitle');
-  pointDialog.addEventListener('close',()=>pointDialogRequest++);
+  pointDialog.addEventListener('close',()=>{
+   pointDialogRequest++;
+   pointCloudRequest?.abort();
+  });
   document.body.append(pointDialog);
  }
  const header=document.createElement('header');
@@ -1604,6 +1619,16 @@ async function openForecastPointMeteogram(point,icao=null){
  const footer=document.createElement('div');footer.style.cssText='font-size:11px;color:#8794a3;text-align:right;padding:3px 8px';
  if(Number.isFinite(rainRun)){const iso=new Date(rainRun).toISOString();footer.textContent='ECMWF · Run '+iso.slice(0,10).split('-').reverse().join('/')+' '+iso.slice(11,13)+'Z';}else footer.textContent='ECMWF · Run indisponível';
  status.replaceWith(renderPointMeteogram(samples),footer);
+ const cell=samples.find(sample=>sample.verticalCloud)?.verticalCloud;
+ if(Number.isFinite(rainRun)&&cell&&samples.length>=2&&window.MeteoFoxPointClouds){
+  const series=samples.map(({stamp,verticalCloud})=>({
+   stamp,cover:verticalCloud?.lat===cell.lat&&verticalCloud?.lng===cell.lng?verticalCloud.cover:null
+  }));
+  const section=window.MeteoFoxPointClouds.panel(rainRun,cell,series,
+   document.documentElement.lang==='en-GB',pointCloudRequest.signal);
+  section.className='mf-point-vertical';
+  footer.before(section);
+ }
 }
 appMap.on('click',event=>{
  if(event.sourceTarget!==appMap||event.originalEvent?._stopped)return;

@@ -12,7 +12,7 @@ REQUIRED = (
     "meteofox-favicon-32.png", "meteofox_satelite.js",
     "meteofox_language.js", "meteofox_language.css",
     "meteofox_fog_mask.js", "meteofox_aviation_snapshot.js", "meteofox_warning_aviation.js", "meteofox_ru_aviation.js",
-    "meteofox_meteograma.js", "meteofox_meteograma.css",
+    "meteofox_meteograma.js", "meteofox_meteograma.css", "meteofox_point_clouds.js",
     "meteofox_keyboard.js", "fox_verified.js", "fox_verified.css",
     "meteofox_conveccao.js", "meteofox_analysis.js", "fox-verified-skewt.html",
 )
