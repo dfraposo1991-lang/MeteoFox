@@ -1,67 +1,67 @@
-"""Testes do watchdog ECMWF — sem rede e sem alterar Actions."""
+"""Regression cases for published-cycle recovery, without network requests."""
 import unittest
 from datetime import datetime, timedelta, timezone
-from scripts.ecmwf_watchdog import evaluate, latest_window
 
-UTC = timezone.utc
+from scripts.ecmwf_watchdog import (
+    AREA_B_IMAGES, CEILING, EPOCH, WIND_RAIN, active_run, complete,
+    published_cycles, recovery_target,
+)
+
+CYCLE = datetime(2026, 12, 14, 6, tzinfo=timezone.utc)
+OLDER = CYCLE - timedelta(hours=6)
+NEWER = CYCLE + timedelta(hours=6)
+NOW = NEWER + timedelta(hours=5)
 
 
-def dt(iso):
-    return datetime.fromisoformat(iso.replace("Z", "+00:00"))
-
-
-def run(when, id=1, event="schedule", branch="main", status="in_progress"):
-    return dict(created_at=when, id=id, event=event, head_branch=branch,
-                status=status, html_url=f"https://github.com/example/actions/runs/{id}")
+def ready(*pairs):
+    return lambda cycle, resolution: (cycle, resolution) in pairs
 
 
 class WatchdogTests(unittest.TestCase):
-    def test_window_14_40_is_06(self):
-        x,y=latest_window(dt("2026-11-19T16:12:00Z"))
-        self.assertEqual(x,dt("2026-11-19T14:40:00Z"))
-        self.assertEqual(y,dt("2026-11-19T06:00:00Z"))
+    def test_checks_runs_across_windows_and_events(self):
+        failed = dict(id=1, head_branch="main", status="completed", conclusion="failure")
+        running = dict(id=2, head_branch="main", status="queued", event="push")
+        branch = dict(id=3, head_branch="dev", status="in_progress")
+        self.assertIsNone(active_run([failed, branch]))
+        self.assertEqual(active_run([failed, running, branch]), running)
 
-    def test_window_02_40_is_previous_day_18(self):
-        x,y=latest_window(dt("2026-11-19T04:11:00Z"))
-        self.assertEqual(y,dt("2026-11-18T18:00:00Z"))
+    def test_newest_available_cycle_wins(self):
+        self.assertEqual(recovery_target(NOW, (OLDER, OLDER), ready(
+            (CYCLE, "0p25"), (CYCLE, "0p1"), (NEWER, "0p25"), (NEWER, "0p1"),
+        )), (NEWER, True))
 
-    def test_window_09_45(self):
-        x,y=latest_window(dt("2026-11-19T11:20:00Z"))
-        self.assertEqual(y,dt("2026-11-19T00:00:00Z"))
+    def test_recovers_area_b_even_when_area_a_is_ahead(self):
+        self.assertEqual(recovery_target(NOW, (NEWER, OLDER), ready(
+            (NEWER, "0p25"), (CYCLE, "0p25"), (CYCLE, "0p1"),
+        )), (CYCLE, True))
 
-    def test_window_21_45(self):
-        x,y=latest_window(dt("2026-11-19T23:19:00Z"))
-        self.assertEqual(y,dt("2026-11-19T12:00:00Z"))
+    def test_retries_same_cycle_until_published(self):
+        source = ready((CYCLE, "0p25"), (CYCLE, "0p1"))
+        self.assertEqual(recovery_target(NOW, (CYCLE, OLDER), source), (CYCLE, True))
+        self.assertEqual(recovery_target(NOW + timedelta(minutes=15), (CYCLE, OLDER), source),
+                         (CYCLE, True))
+        self.assertIsNone(recovery_target(NOW, (CYCLE, CYCLE), source))
 
-    def test_before_grace_no_recovery(self):
-        self.assertEqual(evaluate(dt("2026-11-19T15:20:00Z"),[])[0],"outside")
+    def test_area_a_can_progress_before_area_b(self):
+        self.assertEqual(recovery_target(NOW, (OLDER, OLDER), ready((NEWER, "0p25"))),
+                         (NEWER, False))
 
-    def test_recover_missing(self):
-        state,_,cycle,_=evaluate(dt("2026-11-19T16:15:00Z"),[])
-        self.assertEqual((state,cycle),("recover","2026-11-19T06:00:00Z"))
+    def test_source_checks_all_regional_steps_and_fields(self):
+        def index(cycle, step, resolution):
+            return WIND_RAIN | (set() if step == 24 else CEILING)
+        self.assertFalse(complete(CYCLE, "0p1", index))
+        self.assertTrue(complete(CYCLE, "0p1", lambda *_: WIND_RAIN | CEILING))
 
-    def test_delayed_scheduled_run_prevents_duplicate(self):
-        existing=[run("2026-11-19T15:33:21Z",id=44556105784)]
-        state,_,_,match=evaluate(dt("2026-11-19T16:15:00Z"),existing)
-        self.assertEqual((state,match["id"]),("covered",44556105784))
-
-    def test_pending_manual_recovery_prevents_duplicate(self):
-        state,_,_,_=evaluate(dt("2026-11-19T16:15:00Z"),
-                              [run("2026-11-19T16:12:00Z",event="workflow_dispatch",status="queued")])
-        self.assertEqual(state,"covered")
-
-    def test_different_branch_ignored(self):
-        state,_,_,_=evaluate(dt("2026-11-19T16:15:00Z"),
-                              [run("2026-11-19T15:15:00Z",branch="dev")])
-        self.assertEqual(state,"recover")
-
-    def test_old_runs_do_not_satisfy_new_cycle(self):
-        state,_,_,_=evaluate(dt("2026-11-19T16:15:00Z"),
-                              [run("2026-11-19T11:19:22Z")])
-        self.assertEqual(state,"recover")
-
-    def test_outside_recovery_window_never_dispatch(self):
-        self.assertEqual(evaluate(dt("2026-11-19T20:14:00Z"),[])[0],"outside")
+    def test_published_bundle_requires_all_four_products(self):
+        stamp = CYCLE.isoformat()
+        report = {name: {"cycle_utc": stamp} for name in ("rain", "gust", "thetae")}
+        cards = dict(cycle_utc=stamp, area="B", resolution=.1, directory="2026121406",
+                     images=dict.fromkeys(AREA_B_IMAGES))
+        self.assertEqual(published_cycles({"cycle_utc": stamp}, report, cards), (CYCLE, EPOCH))
+        cards["complete_products"] = True
+        self.assertEqual(published_cycles({"cycle_utc": stamp}, report, cards), (CYCLE, CYCLE))
+        del report["thetae"]
+        self.assertEqual(published_cycles({"cycle_utc": stamp}, report, cards), (EPOCH, CYCLE))
 
 
 if __name__ == "__main__":
