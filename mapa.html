@@ -1534,7 +1534,7 @@ const pointCloudAltitudes=[45000,40000,35000,30000,25000,20000,15000,10000,5000,
 function drawPointCloudCut(canvas,samples,hours){
  const box=canvas.getBoundingClientRect();
  const width=Math.round(box.width),height=Math.round(box.height);
- if(width<1||height<1)return;
+ if(width<1||height<2)return;
  canvas.width=width;
  canvas.height=height;
  const ctx=canvas.getContext('2d');
@@ -1547,7 +1547,7 @@ function drawPointCloudCut(canvas,samples,hours){
  const rgba=ctx.createImageData(width,height);
  const columns=samples.map(({profile})=>{
   if(!profile)return null;
-  const pixels=new Float32Array(height*4);
+  const pixels=new Float32Array(height*5);
   let stop=1;
   for(let y=height-1;y>=0;y--){
    const altitude=(1-y/(height-1))*45000;
@@ -1561,11 +1561,12 @@ function drawPointCloudCut(canvas,samples,hours){
     // Expand the colour range close to ice saturation.
     const intensity=level.kind===2?Math.sqrt(level.strength):level.strength;
     const opacity=(minOpacity+(maxOpacity-minOpacity)*intensity)*mix;
-    const index=y*4;
+    const index=y*5;
     for(let channel=0;channel<3;channel++){
      pixels[index+channel]+=(light[channel]+(dark[channel]-light[channel])*intensity)*opacity;
     }
     pixels[index+3]+=opacity;
+    pixels[index+4]+=mix;
    };
    add(lower,1-weight);
    add(upper,weight);
@@ -1582,13 +1583,17 @@ function drawPointCloudCut(canvas,samples,hours){
   if(!consecutive||!columns[right])leftWeight=Math.max(0,1-2*fraction);
   if(!consecutive||!columns[left])rightWeight=Math.max(0,2*fraction-1);
   for(let y=0;y<height;y++){
-   const offset=y*4,alpha=(columns[left]?.[offset+3]||0)*leftWeight+(columns[right]?.[offset+3]||0)*rightWeight;
+   const offset=y*5,alpha=(columns[left]?.[offset+3]||0)*leftWeight+(columns[right]?.[offset+3]||0)*rightWeight;
    if(!alpha)continue;
    const index=(y*width+px)*4;
    for(let c=0;c<3;c++){
     rgba.data[index+c]=((columns[left]?.[offset+c]||0)*leftWeight+(columns[right]?.[offset+c]||0)*rightWeight)/alpha;
    }
-   rgba.data[index+3]=255*alpha;
+   const coverage=(columns[left]?.[offset+4]||0)*leftWeight+(columns[right]?.[offset+4]||0)*rightWeight;
+   // Feather the cloud boundary independently from the opacity of the forecast value.
+   const edge=Math.max(0,Math.min(1,(coverage-.19)/.49));
+   const feather=edge*edge*(3-2*edge);
+   rgba.data[index+3]=255*alpha/coverage*feather;
   }
  }
  ctx.putImageData(rgba,0,0);
