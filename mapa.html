@@ -296,7 +296,7 @@ body.mf-map-menus-hidden :is(.map-header,#toggleMapControls,#mapControlsPanel,#f
 .mf-point-forecast .mf-point-rain-row td{color:#155b8a}
 .mf-point-wind-arrow{display:inline-block;font-size:1.35em;line-height:1}
 .mf-point-cloud-legend{display:flex;flex-wrap:wrap;gap:2px 9px;margin:0;font-size:clamp(8px,1.25vw,12px);line-height:1.2}
-.mf-point-cloud-legend span::before{content:"";display:inline-block;width:10px;height:6px;margin-right:3px;border-radius:2px;background:var(--swatch)}
+.mf-point-cloud-legend span::before{content:"";display:inline-block;width:10px;height:6px;margin-right:3px;border-radius:2px;border:1px solid #53687d55;background:var(--swatch)}
 @media(orientation:portrait){
  .mf-point-forecast.is-android .mf-point-chart{overflow-x:auto;overflow-y:hidden;scrollbar-width:thin}
  .mf-point-forecast.is-android table{--point-label-width:8rem;width:max(100%,calc(var(--point-label-width) + var(--point-hours)*3.25rem));font-size:11px}
@@ -1523,12 +1523,16 @@ function readPointCloudProfile(frame,cell){
  }
  return profileLevels.length>=2?profileLevels:null;
 }
-const pointCloudStyles=[
- null,
- {light:[67,156,147],dark:[15,83,79],minOpacity:.53,maxOpacity:.98},
- {light:[78,158,218],dark:[18,78,149],minOpacity:.49,maxOpacity:.95},
- {light:[228,150,78],dark:[228,150,78],minOpacity:.10,maxOpacity:.25}
-];
+const pointCloudIcePalette=[[185,231,247],[95,180,228],[29,84,159]];
+const pointCloudOtherPalette=[[107,199,102],[191,220,72],[255,217,46],[247,144,31],[207,45,43]];
+function pointCloudColour(kind,strength){
+ const palette=kind===2?pointCloudIcePalette:pointCloudOtherPalette;
+ const intensity=kind===2?Math.sqrt(strength):kind===3?.55*strength:strength;
+ const position=intensity*(palette.length-1);
+ const first=Math.min(palette.length-2,Math.floor(position));
+ const weight=position-first;
+ return palette[first].map((value,channel)=>value+(palette[first+1][channel]-value)*weight);
+}
 const pointCloudAltitudes=[45000,40000,35000,30000,25000,20000,15000,10000,5000,4000,3000,2000,1000,0];
 
 function drawPointCloudCut(canvas,samples,hours){
@@ -1546,9 +1550,10 @@ function drawPointCloudCut(canvas,samples,hours){
  const first=Math.ceil(x[0]),last=Math.floor(x.at(-1));
  const rgba=ctx.createImageData(width,height);
  const coverageMask=new Float32Array(width*height);
+ const iceMask=new Float32Array(width*height);
  const columns=samples.map(({profile})=>{
   if(!profile)return null;
-  const pixels=new Float32Array(height*5);
+  const pixels=new Float32Array(height*6);
   let stop=1;
   for(let y=height-1;y>=0;y--){
    const altitude=(1-y/(height-1))*45000;
@@ -1558,16 +1563,15 @@ function drawPointCloudCut(canvas,samples,hours){
    const weight=(altitude-lower.height)/(upper.height-lower.height);
    const add=(level,mix)=>{
     if(!level.kind)return;
-    const {light,dark,minOpacity,maxOpacity}=pointCloudStyles[level.kind];
-    // Expand the colour range close to ice saturation.
-    const intensity=level.kind===2?Math.sqrt(level.strength):level.strength;
-    const opacity=(minOpacity+(maxOpacity-minOpacity)*intensity)*mix;
-    const index=y*5;
+    const colour=pointCloudColour(level.kind,level.strength);
+    const opacity=(level.kind===3?.72:.97)*mix;
+    const index=y*6;
     for(let channel=0;channel<3;channel++){
-     pixels[index+channel]+=(light[channel]+(dark[channel]-light[channel])*intensity)*opacity;
+     pixels[index+channel]+=colour[channel]*opacity;
     }
     pixels[index+3]+=opacity;
     pixels[index+4]+=mix;
+    if(level.kind===2)pixels[index+5]+=mix;
    };
    add(lower,1-weight);
    add(upper,weight);
@@ -1584,7 +1588,7 @@ function drawPointCloudCut(canvas,samples,hours){
   if(!consecutive||!columns[right])leftWeight=Math.max(0,1-2*fraction);
   if(!consecutive||!columns[left])rightWeight=Math.max(0,2*fraction-1);
   for(let y=0;y<height;y++){
-   const offset=y*5,alpha=(columns[left]?.[offset+3]||0)*leftWeight+(columns[right]?.[offset+3]||0)*rightWeight;
+   const offset=y*6,alpha=(columns[left]?.[offset+3]||0)*leftWeight+(columns[right]?.[offset+3]||0)*rightWeight;
    if(!alpha)continue;
    const index=(y*width+px)*4;
    for(let c=0;c<3;c++){
@@ -1592,6 +1596,7 @@ function drawPointCloudCut(canvas,samples,hours){
    }
    const coverage=(columns[left]?.[offset+4]||0)*leftWeight+(columns[right]?.[offset+4]||0)*rightWeight;
    coverageMask[y*width+px]=coverage;
+   iceMask[y*width+px]=(columns[left]?.[offset+5]||0)*leftWeight+(columns[right]?.[offset+5]||0)*rightWeight;
    rgba.data[index+3]=255*alpha/coverage;
   }
  }
@@ -1609,6 +1614,15 @@ function drawPointCloudCut(canvas,samples,hours){
     coverageMask[above+right]+coverageMask[below+left]+coverageMask[below+right])/16;
    const edge=Math.max(0,Math.min(1,(averaged-.19)/.49));
    rgba.data[index*4+3]*=edge*edge*(3-2*edge);
+  }
+ }
+ // Crosshatch only where the interpolated phase is predominantly ice.
+ for(let y=0;y<height;y++){
+  for(let px=Math.max(first,0);px<=Math.min(last,width-1);px++){
+   const index=y*width+px,pixel=index*4;
+   if(coverageMask[index]<.5||iceMask[index]<.65*coverageMask[index]||rgba.data[pixel+3]===0)continue;
+   if((px+y)%7!==0&&(px-y)%7!==0)continue;
+   for(let c=0;c<3;c++)rgba.data[pixel+c]*=.66;
   }
  }
  ctx.putImageData(rgba,0,0);
@@ -1782,8 +1796,12 @@ async function openForecastPointMeteogram(point,icao=null){
  header.append(title,actions);
  const legend=document.createElement('p');
  legend.className='mf-point-cloud-legend';
- for(const [color,label] of [['#3e8581','T − Td ≤ 2 °C'],['#a0cae9','Saturação em relação ao gelo'],
-                            ['#fae3c9','Só cobertura IFS + HR ≥ 90%']]){
+ const englishLegend=document.documentElement.lang.toLowerCase().startsWith('en');
+ for(const [color,label] of [
+  ['repeating-linear-gradient(45deg, transparent 0 2px, #1d549f99 2px 3px), repeating-linear-gradient(-45deg, transparent 0 2px, #1d549f99 2px 3px), linear-gradient(90deg, #b9e7f7, #5fb4e4, #1d549f)',englishLegend?'Estimated ice cloud':'Gelo estimado'],
+  ['linear-gradient(90deg, #6bc766, #ffd92e, #f7901f, #cf2d2b)',englishLegend?'Other clouds':'Restantes nuvens'],
+  ['#fff',englishLegend?'Clear':'Sem nuvens']
+ ]){
   const item=document.createElement('span');
   item.textContent=label;
   item.style.setProperty('--swatch',color);
