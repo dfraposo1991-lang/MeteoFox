@@ -1523,8 +1523,8 @@ function readPointCloudProfile(frame,cell){
  }
  return profileLevels.length>=2?profileLevels:null;
 }
-const pointCloudIcePalette=[[185,231,247],[95,180,228],[29,84,159]];
-const pointCloudOtherPalette=[[107,199,102],[191,220,72],[255,217,46],[247,144,31],[207,45,43]];
+const pointCloudIcePalette=[[177,232,243],[144,215,239],[111,200,241],[97,178,239],[76,140,221]];
+const pointCloudOtherPalette=[[131,226,176],[107,232,136],[88,191,93],[253,220,34],[250,172,8],[253,100,4],[228,15,9]];
 function pointCloudColour(kind,strength){
  const palette=kind===2?pointCloudIcePalette:pointCloudOtherPalette;
  const intensity=kind===2?Math.sqrt(strength):kind===3?.55*strength:strength;
@@ -1550,10 +1550,9 @@ function drawPointCloudCut(canvas,samples,hours){
  const first=Math.ceil(x[0]),last=Math.floor(x.at(-1));
  const rgba=ctx.createImageData(width,height);
  const coverageMask=new Float32Array(width*height);
- const iceMask=new Float32Array(width*height);
  const columns=samples.map(({profile})=>{
   if(!profile)return null;
-  const pixels=new Float32Array(height*6);
+  const pixels=new Float32Array(height*5);
   let stop=1;
   for(let y=height-1;y>=0;y--){
    const altitude=(1-y/(height-1))*45000;
@@ -1565,13 +1564,12 @@ function drawPointCloudCut(canvas,samples,hours){
     if(!level.kind)return;
     const colour=pointCloudColour(level.kind,level.strength);
     const opacity=(level.kind===3?.72:.97)*mix;
-    const index=y*6;
+    const index=y*5;
     for(let channel=0;channel<3;channel++){
      pixels[index+channel]+=colour[channel]*opacity;
     }
     pixels[index+3]+=opacity;
     pixels[index+4]+=mix;
-    if(level.kind===2)pixels[index+5]+=mix;
    };
    add(lower,1-weight);
    add(upper,weight);
@@ -1588,7 +1586,7 @@ function drawPointCloudCut(canvas,samples,hours){
   if(!consecutive||!columns[right])leftWeight=Math.max(0,1-2*fraction);
   if(!consecutive||!columns[left])rightWeight=Math.max(0,2*fraction-1);
   for(let y=0;y<height;y++){
-   const offset=y*6,alpha=(columns[left]?.[offset+3]||0)*leftWeight+(columns[right]?.[offset+3]||0)*rightWeight;
+   const offset=y*5,alpha=(columns[left]?.[offset+3]||0)*leftWeight+(columns[right]?.[offset+3]||0)*rightWeight;
    if(!alpha)continue;
    const index=(y*width+px)*4;
    for(let c=0;c<3;c++){
@@ -1596,7 +1594,6 @@ function drawPointCloudCut(canvas,samples,hours){
    }
    const coverage=(columns[left]?.[offset+4]||0)*leftWeight+(columns[right]?.[offset+4]||0)*rightWeight;
    coverageMask[y*width+px]=coverage;
-   iceMask[y*width+px]=(columns[left]?.[offset+5]||0)*leftWeight+(columns[right]?.[offset+5]||0)*rightWeight;
    rgba.data[index+3]=255*alpha/coverage;
   }
  }
@@ -1614,15 +1611,6 @@ function drawPointCloudCut(canvas,samples,hours){
     coverageMask[above+right]+coverageMask[below+left]+coverageMask[below+right])/16;
    const edge=Math.max(0,Math.min(1,(averaged-.19)/.49));
    rgba.data[index*4+3]*=edge*edge*(3-2*edge);
-  }
- }
- // Crosshatch only where the interpolated phase is predominantly ice.
- for(let y=0;y<height;y++){
-  for(let px=Math.max(first,0);px<=Math.min(last,width-1);px++){
-   const index=y*width+px,pixel=index*4;
-   if(coverageMask[index]<.5||iceMask[index]<.65*coverageMask[index]||rgba.data[pixel+3]===0)continue;
-   if((px+y)%7!==0&&(px-y)%7!==0)continue;
-   for(let c=0;c<3;c++)rgba.data[pixel+c]*=.66;
   }
  }
  ctx.putImageData(rgba,0,0);
@@ -1798,8 +1786,8 @@ async function openForecastPointMeteogram(point,icao=null){
  legend.className='mf-point-cloud-legend';
  const englishLegend=document.documentElement.lang.toLowerCase().startsWith('en');
  for(const [color,label] of [
-  ['repeating-linear-gradient(45deg, transparent 0 2px, #1d549f99 2px 3px), repeating-linear-gradient(-45deg, transparent 0 2px, #1d549f99 2px 3px), linear-gradient(90deg, #b9e7f7, #5fb4e4, #1d549f)',englishLegend?'Estimated ice cloud':'Gelo estimado'],
-  ['linear-gradient(90deg, #6bc766, #ffd92e, #f7901f, #cf2d2b)',englishLegend?'Other clouds':'Restantes nuvens'],
+  ['linear-gradient(90deg, #b1e8f3, #6fc8f1, #4c8cdd)',englishLegend?'Estimated ice cloud':'Gelo estimado'],
+  ['linear-gradient(90deg, #83e2b0, #58bf5d, #fddc22, #faaa08, #e40f09)',englishLegend?'Other clouds':'Restantes nuvens'],
   ['#fff',englishLegend?'Clear':'Sem nuvens']
  ]){
   const item=document.createElement('span');
