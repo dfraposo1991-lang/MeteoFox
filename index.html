@@ -175,15 +175,15 @@ th{color:#536f84}th,td{border-bottom-color:#e2ebf2}
 .aviation-card-head{display:flex;justify-content:space-between;align-items:center;gap:9px;flex-wrap:wrap;margin-bottom:12px}
 .aviation-card-head h3{font-size:16px;margin:0;color:#164463}
 .aviation-card-head small{font-size:11px;color:#698398}
-.aviation-bulletins{display:grid;justify-items:start;gap:11px;min-width:0}
+.aviation-bulletins{display:grid;grid-template-columns:minmax(0,1fr);justify-items:start;gap:11px;min-width:0}
 .aviation-report{background:#fff;border:1px solid #dce8ef;border-radius:9px;padding:11px;min-width:0;max-width:100%;width:max-content}
 .aviation-report-head{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:7px}
 .aviation-report-head strong{font-size:12px;letter-spacing:.03em;color:#135a83}
 .aviation-report-head .taf-amd{color:#a64c1b}
 .aviation-report-meta{font-size:11px;color:#647e90}
-.aviation-report pre{color:#15374d;white-space:pre-wrap;overflow-wrap:anywhere;word-break:break-word;font-family:'DM Mono',Consolas,monospace;font-size:12px;line-height:1.65;margin:0}
-.aviation-report pre.taf-formatted{white-space:pre;overflow-x:auto;overflow-y:hidden;overflow-wrap:normal;word-break:normal;max-width:100%;padding:5px 1px 10px;tab-size:2;scrollbar-width:thin}
-.aviation-report:has(pre.taf-formatted){min-width:0}
+.aviation-report pre{color:#15374d;white-space:pre-wrap;font-family:'DM Mono',Consolas,monospace;font-size:12px;line-height:1.65;margin:0}
+.aviation-report pre.taf-formatted{padding:5px 1px 10px;tab-size:2}
+.aviation-report pre .aviation-group{display:inline-block;max-width:100%;overflow-wrap:anywhere}
 .aviation-report-empty pre{color:#8a9dab}
 .aviation-age{display:inline-block;padding:3px 7px;border-radius:6px;font-size:10px;background:#e3f4f0;color:#146b53}
 .aviation-age.old{background:#fff0d8;color:#85510d}
@@ -192,7 +192,7 @@ th{color:#536f84}th,td{border-bottom-color:#e2ebf2}
 .aviation-copy{font-size:11px;border:1px solid #ccdfeb;color:#235d7d;background:#f2f8fc;border-radius:6px;padding:5px 8px}
 .aviation-empty{padding:18px;color:var(--muted)}
 @media(max-width:970px){.aviation-results{gap:12px}}
-@media(max-width:650px){.aviation-field{max-width:none;min-width:100%}.aviation-card{padding:11px}}
+@media(max-width:650px){.aviation-field{max-width:none;min-width:100%}.aviation-card{flex-grow:1;padding:11px}.aviation-report{width:100%}}
 </style>
 <style id="meteofox-vis-sim-style">
 .vis-sim-controls{display:flex;align-items:center;gap:9px;flex-wrap:nowrap;margin:0 0 14px}
@@ -607,6 +607,11 @@ function safe(t){return String(t??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&
 // Realça CB e TS mesmo quando integrados em grupos como BKN008CB ou TSRA.
 // Escapa primeiro o conteúdo original para impedir injeção de HTML.
 function highlightConvection(raw){return safe(raw).replace(/CB|TS/gi,match=>`<span class="wx-alert">${match}</span>`)}
+function renderAviationGroups(text){
+ // Mantém juntos PROB30/40 TEMPO e valores de visibilidade como 1 1/2SM.
+ return text.replace(/(?:PROB[34]0[ \t]+TEMPO|\d+[ \t]+\d+\/\d+SM)(?=\s|$)|\S+/g,
+  group=>`<span class="aviation-group">${highlightConvection(group)}</span>`);
+}
 // Dados METAR, TAF e SYNOP publicados de hora a hora no GitHub.
 // No servidor local, preferir o /api original como alternativa.
 const METEOFOX_REPO_RAW='https://raw.githubusercontent.com/dfraposo1991-lang/MeteoFox/main/data/';
@@ -717,7 +722,7 @@ function aviationReport(kind,item,source,isAmd=false){
     ${empty?'':`<button type="button" class="aviation-copy" data-copy-kind="${kind}">Copiar</button>`}
    </div>
    <div class="aviation-report-meta" style="margin-bottom:6px">${empty?'':safe(aviationDateUTC(item.utc))}</div>
-   <pre class="${kind==='TAF'?'taf-formatted':''}">${empty?'Indisponível':highlightConvection(kind==='TAF'?formatTAF(raw):raw)}</pre>
+   <pre class="${kind==='TAF'?'taf-formatted':''}">${empty?'Indisponível':renderAviationGroups(kind==='TAF'?formatTAF(raw):raw)}</pre>
  </div>`;
 }
 function worldAirportCodes(){
