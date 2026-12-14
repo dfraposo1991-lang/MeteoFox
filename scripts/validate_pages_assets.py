@@ -224,7 +224,7 @@ def preserve_area_b_cards(public):
             visibility = json.loads(read_visibility("manifest.json"))
             vis_dir = visibility["directory"]
             legacy = vis_dir == cycle.strftime("%Y%m%d%H%M") + "-v2"
-            current = vis_dir == cycle.strftime("%Y%m%d%H%M") + "-v3"
+            current = vis_dir in {cycle.strftime("%Y%m%d%H%M") + version for version in ("-v3", "-v4")}
             bounds = [[25, -40], [50, 0]] if legacy else [[22.5, -49], [50.5, 19]]
             if (dt(visibility["run_utc"]) != cycle or not (legacy or current)
                     or visibility["product"] != "medium-visibility"
