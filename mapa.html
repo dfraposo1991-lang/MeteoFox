@@ -287,6 +287,18 @@ body.mf-map-menus-hidden :is(.map-header,#toggleMapControls,#mapControlsPanel,#f
 .mf-point-forecast thead th[scope="colgroup"]{font-size:clamp(7px,1.4cqw,13px)}
 .mf-point-forecast .mf-point-cloud-cut td{position:relative;padding:0;border:0;background:#fff}
 .mf-point-forecast .mf-point-cloud-cut.is-unavailable td{font-size:clamp(8px,1.5cqw,12px);color:#53687d}
+.mf-cloud-parcel-tip {
+ position:fixed; z-index:20; pointer-events:none; padding:7px 10px;
+ max-width:min(310px,calc(100vw - 16px)); box-sizing:border-box;
+ border:1px solid #c5d6e5; border-radius:6px; background:#fff;
+ color:#173951; box-shadow:0 3px 12px #163c5533; text-align:left;
+ font:12px/1.45 system-ui,sans-serif;
+}
+.mf-cloud-parcel-tip strong {display:block}
+.mf-point-cloud-cut canvas {cursor:crosshair}
+.mf-point-forecast thead th[scope="colgroup"] {white-space:nowrap;overflow:hidden;text-overflow:clip}
+.mf-point-forecast thead th[scope="colgroup"].mf-short-date {font-size:clamp(5px,1.05cqw,10px)}
+
 .mf-point-cloud-cut canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
 .mf-point-cloud-axis span{position:absolute;right:3px;transform:translateY(-50%);font-size:clamp(5px,1.15cqw,10px);font-weight:500;color:#29425a;white-space:nowrap}
 .mf-point-cloud-axis span:first-child{transform:none}
@@ -1514,6 +1526,9 @@ function readPointCloudProfile(frame,cell){
  const bytesPerPlane=x.length*y.length*2;
  const expected=bytesPerPlane*levels;
  if(profile.length!==Math.ceil(expected/3)*4)return null;
+ // Three bytes per sample form one independently addressable base64 group.
+ const thermo=typeof frame.thermodynamics==='string'&&frame.thermodynamics.length===expected*2
+  ?frame.thermodynamics:null;
  const profileLevels=[];
  const cellOffset=2*(cell.j*x.length+cell.i);
  for(let level=0;level<levels;level++){
@@ -1524,7 +1539,15 @@ function readPointCloudProfile(frame,cell){
   const word=bytes.charCodeAt(inside)|(bytes.charCodeAt(inside+1)<<8);
   const height=((word&2047)-1)*32;
   if(height<0||profileLevels.at(-1)?.height>=height)continue;
-  profileLevels.push({height,kind:(word>>11)&3,strength:(word>>13)/7});
+  const sample={height,kind:(word>>11)&3,strength:(word>>13)/7};
+  if(thermo){
+   const start=offset*2;
+   const values=atob(thermo.slice(start,start+4));
+   const temperature=values.charCodeAt(0)|(values.charCodeAt(1)<<8);
+   sample.temperature=((temperature<<16)>>16)/10;
+   sample.humidity=values.charCodeAt(2);
+  }
+  profileLevels.push(sample);
  }
  return profileLevels.length>=2?profileLevels:null;
 }
@@ -1535,6 +1558,36 @@ const pointCloudStyles=[
  {light:[228,150,78],dark:[228,150,78],minOpacity:.10,maxOpacity:.25}
 ];
 const pointCloudAltitudes=[45000,40000,35000,30000,25000,20000,15000,10000,5000,4000,3000,2000,1000,0];
+
+function pointCloudFreezingHeight(profile){
+ if(!profile)return null;
+ for(let i=1;i<profile.length;i++){
+  const lower=profile[i-1],upper=profile[i];
+  const a=lower.temperature,b=upper.temperature;
+  if(!Number.isFinite(a)||!Number.isFinite(b))continue;
+  if(a===0)return lower.height;
+  if(a*b<0||b===0)return lower.height+(upper.height-lower.height)*a/(a-b);
+ }
+ return null;
+}
+
+function drawPointCloudFreezing(ctx,samples,x,height){
+ ctx.beginPath();
+ ctx.setLineDash([4,4]);
+ ctx.strokeStyle='#b64141b3';
+ ctx.lineWidth=1;
+ let previous=null;
+ samples.forEach((sample,i)=>{
+  const altitude=pointCloudFreezingHeight(sample.profile);
+  if(altitude===null||altitude>45000){previous=null;return;}
+  const y=(1-altitude/45000)*(height-1);
+  if(previous!==null&&sample.stamp-previous<=3*3600000)ctx.lineTo(x[i],y);
+  else ctx.moveTo(x[i],y);
+  previous=sample.stamp;
+ });
+ ctx.stroke();
+ ctx.setLineDash([]);
+}
 
 function drawPointCloudCut(canvas,samples,hours){
  const box=canvas.getBoundingClientRect();
@@ -1627,11 +1680,20 @@ function drawPointCloudCut(canvas,samples,hours){
   ctx.lineTo(last,y);
   ctx.stroke();
  }
+ drawPointCloudFreezing(ctx,samples,x,height);
 }
 
 function fitPointCloudCut(row,chart,scroll,draw){
  const observer=new ResizeObserver(([entry])=>{
   const table=row.closest('table');
+  for(const heading of table.querySelectorAll('[data-short-date]')){
+   heading.textContent=heading.dataset.longDate;
+   heading.classList.remove('mf-short-date');
+   if(heading.scrollWidth>heading.clientWidth){
+    heading.textContent=heading.dataset.shortDate;
+    heading.classList.add('mf-short-date');
+   }
+  }
   const otherHeight=Array.from(table.rows).reduce((sum,item)=>
    sum+(item===row?0:item.getBoundingClientRect().height),0);
   row.style.height=Math.max(0,Math.floor(entry.contentRect.height-otherHeight))+'px';
@@ -1640,6 +1702,62 @@ function fitPointCloudCut(row,chart,scroll,draw){
  });
  observer.observe(scroll);
  scroll.cloudCutObserver=observer;
+}
+
+function pointCloudParcelAt(samples,centres,width,height,x,y){
+ if(width<1||height<1||y<0||y>=height||x<centres[0]||x>centres.at(-1))return null;
+ const column=centres.reduce((best,c,i)=>Math.abs(x-c)<Math.abs(x-centres[best])?i:best,0);
+ const sample=samples[column];
+ const altitude=(1-y/height)*45000;
+ const levels=sample?.profile;
+ if(!levels?.length)return {sample,altitude};
+ if(altitude<levels[0].height||altitude>levels.at(-1).height)return {sample,altitude};
+ const index=levels.reduce((best,q,i)=>Math.abs(q.height-altitude)<Math.abs(levels[best].height-altitude)?i:best,0);
+ const level=levels[index];
+ const low=index?(levels[index-1].height+level.height)/2:level.height;
+ const high=index<levels.length-1?(level.height+levels[index+1].height)/2:level.height;
+ return {sample,altitude,level,low,high:Math.min(45000,high)};
+}
+
+function bindPointCloudParcelTooltip(canvas,hours,samples,scroll){
+ const tip=document.createElement('div');
+ tip.className='mf-cloud-parcel-tip';
+ tip.setAttribute('role','tooltip');
+ tip.hidden=true;
+ const headline=document.createElement('strong');
+ const detail=document.createElement('div');
+ const phase=document.createElement('div');
+ tip.append(headline,detail,phase);
+ canvas.after(tip);
+ const hide=()=>{tip.hidden=true;};
+ const feet=new Intl.NumberFormat('pt-PT',{maximumFractionDigits:0});
+ const ft=value=>feet.format(value)+' ft';
+ function show(event){
+  const rect=canvas.getBoundingClientRect();
+  const centres=hours.map(hour=>{
+   const cell=hour.getBoundingClientRect();
+   return Math.round(cell.left+cell.width/2-rect.left);
+  });
+  const result=pointCloudParcelAt(samples,centres,rect.width,rect.height,event.clientX-rect.left,event.clientY-rect.top);
+  if(!result){hide();return;}
+  const {sample,altitude,level,low,high}=result;
+  headline.textContent=new Date(sample.stamp).toISOString().slice(0,16).replace('T',' · ')+' UTC';
+  detail.textContent=level?ft(low)+' – '+ft(high)+' AGL · nível '+ft(level.height):ft(altitude)+' AGL';
+  const value=new Intl.NumberFormat('pt-PT',{maximumFractionDigits:1});
+  phase.textContent=level
+   ?'HR '+(Number.isFinite(level.humidity)?value.format(level.humidity)+'%':'—')+
+    ' · T '+(Number.isFinite(level.temperature)?value.format(level.temperature)+' °C':'—')
+   :sample.profile?'Altitude fora dos níveis amostrados':'Perfil indisponível neste prazo';
+  tip.hidden=false;
+  tip.style.left=Math.max(8,Math.min(event.clientX+13,window.innerWidth-tip.offsetWidth-8))+'px';
+  const below=event.clientY+13;
+  tip.style.top=Math.max(8,below+tip.offsetHeight<=window.innerHeight-8?below:event.clientY-tip.offsetHeight-10)+'px';
+ }
+ canvas.addEventListener('pointermove',event=>{if(event.pointerType!=='touch')show(event);});
+ canvas.addEventListener('pointerdown',event=>{if(event.pointerType==='touch'||event.pointerType==='pen')show(event);});
+ canvas.addEventListener('pointerleave',event=>{if(event.pointerType!=='touch')hide();});
+ canvas.addEventListener('pointercancel',hide);
+ scroll.addEventListener('scroll',hide,{passive:true});
 }
 
 function addPointCloudCut(head,hours,samples,scroll){
@@ -1666,6 +1784,7 @@ function addPointCloudCut(head,hours,samples,scroll){
  canvas.setAttribute('role','img');
  canvas.setAttribute('aria-label','Corte vertical de nuvens em pés acima do terreno, alinhado com as horas de validade UTC');
  chart.append(canvas);
+ bindPointCloudParcelTooltip(canvas,hours,samples,scroll);
  fitPointCloudCut(row,chart,scroll,()=>drawPointCloudCut(canvas,samples,hours));
 }
 
@@ -1701,6 +1820,8 @@ function renderPointMeteogram(samples){
   if(iso.slice(0,10)!==dayKey){
    dayKey=iso.slice(0,10);
    dayHeading=addHeading(days,formatDay.format(date),'colgroup');
+   dayHeading.dataset.longDate=formatDay.format(date);
+   dayHeading.dataset.shortDate=iso.slice(8,10)+'/'+iso.slice(5,7);
   }else dayHeading.colSpan++;
   const heading=addHeading(hours,iso.slice(11,16),'col');
   if(!sample.profile)heading.title='Perfil vertical indisponível neste prazo';
