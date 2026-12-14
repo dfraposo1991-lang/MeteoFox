@@ -97,7 +97,32 @@ def visibility_class(image, lat, lon):
     return BANDS.get((red, green, blue), "Classe não indicada") if alpha else "Classe não indicada"
 
 
-def load_frame(run, valid, cloud, visibility, directory):
+def sky_description(coverage):
+    low, medium, high = coverage
+    if low == medium == 100:
+        return "Céu encoberto pelas camadas baixas e médias."
+    if high == 100:
+        return ("Aberturas mais claras sob um véu alto contínuo. "
+                "Sem azul vivo enquanto a transparência do véu for desconhecida.")
+    if low == medium == high == 0:
+        return "Céu limpo previsto."
+    return "Representar separadamente a cobertura baixa, média e alta."
+
+
+def rain_at_cells(run, valid, step, meta, cells):
+    name = f"forecast_A_rain_{step:03d}.json"
+    require(meta["file"] == name and meta["step"] == step, "Índice de precipitação incompatível")
+    data = json.loads(get(SITE + name))
+    frame = data["frame"]
+    require(timestamp(data["run_utc"]) == run and timestamp(frame["valid_utc"]) == valid and
+            frame["step"] == step and frame["resolution"] == .25, "Precipitação de outro ciclo ou prazo")
+    amounts = [frame["rain"][frame["y"].index(lat)][frame["x"].index(lon)] for lat, lon in cells]
+    require(all(isinstance(value, (int, float)) and isfinite(value) and value >= 0
+                for value in amounts), "Acumulação de precipitação inválida")
+    return amounts
+
+
+def load_frame(run, valid, cloud, visibility, rain, directory):
     step = (valid - run) // timedelta(hours=1)
     require(cloud["step"] == visibility["step"] == step, "Prazos inconsistentes")
     require(cloud["file"] == f"forecast_A_cloud_rgb_{step:03d}.json" and
@@ -135,20 +160,25 @@ def load_frame(run, valid, cloud, visibility, directory):
                 "Metadados da imagem de visibilidade incompatíveis")
         image = png.convert("RGBA")
         classes = [visibility_class(image, *cell) for cell in cells]
-    return valid, cells, coverage, [round(value / WINDOW.total_seconds(), 1) for value in values], classes
+    rain_amounts = rain_at_cells(run, valid, step, rain, cells)
+    return (valid, cells, coverage, [round(value / WINDOW.total_seconds(), 1) for value in values],
+            classes, rain_amounts)
 
 
 def build():
     cloud = json.loads(get(SITE + "forecast_A_cloud_rgb_index.json"))
     visibility = json.loads(get(SITE + "data/visibility_ecmwf_europe/manifest.json"))
+    rain = json.loads(get(SITE + "forecast_A_rain_index.json"))
     run = timestamp(cloud["run_utc"])
+    require(timestamp(rain["run_utc"]) == run, "Precipitação e nebulosidade sem ciclo comum")
     directory = run.strftime("%Y%m%d%H%M") + "-v2"
     require(timestamp(visibility["run_utc"]) == run and visibility["directory"] == directory and
             visibility["product"] == "medium-visibility" and visibility["projection"] == "EPSG:3857" and
             visibility["bounds"] == [[25, -40], [50, 0]], "Nuvens e visibilidade sem ciclo comum")
     clouds = {timestamp(frame["valid_utc"]): frame for frame in cloud["frames"]}
     visibilities = {timestamp(frame["valid_utc"]): frame for frame in visibility["frames"]}
-    common = sorted(clouds.keys() & visibilities.keys())
+    rains = {timestamp(frame["valid_utc"]): frame for frame in rain["frames"]}
+    common = sorted(clouds.keys() & visibilities.keys() & rains.keys())
     days = sorted({valid.date() for valid in common})
     hours = [next((valid for valid in common if valid.date() == day and valid.hour == hour), None)
              for day in days for hour in (12, 15, 18)]
@@ -156,7 +186,7 @@ def build():
     require(full_days, "Sem um dia com três prazos UTC comuns")
     with ThreadPoolExecutor(max_workers=3) as pool:
         rows = list(pool.map(lambda valid: load_frame(run, valid, clouds[valid],
-                                                     visibilities[valid], directory), full_days[0]))
+                                                     visibilities[valid], rains[valid], directory), full_days[0]))
     return run, rows
 
 
@@ -164,19 +194,28 @@ def render(run, rows):
     sections = []
     for index, (name, lat, lon, zone) in enumerate(PRAIAS):
         body = []
-        for valid, cells, coverage, irradiance, visibility in rows:
+        for valid, cells, coverage, irradiance, visibility, rainfall in rows:
             local = valid.astimezone(ZoneInfo(zone))
             start = (valid - WINDOW).astimezone(ZoneInfo(zone))
             cell_lat, cell_lon = cells[index]
             low, medium, high = coverage[index]
+            amount = rainfall[index]
+            description = sky_description(coverage[index])
+            if amount > 0:
+                description += (" Representar água ou superfícies molhadas compatíveis com precipitação "
+                                "nas três horas anteriores. A acumulação não confirma chuva à hora exata.")
+            if visibility[index] != "Classe não indicada":
+                description += (f" Ajustar o horizonte à visibilidade de {visibility[index]}. "
+                                "A classe não identifica a causa da redução.")
             body.append(f"<tr><th scope='row'>{local:%d/%m · %H:%M}</th><td>{valid:%H:%M}Z</td>"
                         f"<td>{irradiance[index]:g} W/m²<br><small>{start:%H:%M}–{local:%H:%M} local</small></td>"
                         f"<td>{low:g}% / {medium:g}% / {high:g}%</td><td>{escape(visibility[index])}</td>"
-                        f"<td>{cell_lat:.2f}°, {cell_lon:.2f}°</td></tr>")
+                        f"<td>{amount:g} mm</td><td>{cell_lat:.2f}°, {cell_lon:.2f}°</td></tr>"
+                        f"<tr><td class='description' colspan='7'>{escape(description)}</td></tr>")
         sections.append(f"<section><h2>{escape(name)}</h2><p>{lat:.5f}°, {lon:.5f}°</p>"
                         "<div class='table'><table><thead><tr><th>Hora local</th><th>Validade UTC</th>"
                         "<th>Radiação solar global</th><th>Nuvens baixas / médias / altas</th>"
-                        "<th>Visibilidade</th><th>Célula amostrada</th></tr></thead>"
+                        "<th>Visibilidade</th><th>Chuva nas 3 h anteriores</th><th>Célula amostrada</th></tr></thead>"
                         f"<tbody>{''.join(body)}</tbody></table></div></section>")
     return f"""<!doctype html>
 <html lang="pt-PT"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
@@ -187,11 +226,12 @@ main{{max-width:1080px;margin:auto;padding:2rem 1rem}}
 section{{margin:1rem 0;background:white;border:1px solid #d5e1e8;border-radius:12px;padding:1rem}}
 h1,h2,p{{margin-top:0}} .table{{overflow:auto}} table{{border-collapse:collapse;width:100%;text-align:left}}
 td,th{{white-space:nowrap;padding:.65rem;border-bottom:1px solid #e4ecf1;vertical-align:top}}
-thead{{background:#e8f2f6}} small{{color:#3f5865}} footer{{font-size:.875rem}}
+.description{{white-space:normal}} thead{{background:#e8f2f6}} small{{color:#3f5865}} footer{{font-size:.875rem}}
 </style>
 <main><h1>MeteoFox Beach</h1><p>Previsão piloto · ECMWF IFS · Run <strong>{run:%d/%m/%Y · %H:%M} UTC</strong></p>
 {''.join(sections)}
 <footer><p>Radiação média nas três horas até à validade indicada. Nebulosidade e visibilidade na hora válida.
+A precipitação também é acumulada nas três horas até à validade e não identifica o instante da chuva.
 A visibilidade é uma classe da carta ECMWF, lida na mesma coordenada usada para a radiação e as nuvens.
 Uma área sem cor na carta fica assinalada como «Classe não indicada».</p>
 <p>Fontes: ECMWF IFS Open Data, ECMWF OpenCharts e
