@@ -309,7 +309,7 @@ body.mf-map-menus-hidden :is(.map-header,#toggleMapControls,#mapControlsPanel,#f
 .mf-point-forecast .mf-point-rain-row td{color:#155b8a}
 .mf-point-wind-arrow{display:inline-block;font-size:1.35em;line-height:1}
 .mf-point-cloud-legend{display:flex;flex-wrap:wrap;gap:2px 9px;margin:0;font-size:clamp(8px,1.25vw,12px);line-height:1.2}
-.mf-point-cloud-legend span::before{content:"";display:inline-block;width:10px;height:6px;margin-right:3px;border-radius:2px;background:var(--swatch)}
+.mf-point-cloud-legend span::before{content:"";display:inline-block;width:10px;height:6px;margin-right:3px;border-radius:2px;border:1px solid #53687d55;background:var(--swatch)}
 @media(orientation:portrait){
  .mf-point-forecast.is-android .mf-point-chart{overflow-x:auto;overflow-y:hidden;scrollbar-width:thin}
  .mf-point-forecast.is-android table{--point-label-width:8rem;width:max(100%,calc(var(--point-label-width) + var(--point-hours)*3.25rem));font-size:11px}
@@ -1592,12 +1592,16 @@ function readPointCloudProfile(frame,cell){
  }
  return profileLevels.length>=2?profileLevels:null;
 }
-const pointCloudStyles=[
- null,
- {light:[67,156,147],dark:[15,83,79],minOpacity:.53,maxOpacity:.98},
- {light:[78,158,218],dark:[18,78,149],minOpacity:.49,maxOpacity:.95},
- {light:[228,150,78],dark:[228,150,78],minOpacity:.10,maxOpacity:.25}
-];
+const pointCloudIcePalette=[[177,232,243],[144,215,239],[111,200,241],[97,178,239],[76,140,221]];
+const pointCloudOtherPalette=[[131,226,176],[107,232,136],[88,191,93],[253,220,34],[250,172,8],[253,100,4],[228,15,9]];
+function pointCloudColour(kind,strength){
+ const palette=kind===2?pointCloudIcePalette:pointCloudOtherPalette;
+ const intensity=kind===2?Math.sqrt(strength):kind===3?.55*strength:strength;
+ const position=intensity*(palette.length-1);
+ const first=Math.min(palette.length-2,Math.floor(position));
+ const weight=position-first;
+ return palette[first].map((value,channel)=>value+(palette[first+1][channel]-value)*weight);
+}
 const pointCloudAltitudes=[45000,40000,35000,30000,25000,20000,15000,10000,5000,4000,3000,2000,1000,0];
 
 function pointCloudFreezingHeight(profile){
@@ -1657,13 +1661,11 @@ function drawPointCloudCut(canvas,samples,hours){
    const weight=(altitude-lower.height)/(upper.height-lower.height);
    const add=(level,mix)=>{
     if(!level.kind)return;
-    const {light,dark,minOpacity,maxOpacity}=pointCloudStyles[level.kind];
-    // Expand the colour range close to ice saturation.
-    const intensity=level.kind===2?Math.sqrt(level.strength):level.strength;
-    const opacity=(minOpacity+(maxOpacity-minOpacity)*intensity)*mix;
+    const colour=pointCloudColour(level.kind,level.strength);
+    const opacity=(level.kind===3?.72:.97)*mix;
     const index=y*5;
     for(let channel=0;channel<3;channel++){
-     pixels[index+channel]+=(light[channel]+(dark[channel]-light[channel])*intensity)*opacity;
+     pixels[index+channel]+=colour[channel]*opacity;
     }
     pixels[index+3]+=opacity;
     pixels[index+4]+=mix;
@@ -1947,8 +1949,12 @@ async function openForecastPointMeteogram(point,icao=null){
  header.append(title,actions);
  const legend=document.createElement('p');
  legend.className='mf-point-cloud-legend';
- for(const [color,label] of [['#3e8581','T − Td ≤ 2 °C'],['#a0cae9','Saturação em relação ao gelo'],
-                            ['#fae3c9','Só cobertura IFS + HR ≥ 90%']]){
+ const englishLegend=document.documentElement.lang.toLowerCase().startsWith('en');
+ for(const [color,label] of [
+  ['linear-gradient(90deg, #b1e8f3, #6fc8f1, #4c8cdd)',englishLegend?'Estimated ice cloud':'Gelo estimado'],
+  ['linear-gradient(90deg, #83e2b0, #58bf5d, #fddc22, #faaa08, #e40f09)',englishLegend?'Other clouds':'Restantes nuvens'],
+  ['#fff',englishLegend?'Clear':'Sem nuvens']
+ ]){
   const item=document.createElement('span');
   item.textContent=label;
   item.style.setProperty('--swatch',color);
