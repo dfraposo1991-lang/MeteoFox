@@ -311,15 +311,16 @@ body.mf-map-menus-hidden :is(.map-header,#toggleMapControls,#mapControlsPanel,#f
 .mf-point-wind-arrow{display:inline-block;font-size:1.35em;line-height:1}
 .mf-point-cloud-legend{display:flex;flex-wrap:wrap;gap:2px 9px;margin:0;font-size:clamp(8px,1.25vw,12px);line-height:1.2}
 .mf-point-cloud-legend span::before{content:"";display:inline-block;width:10px;height:6px;margin-right:3px;border-radius:2px;background:var(--swatch)}
-@media(orientation:portrait){
- .mf-point-forecast.is-android .mf-point-chart{overflow-x:auto;overflow-y:hidden;scrollbar-width:thin}
- .mf-point-forecast.is-android table{--point-label-width:8rem;--point-hour-width:3.75rem;width:max(100%,calc(var(--point-label-width) + var(--point-hours)*var(--point-hour-width)));font-size:11px}
- .mf-point-forecast.is-android th[scope="row"]{position:sticky;left:0;z-index:2;font-size:10px}
- .mf-point-forecast.is-android thead th[scope="colgroup"]{font-size:11px}
- .mf-point-forecast.is-android .mf-point-cloud-cut .mf-point-cloud-axis{position:sticky;left:0;z-index:2;border-right:1px solid #d9e2ea}
- .mf-point-forecast.is-android .mf-point-cloud-axis span{font-size:9px}
- .mf-point-forecast.is-android .mf-point-cloud-axis span.is-minor{font-size:7px}
-}
+.mf-point-forecast.is-android{--point-android-label-width:clamp(6rem,30dvw,8rem)}
+.mf-point-forecast.is-android .mf-point-chart{overflow-x:auto;overflow-y:hidden;overscroll-behavior-x:contain;scrollbar-width:none}
+.mf-point-forecast.is-android .mf-point-chart::-webkit-scrollbar{display:none}
+.mf-point-forecast.is-android table{--point-label-width:var(--point-android-label-width);--point-hour-width:3.75rem;width:max(100%,calc(var(--point-label-width) + var(--point-hours)*var(--point-hour-width)));font-size:11px}
+.mf-point-forecast.is-android :is(th[scope="row"],.mf-point-cloud-cut .mf-point-cloud-axis){position:sticky;inset-inline-start:0;z-index:2;background:#fff;border-right:1px solid #b9d2e2}
+.mf-point-forecast.is-android th[scope="row"]{font-size:10px}
+.mf-point-forecast.is-android thead th[scope="colgroup"]{font-size:11px}
+.mf-point-forecast.is-android .mf-point-cloud-axis span{font-size:9px}
+.mf-point-forecast.is-android .mf-point-cloud-axis span.is-minor{font-size:7px}
+.mf-point-scrollbar{flex:none;margin:0 0 0 var(--point-android-label-width);height:22px;accent-color:#16466f}
 @media(max-height:360px){
  .mf-point-forecast{padding:3px;gap:2px}
  .mf-point-forecast header{padding:3px 5px}
@@ -1726,8 +1727,9 @@ function drawPointCloudCut(canvas,samples,hours){
  drawPointCloudFreezing(ctx,samples,x,height);
 }
 
-function fitPointCloudCut(row,chart,scroll,draw){
+function fitPointCloudCut(row,chart,scroll,draw,resizeScrollbar){
  const observer=new ResizeObserver(([entry])=>{
+  resizeScrollbar?.();
   const table=row.closest('table');
   for(const heading of table.querySelectorAll('[data-short-date]')){
    heading.textContent=heading.dataset.longDate;
@@ -1803,7 +1805,7 @@ function bindPointCloudParcelTooltip(canvas,hours,samples,scroll){
  scroll.addEventListener('scroll',hide,{passive:true});
 }
 
-function addPointCloudCut(head,hours,samples,scroll){
+function addPointCloudCut(head,hours,samples,scroll,resizeScrollbar){
  const row=head.insertRow(1);
  row.className='mf-point-cloud-cut';
  const axis=row.insertCell();
@@ -1813,7 +1815,7 @@ function addPointCloudCut(head,hours,samples,scroll){
  if(!samples.some(sample=>sample.profile)){
   row.classList.add('is-unavailable');
   chart.textContent='Perfil vertical indisponível para este local e run.';
-  fitPointCloudCut(row,chart,scroll);
+  fitPointCloudCut(row,chart,scroll,undefined,resizeScrollbar);
   return;
  }
  for(const altitude of pointCloudAltitudes){
@@ -1828,14 +1830,33 @@ function addPointCloudCut(head,hours,samples,scroll){
  canvas.setAttribute('aria-label','Corte vertical de nuvens em pés acima do terreno, alinhado com as horas de validade UTC');
  chart.append(canvas);
  bindPointCloudParcelTooltip(canvas,hours,samples,scroll);
- fitPointCloudCut(row,chart,scroll,()=>drawPointCloudCut(canvas,samples,hours));
+ fitPointCloudCut(row,chart,scroll,()=>drawPointCloudCut(canvas,samples,hours),resizeScrollbar);
 }
 
-function renderPointMeteogram(samples){
+function renderPointMeteogram(samples,withScrollbar){
  const scroll=document.createElement('div');
  scroll.className='mf-point-chart';
  scroll.tabIndex=0;
  scroll.setAttribute('aria-label','Meteograma por prazo de previsão');
+ let scrollbar,resizeScrollbar;
+ if(withScrollbar){
+  scrollbar=document.createElement('input');
+  scrollbar.type='range';
+  scrollbar.className='mf-point-scrollbar';
+  scrollbar.setAttribute('aria-label','Deslocar prazos do meteograma');
+  scrollbar.min='0';
+  scrollbar.value='0';
+  scrollbar.hidden=true;
+  const syncPosition=()=>{scrollbar.value=Math.round(scroll.scrollLeft);};
+  resizeScrollbar=()=>{
+   const max=scroll.scrollWidth-scroll.clientWidth;
+   scrollbar.max=String(max);
+   scrollbar.hidden=max<=0;
+   syncPosition();
+  };
+  scrollbar.addEventListener('input',()=>{scroll.scrollLeft=scrollbar.valueAsNumber;});
+  scroll.addEventListener('scroll',syncPosition,{passive:true});
+ }
  const table=document.createElement('table');
  table.style.setProperty('--point-hours',samples.length);
  const columns=document.createElement('colgroup');
@@ -1870,7 +1891,7 @@ function renderPointMeteogram(samples){
   if(!sample.profile)heading.title='Perfil vertical indisponível neste prazo';
   hourHeadings.push(heading);
  }
- addPointCloudCut(head,hourHeadings,samples,scroll);
+ addPointCloudCut(head,hourHeadings,samples,scroll,resizeScrollbar);
  const body=table.createTBody();
  const number=new Intl.NumberFormat('pt-PT',{maximumFractionDigits:1,useGrouping:false});
  for(const [key,label] of pointMeteogramRows){
@@ -1903,15 +1924,14 @@ function renderPointMeteogram(samples){
   }
  }
  scroll.append(table);
- return scroll;
+ return {chart:scroll,scrollbar};
 }
 async function openForecastPointMeteogram(point,icao=null){
  const request=++pointDialogRequest;
  if(!pointDialog){
   pointDialog=document.createElement('dialog');
   pointDialog.className='mf-point-forecast';
-  const platform=navigator.userAgentData?.platform||navigator.userAgent;
-  pointDialog.classList.toggle('is-android',/Android/i.test(platform));
+  pointDialog.classList.toggle('is-android',navigator.userAgentData?.platform==='Android'||/\bAndroid\b/i.test(navigator.userAgent));
   pointDialog.setAttribute('aria-labelledby','mfPointForecastTitle');
   pointDialog.addEventListener('close',()=>{
    pointDialogRequest++;
@@ -1984,8 +2004,8 @@ async function openForecastPointMeteogram(point,icao=null){
  }
  const footer=document.createElement('div');footer.className='mf-point-run';
  if(Number.isFinite(rainRun)){const iso=new Date(rainRun).toISOString();footer.textContent='ECMWF · Run '+iso.slice(0,10).split('-').reverse().join('/')+' '+iso.slice(11,13)+'Z';}else footer.textContent='ECMWF · Run indisponível';
- const chart=renderPointMeteogram(samples);
- status.replaceWith(chart,footer);
+ const {chart,scrollbar}=renderPointMeteogram(samples,pointDialog.classList.contains('is-android'));
+ status.replaceWith(chart,...(scrollbar?[scrollbar]:[]),footer);
  void fillPointMeteogramVisibility(chart,samples,point,rainRun,request);
 }
 appMap.on('click',event=>{
