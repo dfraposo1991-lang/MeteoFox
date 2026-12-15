@@ -82,6 +82,17 @@ def middle_cloud_base(samples, surface_pressure, coverage):
     return bounds
 
 
+def low_cloud_base(surface, coverage):
+    """Encode the surface LCL in whole feet plus one, with zero for no estimate."""
+    t = surface["2t", None]
+    td = surface["2d", None]
+    # Apply the same thermodynamic check and height formula as the Ceiling.
+    valid = ((t > 150) & (t < 350) & (td > 150) & (td < 350) & (td <= t + .5)
+             & (coverage >= 55) & (coverage < 62.5))
+    lcl_ft = 125 * np.maximum(t - td, 0) * 3.280839895
+    return np.where(valid, np.rint(lcl_ft) + 1, 0).astype("<u4")
+
+
 def cloud_levels(surface, pressure, coverage, levels):
     """Estimate AGL heights and classify each valid thermodynamic sample."""
     sp = surface["sp", None] / 100
@@ -171,6 +182,9 @@ def write_frame(client, run, step, scratch, out, visibility_available):
                  thermodynamics=b64encode(thermodynamics.tobytes()).decode("ascii"))
     if bases.any():
         frame["middle_cloud_base"] = b64encode(bases.tobytes()).decode("ascii")
+    low_bases = low_cloud_base(surface, coverage["lcc"])
+    if low_bases.any():
+        frame["low_cloud_base"] = b64encode(low_bases.tobytes()).decode("ascii")
     if visibility_available:
         try:
             request(client, run, step, ("vis",), path)
