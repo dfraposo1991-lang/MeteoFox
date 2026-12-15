@@ -315,12 +315,12 @@ body.mf-map-menus-hidden :is(.map-header,#toggleMapControls,#mapControlsPanel,#f
 .mf-point-forecast.is-android .mf-point-chart{overflow-x:auto;overflow-y:hidden;overscroll-behavior-x:contain;scrollbar-width:none}
 .mf-point-forecast.is-android .mf-point-chart::-webkit-scrollbar{display:none}
 .mf-point-forecast.is-android table{--point-label-width:var(--point-android-label-width);--point-hour-width:3.75rem;width:max(100%,calc(var(--point-label-width) + var(--point-hours)*var(--point-hour-width)));font-size:11px}
-.mf-point-forecast.is-android :is(th[scope="row"],.mf-point-cloud-cut .mf-point-cloud-axis){position:sticky;inset-inline-start:0;z-index:2;background:#fff;border-right:1px solid #b9d2e2}
+.mf-point-forecast.is-android :is(th[scope="row"],.mf-point-cloud-cut .mf-point-cloud-axis){border-right:1px solid #b9d2e2}
 .mf-point-forecast.is-android th[scope="row"]{font-size:10px}
 .mf-point-forecast.is-android thead th[scope="colgroup"]{font-size:11px}
 .mf-point-forecast.is-android .mf-point-cloud-axis span{font-size:9px}
 .mf-point-forecast.is-android .mf-point-cloud-axis span.is-minor{font-size:7px}
-.mf-point-scrollbar{flex:none;margin:0 0 0 var(--point-android-label-width);height:22px;accent-color:#16466f}
+.mf-point-scrollbar{flex:none;margin:0;height:22px;accent-color:#16466f}
 @media(max-height:360px){
  .mf-point-forecast{padding:3px;gap:2px}
  .mf-point-forecast header{padding:3px 5px}
