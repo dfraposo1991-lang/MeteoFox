@@ -1755,13 +1755,9 @@ function pointCloudParcelAt(samples,centres,width,height,x,y){
  const sample=samples[column];
  const altitude=(1-y/height)*45000;
  const levels=sample?.profile;
- if(!levels?.length)return {sample,altitude};
- if(altitude<levels[0].height||altitude>levels.at(-1).height)return {sample,altitude};
+ if(!levels?.length||altitude<levels[0].height||altitude>levels.at(-1).height)return {sample};
  const index=levels.reduce((best,q,i)=>Math.abs(q.height-altitude)<Math.abs(levels[best].height-altitude)?i:best,0);
- const level=levels[index];
- const low=index?(levels[index-1].height+level.height)/2:level.height;
- const high=index<levels.length-1?(level.height+levels[index+1].height)/2:level.height;
- return {sample,altitude,level,low,high:Math.min(45000,high)};
+ return {sample,level:levels[index]};
 }
 
 function bindPointCloudParcelTooltip(canvas,hours,samples,scroll){
@@ -1776,7 +1772,6 @@ function bindPointCloudParcelTooltip(canvas,hours,samples,scroll){
  canvas.after(tip);
  const hide=()=>{tip.hidden=true;};
  const feet=new Intl.NumberFormat('pt-PT',{maximumFractionDigits:0});
- const ft=value=>feet.format(value)+' ft';
  function show(event){
   const rect=canvas.getBoundingClientRect();
   const centres=hours.map(hour=>{
@@ -1785,9 +1780,10 @@ function bindPointCloudParcelTooltip(canvas,hours,samples,scroll){
   });
   const result=pointCloudParcelAt(samples,centres,rect.width,rect.height,event.clientX-rect.left,event.clientY-rect.top);
   if(!result){hide();return;}
-  const {sample,altitude,level,low,high}=result;
+  const {sample,level}=result;
   headline.textContent=new Date(sample.stamp).toISOString().slice(0,16).replace('T',' · ')+' UTC';
-  detail.textContent=level?ft(low)+' – '+ft(high)+' AGL · nível '+ft(level.height):ft(altitude)+' AGL';
+  detail.hidden=!level;
+  detail.textContent=level?feet.format(level.height)+' ft AGL':'';
   const value=new Intl.NumberFormat('pt-PT',{maximumFractionDigits:1});
   phase.textContent=level
    ?'HR '+(Number.isFinite(level.humidity)?value.format(level.humidity)+'%':'—')+
