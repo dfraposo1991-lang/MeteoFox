@@ -1493,7 +1493,7 @@ function pointMeteogramSample(product,frame,local,point){
  const cell=forecastCell(local,point)||forecastCell(frame,point);
  if(!cell)return {};
  const read=field=>cell.frame[field]?.[cell.j]?.[cell.i];
- if(product==='cloud_profile')return {profile:readPointCloudProfile(cell.frame,cell),visibility:read('visibility')};
+ if(product==='cloud_profile')return {profile:readPointCloudProfile(cell.frame,cell)};
  if(product!=='gust')return {[product]:read(product)};
  const u=read('u'),v=read('v');
  const wind=Number.isFinite(u)&&Number.isFinite(v)?Math.hypot(u,v):null;
@@ -1519,6 +1519,47 @@ async function loadPointMeteogramProduct(product,point,request){
   samples.push({stamp,values,run:Date.parse(data.run_utc),product});
  }
  return samples;
+}
+const pointVisibilityLabels=['','0–100 m','100–500 m','500–1 000 m','1–5 km','5–10 km','10–20 km'];
+async function fillPointMeteogramVisibility(chart,samples,{lat,lng},run,request){
+ if(!Number.isFinite(run))return;
+ try{
+  const data=await load('visibility_ecmwf');
+  if(Date.parse(data.run_utc)!==run||request!==pointDialogRequest)return;
+  const tiles=data.point_tiles;
+  if(tiles?.version!==1||tiles.tile_size!==128||
+     ![tiles.width,tiles.height].every(n=>Number.isInteger(n)&&n>0&&n<=4096))return;
+  const [[south,west],[north,east]]=data.bounds;
+  if(lat<south||lat>=north||lng<west||lng>=east)return;
+  const merc=angle=>Math.asinh(Math.tan(angle*Math.PI/180));
+  const {width,height,tile_size:size}=tiles;
+  const x=Math.floor((lng-west)/(east-west)*width);
+  const y=Math.floor((merc(north)-merc(lat))/(merc(north)-merc(south))*height);
+  if(x<0||y<0||x>=width||y>=height)return;
+  const tileX=Math.floor(x/size),tileY=Math.floor(y/size);
+  const tileWidth=Math.min(size,width-tileX*size),tileHeight=Math.min(size,height-tileY*size);
+  const image=await visImage('./data/visibility_ecmwf_europe/'+data.directory+'/point-v1/'+tileX+'_'+tileY+'.png');
+  const rows=tileHeight*data.frames.length;
+  if(request!==pointDialogRequest||image.naturalWidth!==tileWidth||image.naturalHeight!==rows)return;
+  const canvas=document.createElement('canvas');
+  canvas.width=1;canvas.height=rows;
+  const ctx=canvas.getContext('2d',{willReadFrequently:true});
+  if(!ctx)return;
+  ctx.drawImage(image,x%size,0,1,rows,0,0,1,rows);
+  const pixels=ctx.getImageData(0,0,1,rows).data;
+  const byTime=new Map(data.frames.map((frame,i)=>[Date.parse(frame.valid_utc),i]));
+  const cells=chart.querySelectorAll('.mf-point-visibility-row td');
+  samples.forEach((sample,i)=>{
+   const frame=byTime.get(sample.stamp);
+   if(frame===undefined)return;
+   const code=pixels[(frame*tileHeight+y%size)*4];
+   const interval=pointVisibilityLabels[code];
+   if(interval){
+    cells[i].textContent=interval;
+    cells[i].title='Classe da carta ECMWF OpenCharts';
+   }
+  });
+ }catch{}
 }
 function readPointCloudProfile(frame,cell){
  const {x,y,levels,profile,profile_format:format}=frame;
@@ -1845,9 +1886,7 @@ function renderPointMeteogram(samples){
     cell.setAttribute('aria-label',cell.title);continue;
    }
    if(!Number.isFinite(value)){cell.textContent='—';continue;}
-   if(key==='visibility'){
-    cell.textContent=value>10000?'>10 km':(value<1000?Math.round(value)+' m':number.format(value/1000)+' km');
-   }else if(key==='direction'){
+   if(key==='direction'){
     const arrow=document.createElement('span');
     arrow.className='mf-point-wind-arrow';
     arrow.textContent='↑';
@@ -1943,7 +1982,9 @@ async function openForecastPointMeteogram(point,icao=null){
  }
  const footer=document.createElement('div');footer.className='mf-point-run';
  if(Number.isFinite(rainRun)){const iso=new Date(rainRun).toISOString();footer.textContent='ECMWF · Run '+iso.slice(0,10).split('-').reverse().join('/')+' '+iso.slice(11,13)+'Z';}else footer.textContent='ECMWF · Run indisponível';
- status.replaceWith(renderPointMeteogram(samples),footer);
+ const chart=renderPointMeteogram(samples);
+ status.replaceWith(chart,footer);
+ void fillPointMeteogramVisibility(chart,samples,point,rainRun,request);
 }
 appMap.on('click',event=>{
  if(event.sourceTarget!==appMap||event.originalEvent?._stopped)return;

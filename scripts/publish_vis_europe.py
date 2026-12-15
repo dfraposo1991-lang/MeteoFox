@@ -3,7 +3,9 @@ import sys, json, hashlib, io, re, time, tempfile, shutil
 from pathlib import Path
 from datetime import datetime, timedelta, timezone
 from urllib.request import urlopen
+import numpy as np
 from PIL import Image, PngImagePlugin
+from scipy.ndimage import correlate1d, maximum_filter, minimum_filter
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 import gerar_visivel_swe_48h as v
 from scripts.georeference_vis_europe import AREA_A_SIZE, LEGACY_BOUNDS, VISIBILITY_CALIBRATION, reproject
@@ -32,6 +34,61 @@ VISIBILITY_BASE=BASE.replace('satellite_vis_europe', 'visibility_ecmwf_europe')
 VISIBILITY_API=v.API.replace('medium-simulated-vis', 'medium-visibility')
 WEST, EAST, SOUTH, NORTH = AREA_A
 BOUNDS = [[SOUTH, WEST], [NORTH, EAST]]
+
+POINT_TILE_SIZE = 128
+POINT_PALETTE = (
+    (255, 0, 0), (255, 128, 0), (255, 255, 0), (0, 255, 0),
+    (102, 102, 243), (153, 153, 153), (255, 255, 255), (255, 226, 171),
+)
+
+
+def visibility_classes(path):
+    with Image.open(path) as image:
+        pixels = np.asarray(image, dtype=np.int16)
+    colors = pixels[:, :, :3]
+    opaque = pixels[:, :, 3] == 255
+    swatches = np.zeros(opaque.shape, dtype=np.uint8)
+    red, green, blue = np.moveaxis(colors, 2, 0)
+    for code, (r, g, b) in enumerate(POINT_PALETTE, 1):
+        matches = (np.abs(red - r) <= 8) & (np.abs(green - g) <= 8) & (np.abs(blue - b) <= 8)
+        swatches[opaque & matches & (swatches == 0)] = code
+
+    radius = 6
+    size = 2 * radius + 1
+    highest = maximum_filter(swatches, size=size, mode="constant")
+    lowest = minimum_filter(np.where(swatches, swatches, 255), size=size, mode="constant", cval=255)
+    counts = (swatches != 0).astype(np.int16)
+    for axis in (0, 1):
+        counts = correlate1d(counts, np.ones(size), axis=axis, mode="constant")
+    classes = np.where(swatches <= 6, swatches, 0)
+    # Keep the original point lookup's conservative recovery of shaded colors.
+    for code, rgb in enumerate(POINT_PALETTE[:6], 1):
+        candidate = opaque & (swatches == 0) & (lowest == code) & (highest == code) & (counts >= 6)
+        sampled = colors[candidate]
+        strongest = rgb.index(max(rgb))
+        ratio = sampled[:, strongest] / rgb[strongest]
+        matches = ((ratio >= .35) & (ratio <= .92)
+                   & np.all(np.abs(sampled - ratio[:, None] * rgb) <= 8, axis=1))
+        classes[candidate] = code * matches
+    classes[:radius] = classes[-radius:] = 0
+    classes[:, :radius] = classes[:, -radius:] = 0
+    return classes
+
+
+def publish_point_tiles(directory, frames):
+    classes = np.stack([visibility_classes(directory / frame["file"]) for frame in frames])
+    _, height, width = classes.shape
+    size = POINT_TILE_SIZE
+    tiles = directory / "point-v1"
+    tiles.mkdir(exist_ok=True)
+    for y in range(0, height, size):
+        for x in range(0, width, size):
+            block = classes[:, y:y + size, x:x + size]
+            _, tile_height, tile_width = block.shape
+            atlas = block.reshape(len(frames) * tile_height, tile_width)
+            Image.fromarray(atlas).save(tiles / f"{x // size}_{y // size}.png", optimize=True)
+    return dict(version=1, width=width, height=height, tile_size=size)
+
 
 def previous(folder, endpoint=BASE):
     with urlopen(endpoint+'manifest.json',timeout=30) as r: m=json.load(r)
@@ -87,18 +144,28 @@ def generate(folder,base,visibility=False,steps=STEPS):
 def publish_series(target, folder, manifest):
     target.mkdir(parents=True,exist_ok=True)
     active=target/'manifest.json'
-    previous_directory=json.loads(active.read_text())['directory'] if active.is_file() else None
+    previous_manifest=json.loads(active.read_text()) if active.is_file() else {}
+    previous_directory=previous_manifest.get('directory')
     directory=manifest['directory']
-    if directory==previous_directory:
-        validate(manifest,target)
-        return
-    shutil.copytree(folder/directory,target/directory,dirs_exist_ok=True)
+    if directory!=previous_directory:
+        shutil.copytree(folder/directory,target/directory,dirs_exist_ok=True)
     validate(manifest,target)
+    manifest = dict(manifest)
+    manifest.pop('point_tiles', None)
+    if manifest.get('product') == 'medium-visibility':
+        if directory == previous_directory and previous_manifest.get('point_tiles'):
+            return
+        try:
+            manifest['point_tiles'] = publish_point_tiles(target / directory, manifest['frames'])
+        except (OSError, ValueError) as exc:
+            print('ECMWF point visibility unavailable:', exc)
+    elif directory == previous_directory:
+        return
     temporary=target/'manifest.json.tmp'
     temporary.write_text(json.dumps(manifest))
     temporary.replace(active)
     # Pages publishes the complete package together. Retire only the replaced series.
-    if previous_directory and re.fullmatch(r'\d{12}-v[234567]',previous_directory):
+    if previous_directory and previous_directory != directory and re.fullmatch(r'\d{12}-v[234567]',previous_directory):
         shutil.rmtree(target/previous_directory)
 
 def package_visibility(public, base, root, manifest):
