@@ -5,7 +5,7 @@ from datetime import datetime, timedelta, timezone
 from urllib.request import urlopen
 import numpy as np
 from PIL import Image, PngImagePlugin
-from scipy.ndimage import correlate1d, maximum_filter, minimum_filter
+from scipy.ndimage import correlate1d
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 import gerar_visivel_swe_48h as v
 from scripts.georeference_vis_europe import AREA_A_SIZE, LEGACY_BOUNDS, VISIBILITY_CALIBRATION, reproject
@@ -36,6 +36,8 @@ WEST, EAST, SOUTH, NORTH = AREA_A
 BOUNDS = [[SOUTH, WEST], [NORTH, EAST]]
 
 POINT_TILE_SIZE = 128
+POINT_TILE_VERSION = 2
+UNRESTRICTED_VISIBILITY = 7
 POINT_PALETTE = (
     (255, 0, 0), (255, 128, 0), (255, 255, 0), (0, 255, 0),
     (102, 102, 243), (153, 153, 153), (255, 255, 255), (255, 226, 171),
@@ -55,21 +57,29 @@ def visibility_classes(path):
 
     radius = 6
     size = 2 * radius + 1
-    highest = maximum_filter(swatches, size=size, mode="constant")
-    lowest = minimum_filter(np.where(swatches, swatches, 255), size=size, mode="constant", cval=255)
-    counts = (swatches != 0).astype(np.int16)
-    for axis in (0, 1):
-        counts = correlate1d(counts, np.ones(size), axis=axis, mode="constant")
-    classes = np.where(swatches <= 6, swatches, 0)
-    # Keep the original point lookup's conservative recovery of shaded colors.
-    for code, rgb in enumerate(POINT_PALETTE[:6], 1):
-        candidate = opaque & (swatches == 0) & (lowest == code) & (highest == code) & (counts >= 6)
-        sampled = colors[candidate]
+    # The two opaque map background colors represent visibility above 20 km.
+    # Zero is reserved for transparent or unclassifiable pixels.
+    classes = np.minimum(swatches, UNRESTRICTED_VISIBILITY)
+    unresolved = opaque & (swatches == 0)
+    colors_to_check = colors[unresolved]
+    recovered = np.zeros(len(colors_to_check), dtype=np.uint8)
+    kernel = np.ones(size)
+    for code, rgb in enumerate(POINT_PALETTE, 1):
+        # A shaded pixel must match the color itself and have nearby unshaded evidence.
         strongest = rgb.index(max(rgb))
-        ratio = sampled[:, strongest] / rgb[strongest]
-        matches = ((ratio >= .35) & (ratio <= .92)
-                   & np.all(np.abs(sampled - ratio[:, None] * rgb) <= 8, axis=1))
-        classes[candidate] = code * matches
+        ratio = colors_to_check[:, strongest] / rgb[strongest]
+        compatible = np.flatnonzero((ratio >= .35) & (ratio <= .92))
+        compatible = compatible[np.all(
+            np.abs(colors_to_check[compatible] - ratio[compatible, None] * rgb) <= 8, axis=1
+        )]
+        counts = (swatches == code).astype(np.uint8)
+        for axis in (0, 1):
+            counts = correlate1d(counts, kernel, axis=axis, mode="constant")
+        supported = compatible[counts[unresolved][compatible] >= 6]
+        value = min(code, UNRESTRICTED_VISIBILITY)
+        previous = recovered[supported]
+        recovered[supported] = np.where((previous == 0) | (previous == value), value, 255)
+    classes[unresolved] = np.where(recovered == 255, 0, recovered)
     classes[:radius] = classes[-radius:] = 0
     classes[:, :radius] = classes[:, -radius:] = 0
     return classes
@@ -79,7 +89,7 @@ def publish_point_tiles(directory, frames):
     classes = np.stack([visibility_classes(directory / frame["file"]) for frame in frames])
     _, height, width = classes.shape
     size = POINT_TILE_SIZE
-    tiles = directory / "point-v1"
+    tiles = directory / f"point-v{POINT_TILE_VERSION}"
     tiles.mkdir(exist_ok=True)
     for y in range(0, height, size):
         for x in range(0, width, size):
@@ -87,7 +97,7 @@ def publish_point_tiles(directory, frames):
             _, tile_height, tile_width = block.shape
             atlas = block.reshape(len(frames) * tile_height, tile_width)
             Image.fromarray(atlas).save(tiles / f"{x // size}_{y // size}.png", optimize=True)
-    return dict(version=1, width=width, height=height, tile_size=size)
+    return dict(version=POINT_TILE_VERSION, width=width, height=height, tile_size=size)
 
 
 def previous(folder, endpoint=BASE):
@@ -153,7 +163,8 @@ def publish_series(target, folder, manifest):
     manifest = dict(manifest)
     manifest.pop('point_tiles', None)
     if manifest.get('product') == 'medium-visibility':
-        if directory == previous_directory and previous_manifest.get('point_tiles'):
+        if (directory == previous_directory
+                and (previous_manifest.get('point_tiles') or {}).get('version') == POINT_TILE_VERSION):
             return
         try:
             manifest['point_tiles'] = publish_point_tiles(target / directory, manifest['frames'])
