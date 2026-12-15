@@ -253,7 +253,22 @@ body.mf-map-menus-hidden :is(.map-header,#toggleMapControls,#mapControlsPanel,#f
 :is(#toggleMapControls,#mfMapMenusToggle)[aria-expanded="true"]::after{display:none}
 </style>
 <style>
-.mf-forecast-point{width:max-content!important;height:auto!important;padding:4px 8px;border:1px solid #b9d2e2;border-radius:6px;background:#fff;color:#16466f;box-shadow:0 2px 6px #0004;font:600 13px/1.45 system-ui,sans-serif;font-variant-numeric:tabular-nums;white-space:nowrap;touch-action:none;user-select:none;cursor:grab}
+.mf-forecast-point{
+ width:max-content!important;height:auto!important;padding:4px 9px;
+ border:1px solid rgba(255,255,255,.48);border-radius:8px;
+ background:rgba(19,55,84,.75);color:#fff;
+ backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);
+ box-shadow:0 2px 12px rgba(4,26,46,.16);
+ font:600 12px/1.4 Inter,system-ui,sans-serif;font-variant-numeric:tabular-nums;
+ white-space:nowrap;touch-action:none;user-select:none;cursor:grab
+}
+.mf-forecast-point-header,.mf-forecast-point-row{display:flex;align-items:baseline;justify-content:space-between;gap:12px}
+.mf-forecast-point-header{padding:1px 0 4px;margin-bottom:3px;border-bottom:1px solid rgba(255,255,255,.36);font-weight:750}
+.mf-forecast-point-row{padding:1px 0}
+.mf-forecast-point-label{font-weight:500}
+.mf-forecast-point-value{font-weight:700}
+.mf-forecast-point-value[data-highlight="gust"]{color:#ff9f9f}
+.mf-forecast-point-value[data-highlight="rain"]{color:#ffe363}
 /* The leader starts at the same pixel as the geographic marker anchor. */
 .mf-forecast-point::before,.mf-forecast-point::after{content:'';position:absolute;pointer-events:none;background:#16466f}
 .mf-forecast-point::before{width:22px;height:2px;left:-23px;top:10px;box-shadow:0 0 0 1px #fff}
@@ -1295,7 +1310,7 @@ function forecastPointValues(product,f,local,point,visibleOnly=false){
  const rows=[];
  const read=field=>cell.frame[field]?.[cell.j]?.[cell.i];
  const add=(value,unit,label,prefix='')=>{
-  if(Number.isFinite(value))rows.push({value,unit,label,prefix});
+  if(Number.isFinite(value))rows.push({product,value,unit,label,prefix});
  };
  if(product==='gust'){
   const u=read('u'),v=read('v');
@@ -1309,7 +1324,7 @@ function forecastPointValues(product,f,local,point,visibleOnly=false){
   const names=english?['Low clouds','Middle clouds','High clouds']:['Nuvens baixas','Nuvens médias','Nuvens altas'];
   cloudFields.forEach((field,i)=>{if(!visibleOnly||cloudMask[i])add(read(field),'%',names[i]);});
  }else{
-  const unit=product==='ceiling'?'ft':product==='rain'?'mm/3 h':scales[product].unit==='índice'?'':scales[product].unit;
+  const unit=product==='ceiling'?'ft':product==='rain'?'mm':scales[product].unit==='índice'?'':scales[product].unit;
   add(read(product),unit,productNames[product]);
  }
  return rows;
@@ -1337,6 +1352,10 @@ function createForecastPointMarker(){
   icon:L.divIcon({className:'mf-forecast-point',iconSize:[0,0],iconAnchor:[-22,12]})}).addTo(appMap);
  const element=marker.getElement();
  element.setAttribute('aria-haspopup','dialog');
+ const header=document.createElement('header');
+ header.className='mf-forecast-point-header';
+ header.append(document.createElement('span'),document.createElement('time'));
+ element.append(header);
  let origin=null, dismissOnClick=false, touchPress=false;
  element.addEventListener('pointerdown',event=>{
   if(event.button!==0||!event.isPrimary)return;
@@ -1409,6 +1428,7 @@ function createForecastPointMarker(){
  return marker;
 }
 let pointQuerySequence=0;
+let pointForecastStamp=NaN;
 let pointVisibilityQuery=null;
 async function refreshPointQuery(stamp,cycle){
  const seq=++pointQuerySequence;
@@ -1420,6 +1440,7 @@ async function refreshPointQuery(stamp,cycle){
  if(!Number.isFinite(stamp)){const frames=data.flatMap(([,d])=>d&&Date.parse(d.run_utc)===run?d.frames.map(f=>frameStamp(d,f)):[]);stamp=frames.filter(t=>t>=Date.now()).sort((a,b)=>a-b)[0]??Math.max(...frames);}
  const results=await Promise.all(data.map(async ([p,d])=>{try{if(!d||Date.parse(d.run_utc)!==run)return null;const i=d.frames.findIndex(f=>frameStamp(d,f)===stamp);if(i<0)return null;const f=regionalFrame(await ensureFrame(d,i),p),local=await localFrame(d,p,f.step);return [p,{f,local}]}catch{return null}}));
  if(seq!==pointQuerySequence)return;
+ pointForecastStamp=stamp;
  pointProductFrames.clear();
  for(const item of results)if(item)pointProductFrames.set(...item);
  if(Number.isFinite(run)&&Number.isFinite(stamp))void prepareForecastPointVisibility(run,stamp);
@@ -1468,7 +1489,7 @@ function updateForecastPoint(dragging=false){
   pointMarker=null;
   return;
  }
- const rows=['rain','gust','ceiling'].flatMap(product=>{
+ const rows=['gust','rain','ceiling'].flatMap(product=>{
   const frame=pointProductFrames.get(product);
   const values=frame?forecastPointValues(product,frame.f,frame.local,forecastPoint):[];
   if(product==='rain'&&values.length){
@@ -1479,7 +1500,7 @@ function updateForecastPoint(dragging=false){
    if(amount>=.1){
     const snowLabel=english?'Snow':'Neve';
     return [{...values[0],value:values[0].value-amount},
-     {label:snowLabel,prefix:snowLabel+' ',value:amount,unit:'mm/3 h'}];
+     {label:snowLabel,value:amount,unit:'mm'}];
    }
   }
   const labels=product==='gust'?(english?['Mean wind','Gust']:['Vento médio','Rajada']):[productNames[product]];
@@ -1487,19 +1508,46 @@ function updateForecastPoint(dragging=false){
  });
  pointMarker??=createForecastPointMarker();
  if(!dragging&&!pointDragging)pointMarker.setLatLng(forecastPoint);
- const content=rows.map(value=>[value.label,Number.isFinite(value.value)?formatPointValue(value):'—']);
+ const content=rows.map(reading=>{
+  const {label,value,prefix,product}=reading;
+  const highlight=prefix==='G'&&value>=25?'gust':product==='rain'&&value>=10?'rain':'';
+  return [label,Number.isFinite(value)?formatPointValue(reading):'—',highlight];
+ });
  content.push([english?'Visibility':'Visibilidade',forecastPointVisibility(forecastPoint)||'—']);
- const element=pointMarker.getElement(),signature=JSON.stringify(content);
+ const forecastTitle=english?'Forecast':'Previsão';
+ const stamp=Number.isFinite(pointForecastStamp)?new Date(pointForecastStamp).toISOString():'';
+ const element=pointMarker.getElement(),signature=JSON.stringify([forecastTitle,stamp,content]);
  if(element.dataset.forecastValues===signature)return;
  element.dataset.forecastValues=signature;
- while(element.children.length>content.length)element.lastElementChild.remove();
- content.forEach(([label,value],index)=>{
-  let row=element.children[index];
+ const [heading,validTime]=element.firstElementChild.children;
+ if(heading.textContent!==forecastTitle)heading.textContent=forecastTitle;
+ if(validTime.dateTime!==stamp){
+  if(stamp){
+   validTime.dateTime=stamp;
+   validTime.title=stamp.slice(0,16).replace('T',' ')+' UTC';
+  }else{
+   validTime.removeAttribute('datetime');
+   validTime.removeAttribute('title');
+  }
+ }
+ const validLabel=stamp?stamp.slice(11,16)+' UTC':'—';
+ if(validTime.textContent!==validLabel)validTime.textContent=validLabel;
+ while(element.children.length>content.length+1)element.lastElementChild.remove();
+ content.forEach(([label,value,highlight=''],index)=>{
+  let row=element.children[index+1];
   if(!row){
    row=document.createElement('div');
+   row.className='mf-forecast-point-row';
+   const caption=document.createElement('span'),reading=document.createElement('span');
+   caption.className='mf-forecast-point-label';
+   reading.className='mf-forecast-point-value';
+   row.append(caption,reading);
    element.append(row);
   }
-  if(row.textContent!==value)row.textContent=value;
+  const [caption,reading]=row.children;
+  if(caption.textContent!==label)caption.textContent=label;
+  if(reading.textContent!==value)reading.textContent=value;
+  if(reading.dataset.highlight!==highlight)reading.dataset.highlight=highlight;
   if(row.title!==label)row.title=label;
   const accessibleValue=label+': '+value;
   if(row.getAttribute('aria-label')!==accessibleValue)row.setAttribute('aria-label',accessibleValue);
