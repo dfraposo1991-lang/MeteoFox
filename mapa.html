@@ -1212,9 +1212,9 @@ async function load(product){
  if(!response.ok)throw Error('VIS indisponível');
  const d=await response.json();
  const visibility=product==='visibility_ecmwf';
- const expectedBounds=/-v[3456]$/.test(d.directory)?[[22.5,-49],[50.5,19]]:[[25,-40],[50,0]];
+ const expectedBounds=/-v[34567]$/.test(d.directory)?[[22.5,-49],[50.5,19]]:[[25,-40],[50,0]];
  if(d.projection!=='EPSG:3857'||!Number.isFinite(Date.parse(d.run_utc))||d.frames?.length!==29||
-    !(visibility?/^\d{12}-v[23456]$/:/^\d{12}-v2$/).test(d.directory)||
+    !(visibility?/^\d{12}-v[234567]$/:/^\d{12}-v2$/).test(d.directory)||
     (visibility&&(d.product!=='medium-visibility'||JSON.stringify(d.bounds)!==JSON.stringify(expectedBounds))))throw Error('Manifesto de cartas inválido');
  d.frames=d.frames.map((f,i)=>{const step=9+i*3;if(f.step!==step||Date.parse(f.valid_utc)!==Date.parse(d.run_utc)+step*3600000||!/^VIS_\d{3}\.png$/.test(f.file))throw Error('Prazo VIS inválido');return {...f,url:root+d.directory+'/'+f.file};});
  return d;

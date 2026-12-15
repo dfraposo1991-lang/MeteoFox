@@ -6,7 +6,7 @@ from urllib.request import urlopen
 from PIL import Image, PngImagePlugin
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 import gerar_visivel_swe_48h as v
-from scripts.georeference_vis_europe import AREA_A_SIZE, LEGACY_BOUNDS, reproject
+from scripts.georeference_vis_europe import AREA_A_SIZE, LEGACY_BOUNDS, VISIBILITY_CALIBRATION, reproject
 from meteofox_domains import AREA_A
 
 STEPS=list(range(9,94,3))
@@ -14,7 +14,7 @@ BASE='https://dfraposo1991-lang.github.io/MeteoFox/data/satellite_vis_europe/'
 def validate(m, folder, steps=STEPS):
     assert m['projection']=='EPSG:3857'
     wide=m.get('product')=='medium-visibility' and m.get('bounds')==BOUNDS
-    assert re.fullmatch(r'\d{12}-v[3456]' if wide else r'\d{12}-v2',m['directory'])
+    assert re.fullmatch(r'\d{12}-v[34567]' if wide else r'\d{12}-v2',m['directory'])
     if m.get('product')=='medium-visibility':
         assert m['bounds'] in (LEGACY_BOUNDS, BOUNDS)
     run=datetime.fromisoformat(m['run_utc'].replace('Z','+00:00'))
@@ -35,7 +35,7 @@ BOUNDS = [[SOUTH, WEST], [NORTH, EAST]]
 
 def previous(folder, endpoint=BASE):
     with urlopen(endpoint+'manifest.json',timeout=30) as r: m=json.load(r)
-    assert re.fullmatch(r'\d{12}-v[23456]',m['directory'])
+    assert re.fullmatch(r'\d{12}-v[234567]',m['directory'])
     d=folder/m['directory'];d.mkdir(parents=True)
     for step in STEPS:
         name=f'VIS_{step:03d}.png'
@@ -47,12 +47,12 @@ def render_visibility(source, target, base, valid):
     metadata = PngImagePlugin.PngInfo()
     metadata.add_text('Source', f'ECMWF OpenCharts | ENS Control visibility | CC BY 4.0 | run {v.iso(base)} | valid {v.iso(valid)}')
     metadata.add_text('Bounds', f'EPSG:3857; geographic corner coordinates SW {BOUNDS[0]}; NE {BOUNDS[1]}')
-    reproject(source, target, BOUNDS, AREA_A_SIZE, order=0, pnginfo=metadata)
+    reproject(source, target, BOUNDS, AREA_A_SIZE, calibration=VISIBILITY_CALIBRATION, order=0, pnginfo=metadata)
 
 
 def generate(folder,base,visibility=False,steps=STEPS):
     v.PROJECTION='opencharts_europe'
-    directory=base.strftime('%Y%m%d%H%M')+('-v6' if visibility else '-v2')
+    directory=base.strftime('%Y%m%d%H%M')+('-v7' if visibility else '-v2')
     d=folder/directory;d.mkdir(parents=True)
     frames=[];seen=set()
     for step in steps:
@@ -98,7 +98,7 @@ def publish_series(target, folder, manifest):
     temporary.write_text(json.dumps(manifest))
     temporary.replace(active)
     # Pages publishes the complete package together. Retire only the replaced series.
-    if previous_directory and re.fullmatch(r'\d{12}-v[23456]',previous_directory):
+    if previous_directory and re.fullmatch(r'\d{12}-v[234567]',previous_directory):
         shutil.rmtree(target/previous_directory)
 
 def package_visibility(public, base, root, manifest):
@@ -107,7 +107,7 @@ def package_visibility(public, base, root, manifest):
     new=root/'visibility-new'
     new.mkdir()
     choice=old
-    if manifest is None or validate(manifest,old)!=base or not manifest['directory'].endswith('-v6'):
+    if manifest is None or validate(manifest,old)!=base or not manifest['directory'].endswith('-v7'):
         try:
             manifest=generate(new,base,visibility=True)
             choice=new
