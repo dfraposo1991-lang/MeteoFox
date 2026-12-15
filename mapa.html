@@ -310,6 +310,7 @@ body.mf-map-menus-hidden :is(.map-header,#toggleMapControls,#mapControlsPanel,#f
  font:12px/1.45 system-ui,sans-serif;
 }
 .mf-cloud-parcel-tip strong {display:block}
+.mf-point-ceiling-detail{padding:0;border:0;background:none;color:inherit;font:inherit;text-decoration:underline dotted;text-underline-offset:2px;cursor:pointer}
 .mf-point-cloud-cut canvas {cursor:crosshair}
 .mf-point-forecast thead th[scope="colgroup"] {white-space:nowrap;overflow:hidden;text-overflow:clip}
 .mf-point-forecast thead th[scope="colgroup"].mf-short-date {font-size:clamp(5px,1.05cqw,10px)}
@@ -1590,7 +1591,7 @@ function pointMeteogramSample(product,frame,local,point){
  const cell=forecastCell(local,point)||forecastCell(frame,point);
  if(!cell)return {};
  const read=field=>cell.frame[field]?.[cell.j]?.[cell.i];
- if(product==='cloud_profile')return {profile:readPointCloudProfile(cell.frame,cell)};
+ if(product==='cloud_profile')return readPointCloudProfile(cell.frame,cell)||{};
  if(product!=='gust')return {[product]:read(product)};
  const u=read('u'),v=read('v');
  const wind=Number.isFinite(u)&&Number.isFinite(v)?Math.hypot(u,v):null;
@@ -1679,9 +1680,10 @@ async function fillPointMeteogramVisibility(chart,samples,point,run,request){
  });
 }
 function readPointCloudProfile(frame,cell){
- const {x,y,levels,profile,profile_format:format}=frame;
+ const {x,y,levels,profile,profile_format:format,middle_cloud_base:base}=frame;
  if(format!==1||!Number.isInteger(levels)||levels<2||levels>20||typeof profile!=='string')return null;
- const bytesPerPlane=x.length*y.length*2;
+ const cellCount=x.length*y.length;
+ const bytesPerPlane=cellCount*2;
  const expected=bytesPerPlane*levels;
  if(profile.length!==Math.ceil(expected/3)*4)return null;
  // Three bytes per sample form one independently addressable base64 group.
@@ -1689,6 +1691,14 @@ function readPointCloudProfile(frame,cell){
   ?frame.thermodynamics:null;
  const profileLevels=[];
  const cellOffset=2*(cell.j*x.length+cell.i);
+ let baseCode=0;
+ const baseOffset=cellOffset/2;
+ if(typeof base==='string'&&base.length===Math.ceil(cellCount/3)*4){
+  const start=Math.floor(baseOffset/3)*4;
+  try{baseCode=atob(base.slice(start,start+4)).charCodeAt(baseOffset%3)||0;}catch{}
+ }
+ const lowerLevel=(baseCode&15)-1,upperLevel=(baseCode>>4)-1;
+ let lower,upper;
  for(let level=0;level<levels;level++){
   const offset=level*bytesPerPlane+cellOffset;
   const chunkStart=Math.floor(offset/3)*4;
@@ -1697,6 +1707,8 @@ function readPointCloudProfile(frame,cell){
   const word=bytes.charCodeAt(inside)|(bytes.charCodeAt(inside+1)<<8);
   const height=((word&2047)-1)*32;
   if(height<0||profileLevels.at(-1)?.height>=height)continue;
+  if(level===lowerLevel)lower=height;
+  if(level===upperLevel)upper=height;
   const sample={height,kind:(word>>11)&3,strength:(word>>13)/7};
   if(thermo){
    const start=offset*2;
@@ -1707,7 +1719,8 @@ function readPointCloudProfile(frame,cell){
   }
   profileLevels.push(sample);
  }
- return profileLevels.length>=2?profileLevels:null;
+ if(profileLevels.length<2)return null;
+ return {profile:profileLevels,middleCloudBase:upper>lower?[lower,upper]:null};
 }
 const pointCloudStyles=[
  null,
@@ -2004,12 +2017,17 @@ function renderPointMeteogram(samples,withScrollbar){
  addPointCloudCut(head,hourHeadings,samples,scroll,resizeScrollbar);
  const body=table.createTBody();
  const number=new Intl.NumberFormat('pt-PT',{maximumFractionDigits:1,useGrouping:false});
+ const baseDetails=samples.some(sample=>sample.middleCloudBase)?createMiddleCloudDetails(scroll):null;
  for(const [key,label] of pointMeteogramRows){
   const row=body.insertRow();
   row.className='mf-point-'+key+'-row';
   addHeading(row,label,'row');
   for(const sample of samples){
    const cell=row.insertCell(),value=sample[key];
+   if(key==='ceiling'&&sample.middleCloudBase){
+    baseDetails.bind(cell,Number.isFinite(value)?String(Math.round(value)):'—',sample.middleCloudBase);
+    continue;
+   }
    if(key==='rain'&&Number.isFinite(sample.snow)&&sample.snow>=.1){
     const ratio=Number.isFinite(value)&&value>0?sample.snow/value:null;
     const kind=ratio===null?'Neve':ratio>.9?'Neve predominante':ratio>=.1?'Precipitação mista':'Chuva predominante';
@@ -2035,6 +2053,56 @@ function renderPointMeteogram(samples,withScrollbar){
  }
  scroll.append(table);
  return {chart:scroll,scrollbar};
+}
+const middleCloudLabel='Teto de nuvens médias · estimativa experimental';
+function createMiddleCloudDetails(scroll){
+ const note=document.createElement('div');
+ note.id='mfMiddleCloudDetails';
+ note.className='mf-cloud-parcel-tip';
+ note.setAttribute('role','status');
+ note.hidden=true;
+ scroll.append(note);
+ const number=new Intl.NumberFormat('pt-PT',{maximumFractionDigits:0});
+ let active=null;
+ const hide=()=>{
+  active?.setAttribute('aria-expanded','false');
+  active=null;
+  note.hidden=true;
+ };
+ scroll.addEventListener('scroll',hide,{passive:true});
+ return {bind(cell,ceiling,[lower,upper]){
+  const lowerText=number.format(Math.floor(lower/100)*100);
+  const upperText=number.format(Math.ceil(upper/100)*100);
+  const detail=middleCloudLabel+' · '+lowerText+'–'+upperText+' ft AGL';
+  const button=document.createElement('button');
+  button.type='button';
+  button.className='mf-point-ceiling-detail';
+  button.textContent=ceiling;
+  button.title=detail;
+  const ceilingLabel=ceiling==='—'?'Ceiling indisponível':'Ceiling '+ceiling+' ft AGL';
+  button.setAttribute('aria-label',ceilingLabel+' · '+detail);
+  button.setAttribute('aria-controls',note.id);
+  button.setAttribute('aria-expanded','false');
+  button.addEventListener('blur',hide);
+  button.addEventListener('keydown',event=>{
+   if(event.key!=='Escape'||active!==button)return;
+   event.preventDefault();
+   event.stopPropagation();
+   hide();
+  });
+  button.addEventListener('click',()=>{
+   if(active===button){hide();return;}
+   hide();
+   active=button;
+   button.setAttribute('aria-expanded','true');
+   note.textContent=detail;
+   note.hidden=false;
+   const rect=button.getBoundingClientRect();
+   note.style.left=Math.max(8,Math.min(rect.left,window.innerWidth-note.offsetWidth-8))+'px';
+   note.style.top=Math.max(8,rect.top-note.offsetHeight-6)+'px';
+  });
+  cell.append(button);
+ }};
 }
 async function openForecastPointMeteogram(point,icao=null){
  const request=++pointDialogRequest;
@@ -2086,6 +2154,9 @@ async function openForecastPointMeteogram(point,icao=null){
   item.style.setProperty('--swatch',color);
   legend.append(item);
  }
+ const middleCloudLegend=document.createElement('em');
+ middleCloudLegend.textContent=middleCloudLabel;
+ legend.append(middleCloudLegend);
  const status=document.createElement('p');
  status.setAttribute('role','status');
  status.textContent='A carregar previsão…';

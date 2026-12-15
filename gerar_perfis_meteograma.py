@@ -56,6 +56,32 @@ def read_fields(path, run, step, parameters, levels=None):
     return grid, fields
 
 
+def middle_cloud_base(samples, surface_pressure, coverage):
+    """Pack the bounding level indices of the first supported middle-cloud base."""
+    height, previous_pressure, wetness = samples[0]
+    previous_height = height.copy()
+    previous_wetness = wetness.copy()
+    previous_index = np.zeros(height.shape, dtype=np.uint8)
+    bounds = np.zeros(height.shape, dtype=np.uint8)
+    for index, (height, pressure, wetness) in enumerate(samples[1:], 1):
+        valid = np.isfinite(wetness)
+        crossing = ((bounds == 0) & (coverage >= 62.5) & (previous_wetness < 1)
+                    & (wetness >= 1) & (height > previous_height))
+        if crossing.any():
+            fraction = (1 - previous_wetness[crossing]) / (wetness[crossing] - previous_wetness[crossing])
+            base_pressure = previous_pressure[crossing] * (pressure / previous_pressure[crossing]) ** fraction
+            sigma = base_pressure / surface_pressure[crossing]
+            accepted = crossing.copy()
+            accepted[crossing] = (sigma > .45) & (sigma <= .8)
+            # Each nibble stores a level index plus one; zero is unavailable.
+            bounds[accepted] = (previous_index[accepted] + 1) | ((index + 1) << 4)
+        previous_pressure = np.where(valid, pressure, previous_pressure)
+        previous_height = np.where(valid, height, previous_height)
+        previous_wetness = np.where(valid, wetness, previous_wetness)
+        previous_index[valid] = index
+    return bounds
+
+
 def cloud_levels(surface, pressure, coverage, levels):
     """Estimate AGL heights and classify each valid thermodynamic sample."""
     sp = surface["sp", None] / 100
@@ -94,7 +120,9 @@ def cloud_levels(surface, pressure, coverage, levels):
         temperature = np.where(good, np.rint(temp * 10), 0).astype("<i2").view("<u2")
         humidity = np.where(good, np.rint(np.clip(rh, 0, 100)), 0).astype(np.uint8)
         thermodynamics = np.stack((temperature & 255, temperature >> 8, humidity), axis=-1).astype(np.uint8)
-        return np.where(good, packed, 0).astype("<u2"), thermodynamics
+        wetness = np.maximum(rh / 90, np.where(temp < 0, vapour / ice_saturation, 0))
+        return (np.where(good, packed, 0).astype("<u2"), thermodynamics,
+                (height.copy(), p, np.where(good, wetness, np.nan)))
 
     surface_valid = np.isfinite(sp) & (sp > 0) & np.isfinite(surface_t)
     slices = [encode(sp, surface_t, saturation(surface_td - 273.15), surface_valid)]
@@ -109,8 +137,9 @@ def cloud_levels(surface, pressure, coverage, levels):
         previous_pressure = np.where(above, level, previous_pressure)
         previous_t = np.where(above, temp, previous_t)
         slices.append(encode(level, temp, vapour, above))
-    profiles, thermodynamics = zip(*slices)
-    return np.stack(profiles), np.stack(thermodynamics)
+    profiles, thermodynamics, moisture = zip(*slices)
+    bases = middle_cloud_base(moisture, sp, coverage["mcc"])
+    return np.stack(profiles), np.stack(thermodynamics), bases
 
 
 def write_frame(client, run, step, scratch, out, visibility_available):
@@ -134,12 +163,14 @@ def write_frame(client, run, step, scratch, out, visibility_available):
                 and datetime.fromisoformat(frame["valid_utc"]) == datetime.fromisoformat(valid)
                 and all(frame[key] == values for key, values in axis.items())):
             coverage = {key: np.asarray(frame[key], dtype=float) for key in coverage}
-    packed, thermodynamics = cloud_levels(surface, pressure, coverage, levels)
+    packed, thermodynamics, bases = cloud_levels(surface, pressure, coverage, levels)
     if not packed.any():
         raise ValueError("Perfil sem níveis válidos")
     frame = dict(step=step, resolution=.25, valid_utc=valid, **axis,
                  profile_format=1, levels=len(packed), profile=b64encode(packed.tobytes()).decode("ascii"),
                  thermodynamics=b64encode(thermodynamics.tobytes()).decode("ascii"))
+    if bases.any():
+        frame["middle_cloud_base"] = b64encode(bases.tobytes()).decode("ascii")
     if visibility_available:
         try:
             request(client, run, step, ("vis",), path)
