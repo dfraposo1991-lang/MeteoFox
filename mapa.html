@@ -1422,16 +1422,43 @@ async function refreshPointQuery(stamp,cycle){
  if(seq!==pointQuerySequence)return;
  pointProductFrames.clear();
  for(const item of results)if(item)pointProductFrames.set(...item);
- if(Number.isFinite(run)&&Number.isFinite(stamp))pointVisibilityQuery={run,stamp};
+ if(Number.isFinite(run)&&Number.isFinite(stamp))void prepareForecastPointVisibility(run,stamp);
  updateForecastPoint();
 }
-async function refreshForecastPointVisibility(query,point){
- query.point=point;
- query.value=null;
- const [code]=await readPointVisibilityCodes(point,query.run,[query.stamp]);
- if(query!==pointVisibilityQuery||point!==forecastPoint||point!==query.point)return;
- query.value=pointVisibilityLabels[code];
- updateForecastPoint(true);
+async function prepareForecastPointVisibility(run,stamp){
+ const query={tiles:new Map()};
+ pointVisibilityQuery=query;
+ try{
+  const grid=await loadPointVisibilityGrid(run);
+  const frame=grid?.byTime.get(stamp);
+  if(query!==pointVisibilityQuery||frame===undefined)return;
+  query.grid=grid;
+  query.frame=frame;
+  if(forecastPoint)updateForecastPoint(true);
+ }catch{}
+}
+function forecastPointVisibility(point){
+ const query=pointVisibilityQuery;
+ if(!query?.grid)return '';
+ const tile=pointVisibilityTile(query.grid,point);
+ if(!tile)return '';
+ if(!query.tiles.has(tile.url)){
+  const entry={};
+  query.tiles.set(tile.url,entry);
+  loadPointVisibilityTile(tile).then(image=>{
+   if(query!==pointVisibilityQuery||!image)return;
+   const canvas=document.createElement('canvas');
+   canvas.width=tile.width;
+   canvas.height=tile.height;
+   const ctx=canvas.getContext('2d',{willReadFrequently:true});
+   if(!ctx)return;
+   ctx.drawImage(image,0,query.frame*tile.height,tile.width,tile.height,0,0,tile.width,tile.height);
+   entry.pixels=ctx.getImageData(0,0,tile.width,tile.height).data;
+   if(forecastPoint)updateForecastPoint(true);
+  }).catch(()=>{});
+ }
+ const pixels=query.tiles.get(tile.url).pixels;
+ return pointVisibilityLabels[pixels?.[(tile.y*tile.width+tile.x)*4]]||'';
 }
 function updateForecastPoint(dragging=false){
  const english=document.documentElement.lang==='en-GB';
@@ -1460,12 +1487,8 @@ function updateForecastPoint(dragging=false){
  });
  pointMarker??=createForecastPointMarker();
  if(!dragging&&!pointDragging)pointMarker.setLatLng(forecastPoint);
- const visibility=pointVisibilityQuery;
- if(visibility&&!pointDragging&&visibility.point!==forecastPoint){
-  void refreshForecastPointVisibility(visibility,forecastPoint);
- }
  const content=rows.map(value=>[value.label,Number.isFinite(value.value)?formatPointValue(value):'—']);
- content.push([english?'Visibility':'Visibilidade',visibility?.point===forecastPoint?visibility.value||'—':'—']);
+ content.push([english?'Visibility':'Visibilidade',forecastPointVisibility(forecastPoint)||'—']);
  const element=pointMarker.getElement(),signature=JSON.stringify(content);
  if(element.dataset.forecastValues===signature)return;
  element.dataset.forecastValues=signature;
@@ -1547,37 +1570,50 @@ async function loadPointMeteogramProduct(product,point,request){
  return samples;
 }
 const pointVisibilityLabels=['','0–100 m','100–500 m','500–1 000 m','1–5 km','5–10 km','10–20 km','+20 km'];
+async function loadPointVisibilityGrid(run){
+ const data=await load('visibility_ecmwf');
+ if(Date.parse(data.run_utc)!==run)return null;
+ const tiles=data.point_tiles;
+ if(tiles?.version!==2||tiles.tile_size!==128||
+    ![tiles.width,tiles.height].every(n=>Number.isInteger(n)&&n>0&&n<=4096))return null;
+ return {...tiles,bounds:data.bounds,directory:data.directory,frameCount:data.frames.length,
+  byTime:new Map(data.frames.map((frame,i)=>[Date.parse(frame.valid_utc),i]))};
+}
+function pointVisibilityTile(grid,{lat,lng}){
+ const [[south,west],[north,east]]=grid.bounds;
+ if(lat<south||lat>=north||lng<west||lng>=east)return null;
+ const merc=angle=>Math.asinh(Math.tan(angle*Math.PI/180));
+ const {width,height,tile_size:size}=grid;
+ const x=Math.floor((lng-west)/(east-west)*width);
+ const y=Math.floor((merc(north)-merc(lat))/(merc(north)-merc(south))*height);
+ if(x<0||y<0||x>=width||y>=height)return null;
+ const tileX=Math.floor(x/size),tileY=Math.floor(y/size);
+ const tileWidth=Math.min(size,width-tileX*size),tileHeight=Math.min(size,height-tileY*size);
+ return {url:'./data/visibility_ecmwf_europe/'+grid.directory+'/point-v2/'+tileX+'_'+tileY+'.png',
+  x:x%size,y:y%size,width:tileWidth,height:tileHeight,rows:tileHeight*grid.frameCount};
+}
+async function loadPointVisibilityTile(tile){
+ const image=await visImage(tile.url);
+ return image.naturalWidth===tile.width&&image.naturalHeight===tile.rows?image:null;
+}
 async function readPointVisibilityCodes({lat,lng},run,stamps){
  if(!Number.isFinite(run))return [];
  try{
-  const data=await load('visibility_ecmwf');
-  if(Date.parse(data.run_utc)!==run)return [];
-  const tiles=data.point_tiles;
-  if(tiles?.version!==2||tiles.tile_size!==128||
-     ![tiles.width,tiles.height].every(n=>Number.isInteger(n)&&n>0&&n<=4096))return [];
-  const [[south,west],[north,east]]=data.bounds;
-  if(lat<south||lat>=north||lng<west||lng>=east)return [];
-  const merc=angle=>Math.asinh(Math.tan(angle*Math.PI/180));
-  const {width,height,tile_size:size}=tiles;
-  const x=Math.floor((lng-west)/(east-west)*width);
-  const y=Math.floor((merc(north)-merc(lat))/(merc(north)-merc(south))*height);
-  if(x<0||y<0||x>=width||y>=height)return [];
-  const byTime=new Map(data.frames.map((frame,i)=>[Date.parse(frame.valid_utc),i]));
-  if(!stamps.some(stamp=>byTime.has(stamp)))return [];
-  const tileX=Math.floor(x/size),tileY=Math.floor(y/size);
-  const tileWidth=Math.min(size,width-tileX*size),tileHeight=Math.min(size,height-tileY*size);
-  const image=await visImage('./data/visibility_ecmwf_europe/'+data.directory+'/point-v2/'+tileX+'_'+tileY+'.png');
-  const rows=tileHeight*data.frames.length;
-  if(image.naturalWidth!==tileWidth||image.naturalHeight!==rows)return [];
+  const grid=await loadPointVisibilityGrid(run);
+  if(!grid||!stamps.some(stamp=>grid.byTime.has(stamp)))return [];
+  const tile=pointVisibilityTile(grid,{lat,lng});
+  if(!tile)return [];
+  const image=await loadPointVisibilityTile(tile);
+  if(!image)return [];
   const canvas=document.createElement('canvas');
-  canvas.width=1;canvas.height=rows;
+  canvas.width=1;canvas.height=tile.rows;
   const ctx=canvas.getContext('2d',{willReadFrequently:true});
   if(!ctx)return [];
-  ctx.drawImage(image,x%size,0,1,rows,0,0,1,rows);
-  const pixels=ctx.getImageData(0,0,1,rows).data;
+  ctx.drawImage(image,tile.x,0,1,tile.rows,0,0,1,tile.rows);
+  const pixels=ctx.getImageData(0,0,1,tile.rows).data;
   return stamps.map(stamp=>{
-   const frame=byTime.get(stamp);
-   return frame===undefined?null:pixels[(frame*tileHeight+y%size)*4];
+   const frame=grid.byTime.get(stamp);
+   return frame===undefined?null:pixels[(frame*tile.height+tile.y)*4];
   });
  }catch{return [];}
 }
