@@ -1493,7 +1493,7 @@ function pointMeteogramSample(product,frame,local,point){
  const cell=forecastCell(local,point)||forecastCell(frame,point);
  if(!cell)return {};
  const read=field=>cell.frame[field]?.[cell.j]?.[cell.i];
- if(product==='cloud_profile')return {profile:readPointCloudProfile(cell.frame,cell),visibility:read('visibility')};
+ if(product==='cloud_profile')return {profile:readPointCloudProfile(cell.frame,cell)};
  if(product!=='gust')return {[product]:read(product)};
  const u=read('u'),v=read('v');
  const wind=Number.isFinite(u)&&Number.isFinite(v)?Math.hypot(u,v):null;
@@ -1519,6 +1519,77 @@ async function loadPointMeteogramProduct(product,point,request){
   samples.push({stamp,values,run:Date.parse(data.run_utc),product});
  }
  return samples;
+}
+const pointVisibilityPalette=[
+ [[255,0,0],'0–100 m'],[[255,128,0],'100–500 m'],[[255,255,0],'500–1 000 m'],
+ [[0,255,0],'1–5 km'],[[102,102,243],'5–10 km'],[[153,153,153],'10–20 km']
+];
+const pointVisibilityRadius=6;
+const pointVisibilityBackground=[[255,255,255],[255,226,171]];
+function pointVisibilityClass(pixels){
+ const swatches=[...pointVisibilityPalette.map(([rgb])=>rgb),...pointVisibilityBackground];
+ const classify=offset=>{
+  if(pixels[offset+3]!==255)return -1;
+  return swatches.findIndex(rgb=>rgb.every((v,i)=>Math.abs(pixels[offset+i]-v)<=8));
+ };
+ const center=(pixels.length-4)/2,index=classify(center);
+ if(index>=0)return pointVisibilityPalette[index]?.[1]??null;
+ if(pixels[center+3]!==255)return null;
+ // A darkened swatch is recoverable only with consistent neighbourhood evidence.
+ const known=new Map();
+ for(let offset=0;offset<pixels.length;offset+=4){
+  const found=classify(offset);
+  if(found>=0)known.set(found,(known.get(found)||0)+1);
+ }
+ if(known.size!==1)return null;
+ const [[candidate,count]]=known;
+ if(count<6||!pointVisibilityPalette[candidate])return null;
+ const rgb=swatches[candidate],strongest=rgb.indexOf(Math.max(...rgb));
+ const ratio=pixels[center+strongest]/rgb[strongest];
+ return ratio>=.35&&ratio<=.92&&rgb.every((v,i)=>Math.abs(pixels[center+i]-v*ratio)<=8)
+  ?pointVisibilityPalette[candidate][1]:null;
+}
+
+function readPointVisibility(image,bounds,{lat,lng},ctx){
+ const [[south,west],[north,east]]=bounds;
+ if(lat<south||lat>=north||lng<west||lng>=east)return null;
+ const merc=angle=>Math.asinh(Math.tan(angle*Math.PI/180));
+ const x=Math.floor((lng-west)/(east-west)*image.naturalWidth);
+ const y=Math.floor((merc(north)-merc(lat))/(merc(north)-merc(south))*image.naturalHeight);
+ const radius=pointVisibilityRadius,size=radius*2+1;
+ if(x<radius||y<radius||x>=image.naturalWidth-radius||y>=image.naturalHeight-radius)return null;
+ ctx.clearRect(0,0,size,size);
+ ctx.drawImage(image,x-radius,y-radius,size,size,0,0,size,size);
+ return pointVisibilityClass(ctx.getImageData(0,0,size,size).data);
+}
+
+async function fillPointMeteogramVisibility(chart,samples,point,run,request){
+ if(!Number.isFinite(run))return;
+ try{
+  const data=await load('visibility_ecmwf');
+  if(Date.parse(data.run_utc)!==run||request!==pointDialogRequest)return;
+  const byTime=new Map(data.frames.map(frame=>[Date.parse(frame.valid_utc),frame]));
+  const cells=chart.querySelectorAll('.mf-point-visibility-row td');
+  const canvas=document.createElement('canvas');
+  canvas.width=canvas.height=pointVisibilityRadius*2+1;
+  const ctx=canvas.getContext('2d',{willReadFrequently:true});
+  if(!ctx)return;
+  for(let start=0;start<samples.length&&request===pointDialogRequest;start+=4){
+   await Promise.all(samples.slice(start,start+4).map(async (sample,i)=>{
+    const frame=byTime.get(sample.stamp);
+    if(!frame)return;
+    try{
+     const image=await visImage(frame.url);
+     if(request!==pointDialogRequest)return;
+     const interval=readPointVisibility(image,data.bounds,point,ctx);
+     if(interval){
+      cells[start+i].textContent=interval;
+      cells[start+i].title='Classe da carta ECMWF OpenCharts';
+     }
+    }catch{}
+   }));
+  }
+ }catch{}
 }
 function readPointCloudProfile(frame,cell){
  const {x,y,levels,profile,profile_format:format}=frame;
@@ -1845,9 +1916,7 @@ function renderPointMeteogram(samples){
     cell.setAttribute('aria-label',cell.title);continue;
    }
    if(!Number.isFinite(value)){cell.textContent='—';continue;}
-   if(key==='visibility'){
-    cell.textContent=value>10000?'>10 km':(value<1000?Math.round(value)+' m':number.format(value/1000)+' km');
-   }else if(key==='direction'){
+   if(key==='direction'){
     const arrow=document.createElement('span');
     arrow.className='mf-point-wind-arrow';
     arrow.textContent='↑';
@@ -1943,7 +2012,9 @@ async function openForecastPointMeteogram(point,icao=null){
  }
  const footer=document.createElement('div');footer.className='mf-point-run';
  if(Number.isFinite(rainRun)){const iso=new Date(rainRun).toISOString();footer.textContent='ECMWF · Run '+iso.slice(0,10).split('-').reverse().join('/')+' '+iso.slice(11,13)+'Z';}else footer.textContent='ECMWF · Run indisponível';
- status.replaceWith(renderPointMeteogram(samples),footer);
+ const chart=renderPointMeteogram(samples);
+ status.replaceWith(chart,footer);
+ void fillPointMeteogramVisibility(chart,samples,point,rainRun,request);
 }
 appMap.on('click',event=>{
  if(event.sourceTarget!==appMap||event.originalEvent?._stopped)return;
