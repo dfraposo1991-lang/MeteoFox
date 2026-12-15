@@ -1301,8 +1301,8 @@ function forecastPointValues(product,f,local,point,visibleOnly=false){
   const u=read('u'),v=read('v');
   if(Number.isFinite(u)&&Number.isFinite(v)){
    const speed=Math.hypot(u,v);
-   if(speed>0)add(Math.round(pointWindDirection(u,v))%360,'º',english?'Wind direction':'Direção do vento');
-   add(speed*1.9438444924406,'kt',english?'Mean wind':'Vento médio');
+   rows.push({value:speed*1.9438444924406,unit:'kt',label:english?'Mean wind':'Vento médio',
+    direction:pointWindDirection(u,v)});
   }
   add(read('gust'),'kt',english?'Gust':'Rajada','G');
  }else if(product==='cloud_rgb'){
@@ -1315,7 +1315,12 @@ function forecastPointValues(product,f,local,point,visibleOnly=false){
  return rows;
 }
 const pointNumberFormats=new Map();
-function formatPointValue({value,unit,prefix=''}){
+function formatPointValue({value,unit,prefix='',direction}){
+ if(Number.isFinite(direction)){
+  const knots=Math.round(value);
+  const degrees=knots===0?0:(Math.round(direction/5)*5||360);
+  return String(degrees).padStart(3,'0')+String(knots).padStart(2,'0')+'kt';
+ }
  const locale=document.documentElement.lang==='en-GB'?'en-GB':'pt-PT';
  const maximumFractionDigits=unit==='kt'?0:1,key=locale+maximumFractionDigits;
  if(!pointNumberFormats.has(key))pointNumberFormats.set(key,new Intl.NumberFormat(locale,{maximumFractionDigits}));
@@ -1404,15 +1409,29 @@ function createForecastPointMarker(){
  return marker;
 }
 let pointQuerySequence=0;
+let pointVisibilityQuery=null;
 async function refreshPointQuery(stamp,cycle){
  const seq=++pointQuerySequence;
+ pointVisibilityQuery=null;
  const products=['rain','snow','gust','ceiling'];
  const data=await Promise.all(products.map(async p=>{try{return [p,await load(p)]}catch{return [p,null]}}));
  if(seq!==pointQuerySequence)return;
  const run=Number.isFinite(cycle)?cycle:Math.max(...data.map(([,d])=>d?Date.parse(d.run_utc):-Infinity));
  if(!Number.isFinite(stamp)){const frames=data.flatMap(([,d])=>d&&Date.parse(d.run_utc)===run?d.frames.map(f=>frameStamp(d,f)):[]);stamp=frames.filter(t=>t>=Date.now()).sort((a,b)=>a-b)[0]??Math.max(...frames);}
  const results=await Promise.all(data.map(async ([p,d])=>{try{if(!d||Date.parse(d.run_utc)!==run)return null;const i=d.frames.findIndex(f=>frameStamp(d,f)===stamp);if(i<0)return null;const f=regionalFrame(await ensureFrame(d,i),p),local=await localFrame(d,p,f.step);return [p,{f,local}]}catch{return null}}));
- if(seq!==pointQuerySequence)return;pointProductFrames.clear();for(const item of results)if(item)pointProductFrames.set(...item);updateForecastPoint();
+ if(seq!==pointQuerySequence)return;
+ pointProductFrames.clear();
+ for(const item of results)if(item)pointProductFrames.set(...item);
+ if(Number.isFinite(run)&&Number.isFinite(stamp))pointVisibilityQuery={run,stamp};
+ updateForecastPoint();
+}
+async function refreshForecastPointVisibility(query,point){
+ query.point=point;
+ query.value=null;
+ const [code]=await readPointVisibilityCodes(point,query.run,[query.stamp]);
+ if(query!==pointVisibilityQuery||point!==forecastPoint||point!==query.point)return;
+ query.value=pointVisibilityLabels[code];
+ updateForecastPoint(true);
 }
 function updateForecastPoint(dragging=false){
  const english=document.documentElement.lang==='en-GB';
@@ -1441,7 +1460,12 @@ function updateForecastPoint(dragging=false){
  });
  pointMarker??=createForecastPointMarker();
  if(!dragging&&!pointDragging)pointMarker.setLatLng(forecastPoint);
+ const visibility=pointVisibilityQuery;
+ if(visibility&&!pointDragging&&visibility.point!==forecastPoint){
+  void refreshForecastPointVisibility(visibility,forecastPoint);
+ }
  const content=rows.map(value=>[value.label,Number.isFinite(value.value)?formatPointValue(value):'—']);
+ content.push([english?'Visibility':'Visibilidade',visibility?.point===forecastPoint?visibility.value||'—':'—']);
  const element=pointMarker.getElement(),signature=JSON.stringify(content);
  if(element.dataset.forecastValues===signature)return;
  element.dataset.forecastValues=signature;
@@ -1523,46 +1547,52 @@ async function loadPointMeteogramProduct(product,point,request){
  return samples;
 }
 const pointVisibilityLabels=['','0–100 m','100–500 m','500–1 000 m','1–5 km','5–10 km','10–20 km','+20 km'];
-async function fillPointMeteogramVisibility(chart,samples,{lat,lng},run,request){
- if(!Number.isFinite(run))return;
+async function readPointVisibilityCodes({lat,lng},run,stamps){
+ if(!Number.isFinite(run))return [];
  try{
   const data=await load('visibility_ecmwf');
-  if(Date.parse(data.run_utc)!==run||request!==pointDialogRequest)return;
+  if(Date.parse(data.run_utc)!==run)return [];
   const tiles=data.point_tiles;
   if(tiles?.version!==2||tiles.tile_size!==128||
-     ![tiles.width,tiles.height].every(n=>Number.isInteger(n)&&n>0&&n<=4096))return;
+     ![tiles.width,tiles.height].every(n=>Number.isInteger(n)&&n>0&&n<=4096))return [];
   const [[south,west],[north,east]]=data.bounds;
-  if(lat<south||lat>=north||lng<west||lng>=east)return;
+  if(lat<south||lat>=north||lng<west||lng>=east)return [];
   const merc=angle=>Math.asinh(Math.tan(angle*Math.PI/180));
   const {width,height,tile_size:size}=tiles;
   const x=Math.floor((lng-west)/(east-west)*width);
   const y=Math.floor((merc(north)-merc(lat))/(merc(north)-merc(south))*height);
-  if(x<0||y<0||x>=width||y>=height)return;
+  if(x<0||y<0||x>=width||y>=height)return [];
+  const byTime=new Map(data.frames.map((frame,i)=>[Date.parse(frame.valid_utc),i]));
+  if(!stamps.some(stamp=>byTime.has(stamp)))return [];
   const tileX=Math.floor(x/size),tileY=Math.floor(y/size);
   const tileWidth=Math.min(size,width-tileX*size),tileHeight=Math.min(size,height-tileY*size);
   const image=await visImage('./data/visibility_ecmwf_europe/'+data.directory+'/point-v2/'+tileX+'_'+tileY+'.png');
   const rows=tileHeight*data.frames.length;
-  if(request!==pointDialogRequest||image.naturalWidth!==tileWidth||image.naturalHeight!==rows)return;
+  if(image.naturalWidth!==tileWidth||image.naturalHeight!==rows)return [];
   const canvas=document.createElement('canvas');
   canvas.width=1;canvas.height=rows;
   const ctx=canvas.getContext('2d',{willReadFrequently:true});
-  if(!ctx)return;
+  if(!ctx)return [];
   ctx.drawImage(image,x%size,0,1,rows,0,0,1,rows);
   const pixels=ctx.getImageData(0,0,1,rows).data;
-  const byTime=new Map(data.frames.map((frame,i)=>[Date.parse(frame.valid_utc),i]));
-  const cells=chart.querySelectorAll('.mf-point-visibility-row td');
-  samples.forEach((sample,i)=>{
-   const frame=byTime.get(sample.stamp);
-   if(frame===undefined)return;
-   const code=pixels[(frame*tileHeight+y%size)*4];
-   const interval=pointVisibilityLabels[code];
-   if(interval){
-    cells[i].textContent=interval;
-    if(code===2||code===3)cells[i].style.setProperty('--point-visibility-width',code===3?'6.5':'5.5');
-    cells[i].title='Classe da carta ECMWF OpenCharts';
-   }
+  return stamps.map(stamp=>{
+   const frame=byTime.get(stamp);
+   return frame===undefined?null:pixels[(frame*tileHeight+y%size)*4];
   });
- }catch{}
+ }catch{return [];}
+}
+async function fillPointMeteogramVisibility(chart,samples,point,run,request){
+ const codes=await readPointVisibilityCodes(point,run,samples.map(sample=>sample.stamp));
+ if(request!==pointDialogRequest)return;
+ const cells=chart.querySelectorAll('.mf-point-visibility-row td');
+ codes.forEach((code,i)=>{
+  const interval=pointVisibilityLabels[code];
+  if(interval){
+   cells[i].textContent=interval;
+   if(code===2||code===3)cells[i].style.setProperty('--point-visibility-width',code===3?'6.5':'5.5');
+   cells[i].title='Classe da carta ECMWF OpenCharts';
+  }
+ });
 }
 function readPointCloudProfile(frame,cell){
  const {x,y,levels,profile,profile_format:format}=frame;
