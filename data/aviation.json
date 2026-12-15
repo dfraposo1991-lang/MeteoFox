@@ -96,16 +96,16 @@
       "utc": "2026-12-15T05:04:00Z"
     },
     "LPCS": {
-      "raw": "TAF LPCS 150500Z 1506/1515 08007KT CAVOK",
-      "utc": "2026-12-15T05:00:00Z"
+      "raw": "TAF LPCS 150800Z 1509/1518 08007KT CAVOK",
+      "utc": "2026-12-15T08:00:00Z"
     },
     "LPFL": {
-      "raw": "TAF LPFL 141400Z 1415/1424 32012KT 9999 SCT020 TEMPO 1415/1420 32015G25KT BKN013 FEW015CB",
-      "utc": "2026-12-14T14:00:00Z"
+      "raw": "TAF LPFL 150800Z 1509/1518 32018G30KT 9999 FEW020 SCT040 TEMPO 1509/1518 32015KT",
+      "utc": "2026-12-15T08:00:00Z"
     },
     "LPHR": {
-      "raw": "TAF LPHR 150500Z 1506/1515 35010KT 9999 FEW015 SCT030 PROB40 TEMPO 1509/1512 36015G25KT",
-      "utc": "2026-12-15T05:00:00Z"
+      "raw": "TAF LPHR 150800Z 1509/1518 35010KT 9999 FEW015 SCT035 PROB40 TEMPO 1509/1512 36015G25KT",
+      "utc": "2026-12-15T08:00:00Z"
     },
     "LPLA": {
       "raw": "TAF LPLA 150505Z 1506/1606 33015KT 9999 FEW020 SCT030 TEMPO 1506/1521 34015G28KT BECMG 1522/1524 34010KT",
@@ -140,8 +140,8 @@
       "utc": "2026-12-15T05:00:00Z"
     },
     "LPST": {
-      "raw": "TAF LPST 141400Z 1415/1424 09005KT CAVOK",
-      "utc": "2026-12-14T14:00:00Z"
+      "raw": "TAF LPST 150801Z 1509/1518 08005KT CAVOK",
+      "utc": "2026-12-15T08:01:00Z"
     },
     "LPAR": {
       "raw": "TAF LPAR 141400Z 1415/1424 05006KT CAVOK",
@@ -161,14 +161,9 @@
   "taf_source": "NOAA Aviation Weather Center",
   "metar_checked_utc": "2026-12-15T08:49:22.723056Z",
   "speci_checked_utc": "2026-12-15T08:49:22.723056Z",
-  "taf_checked_utc": "2026-12-15T07:19:38.540027Z",
+  "taf_checked_utc": "2026-12-15T09:26:22.385837Z",
   "history": {
     "LPAZ": [
-      {
-        "type": "metar",
-        "utc": "2026-12-14T09:00:00Z",
-        "raw": "METAR LPAZ 140900Z 18014KT 9999 SCT018 18/15 Q1023="
-      },
       {
         "type": "metar",
         "utc": "2026-12-14T09:30:00Z",
@@ -433,11 +428,6 @@
     "LPBJ": [
       {
         "type": "metar",
-        "utc": "2026-12-14T09:00:00Z",
-        "raw": "METAR LPBJ 140900Z 10006KT 9999 FEW003 08/06 Q1029="
-      },
-      {
-        "type": "metar",
         "utc": "2026-12-14T10:00:00Z",
         "raw": "METAR LPBJ 141000Z 10006KT CAVOK 11/07 Q1029="
       },
@@ -573,11 +563,6 @@
       }
     ],
     "LPCR": [
-      {
-        "type": "metar",
-        "utc": "2026-12-14T09:00:00Z",
-        "raw": "METAR LPCR 140900Z 31011G22KT 290V350 8000 -RA FEW007 BKN013 14/12 Q1019="
-      },
       {
         "type": "metar",
         "utc": "2026-12-14T09:30:00Z",
@@ -817,11 +802,6 @@
     "LPCS": [
       {
         "type": "metar",
-        "utc": "2026-12-14T09:00:00Z",
-        "raw": "METAR LPCS 140900Z 03005KT CAVOK 11/08 Q1028="
-      },
-      {
-        "type": "metar",
         "utc": "2026-12-14T09:30:00Z",
         "raw": "METAR LPCS 140930Z 04003KT 020V080 CAVOK 12/08 Q1029="
       },
@@ -1021,17 +1001,17 @@
         "raw": "METAR LPCS 150800Z 06004KT 360V100 CAVOK 10/07 Q1028="
       },
       {
+        "type": "taf",
+        "utc": "2026-12-15T08:00:00Z",
+        "raw": "TAF LPCS 150800Z 1509/1518 08007KT CAVOK"
+      },
+      {
         "type": "metar",
         "utc": "2026-12-15T08:30:00Z",
         "raw": "METAR LPCS 150830Z 06005KT 030V100 CAVOK 10/07 Q1028="
       }
     ],
     "LPFL": [
-      {
-        "type": "metar",
-        "utc": "2026-12-14T09:00:00Z",
-        "raw": "METAR LPFL 140900Z 32013KT 290V360 9999 FEW016TCU 15/12 Q1019="
-      },
       {
         "type": "metar",
         "utc": "2026-12-14T09:30:00Z",
@@ -1273,17 +1253,17 @@
         "raw": "METAR LPFL 150800Z 33014G25KT 300V360 9999 FEW020 13/04 Q1029="
       },
       {
+        "type": "taf",
+        "utc": "2026-12-15T08:00:00Z",
+        "raw": "TAF LPFL 150800Z 1509/1518 32018G30KT 9999 FEW020 SCT040 TEMPO 1509/1518 32015KT"
+      },
+      {
         "type": "metar",
         "utc": "2026-12-15T08:30:00Z",
         "raw": "METAR LPFL 150830Z 33010G20KT 250V010 9999 FEW020 13/04 Q1029="
       }
     ],
     "LPGR": [
-      {
-        "type": "metar",
-        "utc": "2026-12-14T09:00:00Z",
-        "raw": "METAR LPGR 140900Z 22009KT 9999 FEW008 SCT013 17/16 Q1018="
-      },
       {
         "type": "metar",
         "utc": "2026-12-14T09:30:00Z",
@@ -1521,11 +1501,6 @@
       }
     ],
     "LPHR": [
-      {
-        "type": "metar",
-        "utc": "2026-12-14T09:00:00Z",
-        "raw": "METAR LPHR 140900Z 22004KT 180V250 9999 SCT004 BKN010 17/17 Q1019="
-      },
       {
         "type": "metar",
         "utc": "2026-12-14T09:30:00Z",
@@ -1777,22 +1752,17 @@
         "raw": "METAR LPHR 150800Z 36007KT 9999 FEW015 BKN040 13/06 Q1027="
       },
       {
+        "type": "taf",
+        "utc": "2026-12-15T08:00:00Z",
+        "raw": "TAF LPHR 150800Z 1509/1518 35010KT 9999 FEW015 SCT035 PROB40 TEMPO 1509/1512 36015G25KT"
+      },
+      {
         "type": "metar",
         "utc": "2026-12-15T08:30:00Z",
         "raw": "METAR LPHR 150830Z 36005KT 320V050 9999 FEW015 BKN040 13/07 Q1027="
       }
     ],
     "LPLA": [
-      {
-        "type": "metar",
-        "utc": "2026-12-14T09:00:00Z",
-        "raw": "METAR LPLA 140900Z 20014KT 170V230 5000 RA BR SCT015 SCT030 17/15 Q1019 RERA="
-      },
-      {
-        "type": "speci",
-        "utc": "2026-12-14T09:12:00Z",
-        "raw": "SPECI LPLA 140912Z 22008KT 160V250 2000 +RA BR SCT015 SCT030 17/15 Q1020"
-      },
       {
         "type": "speci",
         "utc": "2026-12-14T09:29:00Z",
@@ -1955,11 +1925,6 @@
       }
     ],
     "LPMA": [
-      {
-        "type": "metar",
-        "utc": "2026-12-14T09:00:00Z",
-        "raw": "METAR LPMA 140900Z 03004KT 350V080 9999 BKN015 18/13 Q1026="
-      },
       {
         "type": "metar",
         "utc": "2026-12-14T09:30:00Z",
@@ -2224,11 +2189,6 @@
     "LPPD": [
       {
         "type": "metar",
-        "utc": "2026-12-14T09:00:00Z",
-        "raw": "METAR LPPD 140900Z 22015KT 9999 SCT016 SCT030 19/15 Q1022="
-      },
-      {
-        "type": "metar",
         "utc": "2026-12-14T09:30:00Z",
         "raw": "METAR LPPD 140930Z 21013KT 9999 SCT016 SCT030 19/15 Q1023="
       },
@@ -2491,11 +2451,6 @@
     "LPPI": [
       {
         "type": "metar",
-        "utc": "2026-12-14T09:00:00Z",
-        "raw": "METAR LPPI 140900Z 23009KT 9999 FEW011 BKN084 17/15 Q1019="
-      },
-      {
-        "type": "metar",
         "utc": "2026-12-14T09:30:00Z",
         "raw": "METAR LPPI 140930Z 23007KT 9999 FEW011 BKN082 18/15 Q1019="
       },
@@ -2731,11 +2686,6 @@
       }
     ],
     "LPPR": [
-      {
-        "type": "metar",
-        "utc": "2026-12-14T09:00:00Z",
-        "raw": "METAR LPPR 140900Z 12011KT CAVOK 08/04 Q1029="
-      },
       {
         "type": "metar",
         "utc": "2026-12-14T09:30:00Z",
@@ -2995,11 +2945,6 @@
     "LPPS": [
       {
         "type": "metar",
-        "utc": "2026-12-14T09:00:00Z",
-        "raw": "METAR LPPS 140900Z 06004KT 9999 FEW015 16/11 Q1026="
-      },
-      {
-        "type": "metar",
         "utc": "2026-12-14T09:30:00Z",
         "raw": "METAR LPPS 140930Z 10005KT 050V150 9999 FEW015 18/13 Q1026="
       },
@@ -3255,11 +3200,6 @@
       }
     ],
     "LPPT": [
-      {
-        "type": "metar",
-        "utc": "2026-12-14T09:00:00Z",
-        "raw": "METAR LPPT 140900Z 05004G15KT 020V110 9999 4000NE VCFG FEW003 08/08 Q1029 TEMPO 1200 PRFG BKN003="
-      },
       {
         "type": "metar",
         "utc": "2026-12-14T09:30:00Z",
@@ -3519,11 +3459,6 @@
     "LPSJ": [
       {
         "type": "metar",
-        "utc": "2026-12-14T09:00:00Z",
-        "raw": "METAR LPSJ 140900Z AUTO 08003KT 9999 -RA FEW013/// BKN019/// OVC098/// 16/15 Q1019="
-      },
-      {
-        "type": "metar",
         "utc": "2026-12-14T09:30:00Z",
         "raw": "METAR LPSJ 140930Z AUTO 09003KT 9999 FEW020/// OVC036/// 16/15 Q1020="
       },
@@ -3760,16 +3695,6 @@
     ],
     "LPAR": [
       {
-        "type": "taf",
-        "utc": "2026-12-14T08:59:00Z",
-        "raw": "TAF AMD LPAR 140859Z 1409/1418 0100 FG BKN001 BECMG 1410/1413 CAVOK"
-      },
-      {
-        "type": "metar",
-        "utc": "2026-12-14T09:00:00Z",
-        "raw": "METAR LPAR 140900Z 05005KT 0100 FG VV/// 05/05 Q1029="
-      },
-      {
         "type": "metar",
         "utc": "2026-12-14T10:00:00Z",
         "raw": "METAR LPAR 141000Z 05007KT 9999 VCFG FEW004 08/08 Q1030="
@@ -3896,11 +3821,6 @@
       }
     ],
     "LPMR": [
-      {
-        "type": "metar",
-        "utc": "2026-12-14T09:00:00Z",
-        "raw": "METAR LPMR 140900Z 16004KT CAVOK 06/06 Q1029="
-      },
       {
         "type": "metar",
         "utc": "2026-12-14T10:00:00Z",
@@ -4040,11 +3960,6 @@
     "LPMT": [
       {
         "type": "metar",
-        "utc": "2026-12-14T09:00:00Z",
-        "raw": "METAR LPMT 140900Z 06005KT 020V100 5000 BR FEW004 07/06 Q1029="
-      },
-      {
-        "type": "metar",
         "utc": "2026-12-14T10:00:00Z",
         "raw": "METAR LPMT 141000Z 04008KT 5000 BR FEW004 08/07 Q1030="
       },
@@ -4182,11 +4097,6 @@
     "LPOV": [
       {
         "type": "metar",
-        "utc": "2026-12-14T09:00:00Z",
-        "raw": "METAR LPOV 140900Z 00000KT 9999 MIFG NSC 05/05 Q1029="
-      },
-      {
-        "type": "metar",
         "utc": "2026-12-14T10:00:00Z",
         "raw": "METAR LPOV 141000Z VRB01KT CAVOK 08/08 Q1030="
       },
@@ -4319,11 +4229,6 @@
     "LPST": [
       {
         "type": "metar",
-        "utc": "2026-12-14T09:00:00Z",
-        "raw": "METAR LPST 140900Z VRB01KT CAVOK 02/02 Q1029="
-      },
-      {
-        "type": "metar",
         "utc": "2026-12-14T10:00:00Z",
         "raw": "METAR LPST 141000Z VRB01KT CAVOK 10/09 Q1029="
       },
@@ -4446,14 +4351,14 @@
         "type": "metar",
         "utc": "2026-12-15T08:00:00Z",
         "raw": "METAR LPST NIL="
+      },
+      {
+        "type": "taf",
+        "utc": "2026-12-15T08:01:00Z",
+        "raw": "TAF LPST 150801Z 1509/1518 08005KT CAVOK"
       }
     ],
     "LPFR": [
-      {
-        "type": "metar",
-        "utc": "2026-12-14T09:00:00Z",
-        "raw": "METAR LPFR 140900Z 02004KT 360V100 CAVOK 12/08 Q1028="
-      },
       {
         "type": "metar",
         "utc": "2026-12-14T09:30:00Z",
@@ -4725,7 +4630,7 @@
       "raw": "METAR LPOV NIL="
     }
   },
-  "taf_attempt_utc": "2026-12-15T07:19:37.358945Z",
+  "taf_attempt_utc": "2026-12-15T09:26:22.118498Z",
   "taf_source_ok": true,
   "metar_attempt_utc": "2026-12-15T08:49:22.723053Z",
   "metar_sources_status": {
