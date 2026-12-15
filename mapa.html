@@ -267,6 +267,8 @@ body.mf-map-menus-hidden :is(.map-header,#toggleMapControls,#mapControlsPanel,#f
 .mf-forecast-point-row{padding:1px 0}
 .mf-forecast-point-label{font-weight:500}
 .mf-forecast-point-value{font-weight:700}
+.mf-forecast-point-value[data-highlight="gust"]{color:#ff9f9f}
+.mf-forecast-point-value[data-highlight="rain"]{color:#ffe363}
 /* The leader starts at the same pixel as the geographic marker anchor. */
 .mf-forecast-point::before,.mf-forecast-point::after{content:'';position:absolute;pointer-events:none;background:#16466f}
 .mf-forecast-point::before{width:22px;height:2px;left:-23px;top:10px;box-shadow:0 0 0 1px #fff}
@@ -1308,7 +1310,7 @@ function forecastPointValues(product,f,local,point,visibleOnly=false){
  const rows=[];
  const read=field=>cell.frame[field]?.[cell.j]?.[cell.i];
  const add=(value,unit,label,prefix='')=>{
-  if(Number.isFinite(value))rows.push({value,unit,label,prefix});
+  if(Number.isFinite(value))rows.push({product,value,unit,label,prefix});
  };
  if(product==='gust'){
   const u=read('u'),v=read('v');
@@ -1506,7 +1508,11 @@ function updateForecastPoint(dragging=false){
  });
  pointMarker??=createForecastPointMarker();
  if(!dragging&&!pointDragging)pointMarker.setLatLng(forecastPoint);
- const content=rows.map(value=>[value.label,Number.isFinite(value.value)?formatPointValue(value):'—']);
+ const content=rows.map(reading=>{
+  const {label,value,prefix,product}=reading;
+  const highlight=prefix==='G'&&value>=25?'gust':product==='rain'&&value>=10?'rain':'';
+  return [label,Number.isFinite(value)?formatPointValue(reading):'—',highlight];
+ });
  content.push([english?'Visibility':'Visibilidade',forecastPointVisibility(forecastPoint)||'—']);
  const forecastTitle=english?'Forecast':'Previsão';
  const stamp=Number.isFinite(pointForecastStamp)?new Date(pointForecastStamp).toISOString():'';
@@ -1527,7 +1533,7 @@ function updateForecastPoint(dragging=false){
  const validLabel=stamp?stamp.slice(11,16)+' UTC':'—';
  if(validTime.textContent!==validLabel)validTime.textContent=validLabel;
  while(element.children.length>content.length+1)element.lastElementChild.remove();
- content.forEach(([label,value],index)=>{
+ content.forEach(([label,value,highlight=''],index)=>{
   let row=element.children[index+1];
   if(!row){
    row=document.createElement('div');
@@ -1541,6 +1547,7 @@ function updateForecastPoint(dragging=false){
   const [caption,reading]=row.children;
   if(caption.textContent!==label)caption.textContent=label;
   if(reading.textContent!==value)reading.textContent=value;
+  if(reading.dataset.highlight!==highlight)reading.dataset.highlight=highlight;
   if(row.title!==label)row.title=label;
   const accessibleValue=label+': '+value;
   if(row.getAttribute('aria-label')!==accessibleValue)row.setAttribute('aria-label',accessibleValue);
