@@ -133,6 +133,44 @@ try{
  assert.ok(tafSpec.formatted[1].includes('\nPROB30 TEMPO '),'PROB30 TEMPO permanece junto');
  assert.ok(tafSpec.formatted[1].includes('\nFM210600 '),'FM inicia linha');
  assert.equal(tafSpec.whiteSpace,'pre','A linha não pode partir a meio');
+
+ // Exercise the history dialog on a narrow Android-style viewport.
+ const historyPage=await browser.newPage({viewport:{width:360,height:800},isMobile:true,hasTouch:true,
+  userAgent:'Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Mobile Safari/537.36'});
+ try{
+  const utc=new Date().toISOString();
+  const long='25008KT 3000 SHRA SCT010 BKN018 OVC040 16/12 Q1020 RMK '+('LONGGROUP '.repeat(12)).trim();
+  await historyPage.route('**/raw.githubusercontent.com/**/data/aviation.json*',r=>r.fulfill({
+   headers:{'access-control-allow-origin':'*'},json:{history:{LPPT:[
+    {type:'metar',utc,raw:'METAR LPPT 201200Z '+long},
+    {type:'taf',utc,raw:'TAF LPPT 201200Z 2012/2112 '+long+' PROB30 TEMPO 2018/2022 3000 SHRA'},
+   ]}}
+  }));
+  await historyPage.goto('http://127.0.0.1:8765/index.html',{waitUntil:'domcontentloaded'});
+  await historyPage.locator('[data-tab="aerodromes"]').click();
+  await historyPage.locator('#aviHistoryOpen').click();
+  const rows=historyPage.locator('#aviHistoryRows p');
+  await rows.last().waitFor();
+  assert.equal(await rows.count(),2);
+  const history=await rows.evaluateAll(items=>{
+   const dialog=document.querySelector('#aviHistory'),bounds=dialog.getBoundingClientRect();
+   return {pageWidth:document.documentElement.scrollWidth,viewport:window.innerWidth,
+    dialogFits:bounds.left>=0&&bounds.right<=window.innerWidth&&dialog.scrollWidth<=dialog.clientWidth,
+    rows:items.map(item=>{
+     const style=getComputedStyle(item),box=item.getBoundingClientRect();
+     item.scrollLeft=40;
+     return {noWrap:style.whiteSpace==='pre',scrollable:style.overflowX==='auto'&&item.scrollLeft>0,
+      inDialog:box.left>=bounds.left&&box.right<=bounds.right,text:item.textContent};
+    })};
+  });
+  assert.ok(history.dialogFits&&history.pageWidth<=history.viewport,'Histórico não alarga a página no Android');
+  assert.ok(history.rows.every(row=>row.noWrap&&row.scrollable&&row.inDialog),'Só os boletins deslocam na horizontal');
+  assert.equal(history.rows[0].text.includes('\n'),false,'METAR mantém uma linha');
+  assert.ok(history.rows[1].text.includes('\nPROB30 TEMPO '),'O TAF conserva a quebra deliberada antes do grupo');
+ }finally{
+  await historyPage.close();
+ }
+
  assert.ok(tafSpec.widths[0]<tafSpec.widths[1],'Cada cartão ajusta à largura do TAF: '+JSON.stringify(tafSpec.widths));
  assert.ok(tafSpec.subWidths[0]<tafSpec.subWidths[1],'Caixas individuais seguem o comprimento do boletim');
  // Mesma estação: o bloco METAR deve ser mais curto que o TAF e
