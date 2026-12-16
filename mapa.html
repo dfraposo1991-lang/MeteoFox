@@ -310,7 +310,7 @@ body.mf-map-menus-hidden :is(.map-header,#toggleMapControls,#mapControlsPanel,#f
  font:12px/1.45 system-ui,sans-serif;
 }
 .mf-cloud-parcel-tip strong {display:block}
-.mf-point-ceiling-detail{padding:0;border:0;background:none;color:inherit;font:inherit;text-decoration:underline dotted;text-underline-offset:2px;cursor:pointer}
+.mf-point-cloud-detail{padding:0;border:0;background:none;color:inherit;font:inherit;text-decoration:underline dotted;text-underline-offset:2px;cursor:pointer}
 .mf-point-cloud-cut canvas {cursor:crosshair}
 .mf-point-forecast thead th[scope="colgroup"] {white-space:nowrap;overflow:hidden;text-overflow:clip}
 .mf-point-forecast thead th[scope="colgroup"].mf-short-date {font-size:clamp(5px,1.05cqw,10px)}
@@ -324,6 +324,7 @@ body.mf-map-menus-hidden :is(.map-header,#toggleMapControls,#mapControlsPanel,#f
 .mf-point-forecast .mf-point-gust-row td{color:#9b4e13}
 .mf-point-forecast .mf-point-rain-row td{color:#155b8a}
 .mf-point-visibility-row td{white-space:nowrap;overflow-wrap:normal;font-size:min(1em,calc((var(--point-hour-width) - 2px) / var(--point-visibility-width,5)))}
+.mf-point-clouds-row td{white-space:nowrap;overflow-wrap:normal;font-size:min(1em,calc((var(--point-hour-width) - 2px) / var(--point-cloud-width,4.5)))}
 .mf-point-wind-arrow{display:inline-block;font-size:1.35em;line-height:1}
 .mf-point-cloud-legend{display:flex;flex-wrap:wrap;gap:2px 9px;margin:0;font-size:clamp(8px,1.25vw,12px);line-height:1.2}
 .mf-point-cloud-legend span::before{content:"";display:inline-block;width:10px;height:6px;margin-right:3px;border-radius:2px;background:var(--swatch)}
@@ -1434,12 +1435,21 @@ let pointVisibilityQuery=null;
 async function refreshPointQuery(stamp,cycle){
  const seq=++pointQuerySequence;
  pointVisibilityQuery=null;
- const products=['rain','snow','gust','ceiling'];
+ const products=['rain','snow','gust',...pointCloudProducts];
  const data=await Promise.all(products.map(async p=>{try{return [p,await load(p)]}catch{return [p,null]}}));
  if(seq!==pointQuerySequence)return;
- const run=Number.isFinite(cycle)?cycle:Math.max(...data.map(([,d])=>d?Date.parse(d.run_utc):-Infinity));
+ const run=Number.isFinite(cycle)?cycle:Math.max(...data.map(([p,d])=>
+  d&&!['cloud_profile','cloud_rgb'].includes(p)?Date.parse(d.run_utc):-Infinity));
  if(!Number.isFinite(stamp)){const frames=data.flatMap(([,d])=>d&&Date.parse(d.run_utc)===run?d.frames.map(f=>frameStamp(d,f)):[]);stamp=frames.filter(t=>t>=Date.now()).sort((a,b)=>a-b)[0]??Math.max(...frames);}
- const results=await Promise.all(data.map(async ([p,d])=>{try{if(!d||Date.parse(d.run_utc)!==run)return null;const i=d.frames.findIndex(f=>frameStamp(d,f)===stamp);if(i<0)return null;const f=regionalFrame(await ensureFrame(d,i),p),local=await localFrame(d,p,f.step);return [p,{f,local}]}catch{return null}}));
+ const results=await Promise.all(data.map(async ([product,d])=>{
+  try{
+   if(!d||Date.parse(d.run_utc)!==run)return null;
+   const i=d.frames.findIndex(f=>frameStamp(d,f)===stamp);
+   if(i<0)return null;
+   const [f,local]=await readPointProductFrames(d,product,i,stamp,true);
+   return [product,{f,local}];
+  }catch{return null}
+ }));
  if(seq!==pointQuerySequence)return;
  pointForecastStamp=stamp;
  pointProductFrames.clear();
@@ -1490,7 +1500,7 @@ function updateForecastPoint(dragging=false){
   pointMarker=null;
   return;
  }
- const rows=['gust','rain','ceiling'].flatMap(product=>{
+ const rows=['gust','rain'].flatMap(product=>{
   const frame=pointProductFrames.get(product);
   const values=frame?forecastPointValues(product,frame.f,frame.local,forecastPoint):[];
   if(product==='rain'&&values.length){
@@ -1514,6 +1524,13 @@ function updateForecastPoint(dragging=false){
   const highlight=prefix==='G'&&value>=25?'gust':product==='rain'&&value>=10?'rain':'';
   return [label,Number.isFinite(value)?formatPointValue(reading):'—',highlight];
  });
+ const cloudSample={};
+ for(const product of pointCloudProducts){
+  const frame=pointProductFrames.get(product);
+  if(frame)Object.assign(cloudSample,pointMeteogramSample(product,frame.f,frame.local,forecastPoint));
+ }
+ const clouds=pointCloudReading(cloudSample,english);
+ content.push([english?'Clouds':'Nuvens',clouds.text+clouds.unit,'',clouds.description]);
  content.push([english?'Visibility':'Visibilidade',forecastPointVisibility(forecastPoint)||'—']);
  const forecastTitle=english?'Forecast':'Previsão';
  const stamp=Number.isFinite(pointForecastStamp)?new Date(pointForecastStamp).toISOString():'';
@@ -1534,7 +1551,7 @@ function updateForecastPoint(dragging=false){
  const validLabel=stamp?stamp.slice(11,16)+' UTC':'—';
  if(validTime.textContent!==validLabel)validTime.textContent=validLabel;
  while(element.children.length>content.length+1)element.lastElementChild.remove();
- content.forEach(([label,value,highlight=''],index)=>{
+ content.forEach(([label,value,highlight='',description],index)=>{
   let row=element.children[index+1];
   if(!row){
    row=document.createElement('div');
@@ -1549,8 +1566,9 @@ function updateForecastPoint(dragging=false){
   if(caption.textContent!==label)caption.textContent=label;
   if(reading.textContent!==value)reading.textContent=value;
   if(reading.dataset.highlight!==highlight)reading.dataset.highlight=highlight;
-  if(row.title!==label)row.title=label;
-  const accessibleValue=label+': '+value;
+  const title=description||label;
+  if(row.title!==title)row.title=title;
+  const accessibleValue=label+': '+value+(description?' · '+description:'');
   if(row.getAttribute('aria-label')!==accessibleValue)row.setAttribute('aria-label',accessibleValue);
  });
 }
@@ -1558,10 +1576,11 @@ function snowEquivalent(total,regionalTotal,regionalSnow){
  if(!Number.isFinite(total)||!Number.isFinite(regionalTotal)||!Number.isFinite(regionalSnow)||regionalTotal<=0)return null;
  return total*Math.max(0,Math.min(1,regionalSnow/regionalTotal));
 }
-const pointMeteogramProducts=['ceiling','temperature','gust','rain','snow','cloud_profile'];
+const pointCloudProducts=['ceiling','cloud_rgb','cloud_profile'];
+const pointMeteogramProducts=['temperature','gust','rain','snow',...pointCloudProducts];
 const pointMeteogramRows=[
  ['temperature','Temperatura a 2 m (°C)'],['direction','Direção do vento'],['wind','Vento médio (kt)'],
- ['gust','Rajadas (kt)'],['rain','Precipitação (mm/3 h)'],['ceiling','Ceiling (ft AGL)'],['visibility','Visibilidade']
+ ['gust','Rajadas (kt)'],['rain','Precipitação (mm/3 h)'],['clouds','Nuvens'],['visibility','Visibilidade']
 ];
 const pointMeteogramToggle=document.getElementById('pointMeteogramToggle');
 function setPointMeteogramPick(active){
@@ -1592,27 +1611,39 @@ function pointMeteogramSample(product,frame,local,point){
  if(!cell)return {};
  const read=field=>cell.frame[field]?.[cell.j]?.[cell.i];
  if(product==='cloud_profile')return readPointCloudProfile(cell.frame,cell)||{};
+ if(product==='cloud_rgb')return {lcc:read('lcc'),mcc:read('mcc'),hcc:read('hcc')};
  if(product!=='gust')return {[product]:read(product)};
  const u=read('u'),v=read('v');
  const wind=Number.isFinite(u)&&Number.isFinite(v)?Math.hypot(u,v):null;
  return {gust:read('gust'),wind:wind===null?null:wind*1.9438444924406,
   direction:wind>0?pointWindDirection(u,v):null};
 }
+async function readPointProductFrames(data,product,index,stamp,cacheFrame=false){
+ const meta=data.frames[index];
+ // The profile and cloud cover fields are sampled on their own grid.
+ const usesNativeGrid=product==='cloud_profile'||product==='cloud_rgb';
+ const keepFrame=cacheFrame||product==='cloud_profile';
+ const [frame,local]=await Promise.all([
+  ensureFrame(keepFrame?data:{...data,frames:[meta]},keepFrame?index:0),
+  localFrame(data,product,meta.step)
+ ]);
+ if(usesNativeGrid&&
+    (Date.parse(frame.valid_utc)!==stamp||stamp!==Date.parse(data.run_utc)+meta.step*3600000)){
+  throw Error('Nuvens fora do prazo');
+ }
+ return [usesNativeGrid?frame:regionalFrame(frame,product),local];
+}
 async function loadPointMeteogramProduct(product,point,request){
  const data=await load(product);
  const samples=[];
- for(const meta of data.frames){
+ for(const [index,meta] of data.frames.entries()){
   if(request!==pointDialogRequest)break;
   const stamp=frameStamp(data,meta);
   let values={};
   try{
-   const [frame,local]=await Promise.all([
-    product==='cloud_profile'?ensureFrame(data,data.frames.indexOf(meta)):ensureFrame({...data,frames:[meta]},0),
-    localFrame(data,product,meta.step)
-   ]);
-   if(product==='cloud_profile'&&(Date.parse(frame.valid_utc)!==stamp||stamp!==Date.parse(data.run_utc)+meta.step*3600000))continue;
-   values=pointMeteogramSample(product,regionalFrame(frame,product),local,point);
-   if(product==='rain')values.rainA=pointMeteogramSample(product,regionalFrame(frame,product),null,point).rain;
+   const [frame,local]=await readPointProductFrames(data,product,index,stamp);
+   values=pointMeteogramSample(product,frame,local,point);
+   if(product==='rain')values.rainA=pointMeteogramSample(product,frame,null,point).rain;
   }catch{}
   samples.push({stamp,values,run:Date.parse(data.run_utc),product});
  }
@@ -2040,8 +2071,14 @@ function renderPointMeteogram(samples,withScrollbar){
   addHeading(row,label,'row');
   for(const sample of samples){
    const cell=row.insertCell(),value=sample[key];
-   if(key==='ceiling'&&hasCloudBase(sample)){
-    baseDetails.bind(cell,Number.isFinite(value)?String(Math.round(value)):'—',sample);
+   if(key==='clouds'){
+    const reading=pointCloudReading(sample);
+    cell.style.setProperty('--point-cloud-width',String(Math.max(4.5,reading.text.length*.66)));
+    if(hasCloudBase(sample))baseDetails.bind(cell,reading,sample);
+    else{
+     cell.textContent=reading.text;
+     cell.title=reading.description;
+    }
     continue;
    }
    if(key==='rain'&&Number.isFinite(sample.snow)&&sample.snow>=.1){
@@ -2072,6 +2109,29 @@ function renderPointMeteogram(samples,withScrollbar){
 }
 const middleCloudLabel='Teto de nuvens médias · estimativa experimental';
 const lowCloudLabel='Base provável de nuvens baixas · estimativa experimental';
+function middleCloudInterval([lower,upper]){
+ return [Math.floor(lower/100)*100,Math.ceil(upper/100)*100];
+}
+function pointCloudReading({ceiling,middleCloudBase,lowCloudBase,lcc,mcc,hcc},english=false){
+ if(Number.isFinite(ceiling)){
+  const height=Math.round(ceiling);
+  return {text:'T'+height,unit:' ft',description:(english?'Low cloud ceiling':'Teto de nuvens baixas')+' · '+height+' ft AGL'};
+ }
+ if(middleCloudBase){
+  const range=middleCloudInterval(middleCloudBase).join('–');
+  return {text:'T'+range,unit:' ft',description:(english?'Middle cloud ceiling · experimental estimate':middleCloudLabel)+' · '+range+' ft AGL'};
+ }
+ if(Number.isFinite(lowCloudBase)){
+  const height=Math.round(lowCloudBase);
+  return {text:'BN'+height,unit:' ft',description:(english?'Low cloud base · experimental estimate':lowCloudLabel)+' · '+height+' ft AGL'};
+ }
+ if(mcc>0)return {text:'NM'+Math.max(1,Math.round(mcc))+'%',unit:'',description:english?'Middle cloud cover':'Cobertura de nuvens médias'};
+ if(lcc===0&&mcc===0){
+  if(hcc>0)return {text:'NA'+Math.max(1,Math.round(hcc))+'%',unit:'',description:english?'High cloud cover':'Cobertura de nuvens altas'};
+  if(hcc===0)return {text:'NCD',unit:'',description:english?'No cloud detected':'Sem nuvens detetadas'};
+ }
+ return {text:'—',unit:'',description:english?'No cloud indication for this location':'Sem indicação de nuvens para este ponto'};
+}
 function createCloudBaseDetails(scroll){
  const note=document.createElement('div');
  note.id='mfCloudBaseDetails';
@@ -2087,23 +2147,20 @@ function createCloudBaseDetails(scroll){
   note.hidden=true;
  };
  scroll.addEventListener('scroll',hide,{passive:true});
- return {bind(cell,ceiling,{lowCloudBase,middleCloudBase}){
+ return {bind(cell,reading,{lowCloudBase,middleCloudBase}){
   const details=[];
   if(Number.isFinite(lowCloudBase))details.push(lowCloudLabel+' · '+number.format(lowCloudBase)+' ft AGL');
   if(middleCloudBase){
-   const [lower,upper]=middleCloudBase;
-   const lowerText=number.format(Math.floor(lower/100)*100);
-   const upperText=number.format(Math.ceil(upper/100)*100);
+   const [lowerText,upperText]=middleCloudInterval(middleCloudBase).map(value=>number.format(value));
    details.push(middleCloudLabel+' · '+lowerText+'–'+upperText+' ft AGL');
   }
   const detail=details.join(' · ');
   const button=document.createElement('button');
   button.type='button';
-  button.className='mf-point-ceiling-detail';
-  button.textContent=ceiling;
+  button.className='mf-point-cloud-detail';
+  button.textContent=reading.text;
   button.title=detail;
-  const ceilingLabel=ceiling==='—'?'Ceiling indisponível':'Ceiling '+ceiling+' ft AGL';
-  button.setAttribute('aria-label',ceilingLabel+' · '+detail);
+  button.setAttribute('aria-label',reading.description+' · '+detail);
   button.setAttribute('aria-controls',note.id);
   button.setAttribute('aria-expanded','false');
   button.addEventListener('blur',hide);
@@ -2181,7 +2238,10 @@ async function openForecastPointMeteogram(point,icao=null){
   item.style.setProperty('--swatch',color);
   legend.append(item);
  }
- for(const label of [lowCloudLabel,middleCloudLabel]){
+ for(const label of [
+  'T = teto (ft AGL) · BN = base baixa (ft AGL) · NM / NA = cobertura média / alta · NCD = sem nuvens detetadas',
+  lowCloudLabel,middleCloudLabel
+ ]){
   const entry=document.createElement('em');
   entry.textContent=label;
   legend.append(entry);
@@ -2201,14 +2261,15 @@ async function openForecastPointMeteogram(point,icao=null){
   if(result.status!=='fulfilled')continue;
   for(const {stamp,values,run,product} of result.value){
    if(Number.isFinite(rainRun)&&run!==rainRun)continue;
-   if(['snow','cloud_profile'].includes(product)&&!Number.isFinite(rainRun))continue;
-   if(!Number.isFinite(stamp)||product==='cloud_profile'&&!timeline.has(stamp))continue;
+   if(['snow','cloud_profile','cloud_rgb'].includes(product)&&!Number.isFinite(rainRun))continue;
+   if(!Number.isFinite(stamp)||['cloud_profile','cloud_rgb'].includes(product)&&!timeline.has(stamp))continue;
    timeline.set(stamp,{...timeline.get(stamp),stamp,...values});
   }
  }
  const samples=[...timeline.values()].sort((a,b)=>a.stamp-b.stamp);
  for(const sample of samples)sample.snow=snowEquivalent(sample.rain,sample.rainA,sample.snow);
- if(!samples.some(sample=>pointMeteogramRows.some(([key])=>Number.isFinite(sample[key])))){
+ if(!samples.some(sample=>pointMeteogramRows.some(([key])=>Number.isFinite(sample[key]))||
+    pointCloudReading(sample).text!=='—')){
   status.textContent='Sem previsão disponível para este local.';
   return;
  }
