@@ -14,17 +14,6 @@ session=requests.Session()
 session.headers["User-Agent"]="MeteoFox-model-series-probe/2.0"
 
 DEFS={
- "ifs":{
-  "provider":"ifs","fields":{
-   "temperature_2m":("2t",None,"°C","instant"),
-   "wind_u10":("10u",None,"m/s","instant"),
-   "wind_v10":("10v",None,"m/s","instant"),
-   "wind_gust":("10fg",None,"m/s","max"),
-   "precipitation_total":("tp",None,"mm","accum"),
-   "cloud_low":("lcc",None,"%","instant"),
-   "cloud_medium":("mcc",None,"%","instant"),
-   "cloud_high":("hcc",None,"%","instant"),
-   "cloud_total":("tcc",None,"%","instant")}},
  "aifs_single":{
   "provider":"aifs","fields":{
    "temperature_2m":("2t",None,"°C","instant"),
@@ -188,19 +177,113 @@ def derive_wind(model,step,valid):
   "minimum":round(min(values),4),"maximum":round(max(values),4),"mean":round(sum(values)/len(values),4),
   "units":"m/s","method":"sqrt(U10² + V10²)","temporal_type":"instant"}
 
+
+PUBLISHED_BASE="https://dfraposo1991-lang.github.io/MeteoFox/"
+IFS_INDEXES={"rain":"forecast_B_rain_index.json","gust":"forecast_B_gust_index.json",
+ "cloud_rgb":"forecast_B_cloud_rgb_index.json","temperature":"forecast_B_temperature_index.json"}
+
+def load_published_ifs():
+ products={k:{} for k in IFS_INDEXES};cycle=None;errors={}
+ for product,index_name in IFS_INDEXES.items():
+  try:
+   response=session.get(PUBLISHED_BASE+index_name,timeout=(15,60));response.raise_for_status()
+   index=response.json();run=dt.datetime.fromisoformat(index["run_utc"].replace("Z","+00:00"))
+   if cycle is not None and run!=cycle:raise RuntimeError("Os índices IFS publicados pertencem a ciclos diferentes.")
+   cycle=run
+   for item in index.get("frames",[]):
+    frame_response=session.get(PUBLISHED_BASE+item["file"],timeout=(15,60));frame_response.raise_for_status()
+    frame=frame_response.json()["frame"];products[product][int(frame["step"])]=frame
+  except Exception as exc:errors[product]=f"{type(exc).__name__}: {exc}"
+ return cycle,products,errors
+
+def write_existing_matrix(path,frame,field,scale=1.0,second=None):
+ xs=frame["x"];ys=frame["y"];matrix=frame[field]
+ if second is not None:
+  if xs!=second["x"] or ys!=second["y"]:raise RuntimeError("Grelhas IFS publicadas não coincidem.")
+  other=second[field]
+  if len(matrix)!=len(other) or any(len(a)!=len(b) for a,b in zip(matrix,other)):
+   raise RuntimeError("Dimensões IFS incompatíveis ao somar intervalos.")
+  matrix=[[float(a)+float(b) for a,b in zip(row,other_row)] for row,other_row in zip(matrix,other)]
+ vals=[]
+ with path.open("w",newline="",encoding="utf-8") as f:
+  w=csv.writer(f);w.writerow(["latitude","longitude","value"])
+  for iy,lat in enumerate(ys):
+   for ix,lon in enumerate(xs):
+    value=float(matrix[iy][ix])*scale
+    if math.isfinite(value):
+     w.writerow([f"{float(lat):.6f}",f"{float(lon):.6f}",f"{value:.6f}"]);vals.append(value)
+ if not vals:raise RuntimeError("Campo IFS publicado sem valores válidos.")
+ return {"file":str(path),"points":len(vals),"minimum":round(min(vals),4),
+  "maximum":round(max(vals),4),"mean":round(sum(vals)/len(vals),4)}
+
+def add_ifs_field(step,valid,cycle,key,frame,field,units,label,scale=1.0,second=None):
+ path=OUT/f"ifs_{valid:%Y%m%d%H}_{key}_area_b.csv"
+ stats=write_existing_matrix(path,frame,field,scale,second)
+ step["fields"][key]={"status":"success","file":stats["file"],"units":units,
+  "parameter":field,"source":"MeteoFox IFS Área B 0.1° já publicado",
+  "temporal":{"label":label,"source":"published_existing_product"},
+  "download_seconds":0,**stats}
+
+def populate_ifs(ifs_cycle,ifs_products,valid_times,manifest):
+ entry={"status":"success","cycle":ifs_cycle.strftime("%Y-%m-%dT%HZ"),"steps":{}}
+ manifest["models"]["ifs"]=entry
+ for valid in valid_times:
+  lead=int((valid-ifs_cycle).total_seconds()/3600);key=valid.strftime("%Y-%m-%dT%HZ")
+  step={"status":"success","cycle":entry["cycle"],"valid_time":key,"lead_hours":lead,"fields":{}}
+  entry["steps"][key]=step
+  if lead<=0:
+   step["status"]="unavailable";step["reason"]="Hora válida anterior ou igual ao ciclo IFS publicado.";continue
+  rain_frames=ifs_products["rain"];rain_a=rain_frames.get(lead-3);rain_b=rain_frames.get(lead)
+  if rain_a and rain_b:
+   add_ifs_field(step,valid,ifs_cycle,"precipitation_total",rain_b,"rain","mm",
+    f"{lead-6}–{lead} h acumulados (soma de dois intervalos IFS de 3 h)",second=rain_a)
+  else:step["fields"]["precipitation_total"]={"status":"unavailable","error":"Não existem os dois intervalos de precipitação IFS necessários."}
+  temp=ifs_products["temperature"].get(lead)
+  if temp:add_ifs_field(step,valid,ifs_cycle,"temperature_2m",temp,"temperature","°C","Instantâneo")
+  else:step["fields"]["temperature_2m"]={"status":"unavailable","error":"Temperatura IFS não publicada para este prazo."}
+  cloud=ifs_products["cloud_rgb"].get(lead)
+  if cloud:
+   for key,field in (("cloud_low","lcc"),("cloud_medium","mcc"),("cloud_high","hcc")):
+    if field in cloud:add_ifs_field(step,valid,ifs_cycle,key,cloud,field,"%","Instantâneo")
+    else:step["fields"][key]={"status":"unavailable","error":f"{field} não consta do produto IFS publicado."}
+  else:
+   for key in ("cloud_low","cloud_medium","cloud_high"):
+    step["fields"][key]={"status":"unavailable","error":"Nebulosidade IFS não publicada para este prazo."}
+  step["fields"]["cloud_total"]={"status":"unavailable","error":"O produto IFS publicado para a Área B contém nuvens baixas, médias e altas, mas não nebulosidade total."}
+  gust=ifs_products["gust"].get(lead)
+  if gust:
+   add_ifs_field(step,valid,ifs_cycle,"wind_u10",gust,"u","m/s","Instantâneo")
+   add_ifs_field(step,valid,ifs_cycle,"wind_v10",gust,"v","m/s","Instantâneo")
+   add_ifs_field(step,valid,ifs_cycle,"wind_gust",gust,"gust","m/s","Máximo no intervalo de 3 h",scale=1/1.9438444924406)
+  else:
+   for key in ("wind_u10","wind_v10","wind_gust"):
+    step["fields"][key]={"status":"unavailable","error":"Vento IFS não publicado para este prazo."}
+  try:derive_wind("ifs",step,valid)
+  except Exception as exc:step["fields"]["wind_speed_10m_derived"]={"status":"failed","error":str(exc)}
+  core=("precipitation_total","cloud_low","cloud_medium","cloud_high","wind_speed_10m_derived")
+  step["core_products_success"]=sum(step["fields"].get(k,{}).get("status")=="success" for k in core)
+  step["core_products_total"]=len(core)
+ return entry
+
 def main():
  report=json.loads((ROOT/"report.json").read_text(encoding="utf-8"))
- cycles={m:dt.datetime.strptime(report["models"][m]["cycle"],"%Y-%m-%dT%HZ").replace(tzinfo=dt.timezone.utc) for m in MODELS if report["models"].get(m,{}).get("status")=="success"}
+ cycles={m:dt.datetime.strptime(report["models"][m]["cycle"],"%Y-%m-%dT%H%Z").replace(tzinfo=dt.timezone.utc) for m in MODELS if m!="ifs" and report["models"].get(m,{}).get("status")=="success"}
+ ifs_cycle,ifs_products,ifs_errors=load_published_ifs()
+ if ifs_cycle is not None:cycles["ifs"]=ifs_cycle
  latest=max(cycles.values())
- valid_times=[latest+dt.timedelta(hours=h) for h in (6,12,18)]
+ valid_times=[latest+dt.timedelta(hours=h) for h in (12,18,24)]
  display_times=valid_times
  icon_coords=read_icon_coords(report) if report["models"].get("icon_global",{}).get("status")=="success" else None
  manifest={"created_utc":dt.datetime.now(dt.timezone.utc).isoformat(),"area_b":AREA,
-  "time_axis":"valid_time_utc","method":"Cada produto é descarregado e validado individualmente por modelo e hora válida; precipitação normalizada para intervalos comuns de 6 h; os metadados GRIB originais são preservados.",
+  "time_axis":"valid_time_utc","method":"IFS reutiliza os produtos já publicados da Área B a 0,1°; AIFS, GFS e ICON são descarregados individualmente. A precipitação é comparada em intervalos de 6 h, preservando a semântica temporal.",
   "models":{},"valid_times":[t.strftime("%Y-%m-%dT%HZ") for t in valid_times],
   "display_valid_times":[t.strftime("%Y-%m-%dT%HZ") for t in display_times],
   "product_definitions":LABELS}
  for model in MODELS:
+  if model=="ifs":
+   if ifs_cycle is None:manifest["models"]["ifs"]={"status":"unavailable","reason":"Não foi possível reutilizar os produtos IFS já publicados: "+str(ifs_errors),"steps":{}}
+   else:populate_ifs(ifs_cycle,ifs_products,valid_times,manifest)
+   continue
   if model not in cycles:
    manifest["models"][model]={"status":"unavailable","reason":report["models"].get(model,{}).get("error","Base GRIB não validado."),"steps":{}}
    continue
