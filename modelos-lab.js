@@ -40,7 +40,7 @@ function tempFile(model){
  const f=series?.models?.[model]?.steps?.[state.validTime];
  if(f)return f.status==="success"?{status:"success",file:f.file,meta:{cycle:f.cycle,lead_hours:f.lead_hours},stats:f}:{status:f.status,reason:f.error||f.reason||"Dados indisponíveis."};
  const base=report?.models?.[model];
- if(base?.status==="success"&&base.area_b_extract?.file){const d=new Date(base.cycle.replace(/T(\\d{2})Z$/,"T$1:00:00Z"));d.setUTCHours(d.getUTCHours()+6);if(d.toISOString().slice(0,13)+"Z"===state.validTime)return {status:"success",file:base.area_b_extract.file,meta:{cycle:base.cycle,lead_hours:6},stats:base.area_b_extract};}
+ if(base?.status==="success"&&base.area_b_extract?.file){const d=new Date(base.cycle.replace(/T(\d{2})Z$/,"T$1:00:00Z"));d.setUTCHours(d.getUTCHours()+6);if(d.toISOString().slice(0,13)+"Z"===state.validTime)return {status:"success",file:base.area_b_extract.file,meta:{cycle:base.cycle,lead_hours:6},stats:base.area_b_extract};}
  return {status:"unavailable",reason:"Este modelo não tem passo correspondente à hora válida selecionada."};
 }
 function fmt(v){return Number.isFinite(Number(v))?Number(v).toFixed(1):"—"}
