@@ -19,6 +19,7 @@ DEFS={
    "temperature_2m":("2t",None,"°C","instant"),
    "wind_u10":("10u",None,"m/s","instant"),
    "wind_v10":("10v",None,"m/s","instant"),
+   "wind_gust":("10fg",None,"m/s","max"),
    "precipitation_total":("tp",None,"mm","accum"),
    "cloud_low":("lcc",None,"%","instant"),
    "cloud_medium":("mcc",None,"%","instant"),
