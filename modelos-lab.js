@@ -66,7 +66,7 @@ function card(model,product,source,index){
 }
 async function render(){
  if(!report||!series)return;const chosen=[...state.models],products=[...state.products];const items=[];let n=0;
- for(const model of chosen)for(const product of products){const src=product==="temperature_2m"?tempFile(model):fieldFile(model,product);items.push({model,product,src,id:"map-"+n++})}
+ for(const product of products)for(const model of chosen){const src=product==="temperature_2m"?tempFile(model):fieldFile(model,product);items.push({model,product,src,id:"map-"+n++})}
  $("resultSummary").textContent=items.length+" cartas · hora válida "+(state.validTime||"—")+" UTC";
  if(!items.length){$("cards").innerHTML='<div class="empty">Seleciona pelo menos um modelo e um produto.</div>';return}
  $("cards").innerHTML=items.map((it,i)=>card(it.model,it.product,it.src,i)).join("");
