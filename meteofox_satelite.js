@@ -112,7 +112,9 @@ class ObservationData{
    const stamp=DATE(frame.time);
    if(stamp===null||stamp>Date.now()||Date.now()-stamp>4*3600000||
       !/^radar-\d{8}T\d{4}Z-rate\.png$/.test(frame.image))return [];
-   return [{...frame,time:stamp/1000,bounds:data.radar.grid.bounds,grid:data.radar.grid}];
+   const rateStart=DATE(frame.rate_start),rateEnd=DATE(frame.rate_end);
+   if(rateStart===null||rateEnd===null||rateEnd<=rateStart||rateEnd!==stamp)return [];
+   return [{...frame,time:stamp/1000,rateStart,rateEnd,bounds:data.radar.grid.bounds,grid:data.radar.grid}];
   }).sort((a,b)=>a.time-b.time);
  }
  cached(name,read){
@@ -502,9 +504,13 @@ class MeteoFoxSatellite{
   // A imagem continua a ser RainViewer. Os valores OPERA só são associados
   // quando o instante UTC é exatamente igual ao do fotograma RainViewer.
   const opera=await this.observations.operaFrames();
-  const byTime=new Map(opera.map(frame=>[Math.round(frame.time),frame]));
   return {
-   frames:frames.map(frame=>({...frame,opera:byTime.get(Math.round(frame.time))||null})),
+   frames:frames.map(frame=>{
+    const stamp=frame.time*1000;
+    const candidates=opera.filter(item=>stamp>=item.rateStart&&stamp<=item.rateEnd);
+    candidates.sort((a,b)=>Math.abs(a.rateEnd-stamp)-Math.abs(b.rateEnd-stamp));
+    return {...frame,opera:candidates[0]||null};
+   }),
    host:String(d.host||'https://tilecache.rainviewer.com').replace(/\/$/,'')
   };
  }
