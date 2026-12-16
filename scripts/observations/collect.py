@@ -25,14 +25,19 @@ from rasterio.warp import Resampling, reproject
 
 OPERA = "https://s3.r1.cloud.eumetsat.int/openradar-24h"
 LI_COLLECTION = "EO:EUM:DAT:0691"
-BOUNDS = [[28, -35], [50, 6]]
+# OPERA NIMBUS RATE/ACRR composite covers the pan-European domain.
+# Approximate corners: 70N 30W, 70N 50E, 32N 15W, 32N 30E.
+BOUNDS = [[32, -30], [70, 50]]
 LI_BOUNDS = [[27, -36], [51, 7]]
 MERCATOR = CRS.from_epsg(3857)
 PROJECT = Transformer.from_crs(4326, MERCATOR, always_xy=True)
 LEFT, BOTTOM = PROJECT.transform(BOUNDS[0][1], BOUNDS[0][0])
 RIGHT, TOP = PROJECT.transform(BOUNDS[1][1], BOUNDS[1][0])
-WIDTH = math.ceil((RIGHT - LEFT) / 2000)
-HEIGHT = math.ceil((TOP - BOTTOM) / 2000)
+# A 3 km projected sampling grid keeps the full European domain compact;
+# RainViewer remains the high-detail visual radar layer.
+GRID_RESOLUTION = 3000
+WIDTH = math.ceil((RIGHT - LEFT) / GRID_RESOLUTION)
+HEIGHT = math.ceil((TOP - BOTTOM) / GRID_RESOLUTION)
 GRID_TRANSFORM = from_bounds(LEFT, BOTTOM, RIGHT, TOP, WIDTH, HEIGHT)
 NODATA = np.uint16(65535)
 GRID = dict(bounds=BOUNDS, width=WIDTH, height=HEIGHT, scale=0.01, nodata=int(NODATA))
@@ -108,7 +113,7 @@ def radar_grid(path, product, stamp):
     reproject(values, result, src_transform=src_transform, src_crs=src_crs.to_wkt(),
               dst_transform=GRID_TRANSFORM, dst_crs=MERCATOR.to_wkt(),
               src_nodata=int(NODATA), dst_nodata=int(NODATA), resampling=Resampling.nearest)
-    return result
+    return result, start, end
 
 
 def write_radar(out, stamp, product, key):
@@ -118,14 +123,18 @@ def write_radar(out, stamp, product, key):
     with TemporaryDirectory() as work:
         source = Path(work) / "radar.h5"
         download_radar(key, source)
-        samples = radar_grid(source, product, stamp)
+        samples, period_start, period_end = radar_grid(source, product, stamp)
     if product == "RATE":
         rgba = np.zeros((HEIGHT, WIDTH, 4), dtype=np.uint8)
         for threshold, colour in RATE_PALETTE:
             rgba[(samples >= threshold) & (samples != NODATA)] = (*colour, 255)
         Image.fromarray(rgba).save(out / image, optimize=True)
     (out / binary).write_bytes(gzip.compress(samples.tobytes(), compresslevel=5, mtime=0))
-    return {"image": image, "rate": binary} if product == "RATE" else {"accumulation": binary}
+    if product == "RATE":
+        return {"image": image, "rate": binary,
+                "rate_start": iso(period_start), "rate_end": iso(period_end)}
+    return {"accumulation": binary,
+            "accumulation_start": iso(period_start), "accumulation_end": iso(period_end)}
 
 
 def radar(out, previous, now, since):
@@ -142,7 +151,8 @@ def radar(out, previous, now, since):
                 continue
             frame = frames.setdefault(stamp, {"time": iso(stamp)})
             for product, key in products.items():
-                fields = ("rate", "image") if product == "RATE" else ("accumulation",)
+                fields = (("rate", "image", "rate_start", "rate_end") if product == "RATE"
+                          else ("accumulation", "accumulation_start", "accumulation_end"))
                 if not all(name in frame and (out / frame[name]).is_file() for name in fields):
                     for name in fields:
                         frame.pop(name, None)

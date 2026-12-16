@@ -1546,13 +1546,14 @@ function pointForecastContent(english){
  return content;
 }
 function pointObservationContent(observation,english){
- const {radar,lightning,rain,flashes}=observation;
+ const {radar,lightning,rain,flashes,operaMatched}=observation;
  const rows=[];
  const format=(value,unit)=>Number.isFinite(value)?formatPointValue({value,unit}):'—';
  const formatRain=(value,unit)=>value>0&&value<.1?'<'+format(.1,unit):format(value,unit);
  if(radar){
-  rows.push([english?'Radar rain rate':'Chuva no radar',formatRain(rain.rate,'mm/h'),'','OPERA · '+(english?'instantaneous rate':'intensidade instantânea')]);
-  rows.push([english?'Last-hour rainfall':'Chuva na última hora',formatRain(rain.accumulation,'mm'),'','OPERA · '+(english?'1-hour accumulation':'acumulado de 1 hora')]);
+  const source=operaMatched?(english?'OPERA · matching UTC frame':'OPERA · período UTC correspondente'):(english?'OPERA · no matching UTC frame':'OPERA · sem correspondência temporal');
+  rows.push([english?'Radar rain rate':'Chuva no radar',formatRain(rain.rate,'mm/h'),'',source+' · '+(english?'instantaneous rate':'intensidade instantânea')]);
+  rows.push([english?'Last-hour rainfall':'Chuva na última hora',formatRain(rain.accumulation,'mm'),'',source+' · '+(english?'1-hour accumulation':'acumulado de 1 hora')]);
  }
  if(lightning){
   const utcTime=stamp=>new Date(stamp).toISOString().slice(11,16)+' UTC';
@@ -1560,7 +1561,7 @@ function pointObservationContent(observation,english){
   const closest=flashes?.nearest;
   rows.push([english?'Flashes ≤ 20 km':'Flashes até 20 km',format(flashes?.count,''),'',
    'MTG Lightning Imager · '+(window|| (english?'10 minutes':'10 minutos'))]);
-  rows.push([english?'Nearest flash':'Flash mais próximo',
+  rows.push([english?'Nearest flash to point':'Flash mais próximo do ponto',
    closest?format(closest.distance,'km')+' · '+utcTime(closest.time):'—']);
  }
  return rows;

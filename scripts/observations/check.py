@@ -11,6 +11,8 @@ def main(folder, require_both):
     data = json.loads((folder / "observations.json").read_text())
     assert data["version"] == 1
     radar, li = data["radar"], data["lightning"]
+    (south, west), (north, east) = radar["grid"]["bounds"]
+    assert south <= 32 and west <= -30 and north >= 70 and east >= 50, "Grelha OPERA não cobre o domínio pan-europeu."
     assert radar["frames"] or li["frames"], "Sem observações recentes."
     if require_both:
         assert radar["frames"], "Sem fotogramas numéricos OPERA."
@@ -19,6 +21,18 @@ def main(folder, require_both):
     detected = 0
     for frame in radar["frames"]:
         assert (folder / frame["image"]).read_bytes().startswith(b"\x89PNG\r\n\x1a\n")
+        assert "rate" in frame, "Fotograma sem grelha numérica OPERA."
+        stamp = datetime.fromisoformat(frame["time"].replace("Z", "+00:00"))
+        if "rate" in frame:
+            start = datetime.fromisoformat(frame["rate_start"].replace("Z", "+00:00"))
+            end = datetime.fromisoformat(frame["rate_end"].replace("Z", "+00:00"))
+            assert start <= end == stamp
+            assert (end - start).total_seconds() <= 30 * 60
+        if "accumulation" in frame:
+            start = datetime.fromisoformat(frame["accumulation_start"].replace("Z", "+00:00"))
+            end = datetime.fromisoformat(frame["accumulation_end"].replace("Z", "+00:00"))
+            assert start < end == stamp
+            assert (end - start).total_seconds() == 3600
         for field in ("rate", "accumulation"):
             if field in frame:
                 with gzip.open(folder / frame[field], "rb") as stream:
