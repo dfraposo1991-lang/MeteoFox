@@ -1,7 +1,7 @@
 (() => {
 const MODELS=[["aifs_single","AIFS"],["gfs","GFS"],["icon_global","ICON"]];
 const PRODUCTS=[["temperature_2m","Temperatura 2 m"],["precipitation_total","Precipitação"],["wind_speed_10m_derived","Vento 10 m"],["wind_gust","Rajadas"],["cloud_low","Nuvens baixas"],["cloud_medium","Nuvens médias"],["cloud_high","Nuvens altas"],["cloud_total","Nebulosidade total"]];
-const $=id=>document.getElementById(id);let report=null,series=null,productSeries=null;
+const $=id=>document.getElementById(id);let report=null,series=null;
 const state={models:new Set(MODELS.map(x=>x[0])),products:new Set(["temperature_2m","precipitation_total"]),validTime:null};
 const labels=Object.fromEntries(MODELS);
 function makeChoices(){
@@ -15,27 +15,28 @@ function makeChoices(){
 function toggleAll(kind){const isModel=kind==="model",set=isModel?state.models:state.products,all=isModel?MODELS:PRODUCTS; if(set.size===all.length)set.clear();else all.forEach(x=>set.add(x[0]));document.querySelectorAll(isModel?"[data-model]":"[data-product]").forEach(x=>x.checked=set.has(x.dataset[isModel?"model":"product"]));count()}
 function count(){$("selectionCount").textContent=state.models.size+" modelos · "+state.products.size+" produtos · "+(state.models.size*state.products.size)+" cartas possíveis"}
 async function load(){
- try{const [r,s,p]=await Promise.all([fetch("./model_probe/report.json"),fetch("./model_probe/series/manifest.json"),fetch("./model_probe/product_series/manifest.json")]);if(!r.ok||!s.ok||!p.ok)throw Error("Relatórios não encontrados. Abre esta página a partir do artefacto completo da execução.");report=await r.json();series=await s.json();productSeries=await p.json();makeChoices();const times=series.display_valid_times||series.valid_times||[];$("validTime").innerHTML=times.map(t=>`<option value="${t}">${t.replace("T"," · ").replace("Z","Z")}</option>`).join("");$("validTime").disabled=!times.length;state.validTime=times[0]||null;$("validTime").value=state.validTime||"";$("cycleInfo").textContent="Ciclos: "+MODELS.map(([k,n])=>n+" "+(report.models?.[k]?.cycle||"—").replace("T"," ")).join(" · ");$("validTime").onchange=e=>{state.validTime=e.target.value;render()};count();render()}
+ try{const [r,s]=await Promise.all([fetch("./model_probe/report.json"),fetch("./model_probe/series/manifest.json")]);if(!r.ok||!s.ok)throw Error("Relatórios não encontrados. Abre esta página a partir do artefacto completo da execução.");report=await r.json();series=await s.json();makeChoices();const times=series.display_valid_times||series.valid_times||[];$("validTime").innerHTML=times.map(t=>`<option value="${t}">${t.replace("T"," · ").replace("Z","Z")}</option>`).join("");$("validTime").disabled=!times.length;state.validTime=times[0]||null;$("validTime").value=state.validTime||"";$("cycleInfo").textContent="Ciclos: "+MODELS.map(([k,n])=>n+" "+(report.models?.[k]?.cycle||"—").replace("T"," ")).join(" · ");$("validTime").onchange=e=>{state.validTime=e.target.value;render()};count();render()}
  catch(e){$("cards").innerHTML=`<div class="empty">${e.message}</div>`;$("cycleInfo").textContent="Dados não carregados"}
 }
 function fieldFile(model,product){
  const aliases={wind_gust:model==="gfs"?"wind_gust":model==="icon_global"?"wind_max10":null};
  const key=product==="wind_gust"?(aliases.wind_gust||null):product;
  if(!key)return {status:"unavailable",reason:"Este modelo não disponibiliza este produto."};
- const step=productSeries?.models?.[model]?.valid_times?.[state.validTime];
- const f=step?.products?.[key];
- if(!f)return {status:"unavailable",reason:"Este produto ainda não foi validado para esta hora válida neste modelo."};
- if(f.status!=="success")return {status:"unavailable",reason:f.reason||"Dados não disponíveis."};
- return {status:"success",file:f.file,meta:{cycle:productSeries.models[model].cycle,lead_hours:step.lead_hours,
-  stepType:f.step_type,startStep:f.start_step,endStep:f.end_step,interval_label:f.interval_label},
+ const step=series?.models?.[model]?.steps?.[state.validTime];
+ const f=step?.fields?.[key];
+ if(!f)return {status:"unavailable",reason:"Este produto ainda não foi descarregado para esta hora válida."};
+ if(f.status!=="success")return {status:"unavailable",reason:f.error||"Campo indisponível neste passo."};
+ const meta=f.grib_metadata||{},temporal=f.temporal||{};
+ return {status:"success",file:f.file,meta:{cycle:step.cycle,lead_hours:step.lead_hours,
+  stepType:meta.stepType,startStep:meta.startStep,endStep:meta.endStep,interval_label:temporal.label},
   stats:f,units:f.units};
 }
 function tempFile(model){
- const f=series?.models?.[model]?.steps?.[state.validTime];
- if(f)return f.status==="success"?{status:"success",file:f.file,meta:{cycle:f.cycle,lead_hours:f.lead_hours},stats:f}:{status:f.status,reason:f.error||f.reason||"Dados indisponíveis."};
- const base=report?.models?.[model];
- if(base?.status==="success"&&base.area_b_extract?.file){const d=new Date(base.cycle.replace(/T(\d{2})Z$/,"T$1:00:00Z"));d.setUTCHours(d.getUTCHours()+6);if(d.toISOString().slice(0,13)+"Z"===state.validTime)return {status:"success",file:base.area_b_extract.file,meta:{cycle:base.cycle,lead_hours:6},stats:base.area_b_extract};}
- return {status:"unavailable",reason:"Este modelo não tem passo correspondente à hora válida selecionada."};
+ const step=series?.models?.[model]?.steps?.[state.validTime];
+ const f=step?.fields?.temperature_2m;
+ if(!step||!f)return {status:"unavailable",reason:"Este modelo não tem temperatura para a hora válida selecionada."};
+ if(f.status!=="success")return {status:"unavailable",reason:f.error||"Temperatura indisponível."};
+ return {status:"success",file:f.file,meta:{cycle:step.cycle,lead_hours:step.lead_hours,interval_label:"Instantâneo"},stats:f};
 }
 function fmt(v){return Number.isFinite(Number(v))?Number(v).toFixed(1):"—"}
 async function csvRows(path){const res=await fetch("./"+path.replace(/^\.\//,""));if(!res.ok)throw Error("CSV não encontrado: "+path);const lines=(await res.text()).trim().split(/\r?\n/);const heads=lines.shift().split(",");return lines.map(l=>{const a=l.split(",");return Object.fromEntries(heads.map((h,i)=>[h,a[i]]))})}
