@@ -28,8 +28,8 @@ function fieldFile(model,product){
  if(f.status!=="success")return {status:f.status||"unavailable",reason:f.error||"Campo ainda não validado ou seleção temporal ambígua."};
  const cycle=report?.area_b_additional_fields?.models?.[model]?.cycle||report?.models?.[model]?.cycle;
  if(cycle&&state.validTime){
-  const valid=new Date(cycle.replace("Z","+00:00"));valid.setUTCHours(valid.getUTCHours()+6);
-  const expected=valid.toISOString().replace(".000","").replace(":00Z","Z");
+  const normalized=cycle.replace(/T(\\d{2})Z$/,"T$1:00:00Z");const valid=new Date(normalized);valid.setUTCHours(valid.getUTCHours()+6);
+  const expected=valid.toISOString().slice(0,13)+"Z";
   if(expected!==state.validTime)return {status:"unavailable",reason:"Este produto foi testado apenas no passo +6 h deste ciclo. Não existe ainda um campo validado para a hora selecionada."};
  }
  if(f.file)return {status:"success",file:f.file,meta:{cycle,lead_hours:6},stats:f};
