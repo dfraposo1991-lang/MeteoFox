@@ -172,12 +172,17 @@ def attempt_icon():
             result = inspect_grib(target, "DWD ICON Global", run)
             field = result["fields"][0]
             expected_points = field["numberOfPoints"]
-            try:
-                forecast_uuid = str(codes_get(
-                    codes_grib_new_from_file(target.open("rb")), "uuidOfHGrid"
-                ))
-            except Exception:
-                forecast_uuid = None
+            with target.open("rb") as forecast_file:
+                forecast_gid = codes_grib_new_from_file(forecast_file)
+                if forecast_gid is None:
+                    raise RuntimeError("Não foi possível reler a mensagem ICON.")
+                try:
+                    try:
+                        forecast_uuid = str(codes_get(forecast_gid, "uuidOfHGrid"))
+                    except Exception:
+                        forecast_uuid = None
+                finally:
+                    codes_release(forecast_gid)
 
             # ICON's unstructured grid stores cell-centre coordinates in separate
             # invariant CLAT/CLON fields. Try the forecast cycle first, then recent
