@@ -1560,7 +1560,7 @@ function pointObservationContent(observation,english){
   const closest=flashes?.nearest;
   rows.push([english?'Flashes ≤ 20 km':'Flashes até 20 km',format(flashes?.count,''),'',
    'MTG Lightning Imager · '+(window|| (english?'10 minutes':'10 minutos'))]);
-  rows.push([english?'Nearest flash':'Flash mais próximo',
+  rows.push([english?'Nearest flash to point':'Flash mais próximo do ponto',
    closest?format(closest.distance,'km')+' · '+utcTime(closest.time):'—']);
  }
  return rows;
