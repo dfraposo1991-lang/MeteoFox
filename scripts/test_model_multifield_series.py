@@ -196,7 +196,7 @@ def main():
  display_times=valid_times
  icon_coords=read_icon_coords(report) if report["models"].get("icon_global",{}).get("status")=="success" else None
  manifest={"created_utc":dt.datetime.now(dt.timezone.utc).isoformat(),"area_b":AREA,
-  "time_axis":"valid_time_utc","method":"Cada produto é descarregado e validado individualmente por modelo e hora válida; intervalos GRIB são preservados.",
+  "time_axis":"valid_time_utc","method":"Cada produto é descarregado e validado individualmente por modelo e hora válida; precipitação normalizada para intervalos comuns de 6 h; os metadados GRIB originais são preservados.",
   "models":{},"valid_times":[t.strftime("%Y-%m-%dT%HZ") for t in valid_times],
   "display_valid_times":[t.strftime("%Y-%m-%dT%HZ") for t in display_times],
   "product_definitions":LABELS}
