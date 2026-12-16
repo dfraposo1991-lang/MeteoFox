@@ -34,6 +34,9 @@ function fieldFile(model,product){
 function fmt(v){return Number.isFinite(Number(v))?Number(v).toFixed(1):"—"}
 async function csvRows(path){const res=await fetch("./"+path.replace(/^\.\//,""));if(!res.ok)throw Error("CSV não encontrado: "+path);const lines=(await res.text()).trim().split(/\r?\n/);const heads=lines.shift().split(",");return lines.map(l=>{const a=l.split(",");return Object.fromEntries(heads.map((h,i)=>[h,a[i]]))})}
 function valueOf(row,product){if(product==="wind_speed_10m_derived")return Number(row.wind_speed_10m_ms??row.value);return Number(row.value)}
+const GUST_LEVELS=[0,5,8,10,12,14,15,16,17,18,19,20,21,22,23,24,25,26,28,30,32,34,36,38,40,45,50,55,60,70,80,90,100];
+const GUST_COLORS=["#ECECEC","#D7E7EE","#B9D4E4","#A4C6DA","#7FB3D7","#4CA3DC","#B5D9B8","#8FD58F","#57D84B","#24C914","#F2EDC6","#EEE7B0","#E7DEA1","#E4D88B","#E9D061","#E9C542","#F0BB1E","#F2D5D5","#E9A1A1","#EE7272","#FF4B4B","#FF2020","#D3B5E1","#C08ED4","#A567B6","#82428F","#C59A46","#B3822C","#996200","#7F5200","#B6B6B6","#9E9E9E"];
+function gustColor(ms){const kt=Math.max(0,Number(ms)*1.9438444924406);let i=GUST_LEVELS.findIndex((v,n)=>n<GUST_LEVELS.length-1&&kt>=v&&kt<GUST_LEVELS[n+1]);if(i<0)i=kt>=100?GUST_COLORS.length-1:0;return GUST_COLORS[i]}
 function palette(v,min,max){const t=Math.max(0,Math.min(1,(v-min)/(max-min||1)));const stops=[[35,95,170],[52,160,190],[90,180,120],[238,205,75],[224,105,55],[170,48,70]];const p=t*(stops.length-1),i=Math.min(stops.length-2,Math.floor(p)),q=p-i;const c=stops[i].map((x,j)=>Math.round(x+(stops[i+1][j]-x)*q));return `rgb(${c.join(",")})`}
 function draw(canvas,rows,product,range){
  const ctx=canvas.getContext("2d"),w=canvas.width=canvas.clientWidth*devicePixelRatio,h=canvas.height=canvas.clientHeight*devicePixelRatio;ctx.clearRect(0,0,w,h);
@@ -41,7 +44,7 @@ function draw(canvas,rows,product,range){
  const min=range?.min??Math.min(...vals),max=range?.max??Math.max(...vals);ctx.fillStyle="#eef4f6";ctx.fillRect(0,0,w,h);
  const x=lon=>((lon+10)/4)*w,y=lat=>((42.2-lat)/5.3)*h;
  ctx.strokeStyle="#c7d7e0";ctx.lineWidth=1*devicePixelRatio;for(let i=0;i<=4;i++){let xx=w*i/4;ctx.beginPath();ctx.moveTo(xx,0);ctx.lineTo(xx,h);ctx.stroke()}for(let i=0;i<=5;i++){let yy=h*i/5;ctx.beginPath();ctx.moveTo(0,yy);ctx.lineTo(w,yy);ctx.stroke()}
- const cell=Math.max(3,Math.min(10,Math.sqrt(w*h/rows.length)*.62));for(const r of rows){const v=valueOf(r,product);if(!Number.isFinite(v))continue;ctx.fillStyle=palette(v,min,max);const xx=x(Number(r.longitude)),yy=y(Number(r.latitude));ctx.fillRect(xx-cell/2,yy-cell/2,cell,cell)}
+ const cell=Math.max(3,Math.min(10,Math.sqrt(w*h/rows.length)*.62));for(const r of rows){const v=valueOf(r,product);if(!Number.isFinite(v))continue;ctx.fillStyle=product==="wind_gust"?gustColor(v):palette(v,min,max);const xx=x(Number(r.longitude)),yy=y(Number(r.latitude));ctx.fillRect(xx-cell/2,yy-cell/2,cell,cell)}
  ctx.fillStyle="#36566b";ctx.font=`${10*devicePixelRatio}px Inter`;ctx.fillText("42.2°N",6*devicePixelRatio,13*devicePixelRatio);ctx.fillText("36.9°N",6*devicePixelRatio,h-6*devicePixelRatio);ctx.fillText("10°W",6*devicePixelRatio,h-18*devicePixelRatio);ctx.fillText("6°W",w-34*devicePixelRatio,h-18*devicePixelRatio);
 }
 function drawWind(canvas,rows){
@@ -100,7 +103,7 @@ async function render(){
   if(!entry.rows||!canvas)continue;
   const range=ranges[entry.item.product];
   if(entry.item.product==="wind_speed_10m_derived")drawWind(canvas,entry.rows);else draw(canvas,entry.rows,entry.item.product,range);
-  if(range&&entry.item.product!=="wind_speed_10m_derived"){
+  if(entry.item.product==="wind_gust"){const note=document.createElement("div");note.className="scale-note";note.textContent="Escala MeteoFox de rajadas, fixa e comum a todos os modelos (kt).";canvas.insertAdjacentElement("afterend",note)}else if(range&&entry.item.product!=="wind_speed_10m_derived"){
    const note=document.createElement("div");note.className="scale-note";
    const unit=entry.item.src.units||(entry.item.product==="precipitation_total"?"mm":entry.item.product.includes("cloud")?"%":"m/s");
    note.textContent="Escala comum dos modelos selecionados: "+fmt(range.min)+"–"+fmt(range.max)+" "+unit;
