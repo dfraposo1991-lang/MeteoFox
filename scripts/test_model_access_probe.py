@@ -111,7 +111,7 @@ def attempt_gfs():
             start = time.time()
             response = session.get(url, timeout=(20, 180))
             response.raise_for_status()
-            if len(response.content) < 1000 or not response.content.startswith(b"GRIB"):
+            if not response.content.startswith(b"GRIB"):
                 raise RuntimeError("Resposta não parece ser um GRIB2 válido: " + response.text[:200])
             target.write_bytes(response.content)
             result = inspect_grib(target, "NOAA GFS 0.25°", run)
@@ -127,11 +127,19 @@ def attempt_icon():
     errors = []
     for run in cycles()[:8]:
         fname = f"icon_global_icosahedral_single-level_{run:%Y%m%d%H}_006_T_2M.grib2.bz2"
-        url = f"https://opendata.dwd.de/weather/nwp/icon/grib/{run:%H}/t_2m/{fname}"
+        directory = f"https://opendata.dwd.de/weather/nwp/icon/grib/{run:%H}/t_2m/"
         target = OUT / fname.replace(".bz2", "")
         try:
             start = time.time()
-            response = session.get(url, timeout=(20, 180))
+            listing = session.get(directory, timeout=(20, 90))
+            listing.raise_for_status()
+            # DWD directory indexes are authoritative; do not assume that a run
+            # exists merely because its nominal cycle time has passed.
+            import re
+            links = set(re.findall(r'href=["\\']([^"\\']+\\.grib2\\.bz2)["\\']', listing.text, re.I))
+            if fname not in links:
+                raise RuntimeError(f"Ficheiro ainda não listado no índice DWD: {fname}")
+            response = session.get(directory + fname, timeout=(20, 180))
             response.raise_for_status()
             raw = bz2.decompress(response.content)
             if not raw.startswith(b"GRIB"):
@@ -140,6 +148,7 @@ def attempt_icon():
             result = inspect_grib(target, "DWD ICON Global", run)
             result["download_seconds"] = round(time.time()-start, 1)
             result["grid_note"] = "ICON Global usa grelha nativa icosaédrica; não assumir grelha regular."
+            result["source_index"] = directory
             return result
         except Exception as e:
             errors.append(f"{run:%Y-%m-%d %H}Z: {type(e).__name__}: {e}")
