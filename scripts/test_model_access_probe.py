@@ -128,43 +128,148 @@ def attempt_gfs():
             target.unlink(missing_ok=True)
     raise RuntimeError("Nenhum ciclo GFS foi descarregado. " + " | ".join(errors[-4:]))
 
+
+def read_icon_coordinate_field(path):
+    """Read one ICON CLAT/CLON field; coordinates are stored as field values."""
+    with path.open("rb") as f:
+        gid = codes_grib_new_from_file(f)
+        if gid is None:
+            raise RuntimeError(f"Sem mensagem GRIB2 em {path.name}")
+        try:
+            values = codes_get_array(gid, "values")
+            try:
+                grid_uuid = str(codes_get(gid, "uuidOfHGrid"))
+            except Exception:
+                grid_uuid = None
+            try:
+                short_name = str(codes_get(gid, "shortName"))
+            except Exception:
+                short_name = None
+            return values, grid_uuid, short_name
+        finally:
+            codes_release(gid)
+
 def attempt_icon():
     errors = []
     for run in cycles()[:8]:
-        # DWD retirou a antiga estrutura /weather/nwp/icon/grib/... em 30-11-2026.
-        # A nova estrutura separa modelo, parâmetro, ciclo e passo de previsão.
         run_id = run.strftime("%Y-%m-%dT%H:00")
         directory = (
             "https://opendata.dwd.de/weather/nwp/v1/m/icon/"
             f"p/T_2M/r/{run_id}/s/"
         )
-        fname = "PT006H00M.grib2"
-        url = directory + fname
+        url = directory + "PT006H00M.grib2"
         target = OUT / f"icon_global_{run:%Y%m%d%H}_f006_2t.grib2"
         try:
             start = time.time()
             response = session.get(url, timeout=(20, 180))
             response.raise_for_status()
             if not response.content.startswith(b"GRIB"):
-                preview = repr(response.content[:80])
-                content_type = response.headers.get("Content-Type", "desconhecido")
                 raise RuntimeError(
-                    f"Resposta DWD não é GRIB2: {len(response.content)} bytes; "
-                    f"Content-Type={content_type}; início={preview}; URL={response.url}"
+                    f"Previsão ICON não é GRIB2: {len(response.content)} bytes; "
+                    f"Content-Type={response.headers.get('Content-Type')}; URL={response.url}"
                 )
             target.write_bytes(response.content)
             result = inspect_grib(target, "DWD ICON Global", run)
-            result["download_seconds"] = round(time.time()-start, 1)
+            field = result["fields"][0]
+            expected_points = field["numberOfPoints"]
+            try:
+                forecast_uuid = str(codes_get(
+                    codes_grib_new_from_file(target.open("rb")), "uuidOfHGrid"
+                ))
+            except Exception:
+                forecast_uuid = None
+
+            # ICON's unstructured grid stores cell-centre coordinates in separate
+            # invariant CLAT/CLON fields. Try the forecast cycle first, then recent
+            # available cycles; only accept a pair with matching point counts.
+            coordinate_pair = None
+            coordinate_errors = []
+            coordinate_runs = [run] + [r for r in cycles()[:8] if r != run]
+            for coord_run in coordinate_runs:
+                coord_id = coord_run.strftime("%Y-%m-%dT%H:00")
+                base = "https://opendata.dwd.de/weather/nwp/v1/m/icon/p/"
+                clat_path = OUT / f"icon_clat_{coord_run:%Y%m%d%H}.grib2"
+                clon_path = OUT / f"icon_clon_{coord_run:%Y%m%d%H}.grib2"
+                try:
+                    for short_name, path in (("CLAT", clat_path), ("CLON", clon_path)):
+                        coord_url = (
+                            base + short_name + f"/r/{coord_id}/s/PT000H00M.grib2"
+                        )
+                        if not path.exists():
+                            coord_response = session.get(coord_url, timeout=(20, 180))
+                            coord_response.raise_for_status()
+                            if not coord_response.content.startswith(b"GRIB"):
+                                raise RuntimeError(
+                                    f"{short_name} não é GRIB2 ({len(coord_response.content)} bytes)"
+                                )
+                            path.write_bytes(coord_response.content)
+                    lat_values, lat_uuid, lat_name = read_icon_coordinate_field(clat_path)
+                    lon_values, lon_uuid, lon_name = read_icon_coordinate_field(clon_path)
+                    if len(lat_values) != expected_points or len(lon_values) != expected_points:
+                        raise RuntimeError(
+                            f"Dimensão CLAT/CLON ({len(lat_values)}/{len(lon_values)}) "
+                            f"não coincide com previsão ({expected_points})"
+                        )
+                    if lat_uuid and lon_uuid and lat_uuid != lon_uuid:
+                        raise RuntimeError("UUID de grelha CLAT e CLON não coincidem")
+                    if forecast_uuid and lat_uuid and forecast_uuid != lat_uuid:
+                        raise RuntimeError("UUID da grelha de previsão não coincide com CLAT")
+                    coordinate_pair = (
+                        lat_values, lon_values, coord_run, lat_uuid or lon_uuid,
+                        clat_path, clon_path
+                    )
+                    break
+                except Exception as coord_error:
+                    coordinate_errors.append(
+                        f"{coord_run:%Y-%m-%d %H}Z: {type(coord_error).__name__}: {coord_error}"
+                    )
+                    clat_path.unlink(missing_ok=True)
+                    clon_path.unlink(missing_ok=True)
+
+            if coordinate_pair is None:
+                raise RuntimeError(
+                    "Previsão GRIB2 descodificada, mas não foi possível associar "
+                    "coordenadas CLAT/CLON: " + " | ".join(coordinate_errors[-4:])
+                )
+
+            lats, lons, coord_run, coord_uuid, clat_path, clon_path = coordinate_pair
+            norm_lons = [((float(x) + 180) % 360) - 180 for x in lons]
+            lat_min, lat_max = float(min(lats)), float(max(lats))
+            lon_min, lon_max = float(min(norm_lons)), float(max(norm_lons))
+            inside = [
+                1 for lat, lon in zip(lats, norm_lons)
+                if AREA["south"] <= lat <= AREA["north"]
+                and AREA["west"] <= lon <= AREA["east"]
+            ]
+            field.update({
+                "coordinate_source": "DWD ICON Global CLAT/CLON GRIB2",
+                "coordinate_cycle": coord_run.strftime("%Y-%m-%dT%HZ"),
+                "uuidOfHGrid": forecast_uuid,
+                "coordinate_uuidOfHGrid": coord_uuid,
+                "lat_min": lat_min,
+                "lat_max": lat_max,
+                "lon_min": lon_min,
+                "lon_max": lon_max,
+                "area_b_intersects": bool(inside),
+                "area_b_points": len(inside),
+                "area_b": AREA,
+            })
+            field.pop("coordinate_check_error", None)
+            result["coordinate_files"] = {
+                "CLAT": {"file": str(clat_path), "bytes": clat_path.stat().st_size},
+                "CLON": {"file": str(clon_path), "bytes": clon_path.stat().st_size},
+            }
             result["grid_note"] = (
-                "ICON Global: grelha nativa não regular; validar remapeamento "
-                "antes de integrar na grelha MeteoFox."
+                "Grelha ICON Global não regular; coordenadas dos centros das células "
+                "associadas por CLAT/CLON e filtradas diretamente para a Área B."
             )
+            result["download_seconds"] = round(time.time()-start, 1)
             result["source_url"] = url
             return result
         except Exception as e:
             errors.append(f"{run:%Y-%m-%d %H}Z: {type(e).__name__}: {e}")
             target.unlink(missing_ok=True)
-    raise RuntimeError("Nenhum ciclo ICON foi descarregado. " + " | ".join(errors[-4:]))
+    raise RuntimeError("Nenhum ciclo ICON foi validado na Área B. " + " | ".join(errors[-4:]))
 
 report = {
     "created_utc": dt.datetime.now(dt.timezone.utc).isoformat(),
