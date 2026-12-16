@@ -21,7 +21,7 @@ async function load(){
 function fieldFile(model,product){
  const aliases={wind_gust:model==="ifs"?"wind_gust":model==="gfs"?"wind_gust":model==="icon_global"?"wind_max10":null};
  const key=product==="wind_gust"?(aliases.wind_gust||null):product;
- if(!key)return {status:"unavailable",reason:"Este modelo não disponibiliza este produto."};
+ if(!key)return {status:"unavailable",reason:model==="aifs_single"&&product==="wind_gust"?"AIFS Single não disponibiliza um campo de rajada de 10 m no catálogo Open Data da ECMWF.":"Este modelo não disponibiliza este produto."};
  const step=series?.models?.[model]?.steps?.[state.validTime];
  const f=step?.fields?.[key];
  if(!f)return {status:"unavailable",reason:"Este produto ainda não foi descarregado para esta hora válida."};
@@ -67,7 +67,7 @@ function drawWind(canvas,rows){
  }
  ctx.fillStyle="#36566b";ctx.font=`${10*dpr}px Inter`;ctx.fillText("Barbelas em kt",8*dpr,14*dpr);ctx.fillText("42.2°N",6*dpr,27*dpr);ctx.fillText("36.9°N",6*dpr,h-6*dpr);ctx.fillText("10°W",6*dpr,h-18*dpr);ctx.fillText("6°W",w-34*dpr,h-18*dpr);
 }
-function productLabel(p,model){if(p==="wind_gust"&&model==="ifs")return "Rajada máxima 10 m";if(p==="wind_gust"&&model==="gfs")return "Rajada instantânea";if(p==="wind_gust"&&model==="icon_global")return "Vento máximo 10 m";return PRODUCTS.find(x=>x[0]===p)?.[1]||p}
+function productLabel(p,model){if(p==="wind_gust"&&model==="ifs")return "Rajada máxima 10 m";if(p==="wind_gust"&&model==="gfs")return "Rajada instantânea";if(p==="wind_gust"&&model==="icon_global")return "Vento máximo 10 m";if(p==="wind_gust"&&model==="aifs_single")return "Rajadas · não disponível";return PRODUCTS.find(x=>x[0]===p)?.[1]||p}
 function card(model,product,source,index){
  const label=MODELS.find(x=>x[0]===model)?.[1]||model;const id="map-"+index;
  if(source.status!=="success")return `<article class="wx-card"><div class="wx-head"><span class="wx-title">${label} · ${productLabel(product,model)}</span><span class="wx-meta">INDISPONÍVEL</span></div><div class="availability warn">${source.reason||"Dados não disponíveis para esta combinação."}</div></article>`;
