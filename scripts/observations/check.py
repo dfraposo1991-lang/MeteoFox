@@ -19,6 +19,17 @@ def main(folder, require_both):
     detected = 0
     for frame in radar["frames"]:
         assert (folder / frame["image"]).read_bytes().startswith(b"\x89PNG\r\n\x1a\n")
+        stamp = datetime.fromisoformat(frame["time"].replace("Z", "+00:00"))
+        if "rate" in frame:
+            start = datetime.fromisoformat(frame["rate_start"].replace("Z", "+00:00"))
+            end = datetime.fromisoformat(frame["rate_end"].replace("Z", "+00:00"))
+            assert start < end == stamp
+            assert (end - start).total_seconds() <= 10 * 60
+        if "accumulation" in frame:
+            start = datetime.fromisoformat(frame["accumulation_start"].replace("Z", "+00:00"))
+            end = datetime.fromisoformat(frame["accumulation_end"].replace("Z", "+00:00"))
+            assert start < end == stamp
+            assert (end - start).total_seconds() == 3600
         for field in ("rate", "accumulation"):
             if field in frame:
                 with gzip.open(folder / frame[field], "rb") as stream:
