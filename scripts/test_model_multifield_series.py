@@ -16,7 +16,6 @@ session.headers["User-Agent"]="MeteoFox-model-series-probe/2.0"
 DEFS={
  "aifs_single":{
   "provider":"aifs","fields":{
-   "temperature_2m":("2t",None,"°C","instant"),
    "wind_u10":("10u",None,"m/s","instant"),
    "wind_v10":("10v",None,"m/s","instant"),
    "precipitation_total":("tp",None,"mm","accum"),
@@ -26,7 +25,6 @@ DEFS={
    "cloud_total":("tcc",None,"%","instant")}},
  "gfs":{
   "provider":"gfs","fields":{
-   "temperature_2m":("TMP","2_m_above_ground","°C","instant"),
    "wind_u10":("UGRD","10_m_above_ground","m/s","instant"),
    "wind_v10":("VGRD","10_m_above_ground","m/s","instant"),
    "wind_gust":("GUST","surface","m/s","instant"),
@@ -37,7 +35,6 @@ DEFS={
    "cloud_high":("HCDC","high_cloud_layer","%","instant")}},
  "icon_global":{
   "provider":"icon","fields":{
-   "temperature_2m":("T_2M",None,"°C","instant"),
    "wind_u10":("U_10M",None,"m/s","instant"),
    "wind_v10":("V_10M",None,"m/s","instant"),
    "wind_max10":("VMAX_10M",None,"m/s","max"),
@@ -170,9 +167,9 @@ def derive_wind(model,step,valid):
  path=OUT/f"{model}_{valid:%Y%m%d%H}_wind_speed_10m_area_b.csv"
  values=[]
  with path.open("w",newline="",encoding="utf-8") as f:
-  w=csv.writer(f);w.writerow(["latitude","longitude","wind_speed_10m_ms"])
+  w=csv.writer(f);w.writerow(["latitude","longitude","wind_speed_10m_ms","u10_ms","v10_ms"])
   for key in sorted(um):
-   speed=math.hypot(um[key],vm[key]);values.append(speed);w.writerow([key[0],key[1],f"{speed:.6f}"])
+   speed=math.hypot(um[key],vm[key]);values.append(speed);w.writerow([key[0],key[1],f"{speed:.6f}",f"{um[key]:.6f}",f"{vm[key]:.6f}"])
  step["fields"]["wind_speed_10m_derived"]={"status":"success","file":str(path),"points":len(values),
   "minimum":round(min(values),4),"maximum":round(max(values),4),"mean":round(sum(values)/len(values),4),
   "units":"m/s","method":"sqrt(U10² + V10²)","temporal_type":"instant"}
@@ -180,7 +177,7 @@ def derive_wind(model,step,valid):
 
 PUBLISHED_BASE="https://dfraposo1991-lang.github.io/MeteoFox/"
 IFS_INDEXES={"rain":"forecast_B_rain_index.json","gust":"forecast_B_gust_index.json",
- "cloud_rgb":"forecast_B_cloud_rgb_index.json","temperature":"forecast_B_temperature_index.json"}
+ "cloud_rgb":"forecast_B_cloud_rgb_index.json"}
 
 def load_published_ifs():
  products={k:{} for k in IFS_INDEXES};cycle=None;errors={}
@@ -252,9 +249,6 @@ def populate_ifs(ifs_cycle,ifs_products,valid_times,manifest,frame_cache):
    add_ifs_field(step,valid,ifs_cycle,"precipitation_total",rain_b,"rain","mm",
     f"{lead-6}–{lead} h acumulados (soma de dois intervalos IFS de 3 h)",second=rain_a)
   else:step["fields"]["precipitation_total"]={"status":"unavailable","error":"Não existem os dois intervalos de precipitação IFS necessários."}
-  temp=load_ifs_frame(ifs_products,"temperature",lead,frame_cache)
-  if temp:add_ifs_field(step,valid,ifs_cycle,"temperature_2m",temp,"temperature","°C","Instantâneo")
-  else:step["fields"]["temperature_2m"]={"status":"unavailable","error":"Temperatura IFS não publicada para este prazo."}
   cloud=load_ifs_frame(ifs_products,"cloud_rgb",lead,frame_cache)
   if cloud:
    for key,field in (("cloud_low","lcc"),("cloud_medium","mcc"),("cloud_high","hcc")):
@@ -322,7 +316,7 @@ def main():
      messages=grib_messages(target);index,meta=choose_message(messages,kind,lead)
      coords=icon_coords if model=="icon_global" else None
      precip_scale=1000.0 if field_key=="precipitation_total" and str(meta.get("units","")).strip()=="m" else 1.0
-     stats=export_message(target,index,csv_path,coords,field_key=="temperature_2m",precip_scale)
+     stats=export_message(target,index,csv_path,coords,False,precip_scale)
      temporal={"step_type":meta.get("stepType"),"start_step":meta.get("startStep"),
       "end_step":meta.get("endStep"),"step_range":meta.get("stepRange")}
      if field_key=="precipitation_total":
