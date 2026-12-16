@@ -153,6 +153,26 @@ def read_csv_map(path):
  with path.open(newline="",encoding="utf-8") as f:
   return {(round(float(r["latitude"]),6),round(float(r["longitude"]),6)):float(r["value"]) for r in csv.DictReader(f)}
 
+def write_value_map(path,values):
+ with path.open("w",newline="",encoding="utf-8") as f:
+  w=csv.writer(f);w.writerow(["latitude","longitude","value"])
+  for key in sorted(values):w.writerow([key[0],key[1],f"{values[key]:.6f}"])
+ vals=list(values.values())
+ if not vals:raise RuntimeError("Sem valores para o acumulado de precipitação.")
+ return {"file":str(path),"points":len(vals),"minimum":round(min(vals),4),
+  "maximum":round(max(vals),4),"mean":round(sum(vals)/len(vals),4)}
+
+def previous_precipitation(model,cycle,lead,icon_coords):
+ target=OUT/f"{model}_{cycle:%Y%m%d%H}_f{lead:03d}_precipitation_previous.grib2"
+ csv_path=OUT/f"{model}_{cycle:%Y%m%d%H}_f{lead:03d}_precipitation_previous_area_b.csv"
+ units,kind,param=download(model,cycle,lead,"precipitation_total",target)
+ messages=grib_messages(target);index,meta=choose_message(messages,kind,lead)
+ if meta.get("stepType")!="accum" or int(meta.get("startStep",-1))!=0 or int(meta.get("endStep",-1))!=lead:
+  raise RuntimeError("Não foi possível obter o acumulado anterior 0–"+str(lead)+" h.")
+ scale=1000.0 if str(meta.get("units","")).strip()=="m" else 1.0
+ export_message(target,index,csv_path,icon_coords,False,scale)
+ return read_csv_map(csv_path)
+
 def derive_wind(model,step,valid):
  u=step["fields"].get("wind_u10");v=step["fields"].get("wind_v10")
  if not(u and v and u["status"]=="success" and v["status"]=="success"):return
@@ -186,6 +206,8 @@ def main():
    continue
   cycle=cycles[model];entry={"status":"success","cycle":cycle.strftime("%Y-%m-%dT%HZ"),"steps":{}}
   manifest["models"][model]=entry
+  previous_precip_cumulative=None
+  previous_precip_lead=None
   for valid in valid_times:
    lead=int((valid-cycle).total_seconds()/3600);key=valid.strftime("%Y-%m-%dT%HZ")
    step={"status":"success","cycle":entry["cycle"],"valid_time":key,"lead_hours":lead,"fields":{}}
@@ -205,7 +227,42 @@ def main():
      stats=export_message(target,index,csv_path,coords,field_key=="temperature_2m",precip_scale)
      temporal={"step_type":meta.get("stepType"),"start_step":meta.get("startStep"),
       "end_step":meta.get("endStep"),"step_range":meta.get("stepRange")}
-     if kind=="accum":
+     if field_key=="precipitation_total":
+      current_cumulative=read_csv_map(csv_path)
+      start_step=int(meta.get("startStep",-1));end_step=int(meta.get("endStep",-1))
+      if meta.get("stepType")!="accum" or end_step!=lead:
+       raise RuntimeError("Acumulação de precipitação sem intervalo temporal compatível.")
+      if start_step==0:
+       if lead==6:
+        interval_values=current_cumulative
+       else:
+        previous_lead=lead-6
+        if previous_precip_cumulative is not None and previous_precip_lead==previous_lead:
+         previous_values=previous_precip_cumulative
+        else:
+         previous_values=previous_precipitation(model,cycle,previous_lead,coords)
+        if set(current_cumulative)!=set(previous_values):
+         raise RuntimeError("Grelhas diferentes ao calcular o acumulado de precipitação em 6 h.")
+        interval_values={}
+        for point,current_value in current_cumulative.items():
+         difference=current_value-previous_values[point]
+         if difference < -0.1:
+          raise RuntimeError("O acumulado de precipitação diminuiu entre passos; não é seguro calcular o intervalo.")
+         interval_values[point]=max(0.0,difference)
+       interval_path=csv_path.with_name(csv_path.stem+"_interval_6h.csv")
+       stats=write_value_map(interval_path,interval_values)
+       temporal["start_step"]=lead-6
+       temporal["end_step"]=lead
+       temporal["label"]=f"{lead-6}–{lead} h acumulados"
+       temporal["method"]="Diferença entre acumulados sucessivos" if lead>6 else "Acumulado GRIB 0–6 h"
+      elif start_step==lead-6:
+       temporal["label"]=f"{lead-6}–{lead} h acumulados"
+       temporal["method"]="Intervalo GRIB direto"
+      else:
+       raise RuntimeError(f"Intervalo GRIB {start_step}–{end_step} h não permite comparar precipitação em 6 h.")
+      previous_precip_cumulative=current_cumulative
+      previous_precip_lead=lead
+     elif kind=="accum":
       temporal["label"]=f'{meta.get("startStep","?")}–{meta.get("endStep","?")} h acumulados'
      elif kind=="max":
       temporal["label"]=f'{meta.get("startStep","?")}–{meta.get("endStep","?")} h · máximo'
