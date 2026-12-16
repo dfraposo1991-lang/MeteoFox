@@ -19,7 +19,7 @@ async function load(){
  catch(e){$("cards").innerHTML=`<div class="empty">${e.message}</div>`;$("cycleInfo").textContent="Dados não carregados"}
 }
 function fieldFile(model,product){
- const aliases={wind_gust:model==="gfs"?"wind_gust":model==="icon_global"?"wind_max10":null};
+ const aliases={wind_gust:model==="ifs"?"wind_gust":model==="gfs"?"wind_gust":model==="icon_global"?"wind_max10":null};
  const key=product==="wind_gust"?(aliases.wind_gust||null):product;
  if(!key)return {status:"unavailable",reason:"Este modelo não disponibiliza este produto."};
  const step=series?.models?.[model]?.steps?.[state.validTime];
@@ -51,7 +51,7 @@ function draw(canvas,rows,product,range){
  const cell=Math.max(3,Math.min(10,Math.sqrt(w*h/rows.length)*.62));for(const r of rows){const v=valueOf(r,product);if(!Number.isFinite(v))continue;ctx.fillStyle=palette(v,min,max);const xx=x(Number(r.longitude)),yy=y(Number(r.latitude));ctx.fillRect(xx-cell/2,yy-cell/2,cell,cell)}
  ctx.fillStyle="#36566b";ctx.font=`${10*devicePixelRatio}px Inter`;ctx.fillText("42.2°N",6*devicePixelRatio,13*devicePixelRatio);ctx.fillText("36.9°N",6*devicePixelRatio,h-6*devicePixelRatio);ctx.fillText("10°W",6*devicePixelRatio,h-18*devicePixelRatio);ctx.fillText("6°W",w-34*devicePixelRatio,h-18*devicePixelRatio);
 }
-function productLabel(p,model){if(p==="wind_gust"&&model==="icon_global")return "Vento máximo 10 m";return PRODUCTS.find(x=>x[0]===p)?.[1]||p}
+function productLabel(p,model){if(p==="wind_gust"&&model==="ifs")return "Rajada máxima 10 m";if(p==="wind_gust"&&model==="gfs")return "Rajada instantânea";if(p==="wind_gust"&&model==="icon_global")return "Vento máximo 10 m";return PRODUCTS.find(x=>x[0]===p)?.[1]||p}
 function card(model,product,source,index){
  const label=MODELS.find(x=>x[0]===model)?.[1]||model;const id="map-"+index;
  if(source.status!=="success")return `<article class="wx-card"><div class="wx-head"><span class="wx-title">${label} · ${productLabel(product,model)}</span><span class="wx-meta">INDISPONÍVEL</span></div><div class="availability warn">${source.reason||"Dados não disponíveis para esta combinação."}</div></article>`;
