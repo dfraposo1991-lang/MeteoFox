@@ -345,6 +345,82 @@ for key, fn in (("aifs_single", attempt_aifs), ("gfs", attempt_gfs), ("icon_glob
     else:
         m = report["models"][key]
         print(f"\n[{key}] OK — {m['cycle']} — {m['bytes']} bytes — {m['grib_messages']} mensagem(ns)", flush=True)
+
+def compare_area_b_exports(report):
+    """Compare same-cycle Area B CSVs; ICON uses nearest native cell to AIFS nodes."""
+    if not all(report["models"].get(k, {}).get("status") == "success"
+               for k in ("aifs_single", "gfs", "icon_global")):
+        return {"status": "not_run", "reason": "Nem todos os modelos passaram."}
+
+    def read_rows(key):
+        path = pathlib.Path(report["models"][key]["area_b_extract"]["file"])
+        with path.open(newline="", encoding="utf-8") as f:
+            return [
+                {
+                    "lat": float(row["latitude"]),
+                    "lon": float(row["longitude"]),
+                    "temp": float(row["temperature_2m_C"]),
+                }
+                for row in csv.DictReader(f)
+            ]
+
+    aifs = read_rows("aifs_single")
+    gfs = read_rows("gfs")
+    icon = read_rows("icon_global")
+    coord_key = lambda p: (round(p["lat"], 6), round(p["lon"], 6))
+    aifs_by_coord = {coord_key(p): p["temp"] for p in aifs}
+    gfs_by_coord = {coord_key(p): p["temp"] for p in gfs}
+    if set(aifs_by_coord) != set(gfs_by_coord):
+        raise RuntimeError("AIFS e GFS não têm os mesmos pontos na grelha da Área B.")
+
+    def metrics(differences):
+        return {
+            "bias_C": round(sum(differences) / len(differences), 3),
+            "mae_C": round(sum(abs(x) for x in differences) / len(differences), 3),
+            "rmse_C": round(math.sqrt(sum(x*x for x in differences) / len(differences)), 3),
+            "max_abs_difference_C": round(max(abs(x) for x in differences), 3),
+            "points_compared": len(differences),
+        }
+
+    gfs_minus_aifs = [
+        gfs_by_coord[k] - aifs_by_coord[k] for k in aifs_by_coord
+    ]
+
+    # Spherical haversine distance avoids longitude wrap-around issues.
+    earth_radius_km = 6371.0
+    icon_minus_aifs = []
+    nearest_distances = []
+    for point in aifs:
+        best_distance = None
+        best_icon = None
+        p_lat = math.radians(point["lat"])
+        for candidate in icon:
+            c_lat = math.radians(candidate["lat"])
+            d_lat = c_lat - p_lat
+            d_lon = math.radians(candidate["lon"] - point["lon"])
+            h = (math.sin(d_lat / 2) ** 2
+                 + math.cos(p_lat) * math.cos(c_lat) * math.sin(d_lon / 2) ** 2)
+            distance = 2 * earth_radius_km * math.asin(math.sqrt(min(1.0, h)))
+            if best_distance is None or distance < best_distance:
+                best_distance, best_icon = distance, candidate
+        nearest_distances.append(best_distance)
+        icon_minus_aifs.append(best_icon["temp"] - point["temp"])
+
+    return {
+        "status": "success",
+        "valid_cycle": report["models"]["aifs_single"]["cycle"],
+        "forecast_step_hours": 6,
+        "gfs_minus_aifs_same_grid": metrics(gfs_minus_aifs),
+        "icon_minus_aifs_nearest_cell": {
+            **metrics(icon_minus_aifs),
+            "nearest_cell_distance_km_mean": round(sum(nearest_distances) / len(nearest_distances), 2),
+            "nearest_cell_distance_km_max": round(max(nearest_distances), 2),
+            "method": "Nearest ICON native cell to each AIFS 0.25° point; diagnostic only.",
+        },
+        "caution": "Diferenças entre modelos, não validação contra observações.",
+    }
+
+report["area_b_comparison"] = compare_area_b_exports(report)
 (OUT / "report.json").write_text(json.dumps(report, indent=2, ensure_ascii=False), encoding="utf-8")
 successes = sum(v.get("status") == "success" for v in report["models"].values())
 print(f"\nRESULTADO: {successes}/3 modelos com download e descodificação GRIB2.")
