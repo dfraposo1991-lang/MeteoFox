@@ -20,15 +20,14 @@ async function load(){
 }
 function fieldFile(model,product){
  const aliases={wind_gust:model==="gfs"?"wind_gust":model==="icon_global"?"wind_max10":null};
- const key=aliases[product]||product;
+ const key=product==="wind_gust"?(aliases.wind_gust||null):product;
  if(!key)return {status:"unavailable",reason:"Este modelo não disponibiliza este produto."};
- const step=series?.models?.[model]?.steps?.[state.validTime];
- const f=step?.fields?.[key];
- if(!f)return {status:"unavailable",reason:"Este produto ainda não foi descarregado para esta hora válida."};
- if(f.status!=="success")return {status:f.status||"unavailable",reason:f.error||"Campo indisponível neste passo."};
- const meta=f.grib_metadata||{},temporal=f.temporal||{};
- return {status:"success",file:f.file,meta:{cycle:step.cycle,lead_hours:step.lead_hours,
-  stepType:meta.stepType,startStep:meta.startStep,endStep:meta.endStep,temporalLabel:temporal.label},
+ const step=productSeries?.models?.[model]?.valid_times?.[state.validTime];
+ const f=step?.products?.[key];
+ if(!f)return {status:"unavailable",reason:"Este produto ainda não foi validado para esta hora válida neste modelo."};
+ if(f.status!=="success")return {status:"unavailable",reason:f.reason||"Dados não disponíveis."};
+ return {status:"success",file:f.file,meta:{cycle:productSeries.models[model].cycle,lead_hours:step.lead_hours,
+  stepType:f.step_type,startStep:f.start_step,endStep:f.end_step,interval_label:f.interval_label},
   stats:f,units:f.units};
 }
 function tempFile(model){
