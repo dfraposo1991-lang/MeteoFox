@@ -31,6 +31,7 @@ jobs:
 
       - name: Instalar ecCodes e cliente ECMWF
         run: |
+          sudo find /etc/apt/sources.list.d -maxdepth 1 -type f \\( -name '*microsoft*.list' -o -name '*microsoft*.sources' \\) -print -delete
           sudo apt-get update
           sudo apt-get install -y libeccodes-tools libeccodes0
           python -m pip install --upgrade pip
