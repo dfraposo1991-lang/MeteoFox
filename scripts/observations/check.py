@@ -11,6 +11,8 @@ def main(folder, require_both):
     data = json.loads((folder / "observations.json").read_text())
     assert data["version"] == 1
     radar, li = data["radar"], data["lightning"]
+    (south, west), (north, east) = radar["grid"]["bounds"]
+    assert south <= 32 and west <= -30 and north >= 70 and east >= 50, "Grelha OPERA não cobre o domínio pan-europeu."
     assert radar["frames"] or li["frames"], "Sem observações recentes."
     if require_both:
         assert radar["frames"], "Sem fotogramas numéricos OPERA."
