@@ -108,7 +108,7 @@ def radar_grid(path, product, stamp):
     reproject(values, result, src_transform=src_transform, src_crs=src_crs.to_wkt(),
               dst_transform=GRID_TRANSFORM, dst_crs=MERCATOR.to_wkt(),
               src_nodata=int(NODATA), dst_nodata=int(NODATA), resampling=Resampling.nearest)
-    return result
+    return result, start, end
 
 
 def write_radar(out, stamp, product, key):
@@ -118,14 +118,18 @@ def write_radar(out, stamp, product, key):
     with TemporaryDirectory() as work:
         source = Path(work) / "radar.h5"
         download_radar(key, source)
-        samples = radar_grid(source, product, stamp)
+        samples, period_start, period_end = radar_grid(source, product, stamp)
     if product == "RATE":
         rgba = np.zeros((HEIGHT, WIDTH, 4), dtype=np.uint8)
         for threshold, colour in RATE_PALETTE:
             rgba[(samples >= threshold) & (samples != NODATA)] = (*colour, 255)
         Image.fromarray(rgba).save(out / image, optimize=True)
     (out / binary).write_bytes(gzip.compress(samples.tobytes(), compresslevel=5, mtime=0))
-    return {"image": image, "rate": binary} if product == "RATE" else {"accumulation": binary}
+    if product == "RATE":
+        return {"image": image, "rate": binary,
+                "rate_start": iso(period_start), "rate_end": iso(period_end)}
+    return {"accumulation": binary,
+            "accumulation_start": iso(period_start), "accumulation_end": iso(period_end)}
 
 
 def radar(out, previous, now, since):
@@ -142,7 +146,8 @@ def radar(out, previous, now, since):
                 continue
             frame = frames.setdefault(stamp, {"time": iso(stamp)})
             for product, key in products.items():
-                fields = ("rate", "image") if product == "RATE" else ("accumulation",)
+                fields = (("rate", "image", "rate_start", "rate_end") if product == "RATE"
+                          else ("accumulation", "accumulation_start", "accumulation_end"))
                 if not all(name in frame and (out / frame[name]).is_file() for name in fields):
                     for name in fields:
                         frame.pop(name, None)
