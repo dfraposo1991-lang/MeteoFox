@@ -284,7 +284,7 @@ class MeteoFoxSatellite{
   const radar=Number.isFinite(time)&&this.radarRenderedFrame?.time*1000===time
    ?this.radarRenderedFrame:null;
   return {
-   time,radar:this.radarOn,lightning:this.liOn,
+   time,radar:this.radarOn,lightning:this.liOn,operaMatched:!!radar?.opera,
    rain:this.radarOn&&radar?.opera?this.observations.rain(radar.opera,point):{},
    flashes:this.liOn&&Number.isFinite(time)?this.observations.flashes(time,point):null,
   };
