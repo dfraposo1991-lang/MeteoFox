@@ -387,7 +387,7 @@ body.mf-map-menus-hidden :is(.map-header,#toggleMapControls,#mapControlsPanel,#f
 
 </aside>
 </main><script src="./meteofox_fir.js?v=1"></script><script src="./meteofox_aviation_codes.js"></script><script src="./meteofox_aviation_snapshot.js?v=20261208"></script>
-<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script><script src="./meteofox_popup_layout.js?v=20261209-language"></script><script src="./meteofox_fog_mask.js"></script><script src="./meteofox_satelite.js?v=20261209-language"></script><script src="./meteofox_ru_aviation.js"></script><script src="./meteofox_warning_aviation.js?v=20261208"></script><script>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script><script src="./meteofox_popup_layout.js?v=20261209-language"></script><script src="./meteofox_fog_mask.js"></script><script src="./meteofox_satelite.js?v=20261216-opera"></script><script src="./meteofox_ru_aviation.js"></script><script src="./meteofox_warning_aviation.js?v=20261208"></script><script>
 const $=id=>document.getElementById(id);
 let airportRenderer=null;
 const VALENCIA_DATA_URL='https://raw.githubusercontent.com/dfraposo1991-lang/MeteoFox/main/data/aviation_valencia.json';
@@ -1546,17 +1546,18 @@ function pointForecastContent(english){
  return content;
 }
 function pointObservationContent(observation,english){
- const {radar,lightning,rain,flashes,operaMatched}=observation;
+ const {radar,lightning,rain,flashes,operaTime,radarTime}=observation;
  const rows=[];
  const format=(value,unit)=>Number.isFinite(value)?formatPointValue({value,unit}):'—';
  const formatRain=(value,unit)=>value>0&&value<.1?'<'+format(.1,unit):format(value,unit);
+ const utcTime=stamp=>Number.isFinite(stamp)?new Date(stamp).toISOString().slice(11,16)+' UTC':'—';
  if(radar){
-  const source=operaMatched?(english?'OPERA · matching UTC frame':'OPERA · período UTC correspondente'):(english?'OPERA · no matching UTC frame':'OPERA · sem correspondência temporal');
-  rows.push([english?'Radar rain rate':'Chuva no radar',formatRain(rain.rate,'mm/h'),'',source+' · '+(english?'instantaneous rate':'intensidade instantânea')]);
-  rows.push([english?'Last-hour rainfall':'Chuva na última hora',formatRain(rain.accumulation,'mm'),'',source+' · '+(english?'1-hour accumulation':'acumulado de 1 hora')]);
+  rows.push(['OPERA',utcTime(operaTime)]);
+  rows.push(['RainViewer',utcTime(radarTime)]);
+  rows.push([english?'Radar rain rate':'Chuva no radar',formatRain(rain.rate,'mm/h'),'',english?'OPERA · instantaneous rate':'OPERA · intensidade instantânea']);
+  rows.push([english?'Last-hour rainfall':'Chuva na última hora',formatRain(rain.accumulation,'mm'),'',english?'OPERA · 1-hour accumulation':'OPERA · acumulado de 1 hora']);
  }
  if(lightning){
-  const utcTime=stamp=>new Date(stamp).toISOString().slice(11,16)+' UTC';
   const window=flashes?utcTime(flashes.start)+' – '+utcTime(flashes.end):'';
   const closest=flashes?.nearest;
   rows.push([english?'Flashes ≤ 20 km':'Flashes até 20 km',format(flashes?.count,''),'',
@@ -2630,7 +2631,10 @@ function syncUnified(){
   pointObservationActive()?sat.timeline[sat.index]:sat?.satRenderedTime;
  stampLabel.textContent=mfCompactUTC(t,true);
  const runs=isFc&&grid?[...new Set([...selectedProducts.values()].map(d=>Date.parse(d.run_utc)))].filter(Number.isFinite):[];
- el('mfUnifiedRun').textContent=runs.length===1?'RUN '+mfCompactUTC(runs[0]):runs.length>1?'RUNS '+runs.map(mfCompactUTC).join(' / '):'';
+ const observationTimes=!isFc&&sat?.radarOn
+  ?'OPERA '+mfCompactUTC(sat.operaAt(t)?.rateEnd)+' · RainViewer '+mfCompactUTC(sat.radarRenderedTime??NaN)
+  :'';
+ el('mfUnifiedRun').textContent=runs.length===1?'RUN '+mfCompactUTC(runs[0]):runs.length>1?'RUNS '+runs.map(mfCompactUTC).join(' / '):observationTimes;
  if(sat?.slider)for(const e of [sat.slider,sat.back,sat.forward])e.style.display='none';
  syncUnifiedPlayback();
 }
