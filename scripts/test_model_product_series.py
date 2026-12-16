@@ -74,7 +74,7 @@ def grib_messages(path):
  if not out:raise RuntimeError("GRIB sem mensagens.")
  return out
 
-def export_message(path,index,csv_path,icon_coords=None):
+def export_message(path,index,csv_path,icon_coords=None,scale=1.0):
  with path.open("rb") as f:
   gid=None
   for i in range(index+1):
@@ -90,7 +90,7 @@ def export_message(path,index,csv_path,icon_coords=None):
  with csv_path.open("w",newline="",encoding="utf-8") as f:
   w=csv.writer(f);w.writerow(["latitude","longitude","value"])
   for lat,lon,val in zip(lats,lons,vals):
-   lat=float(lat);lon=((float(lon)+180)%360)-180;val=float(val)
+   lat=float(lat);lon=((float(lon)+180)%360)-180;val=float(val)*scale
    if AREA["south"]<=lat<=AREA["north"] and AREA["west"]<=lon<=AREA["east"] and math.isfinite(val):
     w.writerow([f"{lat:.6f}",f"{lon:.6f}",f"{val:.6f}"]);selected.append(val)
  if not selected:raise RuntimeError("Sem pontos válidos na Área B.")
@@ -181,7 +181,7 @@ def main():
      units,kind,param=download(model,cycle,lead,field_key,target)
      messages=grib_messages(target);index,meta=choose_message(messages,kind,lead)
      coords=icon_coords if model=="icon_global" else None
-     stats=export_message(target,index,csv_path,coords)
+     scale=1000.0 if field_key=="precipitation_total" and str(meta.get("units","")).strip()=="m" else 1.0\n     stats=export_message(target,index,csv_path,coords,scale)
      temporal={"step_type":meta.get("stepType"),"start_step":meta.get("startStep"),
       "end_step":meta.get("endStep"),"step_range":meta.get("stepRange")}
      if kind=="accum":
@@ -206,10 +206,10 @@ def main():
  summary={}
  for model,data in manifest["models"].items():
   summary[model]={}
-  for valid,step in data["steps"].items():
+  for valid,step in data["valid_times"].items():
    summary[model][valid]={k:v["status"] for k,v in step["products"].items()}
  print(json.dumps({"valid_times":manifest["valid_times"],"summary":summary},indent=2,ensure_ascii=False))
  # The base test remains the hard gate; partial provider field availability is reported, not hidden.
- return 0 if any(step["core_products_success"]>0 for m in manifest["models"].values() for step in m["steps"].values()) else 1
+ return 0 if any(step["core_products_success"]>0 for m in manifest["models"].values() for step in m["valid_times"].values()) else 1
 
 if __name__=="__main__":sys.exit(main())
