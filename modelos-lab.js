@@ -42,10 +42,10 @@ function fmt(v){return Number.isFinite(Number(v))?Number(v).toFixed(1):"—"}
 async function csvRows(path){const res=await fetch("./"+path.replace(/^\.\//,""));if(!res.ok)throw Error("CSV não encontrado: "+path);const lines=(await res.text()).trim().split(/\r?\n/);const heads=lines.shift().split(",");return lines.map(l=>{const a=l.split(",");return Object.fromEntries(heads.map((h,i)=>[h,a[i]]))})}
 function valueOf(row,product){if(product==="temperature_2m")return Number(row.temperature_c??row.value);if(product==="wind_speed_10m_derived")return Number(row.wind_speed_10m_ms??row.value);return Number(row.value)}
 function palette(v,min,max){const t=Math.max(0,Math.min(1,(v-min)/(max-min||1)));const stops=[[35,95,170],[52,160,190],[90,180,120],[238,205,75],[224,105,55],[170,48,70]];const p=t*(stops.length-1),i=Math.min(stops.length-2,Math.floor(p)),q=p-i;const c=stops[i].map((x,j)=>Math.round(x+(stops[i+1][j]-x)*q));return `rgb(${c.join(",")})`}
-function draw(canvas,rows,product){
+function draw(canvas,rows,product,range){
  const ctx=canvas.getContext("2d"),w=canvas.width=canvas.clientWidth*devicePixelRatio,h=canvas.height=canvas.clientHeight*devicePixelRatio;ctx.clearRect(0,0,w,h);
  const latKey="latitude",lonKey="longitude";const vals=rows.map(r=>valueOf(r,product)).filter(Number.isFinite);if(!vals.length)return;
- const min=Math.min(...vals),max=Math.max(...vals);ctx.fillStyle="#eef4f6";ctx.fillRect(0,0,w,h);
+ const min=range?.min??Math.min(...vals),max=range?.max??Math.max(...vals);ctx.fillStyle="#eef4f6";ctx.fillRect(0,0,w,h);
  const x=lon=>((lon+10)/4)*w,y=lat=>((42.2-lat)/5.3)*h;
  ctx.strokeStyle="#c7d7e0";ctx.lineWidth=1*devicePixelRatio;for(let i=0;i<=4;i++){let xx=w*i/4;ctx.beginPath();ctx.moveTo(xx,0);ctx.lineTo(xx,h);ctx.stroke()}for(let i=0;i<=5;i++){let yy=h*i/5;ctx.beginPath();ctx.moveTo(0,yy);ctx.lineTo(w,yy);ctx.stroke()}
  const cell=Math.max(3,Math.min(10,Math.sqrt(w*h/rows.length)*.62));for(const r of rows){const v=valueOf(r,product);if(!Number.isFinite(v))continue;ctx.fillStyle=palette(v,min,max);const xx=x(Number(r.longitude)),yy=y(Number(r.latitude));ctx.fillRect(xx-cell/2,yy-cell/2,cell,cell)}
@@ -67,7 +67,33 @@ async function render(){
  $("resultSummary").textContent=items.length+" cartas · hora válida "+(state.validTime||"—")+" UTC";
  if(!items.length){$("cards").innerHTML='<div class="empty">Seleciona pelo menos um modelo e um produto.</div>';return}
  $("cards").innerHTML=items.map((it,i)=>card(it.model,it.product,it.src,i)).join("");
- await Promise.all(items.map(async(it,i)=>{if(it.src.status!=="success")return;try{const rows=await csvRows(it.src.file);const canvas=document.getElementById("map-"+i);if(canvas)draw(canvas,rows,it.product)}catch(e){const c=document.getElementById("map-"+i);if(c)c.outerHTML='<div class="availability error">'+e.message+'</div>'}}));
+ const loaded=await Promise.all(items.map(async(it,i)=>{
+  if(it.src.status!=="success")return {index:i,item:it,rows:null};
+  try{return {index:i,item:it,rows:await csvRows(it.src.file)}}
+  catch(e){return {index:i,item:it,rows:null,error:e.message}}
+ }));
+ const ranges={};
+ for(const entry of loaded){
+  if(!entry.rows)continue;
+  const vals=entry.rows.map(r=>valueOf(r,entry.item.product)).filter(Number.isFinite);
+  if(!vals.length)continue;
+  const p=entry.item.product;
+  if(!ranges[p])ranges[p]={min:Math.min(...vals),max:Math.max(...vals)};
+  else{ranges[p].min=Math.min(ranges[p].min,...vals);ranges[p].max=Math.max(ranges[p].max,...vals)}
+ }
+ for(const entry of loaded){
+  const canvas=document.getElementById("map-"+entry.index);
+  if(entry.error){if(canvas)canvas.outerHTML='<div class="availability error">'+entry.error+'</div>';continue}
+  if(!entry.rows||!canvas)continue;
+  const range=ranges[entry.item.product];
+  draw(canvas,entry.rows,entry.item.product,range);
+  if(range){
+   const note=document.createElement("div");note.className="scale-note";
+   const unit=entry.item.src.units||(entry.item.product==="temperature_2m"?"°C":entry.item.product==="precipitation_total"?"mm":entry.item.product.includes("cloud")?"%":"m/s");
+   note.textContent="Escala comum dos modelos selecionados: "+fmt(range.min)+"–"+fmt(range.max)+" "+unit;
+   canvas.insertAdjacentElement("afterend",note);
+  }
+ }
 }
 load();
 })();
