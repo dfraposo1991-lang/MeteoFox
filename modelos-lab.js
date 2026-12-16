@@ -15,7 +15,7 @@ function makeChoices(){
 function toggleAll(kind){const isModel=kind==="model",set=isModel?state.models:state.products,all=isModel?MODELS:PRODUCTS; if(set.size===all.length)set.clear();else all.forEach(x=>set.add(x[0]));document.querySelectorAll(isModel?"[data-model]":"[data-product]").forEach(x=>x.checked=set.has(x.dataset[isModel?"model":"product"]));count()}
 function count(){$("selectionCount").textContent=state.models.size+" modelos · "+state.products.size+" produtos · "+(state.models.size*state.products.size)+" cartas possíveis"}
 async function load(){
- try{const [r,s]=await Promise.all([fetch("./model_probe/report.json"),fetch("./model_probe/series/manifest.json")]);if(!r.ok||!s.ok)throw Error("Relatórios não encontrados. Abre esta página a partir do artefacto completo da execução.");report=await r.json();series=await s.json();makeChoices();const times=series.valid_times||[];$("validTime").innerHTML=times.map(t=>`<option value="${t}">${t.replace("T"," · ").replace("Z","Z")}</option>`).join("");$("validTime").disabled=!times.length;state.validTime=times[0]||null;$("validTime").value=state.validTime||"";$("cycleInfo").textContent="Ciclos: "+MODELS.map(([k,n])=>n+" "+(report.models?.[k]?.cycle||"—").replace("T"," ")).join(" · ");$("validTime").onchange=e=>{state.validTime=e.target.value;render()};count();render()}
+ try{const [r,s]=await Promise.all([fetch("./model_probe/report.json"),fetch("./model_probe/series/manifest.json")]);if(!r.ok||!s.ok)throw Error("Relatórios não encontrados. Abre esta página a partir do artefacto completo da execução.");report=await r.json();series=await s.json();makeChoices();const times=series.display_valid_times||series.valid_times||[];$("validTime").innerHTML=times.map(t=>`<option value="${t}">${t.replace("T"," · ").replace("Z","Z")}</option>`).join("");$("validTime").disabled=!times.length;state.validTime=times[0]||null;$("validTime").value=state.validTime||"";$("cycleInfo").textContent="Ciclos: "+MODELS.map(([k,n])=>n+" "+(report.models?.[k]?.cycle||"—").replace("T"," ")).join(" · ");$("validTime").onchange=e=>{state.validTime=e.target.value;render()};count();render()}
  catch(e){$("cards").innerHTML=`<div class="empty">${e.message}</div>`;$("cycleInfo").textContent="Dados não carregados"}
 }
 function getField(model,product){
@@ -38,8 +38,10 @@ function fieldFile(model,product){
 }
 function tempFile(model){
  const f=series?.models?.[model]?.steps?.[state.validTime];
- if(!f)return {status:"unavailable",reason:"Este modelo não tem passo correspondente à hora válida selecionada."};
- return f.status==="success"?{status:"success",file:f.file,meta:{cycle:f.cycle,lead_hours:f.lead_hours},stats:f}:{status:f.status,reason:f.error||f.reason||"Dados indisponíveis."};
+ if(f)return f.status==="success"?{status:"success",file:f.file,meta:{cycle:f.cycle,lead_hours:f.lead_hours},stats:f}:{status:f.status,reason:f.error||f.reason||"Dados indisponíveis."};
+ const base=report?.models?.[model];
+ if(base?.status==="success"&&base.area_b_extract?.file){const d=new Date(base.cycle.replace(/T(\\d{2})Z$/,"T$1:00:00Z"));d.setUTCHours(d.getUTCHours()+6);if(d.toISOString().slice(0,13)+"Z"===state.validTime)return {status:"success",file:base.area_b_extract.file,meta:{cycle:base.cycle,lead_hours:6},stats:base.area_b_extract};}
+ return {status:"unavailable",reason:"Este modelo não tem passo correspondente à hora válida selecionada."};
 }
 function fmt(v){return Number.isFinite(Number(v))?Number(v).toFixed(1):"—"}
 async function csvRows(path){const res=await fetch("./"+path.replace(/^\.\//,""));if(!res.ok)throw Error("CSV não encontrado: "+path);const lines=(await res.text()).trim().split(/\r?\n/);const heads=lines.shift().split(",");return lines.map(l=>{const a=l.split(",");return Object.fromEntries(heads.map((h,i)=>[h,a[i]]))})}
