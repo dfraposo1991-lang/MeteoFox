@@ -377,7 +377,7 @@ report = {
     "purpose": "Acesso de leitura e descodificação; não publica nem altera dados MeteoFox.",
     "models": {}
 }
-for key, fn in (("ifs", attempt_ifs), ("aifs_single", attempt_aifs), ("gfs", attempt_gfs), ("icon_global", attempt_icon)):
+for key, fn in (("aifs_single", attempt_aifs), ("gfs", attempt_gfs), ("ifs", attempt_ifs), ("icon_global", attempt_icon)):
     try:
         report["models"][key] = {"status": "success", **fn()}
     except Exception as e:
@@ -453,6 +453,18 @@ def export_generic_area_b(path, output_path, latitudes=None, longitudes=None, me
 def download_additional_fields(report, run):
     """Download wind, gust/max-wind, precipitation and cloud fields per provider."""
     definitions = {
+        "ifs": {
+            "provider": "ifs",
+            "fields": {
+                "wind_u10": ("10u", None, "10 m U wind component"),
+                "wind_v10": ("10v", None, "10 m V wind component"),
+                "precipitation_total": ("tp", None, "Total precipitation"),
+                "cloud_low": ("lcc", None, "Low cloud cover"),
+                "cloud_medium": ("mcc", None, "Medium cloud cover"),
+                "cloud_high": ("hcc", None, "High cloud cover"),
+                "cloud_total": ("tcc", None, "Total cloud cover"),
+            },
+        },
         "aifs_single": {
             "provider": "aifs",
             "fields": {
@@ -538,6 +550,13 @@ def download_additional_fields(report, run):
                         date=model_run.strftime("%Y%m%d"), time=model_run.hour,
                         stream="oper", type="fc", param=parameter, step=6,
                         target=str(target)
+                    )
+                elif definition["provider"] == "ifs":
+                    client = Client(source="ecmwf", model="ifs", resol="0p1")
+                    client.retrieve(
+                        date=model_run.strftime("%Y%m%d"), time=model_run.hour,
+                        stream="oper", type="fc", levtype="sfc",
+                        param=parameter, step=6, target=str(target)
                     )
                 elif definition["provider"] == "gfs":
                     fname = f"gfs.t{model_run:%H}z.pgrb2.0p25.f006"
