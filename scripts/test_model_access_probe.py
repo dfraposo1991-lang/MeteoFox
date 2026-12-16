@@ -347,12 +347,18 @@ for key, fn in (("aifs_single", attempt_aifs), ("gfs", attempt_gfs), ("icon_glob
         print(f"\n[{key}] OK — {m['cycle']} — {m['bytes']} bytes — {m['grib_messages']} mensagem(ns)", flush=True)
 
 
-def export_generic_area_b(path, output_path, latitudes=None, longitudes=None):
-    """Export a decoded single-field GRIB2 to a coordinate/value CSV for Area B."""
+def export_generic_area_b(path, output_path, latitudes=None, longitudes=None, message_index=0):
+    """Export one selected GRIB message to a coordinate/value CSV for Area B."""
     with path.open("rb") as f:
-        gid = codes_grib_new_from_file(f)
-        if gid is None:
-            raise RuntimeError(f"Sem mensagem GRIB2 em {path.name}")
+        gid = None
+        for _ in range(message_index + 1):
+            if gid is not None:
+                codes_release(gid)
+            gid = codes_grib_new_from_file(f)
+            if gid is None:
+                raise RuntimeError(
+                    f"Mensagem GRIB2 {message_index + 1} inexistente em {path.name}"
+                )
         try:
             values = codes_get_array(gid, "values")
             if latitudes is None:
@@ -368,7 +374,8 @@ def export_generic_area_b(path, output_path, latitudes=None, longitudes=None):
                 except Exception:
                     pass
         finally:
-            codes_release(gid)
+            if gid is not None:
+                codes_release(gid)
     if not (len(values) == len(latitudes) == len(longitudes)):
         raise RuntimeError(
             f"Dimensões incompatíveis em {path.name}: "
@@ -524,22 +531,45 @@ def download_additional_fields(report, run):
                     target.write_bytes(response.content)
 
                 field_report = inspect_grib(target, model_key, run)
-                if field_report["grib_messages"] != 1:
-                    raise RuntimeError(f"Esperada uma mensagem GRIB2; recebidas {field_report['grib_messages']}")
                 if definition["provider"] == "icon":
                     if icon_coords is None:
                         raise RuntimeError("Coordenadas ICON CLAT/CLON indisponíveis.")
-                    extracted = export_generic_area_b(
-                        target, csv_path, latitudes=icon_coords[0], longitudes=icon_coords[1]
-                    )
+                    coordinates = {"latitudes": icon_coords[0], "longitudes": icon_coords[1]}
                 else:
-                    extracted = export_generic_area_b(target, csv_path)
+                    coordinates = {}
+
+                # NOAA NOMADS may return more than one GRIB message for a
+                # requested parameter/level (notably APCP and cloud layers).
+                # Preserve and decode every message instead of rejecting the
+                # whole field or silently selecting the first one.
+                message_extracts = []
+                for message_index, message_metadata in enumerate(field_report["fields"]):
+                    message_csv = (
+                        csv_path if field_report["grib_messages"] == 1
+                        else csv_path.with_name(
+                            f"{csv_path.stem}_msg{message_index + 1:02d}{csv_path.suffix}"
+                        )
+                    )
+                    extracted = export_generic_area_b(
+                        target, message_csv, message_index=message_index, **coordinates
+                    )
+                    message_extracts.append({
+                        "message_index": message_index + 1,
+                        "grib_metadata": message_metadata,
+                        "area_b_extract": extracted,
+                    })
+
                 model_result["fields"][field_key] = {
                     "status": "success",
                     "parameter": parameter,
                     "description": description,
                     "grib": field_report,
-                    "area_b_extract": extracted,
+                    "message_count": field_report["grib_messages"],
+                    "messages": message_extracts,
+                    "area_b_extract": (
+                        message_extracts[0]["area_b_extract"]
+                        if len(message_extracts) == 1 else None
+                    ),
                     "download_seconds": round(time.time() - started, 2),
                 }
             except Exception as e:
