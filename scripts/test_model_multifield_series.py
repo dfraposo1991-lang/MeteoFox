@@ -186,15 +186,25 @@ def load_published_ifs():
  products={k:{} for k in IFS_INDEXES};cycle=None;errors={}
  for product,index_name in IFS_INDEXES.items():
   try:
-   response=session.get(PUBLISHED_BASE+index_name,timeout=(15,60));response.raise_for_status()
+   response=session.get(PUBLISHED_BASE+index_name,timeout=(10,25));response.raise_for_status()
    index=response.json();run=dt.datetime.fromisoformat(index["run_utc"].replace("Z","+00:00"))
    if cycle is not None and run!=cycle:raise RuntimeError("Os índices IFS publicados pertencem a ciclos diferentes.")
    cycle=run
-   for item in index.get("frames",[]):
-    frame_response=session.get(PUBLISHED_BASE+item["file"],timeout=(15,60));frame_response.raise_for_status()
-    frame=frame_response.json()["frame"];products[product][int(frame["step"])]=frame
+   products[product]={int(item["step"]):item["file"] for item in index.get("frames",[])}
   except Exception as exc:errors[product]=f"{type(exc).__name__}: {exc}"
  return cycle,products,errors
+
+def load_ifs_frame(products,product,step,cache):
+ key=(product,step)
+ if key in cache:return cache[key]
+ filename=products.get(product,{}).get(step)
+ if not filename:return None
+ response=session.get(PUBLISHED_BASE+filename,timeout=(10,25));response.raise_for_status()
+ frame=response.json()["frame"]
+ if int(frame.get("step",-1))!=step:raise RuntimeError(f"Prazo inesperado no produto IFS {product}: {step}")
+ cache[key]=frame
+ return frame
+
 
 def write_existing_matrix(path,frame,field,scale=1.0,second=None):
  xs=frame["x"];ys=frame["y"];matrix=frame[field]
@@ -224,7 +234,7 @@ def add_ifs_field(step,valid,cycle,key,frame,field,units,label,scale=1.0,second=
   "temporal":{"label":label,"source":"published_existing_product"},
   "download_seconds":0,**stats}
 
-def populate_ifs(ifs_cycle,ifs_products,valid_times,manifest):
+def populate_ifs(ifs_cycle,ifs_products,valid_times,manifest,frame_cache):
  entry={"status":"success","cycle":ifs_cycle.strftime("%Y-%m-%dT%HZ"),"steps":{}}
  manifest["models"]["ifs"]=entry
  for valid in valid_times:
@@ -233,15 +243,15 @@ def populate_ifs(ifs_cycle,ifs_products,valid_times,manifest):
   entry["steps"][key]=step
   if lead<=0:
    step["status"]="unavailable";step["reason"]="Hora válida anterior ou igual ao ciclo IFS publicado.";continue
-  rain_frames=ifs_products["rain"];rain_a=rain_frames.get(lead-3);rain_b=rain_frames.get(lead)
+  rain_a=load_ifs_frame(ifs_products,"rain",lead-3,frame_cache);rain_b=load_ifs_frame(ifs_products,"rain",lead,frame_cache)
   if rain_a and rain_b:
    add_ifs_field(step,valid,ifs_cycle,"precipitation_total",rain_b,"rain","mm",
     f"{lead-6}–{lead} h acumulados (soma de dois intervalos IFS de 3 h)",second=rain_a)
   else:step["fields"]["precipitation_total"]={"status":"unavailable","error":"Não existem os dois intervalos de precipitação IFS necessários."}
-  temp=ifs_products["temperature"].get(lead)
+  temp=load_ifs_frame(ifs_products,"temperature",lead,frame_cache)
   if temp:add_ifs_field(step,valid,ifs_cycle,"temperature_2m",temp,"temperature","°C","Instantâneo")
   else:step["fields"]["temperature_2m"]={"status":"unavailable","error":"Temperatura IFS não publicada para este prazo."}
-  cloud=ifs_products["cloud_rgb"].get(lead)
+  cloud=load_ifs_frame(ifs_products,"cloud_rgb",lead,frame_cache)
   if cloud:
    for key,field in (("cloud_low","lcc"),("cloud_medium","mcc"),("cloud_high","hcc")):
     if field in cloud:add_ifs_field(step,valid,ifs_cycle,key,cloud,field,"%","Instantâneo")
@@ -250,7 +260,7 @@ def populate_ifs(ifs_cycle,ifs_products,valid_times,manifest):
    for key in ("cloud_low","cloud_medium","cloud_high"):
     step["fields"][key]={"status":"unavailable","error":"Nebulosidade IFS não publicada para este prazo."}
   step["fields"]["cloud_total"]={"status":"unavailable","error":"O produto IFS publicado para a Área B contém nuvens baixas, médias e altas, mas não nebulosidade total."}
-  gust=ifs_products["gust"].get(lead)
+  gust=load_ifs_frame(ifs_products,"gust",lead,frame_cache)
   if gust:
    add_ifs_field(step,valid,ifs_cycle,"wind_u10",gust,"u","m/s","Instantâneo")
    add_ifs_field(step,valid,ifs_cycle,"wind_v10",gust,"v","m/s","Instantâneo")
@@ -268,7 +278,7 @@ def populate_ifs(ifs_cycle,ifs_products,valid_times,manifest):
 def main():
  report=json.loads((ROOT/"report.json").read_text(encoding="utf-8"))
  cycles={m:dt.datetime.strptime(report["models"][m]["cycle"],"%Y-%m-%dT%HZ").replace(tzinfo=dt.timezone.utc) for m in MODELS if m!="ifs" and report["models"].get(m,{}).get("status")=="success"}
- ifs_cycle,ifs_products,ifs_errors=load_published_ifs()
+ ifs_cycle,ifs_products,ifs_errors=load_published_ifs()\n ifs_frame_cache={}
  if ifs_cycle is not None:cycles["ifs"]=ifs_cycle
  latest=max(cycles.values())
  valid_times=[latest+dt.timedelta(hours=h) for h in (12,18,24)]
@@ -282,7 +292,7 @@ def main():
  for model in MODELS:
   if model=="ifs":
    if ifs_cycle is None:manifest["models"]["ifs"]={"status":"unavailable","reason":"Não foi possível reutilizar os produtos IFS já publicados: "+str(ifs_errors),"steps":{}}
-   else:populate_ifs(ifs_cycle,ifs_products,valid_times,manifest)
+   else:populate_ifs(ifs_cycle,ifs_products,valid_times,manifest,ifs_frame_cache)
    continue
   if model not in cycles:
    manifest["models"][model]={"status":"unavailable","reason":report["models"].get(model,{}).get("error","Base GRIB não validado."),"steps":{}}
