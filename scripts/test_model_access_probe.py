@@ -471,6 +471,7 @@ def download_additional_fields(report, run):
             "fields": {
                 "wind_u10": ("10u", None, "10 m U wind component"),
                 "wind_v10": ("10v", None, "10 m V wind component"),
+                "wind_gust": ("10fg", None, "Maximum 10 m wind gust since previous post-processing"),
                 "precipitation_total": ("tp", None, "Total precipitation"),
                 "cloud_low": ("lcc", None, "Low cloud cover"),
                 "cloud_medium": ("mcc", None, "Medium cloud cover"),
