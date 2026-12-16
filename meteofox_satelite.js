@@ -285,7 +285,7 @@ class MeteoFoxSatellite{
    ?this.radarRenderedFrame:null;
   return {
    time,radar:this.radarOn,lightning:this.liOn,
-   rain:this.radarOn&&radar?.image?this.observations.rain(radar,point):{},
+   rain:this.radarOn&&radar?.opera?this.observations.rain(radar.opera,point):{},
    flashes:this.liOn&&Number.isFinite(time)?this.observations.flashes(time,point):null,
   };
  }
@@ -494,14 +494,19 @@ class MeteoFoxSatellite{
   finally{this.satelliteRefreshPending=false;}
  }
  async radarTimes(){
-  const opera=await this.observations.operaFrames();
-  if(opera.length&&Date.now()-opera.at(-1).time*1000<45*60000)return {frames:opera,host:null};
   const r=await fetch(RADAR_API+'?t='+Date.now(),{cache:'no-store',signal:AbortSignal.timeout(10000)});
   if(!r.ok)throw Error('HTTP '+r.status);
   const d=await r.json();
   const frames=(d.radar?.past||[]).filter(f=>Number.isFinite(f.time)&&typeof f.path==='string').sort((a,b)=>a.time-b.time);
   if(!frames.length)throw Error('Sem instantes disponíveis');
-  return {frames,host:String(d.host||'https://tilecache.rainviewer.com').replace(/\/$/,'')};
+  // A imagem continua a ser RainViewer. Os valores OPERA só são associados
+  // quando o instante UTC é exatamente igual ao do fotograma RainViewer.
+  const opera=await this.observations.operaFrames();
+  const byTime=new Map(opera.map(frame=>[Math.round(frame.time),frame]));
+  return {
+   frames:frames.map(frame=>({...frame,opera:byTime.get(Math.round(frame.time))||null})),
+   host:String(d.host||'https://tilecache.rainviewer.com').replace(/\/$/,'')
+  };
  }
  updateRadarFrames(result){
   if(!result)return false;
@@ -830,9 +835,7 @@ class MeteoFoxSatellite{
   const oldSat=this.satLayer,oldRadar=this.radarLayer;
   const persistent=!!(satTime!==null&&oldSat&&this.map.hasLayer(oldSat)&&oldSat.meteofoxMode===mode);
   const satLayer=satTime!==null?(persistent?oldSat:this.createSatLayer(satTime)):null;
-  const radarLayer=!radFrame?null:radFrame.image
-   ?L.imageOverlay(OBSERVATION_ROOT+radFrame.image,radFrame.bounds,{opacity:this.radarOpacity,zIndex:350,attribution:'Radar OPERA © EUMETNET',interactive:false})
-   :L.tileLayer(this.radarHost+radFrame.path+'/256/{z}/{x}/{y}/2/1_1.png',{opacity:this.radarOpacity,zIndex:350,maxNativeZoom:10,maxZoom:18,attribution:'Radar © RainViewer',keepBuffer:0,updateWhenIdle:true});
+  const radarLayer=!radFrame?null:L.tileLayer(this.radarHost+radFrame.path+'/256/{z}/{x}/{y}/2/1_1.png',{opacity:this.radarOpacity,zIndex:350,maxNativeZoom:10,maxZoom:18,attribution:'Radar © RainViewer',keepBuffer:0,updateWhenIdle:true});
   const fresh=[persistent?null:satLayer,radarLayer].filter(Boolean);
   const job={layers:fresh,timeout:null,abort:()=>{}};this.transition=job;
   const valid=()=>this.transition===job&&seq===this.transitionSeq;
@@ -879,7 +882,7 @@ class MeteoFoxSatellite{
    this.transition=null;this.syncSatelliteBorders();this.syncLightning();
    this.observationChanged();
    const info=[];if(satLayer)info.push((mode==='oca'?'Cloud Type Modified':mode==='fog'?'RGB Fog':'GeoColour RGB')+' · '+fmt(satTime)+' · idade '+Math.max(0,Math.round((Date.now()-satTime)/60000))+' min');
-   if(radFrame)info.push((radFrame.image?'Radar OPERA':'Radar RainViewer')+' '+fmt(radFrame.time*1000)+' · idade '+Math.max(0,Math.round((Date.now()-radFrame.time*1000)/60000))+' min');
+   if(radFrame)info.push('Radar RainViewer '+fmt(radFrame.time*1000)+' · OPERA '+(radFrame.opera?'sincronizado':'sem correspondência temporal')+' · idade '+Math.max(0,Math.round((Date.now()-radFrame.time*1000)/60000))+' min');
    this.state(info.length?info.join(' · ')+' · '+(satLayer?.meteofoxArchiveUsed?'Arquivo MeteoFox / WMS':'carregado'):'Descargas · '+fmt(time));if(satLayer&&mode!=='oca')this.warmTiles(satLayer);return true;
   }catch(e){
    clearTimeout(job.timeout);if(!valid())return false;
