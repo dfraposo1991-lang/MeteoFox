@@ -113,7 +113,8 @@ class ObservationData{
    if(stamp===null||stamp>Date.now()||Date.now()-stamp>4*3600000||
       !/^radar-\d{8}T\d{4}Z-rate\.png$/.test(frame.image))return [];
    const rateStart=DATE(frame.rate_start),rateEnd=DATE(frame.rate_end);
-   if(rateStart===null||rateEnd===null||rateEnd<=rateStart||rateEnd!==stamp)return [];
+   // Instantaneous OPERA rates have equal start and end times.
+   if(rateStart===null||rateEnd===null||rateEnd<rateStart||rateEnd!==stamp)return [];
    return [{...frame,time:stamp/1000,rateStart,rateEnd,bounds:data.radar.grid.bounds,grid:data.radar.grid}];
   }).sort((a,b)=>a.time-b.time);
  }

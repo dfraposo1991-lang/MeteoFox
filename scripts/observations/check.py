@@ -26,7 +26,7 @@ def main(folder, require_both):
         if "rate" in frame:
             start = datetime.fromisoformat(frame["rate_start"].replace("Z", "+00:00"))
             end = datetime.fromisoformat(frame["rate_end"].replace("Z", "+00:00"))
-            assert start < end == stamp
+            assert start <= end == stamp
             assert (end - start).total_seconds() <= 30 * 60
         if "accumulation" in frame:
             start = datetime.fromisoformat(frame["accumulation_start"].replace("Z", "+00:00"))
