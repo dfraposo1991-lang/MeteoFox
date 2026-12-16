@@ -1,7 +1,7 @@
 (() => {
 const MODELS=[["aifs_single","AIFS"],["gfs","GFS"],["icon_global","ICON"]];
 const PRODUCTS=[["temperature_2m","Temperatura 2 m"],["precipitation_total","Precipitação"],["wind_speed_10m_derived","Vento 10 m"],["wind_gust","Rajadas"],["cloud_low","Nuvens baixas"],["cloud_medium","Nuvens médias"],["cloud_high","Nuvens altas"],["cloud_total","Nebulosidade total"]];
-const $=id=>document.getElementById(id);let report=null,series=null;
+const $=id=>document.getElementById(id);let report=null,series=null,productSeries=null;
 const state={models:new Set(MODELS.map(x=>x[0])),products:new Set(["temperature_2m","precipitation_total"]),validTime:null};
 const labels=Object.fromEntries(MODELS);
 function makeChoices(){
@@ -15,7 +15,7 @@ function makeChoices(){
 function toggleAll(kind){const isModel=kind==="model",set=isModel?state.models:state.products,all=isModel?MODELS:PRODUCTS; if(set.size===all.length)set.clear();else all.forEach(x=>set.add(x[0]));document.querySelectorAll(isModel?"[data-model]":"[data-product]").forEach(x=>x.checked=set.has(x.dataset[isModel?"model":"product"]));count()}
 function count(){$("selectionCount").textContent=state.models.size+" modelos · "+state.products.size+" produtos · "+(state.models.size*state.products.size)+" cartas possíveis"}
 async function load(){
- try{const [r,s]=await Promise.all([fetch("./model_probe/report.json"),fetch("./model_probe/series/manifest.json")]);if(!r.ok||!s.ok)throw Error("Relatórios não encontrados. Abre esta página a partir do artefacto completo da execução.");report=await r.json();series=await s.json();makeChoices();const times=series.display_valid_times||series.valid_times||[];$("validTime").innerHTML=times.map(t=>`<option value="${t}">${t.replace("T"," · ").replace("Z","Z")}</option>`).join("");$("validTime").disabled=!times.length;state.validTime=times[0]||null;$("validTime").value=state.validTime||"";$("cycleInfo").textContent="Ciclos: "+MODELS.map(([k,n])=>n+" "+(report.models?.[k]?.cycle||"—").replace("T"," ")).join(" · ");$("validTime").onchange=e=>{state.validTime=e.target.value;render()};count();render()}
+ try{const [r,s,p]=await Promise.all([fetch("./model_probe/report.json"),fetch("./model_probe/series/manifest.json"),fetch("./model_probe/product_series/manifest.json")]);if(!r.ok||!s.ok||!p.ok)throw Error("Relatórios não encontrados. Abre esta página a partir do artefacto completo da execução.");report=await r.json();series=await s.json();productSeries=await p.json();makeChoices();const times=series.display_valid_times||series.valid_times||[];$("validTime").innerHTML=times.map(t=>`<option value="${t}">${t.replace("T"," · ").replace("Z","Z")}</option>`).join("");$("validTime").disabled=!times.length;state.validTime=times[0]||null;$("validTime").value=state.validTime||"";$("cycleInfo").textContent="Ciclos: "+MODELS.map(([k,n])=>n+" "+(report.models?.[k]?.cycle||"—").replace("T"," ")).join(" · ");$("validTime").onchange=e=>{state.validTime=e.target.value;render()};count();render()}
  catch(e){$("cards").innerHTML=`<div class="empty">${e.message}</div>`;$("cycleInfo").textContent="Dados não carregados"}
 }
 function getField(model,product){
@@ -24,17 +24,12 @@ function getField(model,product){
  return key?fields[key]||null:null;
 }
 function fieldFile(model,product){
- const f=getField(model,product);if(!f)return {status:"unavailable",reason:"Este modelo não disponibiliza ou ainda não foi validado este produto."};
- if(f.status!=="success")return {status:f.status||"unavailable",reason:f.error||"Campo ainda não validado ou seleção temporal ambígua."};
- const cycle=report?.area_b_additional_fields?.models?.[model]?.cycle||report?.models?.[model]?.cycle;
- if(cycle&&state.validTime){
-  const normalized=cycle.replace(/T(\d{2})Z$/,"T$1:00:00Z");const valid=new Date(normalized);valid.setUTCHours(valid.getUTCHours()+6);
-  const expected=valid.toISOString().slice(0,13)+"Z";
-  if(expected!==state.validTime)return {status:"unavailable",reason:"Este produto foi testado apenas no passo +6 h deste ciclo. Não existe ainda um campo validado para a hora selecionada."};
- }
- if(f.file)return {status:"success",file:f.file,meta:{cycle,lead_hours:6},stats:f};
- if(f.area_b_extract?.file)return {status:"success",file:f.area_b_extract.file,meta:{...(f.area_b_extract.metadata||{}),cycle,lead_hours:6},stats:f.area_b_extract};
- return {status:"unavailable",reason:"Campo sem extração utilizável."};
+ const aliases={wind_gust:model==="gfs"?"wind_gust":model==="icon_global"?"wind_max10":null};
+ const key=aliases[product]||product;
+ const f=productSeries?.models?.[model]?.valid_times?.[state.validTime]?.products?.[key];
+ if(!f)return {status:"unavailable",reason:"Este produto ainda não foi validado para esta hora válida neste modelo."};
+ if(f.status!=="success")return {status:"unavailable",reason:f.reason||"Dados não disponíveis."};
+ return {status:"success",file:f.file,meta:{cycle:productSeries.models[model].cycle,lead_hours:productSeries.models[model].valid_times[state.validTime].lead_hours,stepType:f.step_type,startStep:f.start_step,endStep:f.end_step,interval_label:f.interval_label},stats:f};
 }
 function tempFile(model){
  const f=series?.models?.[model]?.steps?.[state.validTime];
@@ -62,8 +57,8 @@ function card(model,product,source,index){
  if(source.status!=="success")return `<article class="wx-card"><div class="wx-head"><span class="wx-title">${label} · ${productLabel(product)}</span><span class="wx-meta">INDISPONÍVEL</span></div><div class="availability warn">${source.reason||"Dados não disponíveis para esta combinação."}</div></article>`;
  const meta=source.meta||{},stats=source.stats||{};
  const cycle=meta.cycle||report.models?.[model]?.cycle||"";
- const lead=meta.stepType==="accum"?meta.startStep+"–"+meta.endStep+" h acumulados":meta.stepType==="max"?meta.startStep+"–"+meta.endStep+" h · máximo":meta.lead_hours!==undefined?"+"+meta.lead_hours+" h":(meta.startStep!==undefined?meta.startStep+"–"+meta.endStep+" h":"");
- const unit=product==="temperature_2m"?"°C":product==="precipitation_total"?"mm":product.includes("cloud")?"%":product.includes("wind")||product==="wind_gust"?"m/s":"";
+ const lead=meta.interval_label|| (meta.stepType==="accum"?meta.startStep+"–"+meta.endStep+" h acumulados":meta.stepType==="max"?meta.startStep+"–"+meta.endStep+" h · máximo":meta.lead_hours!==undefined?"+"+meta.lead_hours+" h":"");
+ const unit=product==="temperature_2m"?"°C":product==="precipitation_total"?"kg/m²":product.includes("cloud")?"%":product.includes("wind")||product==="wind_gust"?"m/s":"";
  return `<article class="wx-card"><div class="wx-head"><span class="wx-title">${label} · ${productLabel(product)}</span><span class="wx-meta">${cycle.replace("T"," ")} · ${lead}</span></div><div class="wx-body"><canvas class="mapcanvas" id="${id}"></canvas><div class="stats"><span class="stat"><small>Mínimo</small><b>${fmt(stats.minimum??stats.min_c)} ${unit}</b></span><span class="stat"><small>Médio</small><b>${fmt(stats.mean_c??stats.mean)} ${unit}</b></span><span class="stat"><small>Máximo</small><b>${fmt(stats.maximum??stats.max_c)} ${unit}</b></span><span class="stat"><small>Pontos</small><b>${stats.points??"—"}</b></span></div></div></article>`;
 }
 async function render(){
