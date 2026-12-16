@@ -60,7 +60,7 @@ function card(model,product,source,index){
  if(source.status!=="success")return `<article class="wx-card"><div class="wx-head"><span class="wx-title">${label} · ${productLabel(product)}</span><span class="wx-meta">INDISPONÍVEL</span></div><div class="availability warn">${source.reason||"Dados não disponíveis para esta combinação."}</div></article>`;
  const meta=source.meta||{},stats=source.stats||{};
  const cycle=meta.cycle||report.models?.[model]?.cycle||"";
- const lead=meta.lead_hours!==undefined?"+"+meta.lead_hours+" h":(meta.startStep!==undefined?meta.startStep+"–"+meta.endStep+" h":"");
+ const lead=meta.stepType==="accum"?meta.startStep+"–"+meta.endStep+" h acumulados":meta.stepType==="max"?meta.startStep+"–"+meta.endStep+" h · máximo":meta.lead_hours!==undefined?"+"+meta.lead_hours+" h":(meta.startStep!==undefined?meta.startStep+"–"+meta.endStep+" h":"");
  const unit=product==="temperature_2m"?"°C":product==="precipitation_total"?"mm":product.includes("cloud")?"%":product.includes("wind")||product==="wind_gust"?"m/s":"";
  return `<article class="wx-card"><div class="wx-head"><span class="wx-title">${label} · ${productLabel(product)}</span><span class="wx-meta">${cycle.replace("T"," ")} · ${lead}</span></div><div class="wx-body"><canvas class="mapcanvas" id="${id}"></canvas><div class="stats"><span class="stat"><small>Mínimo</small><b>${fmt(stats.minimum??stats.min_c)} ${unit}</b></span><span class="stat"><small>Médio</small><b>${fmt(stats.mean_c??stats.mean)} ${unit}</b></span><span class="stat"><small>Máximo</small><b>${fmt(stats.maximum??stats.max_c)} ${unit}</b></span><span class="stat"><small>Pontos</small><b>${stats.points??"—"}</b></span></div></div></article>`;
 }
