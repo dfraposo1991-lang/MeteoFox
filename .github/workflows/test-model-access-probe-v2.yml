@@ -24,7 +24,7 @@ jobs:
   probe:
     name: Descarregar e validar GRIB2 por modelo
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 60
     steps:
       - name: Obter código de teste isolado
         uses: actions/checkout@v4
