@@ -19,13 +19,21 @@ async function load(){
  catch(e){$("cards").innerHTML=`<div class="empty">${e.message}</div>`;$("cycleInfo").textContent="Dados não carregados"}
 }
 function getField(model,product){
- const m=report?.area_b_additional_fields?.models?.[model]?.fields||{};
- return m[product]||null;
+ const fields=report?.area_b_additional_fields?.models?.[model]?.fields||{};
+ const key=product==="wind_gust"?(model==="gfs"?"wind_gust":model==="icon_global"?"wind_max10":null):product;
+ return key?fields[key]||null:null;
 }
 function fieldFile(model,product){
- const f=getField(model,product);if(!f)return null;
+ const f=getField(model,product);if(!f)return {status:"unavailable",reason:"Este modelo não disponibiliza ou ainda não foi validado este produto."};
  if(f.status!=="success")return {status:f.status||"unavailable",reason:f.error||"Campo ainda não validado ou seleção temporal ambígua."};
- if(f.area_b_extract?.file)return {status:"success",file:f.area_b_extract.file,meta:f.area_b_extract.metadata||{},stats:f.area_b_extract};
+ const cycle=report?.area_b_additional_fields?.models?.[model]?.cycle||report?.models?.[model]?.cycle;
+ if(cycle&&state.validTime){
+  const valid=new Date(cycle.replace("Z","+00:00"));valid.setUTCHours(valid.getUTCHours()+6);
+  const expected=valid.toISOString().replace(".000","").replace(":00Z","Z");
+  if(expected!==state.validTime)return {status:"unavailable",reason:"Este produto foi testado apenas no passo +6 h deste ciclo. Não existe ainda um campo validado para a hora selecionada."};
+ }
+ if(f.file)return {status:"success",file:f.file,meta:{cycle,lead_hours:6},stats:f};
+ if(f.area_b_extract?.file)return {status:"success",file:f.area_b_extract.file,meta:{...(f.area_b_extract.metadata||{}),cycle,lead_hours:6},stats:f.area_b_extract};
  return {status:"unavailable",reason:"Campo sem extração utilizável."};
 }
 function tempFile(model){
