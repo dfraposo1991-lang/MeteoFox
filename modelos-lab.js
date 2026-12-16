@@ -24,7 +24,8 @@ function fieldFile(model,product){
  if(!key)return {status:"unavailable",reason:model==="aifs_single"&&product==="wind_gust"?"AIFS Single não disponibiliza um campo de rajada de 10 m no catálogo Open Data da ECMWF.":"Este modelo não disponibiliza este produto."};
  const step=series?.models?.[model]?.steps?.[state.validTime];
  const f=step?.fields?.[key];
- if(!f)return {status:"unavailable",reason:"Este produto ainda não foi descarregado para esta hora válida."};
+ if(!f&&model==="aifs_single"&&step===undefined&&product==="precipitation_total")return {status:"unavailable",reason:"O AIFS fornece precipitação apenas nos prazos nativos de 6 h."};
+ if(!f)return {status:"unavailable",reason:"Sem dados deste produto à hora selecionada no último ciclo validado."};
  if(f.status!=="success")return {status:"unavailable",reason:f.error||"Campo indisponível neste passo."};
  const meta=f.grib_metadata||{},temporal=f.temporal||{};
  return {status:"success",file:f.file,meta:{cycle:step.cycle,lead_hours:step.lead_hours,

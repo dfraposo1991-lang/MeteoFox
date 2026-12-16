@@ -13,7 +13,7 @@
   <section class="controls">
     <div class="control-group"><div class="group-head"><h2>Modelos</h2><button class="link" id="modelsAll">Selecionar todos</button></div><div class="checks" id="modelChoices"></div></div>
     <div class="control-group"><div class="group-head"><h2>Produtos</h2><button class="link" id="productsAll">Selecionar todos</button></div><div class="checks products" id="productChoices"></div></div>
-    <div class="control-group time-control"><label for="validTime">Hora válida (UTC)</label><select id="validTime" disabled><option>A carregar…</option></select><p class="hint">A janela de previsão respeita +9 a +54 h em cada modelo, com horas válidas de 3 em 3 horas. A comparação usa apenas as horas válidas comuns a todos os ciclos disponíveis.</p></div>
+    <div class="control-group time-control"><label for="validTime">Hora válida (UTC)</label><select id="validTime" disabled><option>A carregar…</option></select><p class="hint">A janela de previsão respeita +9 a +54 h em cada modelo, com horas válidas de 3 em 3 horas e de 6 em 6 horas no AIFS. Para comparar, escolhe a mesma hora válida. Cada modelo conserva o seu último ciclo validado.</p></div>
     <div class="control-footer"><span id="selectionCount">A preparar seleção…</span><button class="primary" id="apply">Atualizar visualização</button></div>
   </section>
   <section class="results-head"><div><h2>Visualização</h2><p class="muted" id="resultSummary">Seleciona os modelos e os produtos.</p></div><div class="legend"><span><i class="dot good"></i> Dados disponíveis</span><span><i class="dot warn"></i> Não disponível</span></div></section>

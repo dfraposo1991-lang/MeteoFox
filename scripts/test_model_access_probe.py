@@ -16,7 +16,7 @@ session.headers["User-Agent"] = "MeteoFox-model-access-probe/1.0"
 
 def cycles():
     now = dt.datetime.now(dt.timezone.utc)
-    # Start with the latest cycle expected to be published; walk back to cover delays.
+    # Recent reference cycles also provide static ICON grid coordinates.
     candidates = []
     for day_offset in (0, 1, 2):
         day = (now - dt.timedelta(days=day_offset)).date()
@@ -220,11 +220,11 @@ def read_icon_coordinate_field(path):
         finally:
             codes_release(gid)
 
-def attempt_icon():
+def attempt_icon(cycle=None, attempts=3):
     errors = []
     # Each provider is tested independently against the latest eligible cycle.
     # A missing ICON cycle is reported as failed; older forecast cycles are never substituted.
-    for run in retry_latest_cycle(latest_cycle()):
+    for run in retry_latest_cycle(cycle or latest_cycle(), attempts=attempts):
         run_id = run.strftime("%Y-%m-%dT%H:00")
         directory = (
             "https://opendata.dwd.de/weather/nwp/v1/m/icon/"
@@ -353,21 +353,6 @@ def attempt_icon():
             target.unlink(missing_ok=True)
     raise RuntimeError("Nenhum ciclo ICON foi validado na Área B. " + " | ".join(errors[-4:]))
 
-report = {
-    "created_utc": dt.datetime.now(dt.timezone.utc).isoformat(),
-    "area_b": AREA,
-    "purpose": "Acesso de leitura e descodificação; não publica nem altera dados MeteoFox.",
-    "models": {}
-}
-for key, fn in (("aifs_single", attempt_aifs), ("gfs", attempt_gfs), ("icon_global", attempt_icon)):
-    try:
-        report["models"][key] = {"status": "success", **fn()}
-    except Exception as e:
-        report["models"][key] = {"status": "failed", "error": str(e)}
-        print(f"\n[{key}] FALHOU: {e}", flush=True)
-    else:
-        m = report["models"][key]
-        print(f"\n[{key}] OK — {m['cycle']} — {m['bytes']} bytes — {m['grib_messages']} mensagem(ns)", flush=True)
 
 
 def export_generic_area_b(path, output_path, latitudes=None, longitudes=None, message_index=0):
@@ -772,9 +757,30 @@ def compare_area_b_exports(report):
         "caution": "Diferenças entre modelos, não validação contra observações.",
     }
 
-report["area_b_additional_fields"] = download_additional_fields(report)
-report["area_b_comparison"] = compare_area_b_exports(report)
-(OUT / "report.json").write_text(json.dumps(report, indent=2, ensure_ascii=False), encoding="utf-8")
-successes = sum(v.get("status") == "success" for v in report["models"].values())
-print(f"\nRESULTADO: {successes}/3 modelos com download e descodificação GRIB2.")
-sys.exit(0 if successes >= 3 else 1)
+def main():
+    report = {
+        "created_utc": dt.datetime.now(dt.timezone.utc).isoformat(),
+        "area_b": AREA,
+        "purpose": "Acesso de leitura e descodificação; não publica nem altera dados MeteoFox.",
+        "models": {}
+    }
+    for key, fn in (("aifs_single", attempt_aifs), ("gfs", attempt_gfs), ("icon_global", attempt_icon)):
+        try:
+            report["models"][key] = {"status": "success", **fn()}
+        except Exception as e:
+            report["models"][key] = {"status": "failed", "error": str(e)}
+            print(f"\n[{key}] FALHOU: {e}", flush=True)
+        else:
+            m = report["models"][key]
+            print(f"\n[{key}] OK — {m['cycle']} — {m['bytes']} bytes — {m['grib_messages']} mensagem(ns)", flush=True)
+
+    report["area_b_additional_fields"] = download_additional_fields(report)
+    report["area_b_comparison"] = compare_area_b_exports(report)
+    (OUT / "report.json").write_text(json.dumps(report, indent=2, ensure_ascii=False), encoding="utf-8")
+    successes = sum(v.get("status") == "success" for v in report["models"].values())
+    print(f"\nRESULTADO: {successes}/3 modelos com download e descodificação GRIB2.")
+    return 0 if successes >= 3 else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

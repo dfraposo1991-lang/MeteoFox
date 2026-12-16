@@ -1,0 +1,91 @@
+import datetime as dt
+from pathlib import Path
+import sys
+import tempfile
+import unittest
+from unittest.mock import Mock, patch
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+import recover_model_series as recovery
+
+
+class ModelRecoveryTests(unittest.TestCase):
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.root = Path(temporary.name)
+        state = patch.object(recovery, "STATE", self.root)
+        state.start()
+        self.addCleanup(state.stop)
+        self.cycle = dt.datetime(2026, 12, 16, 12, tzinfo=dt.timezone.utc)
+        self.next_cycle = self.cycle + dt.timedelta(hours=6)
+
+    def complete(self, model, cycle, pending):
+        fields = {}
+        for name in (*recovery.series.DEFS[model]["fields"], "wind_speed_10m_derived"):
+            path = pending / f"{name}.csv"
+            path.write_text("latitude,longitude,value\n39,-8,1\n", encoding="utf-8")
+            fields[name] = {"status": "success", "file": str(path)}
+        return {
+            "cycle": cycle.strftime(recovery.CYCLE_FORMAT),
+            "status": "success",
+            "steps": {valid.strftime(recovery.CYCLE_FORMAT): {"fields": {
+                key: value.copy() for key, value in fields.items()
+            }} for valid in recovery.forecast_hours(model, cycle)},
+        }
+
+    def test_aifs_requires_only_native_six_hour_steps_and_no_gust(self):
+        valid = recovery.forecast_hours("aifs_single", self.cycle)
+        self.assertEqual([int((t - self.cycle).total_seconds() // 3600) for t in valid],
+                         list(range(12, 55, 6)))
+        self.assertNotIn("wind_gust", recovery.series.DEFS["aifs_single"]["fields"])
+        self.assertNotIn("wind_max10", recovery.series.DEFS["aifs_single"]["fields"])
+
+    def test_partial_cycle_preserves_previous_and_next_check_recovers_same_cycle(self):
+        recovery.recover("aifs_single", self.cycle, collect=self.complete)
+        current = self.root / "aifs_single" / "current" / "entry.json"
+        original = current.read_bytes()
+
+        def partial(model, cycle, pending):
+            entry = self.complete(model, cycle, pending)
+            next(iter(entry["steps"].values()))["fields"].pop("precipitation_total")
+            return entry
+
+        collect = Mock(side_effect=partial)
+        sleep = Mock()
+        recovery.recover("aifs_single", self.next_cycle, collect=collect, sleep=sleep)
+        self.assertEqual(collect.call_count, 3)
+        self.assertEqual(sleep.call_count, 2)
+        self.assertEqual(current.read_bytes(), original)
+        status = recovery.read_json(current.parents[1] / "status.json")
+        self.assertEqual(status["state"], "pending")
+        self.assertEqual(len(status["missing"]), 1)
+
+        recovery.recover("aifs_single", self.next_cycle, collect=self.complete)
+        updated = recovery.read_json(current)
+        self.assertEqual(updated["cycle"], self.next_cycle.strftime(recovery.CYCLE_FORMAT))
+        for step in updated["steps"].values():
+            self.assertTrue(all(Path(item["file"]).is_file() for item in step["fields"].values()))
+
+    def test_provider_failure_never_rewinds_or_blocks_another_model(self):
+        failed = Mock(side_effect=RuntimeError("provider unavailable"))
+        recovery.recover("aifs_single", self.next_cycle, collect=failed, sleep=Mock())
+        recovery.recover("aifs_single", self.cycle, collect=failed, sleep=Mock())
+        recovery.recover("gfs", self.next_cycle, collect=self.complete)
+        recovery.recover("icon_global", self.next_cycle, collect=self.complete)
+        self.assertEqual(failed.call_count, 3)
+        self.assertTrue(all(call.args[1] == self.next_cycle for call in failed.call_args_list))
+        self.assertFalse((self.root / "aifs_single" / "current").exists())
+        self.assertTrue((self.root / "gfs" / "current" / "entry.json").is_file())
+        self.assertTrue((self.root / "icon_global" / "current" / "entry.json").is_file())
+
+    def test_already_validated_cycle_does_not_download(self):
+        recovery.recover("gfs", self.cycle, collect=self.complete)
+        collect = Mock()
+        recovery.recover("gfs", self.cycle, collect=collect)
+        recovery.recover("gfs", self.cycle - dt.timedelta(hours=6), collect=collect)
+        collect.assert_not_called()
+
+
+if __name__ == "__main__":
+    unittest.main()

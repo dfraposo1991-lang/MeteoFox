@@ -97,12 +97,12 @@ def export_message(path,index,csv_path,icon_coords=None,temperature=False,scale=
  return {"file":str(csv_path),"points":len(selected),"minimum":round(min(selected),4),
  "maximum":round(max(selected),4),"mean":round(sum(selected)/len(selected),4)}
 
-def download(model,cycle,lead,field_key,target):
+def download(model,cycle,lead,field_key,target,attempts=3):
  provider=DEFS[model]["provider"];param,level,units,kind=DEFS[model]["fields"][field_key]
  errors=[]
  # Recuperação independente por campo: repetir a mesma combinação modelo/ciclo/prazo
  # sem mudar silenciosamente de ciclo. A recuperação de ciclo é feita no teste base.
- for attempt in range(1,4):
+ for attempt in range(1,attempts+1):
   try:
    target.unlink(missing_ok=True)
    if provider=="aifs":
@@ -130,8 +130,8 @@ def download(model,cycle,lead,field_key,target):
   except Exception as exc:
    errors.append(f"tentativa {attempt}/3: {type(exc).__name__}: {exc}")
    target.unlink(missing_ok=True)
-   if attempt<3:time.sleep(5*attempt)
- raise RuntimeError(f"{model} {field_key} falhou após 3 tentativas no ciclo {cycle:%Y-%m-%d %H}Z: "+" | ".join(errors))
+   if attempt<attempts:time.sleep(5*attempt)
+ raise RuntimeError(f"{model} {field_key} falhou após {attempts} tentativa(s) no ciclo {cycle:%Y-%m-%d %H}Z: "+" | ".join(errors))
 
 def choose_message(messages,kind,lead):
  if kind=="accum":
@@ -160,10 +160,11 @@ def write_value_map(path,values):
  return {"file":str(path),"points":len(vals),"minimum":round(min(vals),4),
   "maximum":round(max(vals),4),"mean":round(sum(vals)/len(vals),4)}
 
-def previous_precipitation(model,cycle,lead,icon_coords):
+def previous_precipitation(model,cycle,lead,icon_coords,attempts=3):
  target=OUT/f"{model}_{cycle:%Y%m%d%H}_f{lead:03d}_precipitation_previous.grib2"
  csv_path=OUT/f"{model}_{cycle:%Y%m%d%H}_f{lead:03d}_precipitation_previous_area_b.csv"
- units,kind,param=download(model,cycle,lead,"precipitation_total",target)
+ if csv_path.is_file():return read_csv_map(csv_path)
+ units,kind,param=download(model,cycle,lead,"precipitation_total",target,attempts)
  messages=grib_messages(target);index,meta=choose_message(messages,kind,lead)
  if meta.get("stepType")!="accum" or int(meta.get("startStep",-1))!=0 or int(meta.get("endStep",-1))!=lead:
   raise RuntimeError("Não foi possível obter o acumulado anterior 0–"+str(lead)+" h.")
@@ -285,6 +286,99 @@ def populate_ifs(ifs_cycle,ifs_products,valid_times,manifest,frame_cache):
   step["core_products_total"]=len(core)
  return entry
 
+def collect_model(model,cycle,valid_times,icon_coords=None,saved=None,attempts=3):
+ entry={"status":"success","cycle":cycle.strftime("%Y-%m-%dT%HZ"),"steps":{}} if saved is None else saved
+ previous_precip_cumulative=None
+ previous_precip_lead=None
+ for valid in valid_times:
+  lead=int((valid-cycle).total_seconds()/3600);key=valid.strftime("%Y-%m-%dT%HZ")
+  step=entry["steps"].setdefault(key,{"status":"success","cycle":entry["cycle"],"valid_time":key,"lead_hours":lead,"fields":{}})
+  if lead<=0:
+   step["status"]="unavailable";step["reason"]="Hora válida não posterior ao ciclo."
+   continue
+  for field_key,(param,_,units,kind) in DEFS[model]["fields"].items():
+   if model=="aifs_single" and lead%6:
+    continue
+   existing=step["fields"].get(field_key,{})
+   if existing.get("status")=="success" and pathlib.Path(existing["file"]).is_file():
+    continue
+   target=OUT/f"{model}_{cycle:%Y%m%d%H}_f{lead:03d}_{field_key}.grib2"
+   csv_path=OUT/f"{model}_{cycle:%Y%m%d%H}_f{lead:03d}_{field_key}_{valid:%Y%m%d%H}_area_b.csv"
+   started=time.time()
+   try:
+    if not target.is_file():
+     download(model,cycle,lead,field_key,target,attempts)
+    messages=grib_messages(target);index,meta=choose_message(messages,kind,lead)
+    if int(meta.get("dataDate",0))!=int(cycle.strftime("%Y%m%d")) or int(meta.get("dataTime",-1))!=cycle.hour*100 or int(meta.get("endStep",-1))!=lead:
+     raise RuntimeError("Ciclo ou prazo GRIB diferente do solicitado.")
+    coords=icon_coords if model=="icon_global" else None
+    precip_scale=1000.0 if field_key=="precipitation_total" and str(meta.get("units","")).strip()=="m" else 1.0
+    stats=export_message(target,index,csv_path,coords,False,precip_scale)
+    temporal={"step_type":meta.get("stepType"),"start_step":meta.get("startStep"),
+     "end_step":meta.get("endStep"),"step_range":meta.get("stepRange")}
+    if field_key=="precipitation_total":
+     current_cumulative=read_csv_map(csv_path)
+     start_step=int(meta.get("startStep",-1));end_step=int(meta.get("endStep",-1))
+     if meta.get("stepType")!="accum" or end_step!=lead:
+      raise RuntimeError("Acumulação de precipitação sem intervalo temporal compatível.")
+     if start_step==0:
+      if lead==6:
+       interval_values=current_cumulative
+      else:
+       previous_lead=lead-6
+       if previous_precip_cumulative is not None and previous_precip_lead==previous_lead:
+        previous_values=previous_precip_cumulative
+       else:
+        previous_csv=OUT/f"{model}_{cycle:%Y%m%d%H}_f{previous_lead:03d}_precipitation_{valid-dt.timedelta(hours=6):%Y%m%d%H}_area_b.csv"
+        if previous_csv.is_file() and entry["steps"].get((valid-dt.timedelta(hours=6)).strftime("%Y-%m-%dT%HZ"),{}).get("fields",{}).get(field_key,{}).get("temporal",{}).get("method")=="Diferença entre acumulados sucessivos":
+         previous_values=read_csv_map(previous_csv)
+        else:
+         previous_values=previous_precipitation(model,cycle,previous_lead,coords,attempts)
+       if set(current_cumulative)!=set(previous_values):
+        raise RuntimeError("Grelhas diferentes ao calcular o acumulado de precipitação em 6 h.")
+       interval_values={}
+       for point,current_value in current_cumulative.items():
+        difference=current_value-previous_values[point]
+        if difference < -0.1:
+         raise RuntimeError("O acumulado de precipitação diminuiu entre passos; não é seguro calcular o intervalo.")
+        interval_values[point]=max(0.0,difference)
+      interval_path=csv_path.with_name(csv_path.stem+"_interval_6h.csv")
+      stats=write_value_map(interval_path,interval_values)
+      temporal["start_step"]=lead-6
+      temporal["end_step"]=lead
+      temporal["label"]=f"{lead-6}–{lead} h acumulados"
+      temporal["method"]="Diferença entre acumulados sucessivos" if lead>6 else "Acumulado GRIB 0–6 h"
+     elif start_step==lead-6:
+      temporal["label"]=f"{lead-6}–{lead} h acumulados"
+      temporal["method"]="Intervalo GRIB direto"
+     else:
+      raise RuntimeError(f"Intervalo GRIB {start_step}–{end_step} h não permite comparar precipitação em 6 h.")
+     if start_step==0:
+      previous_precip_cumulative=current_cumulative
+      previous_precip_lead=lead
+     else:
+      previous_precip_cumulative=None
+      previous_precip_lead=None
+    elif kind=="accum":
+     temporal["label"]=f'{meta.get("startStep","?")}–{meta.get("endStep","?")} h acumulados'
+    elif kind=="max":
+     temporal["label"]=f'{meta.get("startStep","?")}–{meta.get("endStep","?")} h · máximo'
+    else:temporal["label"]="Instantâneo"
+    step["fields"][field_key]={"status":"success","file":stats["file"],"units":units,
+     "parameter":param,"grib_message_index":index+1,"grib_message_count":len(messages),
+     "grib_metadata":meta,"source_units":meta.get("units"),"temporal":temporal,"download_seconds":round(time.time()-started,2),**stats}
+   except Exception as e:
+    step["fields"][field_key]={"status":"failed","error":f"{type(e).__name__}: {e}"}
+    target.unlink(missing_ok=True)
+  if step["fields"].get("wind_speed_10m_derived",{}).get("status")=="success" and pathlib.Path(step["fields"]["wind_speed_10m_derived"]["file"]).is_file():
+   continue
+  try:derive_wind(model,step,valid)
+  except Exception as e:step["fields"]["wind_speed_10m_derived"]={"status":"failed","error":str(e)}
+  core=("precipitation_total","cloud_low","cloud_medium","cloud_high","cloud_total","wind_speed_10m_derived")
+  step["core_products_success"]=sum(step["fields"].get(k,{}).get("status")=="success" for k in core)
+  step["core_products_total"]=len(core)
+ return entry
+
 def main():
  report=json.loads((ROOT/"report.json").read_text(encoding="utf-8"))
  cycles={m:dt.datetime.strptime(report["models"][m]["cycle"],"%Y-%m-%dT%HZ").replace(tzinfo=dt.timezone.utc) for m in MODELS if m!="ifs" and report["models"].get(m,{}).get("status")=="success"}
@@ -318,84 +412,7 @@ def main():
   if model not in cycles:
    manifest["models"][model]={"status":"unavailable","reason":report["models"].get(model,{}).get("error","Base GRIB não validado."),"steps":{}}
    continue
-  cycle=cycles[model];entry={"status":"success","cycle":cycle.strftime("%Y-%m-%dT%HZ"),"steps":{}}
-  manifest["models"][model]=entry
-  previous_precip_cumulative=None
-  previous_precip_lead=None
-  for valid in valid_times:
-   lead=int((valid-cycle).total_seconds()/3600);key=valid.strftime("%Y-%m-%dT%HZ")
-   step={"status":"success","cycle":entry["cycle"],"valid_time":key,"lead_hours":lead,"fields":{}}
-   entry["steps"][key]=step
-   if lead<=0:
-    step["status"]="unavailable";step["reason"]="Hora válida não posterior ao ciclo."
-    continue
-   for field_key in DEFS[model]["fields"]:
-    target=OUT/f"{model}_{cycle:%Y%m%d%H}_f{lead:03d}_{field_key}.grib2"
-    csv_path=OUT/f"{model}_{cycle:%Y%m%d%H}_f{lead:03d}_{field_key}_{valid:%Y%m%d%H}_area_b.csv"
-    started=time.time()
-    try:
-     units,kind,param=download(model,cycle,lead,field_key,target)
-     messages=grib_messages(target);index,meta=choose_message(messages,kind,lead)
-     coords=icon_coords if model=="icon_global" else None
-     precip_scale=1000.0 if field_key=="precipitation_total" and str(meta.get("units","")).strip()=="m" else 1.0
-     stats=export_message(target,index,csv_path,coords,False,precip_scale)
-     temporal={"step_type":meta.get("stepType"),"start_step":meta.get("startStep"),
-      "end_step":meta.get("endStep"),"step_range":meta.get("stepRange")}
-     if field_key=="precipitation_total":
-      current_cumulative=read_csv_map(csv_path)
-      start_step=int(meta.get("startStep",-1));end_step=int(meta.get("endStep",-1))
-      if meta.get("stepType")!="accum" or end_step!=lead:
-       raise RuntimeError("Acumulação de precipitação sem intervalo temporal compatível.")
-      if start_step==0:
-       if lead==6:
-        interval_values=current_cumulative
-       else:
-        previous_lead=lead-6
-        if previous_precip_cumulative is not None and previous_precip_lead==previous_lead:
-         previous_values=previous_precip_cumulative
-        else:
-         previous_values=previous_precipitation(model,cycle,previous_lead,coords)
-        if set(current_cumulative)!=set(previous_values):
-         raise RuntimeError("Grelhas diferentes ao calcular o acumulado de precipitação em 6 h.")
-        interval_values={}
-        for point,current_value in current_cumulative.items():
-         difference=current_value-previous_values[point]
-         if difference < -0.1:
-          raise RuntimeError("O acumulado de precipitação diminuiu entre passos; não é seguro calcular o intervalo.")
-         interval_values[point]=max(0.0,difference)
-       interval_path=csv_path.with_name(csv_path.stem+"_interval_6h.csv")
-       stats=write_value_map(interval_path,interval_values)
-       temporal["start_step"]=lead-6
-       temporal["end_step"]=lead
-       temporal["label"]=f"{lead-6}–{lead} h acumulados"
-       temporal["method"]="Diferença entre acumulados sucessivos" if lead>6 else "Acumulado GRIB 0–6 h"
-      elif start_step==lead-6:
-       temporal["label"]=f"{lead-6}–{lead} h acumulados"
-       temporal["method"]="Intervalo GRIB direto"
-      else:
-       raise RuntimeError(f"Intervalo GRIB {start_step}–{end_step} h não permite comparar precipitação em 6 h.")
-      if start_step==0:
-       previous_precip_cumulative=current_cumulative
-       previous_precip_lead=lead
-      else:
-       previous_precip_cumulative=None
-       previous_precip_lead=None
-     elif kind=="accum":
-      temporal["label"]=f'{meta.get("startStep","?")}–{meta.get("endStep","?")} h acumulados'
-     elif kind=="max":
-      temporal["label"]=f'{meta.get("startStep","?")}–{meta.get("endStep","?")} h · máximo'
-     else:temporal["label"]="Instantâneo"
-     step["fields"][field_key]={"status":"success","file":stats["file"],"units":units,
-      "parameter":param,"grib_message_index":index+1,"grib_message_count":len(messages),
-      "grib_metadata":meta,"source_units":meta.get("units"),"temporal":temporal,"download_seconds":round(time.time()-started,2),**stats}
-    except Exception as e:
-     step["fields"][field_key]={"status":"failed","error":f"{type(e).__name__}: {e}"}
-     target.unlink(missing_ok=True)
-   try:derive_wind(model,step,valid)
-   except Exception as e:step["fields"]["wind_speed_10m_derived"]={"status":"failed","error":str(e)}
-   core=("precipitation_total","cloud_low","cloud_medium","cloud_high","cloud_total","wind_speed_10m_derived")
-   step["core_products_success"]=sum(step["fields"].get(k,{}).get("status")=="success" for k in core)
-   step["core_products_total"]=len(core)
+  manifest["models"][model]=collect_model(model,cycles[model],valid_times,icon_coords)
  print("Série temporal multimodelo concluída.")
  (OUT/"manifest.json").write_text(json.dumps(manifest,indent=2,ensure_ascii=False),encoding="utf-8")
  summary={}
