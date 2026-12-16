@@ -51,15 +51,15 @@ function draw(canvas,rows,product,range){
  const cell=Math.max(3,Math.min(10,Math.sqrt(w*h/rows.length)*.62));for(const r of rows){const v=valueOf(r,product);if(!Number.isFinite(v))continue;ctx.fillStyle=palette(v,min,max);const xx=x(Number(r.longitude)),yy=y(Number(r.latitude));ctx.fillRect(xx-cell/2,yy-cell/2,cell,cell)}
  ctx.fillStyle="#36566b";ctx.font=`${10*devicePixelRatio}px Inter`;ctx.fillText("42.2°N",6*devicePixelRatio,13*devicePixelRatio);ctx.fillText("36.9°N",6*devicePixelRatio,h-6*devicePixelRatio);ctx.fillText("10°W",6*devicePixelRatio,h-18*devicePixelRatio);ctx.fillText("6°W",w-34*devicePixelRatio,h-18*devicePixelRatio);
 }
-function productLabel(p){return PRODUCTS.find(x=>x[0]===p)?.[1]||p}
+function productLabel(p,model){if(p==="wind_gust"&&model==="icon_global")return "Vento máximo 10 m";return PRODUCTS.find(x=>x[0]===p)?.[1]||p}
 function card(model,product,source,index){
  const label=MODELS.find(x=>x[0]===model)?.[1]||model;const id="map-"+index;
- if(source.status!=="success")return `<article class="wx-card"><div class="wx-head"><span class="wx-title">${label} · ${productLabel(product)}</span><span class="wx-meta">INDISPONÍVEL</span></div><div class="availability warn">${source.reason||"Dados não disponíveis para esta combinação."}</div></article>`;
+ if(source.status!=="success")return `<article class="wx-card"><div class="wx-head"><span class="wx-title">${label} · ${productLabel(product,model)}</span><span class="wx-meta">INDISPONÍVEL</span></div><div class="availability warn">${source.reason||"Dados não disponíveis para esta combinação."}</div></article>`;
  const meta=source.meta||{},stats=source.stats||{};
  const cycle=meta.cycle||report.models?.[model]?.cycle||"";
  const lead=meta.interval_label|| (meta.stepType==="accum"?meta.startStep+"–"+meta.endStep+" h acumulados":meta.stepType==="max"?meta.startStep+"–"+meta.endStep+" h · máximo":meta.lead_hours!==undefined?"+"+meta.lead_hours+" h":"");
  const unit=product==="temperature_2m"?"°C":product==="precipitation_total"?"mm":product.includes("cloud")?"%":product.includes("wind")||product==="wind_gust"?"m/s":"";
- return `<article class="wx-card"><div class="wx-head"><span class="wx-title">${label} · ${productLabel(product)}</span><span class="wx-meta">${cycle.replace("T"," ")} · ${lead}</span></div><div class="wx-body"><canvas class="mapcanvas" id="${id}"></canvas><div class="stats"><span class="stat"><small>Mínimo</small><b>${fmt(stats.minimum??stats.min_c)} ${unit}</b></span><span class="stat"><small>Médio</small><b>${fmt(stats.mean_c??stats.mean)} ${unit}</b></span><span class="stat"><small>Máximo</small><b>${fmt(stats.maximum??stats.max_c)} ${unit}</b></span><span class="stat"><small>Pontos</small><b>${stats.points??"—"}</b></span></div></div></article>`;
+ return `<article class="wx-card"><div class="wx-head"><span class="wx-title">${label} · ${productLabel(product,model)}</span><span class="wx-meta">${cycle.replace("T"," ")} · ${lead}</span></div><div class="wx-body"><canvas class="mapcanvas" id="${id}"></canvas><div class="stats"><span class="stat"><small>Mínimo</small><b>${fmt(stats.minimum??stats.min_c)} ${unit}</b></span><span class="stat"><small>Médio</small><b>${fmt(stats.mean_c??stats.mean)} ${unit}</b></span><span class="stat"><small>Máximo</small><b>${fmt(stats.maximum??stats.max_c)} ${unit}</b></span><span class="stat"><small>Pontos</small><b>${stats.points??"—"}</b></span></div></div></article>`;
 }
 async function render(){
  if(!report||!series)return;const chosen=[...state.models],products=[...state.products];const items=[];let n=0;
