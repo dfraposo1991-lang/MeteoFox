@@ -279,8 +279,18 @@ def main():
  ifs_cycle,ifs_products,ifs_errors=load_published_ifs()
  ifs_frame_cache={}
  if ifs_cycle is not None:cycles["ifs"]=ifs_cycle
- latest=max(cycles.values())
- valid_times=[latest+dt.timedelta(hours=h) for h in (12,18,24)]
+ # Comparação apenas no intervalo operacional +9 a +54 h de cada modelo.
+ # Usa horas válidas comuns e cadência de 3 h, sem extrapolar o horizonte de nenhum ciclo.
+ common_start=max(cycle+dt.timedelta(hours=9) for cycle in cycles.values())
+ common_end=min(cycle+dt.timedelta(hours=54) for cycle in cycles.values())
+ valid_times=[]
+ candidate=common_start
+ while candidate<=common_end:
+  if all(9<=int((candidate-cycle).total_seconds()/3600)<=54 for cycle in cycles.values()):
+   valid_times.append(candidate)
+  candidate+=dt.timedelta(hours=3)
+ if not valid_times:
+  raise RuntimeError("Não existe interseção de horas válidas entre +9 h e +54 h para os ciclos disponíveis.")
  display_times=valid_times
  icon_coords=read_icon_coords(report) if report["models"].get("icon_global",{}).get("status")=="success" else None
  manifest={"created_utc":dt.datetime.now(dt.timezone.utc).isoformat(),"area_b":AREA,
