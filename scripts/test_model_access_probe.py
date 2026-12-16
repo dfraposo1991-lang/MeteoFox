@@ -3,7 +3,7 @@
 Downloads one 2m-temperature GRIB2 forecast field per provider, decodes it,
 and records metadata/Area B coverage. No MeteoFox production data is touched.
 """
-import csv, datetime as dt, json, math, pathlib, sys, time, urllib.parse
+import csv, datetime as dt, hashlib, json, math, pathlib, sys, time, urllib.parse
 import requests
 from eccodes import codes_grib_new_from_file, codes_get, codes_get_array, codes_release
 from ecmwf.opendata import Client
@@ -405,6 +405,7 @@ def export_generic_area_b(path, output_path, latitudes=None, longitudes=None, me
         "mean": round(sum(selected) / len(selected), 4),
         "metadata": metadata,
         "bytes": output_path.stat().st_size,
+        "values_sha256": hashlib.sha256(values.tobytes()).hexdigest(),
     }
 
 
@@ -543,33 +544,77 @@ def download_additional_fields(report, run):
                 # Preserve and decode every message instead of rejecting the
                 # whole field or silently selecting the first one.
                 message_extracts = []
+                duplicate_messages = []
+                seen_signatures = set()
                 for message_index, message_metadata in enumerate(field_report["fields"]):
-                    message_csv = (
-                        csv_path if field_report["grib_messages"] == 1
-                        else csv_path.with_name(
-                            f"{csv_path.stem}_msg{message_index + 1:02d}{csv_path.suffix}"
-                        )
+                    message_csv = csv_path.with_name(
+                        csv_path.stem + "_msg" + str(message_index + 1).zfill(2) + csv_path.suffix
                     )
                     extracted = export_generic_area_b(
                         target, message_csv, message_index=message_index, **coordinates
                     )
+                    signature = (
+                        message_metadata.get("shortName"),
+                        message_metadata.get("typeOfLevel"),
+                        message_metadata.get("level"),
+                        message_metadata.get("stepType"),
+                        message_metadata.get("startStep"),
+                        message_metadata.get("endStep"),
+                        extracted["values_sha256"],
+                    )
+                    if signature in seen_signatures:
+                        duplicate_messages.append({
+                            "message_index": message_index + 1,
+                            "duplicate_of": next(
+                                item["message_index"] for item in message_extracts
+                                if item["signature"] == signature
+                            ),
+                            "reason": "Metadados temporais e valores idênticos.",
+                        })
+                        message_csv.unlink(missing_ok=True)
+                        continue
+                    seen_signatures.add(signature)
                     message_extracts.append({
                         "message_index": message_index + 1,
+                        "signature": signature,
                         "grib_metadata": message_metadata,
                         "area_b_extract": extracted,
                     })
 
+                if field_key == "precipitation_total":
+                    candidates = [
+                        item for item in message_extracts
+                        if item["grib_metadata"].get("stepType") == "accum"
+                        and int(item["grib_metadata"].get("startStep", -1)) == 0
+                        and int(item["grib_metadata"].get("endStep", -1)) == 6
+                    ]
+                    selection_rule = "stepType=accum; startStep=0; endStep=6"
+                elif field_key.startswith("cloud_"):
+                    candidates = [
+                        item for item in message_extracts
+                        if item["grib_metadata"].get("stepType") == "instant"
+                    ]
+                    selection_rule = "stepType=instant; exclude period averages"
+                else:
+                    candidates = list(message_extracts)
+                    selection_rule = "primeira mensagem não duplicada"
+                selected = candidates[0] if candidates else None
+
+                for item in message_extracts:
+                    item.pop("signature", None)
+
                 model_result["fields"][field_key] = {
-                    "status": "success",
+                    "status": "success" if selected else "ambiguous",
                     "parameter": parameter,
                     "description": description,
                     "grib": field_report,
                     "message_count": field_report["grib_messages"],
+                    "unique_message_count": len(message_extracts),
+                    "duplicate_messages": duplicate_messages,
                     "messages": message_extracts,
-                    "area_b_extract": (
-                        message_extracts[0]["area_b_extract"]
-                        if len(message_extracts) == 1 else None
-                    ),
+                    "selected_message_index": selected["message_index"] if selected else None,
+                    "selection_rule": selection_rule,
+                    "area_b_extract": selected["area_b_extract"] if selected else None,
                     "download_seconds": round(time.time() - started, 2),
                 }
             except Exception as e:
