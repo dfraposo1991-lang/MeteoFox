@@ -3,7 +3,7 @@
 Downloads one 2m-temperature GRIB2 forecast field per provider, decodes it,
 and records metadata/Area B coverage. No MeteoFox production data is touched.
 """
-import datetime as dt, json, pathlib, sys, time, urllib.parse
+import csv, datetime as dt, json, math, pathlib, sys, time, urllib.parse
 import requests
 from eccodes import codes_grib_new_from_file, codes_get, codes_get_array, codes_release
 from ecmwf.opendata import Client
@@ -76,6 +76,50 @@ def inspect_grib(path, provider, run):
             "file": str(path), "bytes": path.stat().st_size,
             "grib_messages": len(messages), "fields": messages}
 
+
+def export_area_b_csv(path, output_path, latitudes=None, longitudes=None):
+    """Export the decoded 2m-temperature values whose cell centres lie in Area B."""
+    with path.open("rb") as f:
+        gid = codes_grib_new_from_file(f)
+        if gid is None:
+            raise RuntimeError(f"Sem mensagem GRIB2 em {path.name}")
+        try:
+            values = codes_get_array(gid, "values")
+            if latitudes is None:
+                latitudes = codes_get_array(gid, "latitudes")
+            if longitudes is None:
+                longitudes = codes_get_array(gid, "longitudes")
+        finally:
+            codes_release(gid)
+    if not (len(values) == len(latitudes) == len(longitudes)):
+        raise RuntimeError(
+            f"Dimensões incompatíveis ao exportar Área B: "
+            f"values={len(values)}, lat={len(latitudes)}, lon={len(longitudes)}"
+        )
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    selected = []
+    with output_path.open("w", newline="", encoding="utf-8") as f:
+        writer = csv.writer(f)
+        writer.writerow(["latitude", "longitude", "temperature_2m_K", "temperature_2m_C"])
+        for lat, lon, value in zip(latitudes, longitudes, values):
+            lat, lon, value = float(lat), ((float(lon) + 180) % 360) - 180, float(value)
+            if (AREA["south"] <= lat <= AREA["north"]
+                    and AREA["west"] <= lon <= AREA["east"]
+                    and math.isfinite(value)):
+                celsius = value - 273.15
+                writer.writerow([f"{lat:.6f}", f"{lon:.6f}", f"{value:.3f}", f"{celsius:.3f}"])
+                selected.append(celsius)
+    if not selected:
+        raise RuntimeError("A exportação da Área B não produziu pontos válidos.")
+    return {
+        "file": str(output_path),
+        "points": len(selected),
+        "temperature_C_min": round(min(selected), 2),
+        "temperature_C_max": round(max(selected), 2),
+        "temperature_C_mean": round(sum(selected) / len(selected), 2),
+        "bytes": output_path.stat().st_size,
+    }
+
 def attempt_aifs():
     errors = []
     for run in cycles()[:8]:
@@ -87,6 +131,9 @@ def attempt_aifs():
                             stream="oper", type="fc", param="2t", step=6,
                             target=str(target))
             result = inspect_grib(target, "ECMWF AIFS Single", run)
+            result["area_b_extract"] = export_area_b_csv(
+                target, OUT / f"aifs_{run:%Y%m%d%H}_area_b_2t.csv"
+            )
             result["download_seconds"] = round(time.time()-start, 1)
             result["resolution_note"] = "AIFS Single Open Data: 0.25° (original)"
             return result
@@ -120,6 +167,9 @@ def attempt_gfs():
                 )
             target.write_bytes(response.content)
             result = inspect_grib(target, "NOAA GFS 0.25°", run)
+            result["area_b_extract"] = export_area_b_csv(
+                target, OUT / f"gfs_{run:%Y%m%d%H}_area_b_2t.csv"
+            )
             result["download_seconds"] = round(time.time()-start, 1)
             result["requested_area"] = AREA
             return result
@@ -260,6 +310,10 @@ def attempt_icon():
                 "area_b": AREA,
             })
             field.pop("coordinate_check_error", None)
+            result["area_b_extract"] = export_area_b_csv(
+                target, OUT / f"icon_global_{run:%Y%m%d%H}_area_b_2t.csv",
+                latitudes=lats, longitudes=lons
+            )
             result["coordinate_files"] = {
                 "CLAT": {"file": str(clat_path), "bytes": clat_path.stat().st_size},
                 "CLON": {"file": str(clon_path), "bytes": clon_path.stat().st_size},
