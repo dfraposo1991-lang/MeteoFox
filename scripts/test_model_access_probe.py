@@ -202,7 +202,16 @@ def read_icon_coordinate_field(path):
 
 def attempt_icon():
     errors = []
-    for run in cycles()[:8]:
+    # Prefer the common AIFS/GFS cycle so the three models can be compared
+    # at identical valid times whenever DWD has that ICON cycle available.
+    aifs_cycle = report.get("models", {}).get("aifs_single", {}).get("cycle")
+    gfs_cycle = report.get("models", {}).get("gfs", {}).get("cycle")
+    preferred_run = None
+    if aifs_cycle and aifs_cycle == gfs_cycle:
+        preferred_run = dt.datetime.strptime(aifs_cycle, "%Y-%m-%dT%HZ").replace(tzinfo=dt.timezone.utc)
+    candidate_runs = ([preferred_run] if preferred_run else [])
+    candidate_runs += [r for r in cycles()[:8] if r != preferred_run]
+    for run in candidate_runs:
         run_id = run.strftime("%Y-%m-%dT%H:00")
         directory = (
             "https://opendata.dwd.de/weather/nwp/v1/m/icon/"
