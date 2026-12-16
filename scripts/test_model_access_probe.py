@@ -45,6 +45,7 @@ def inspect_grib(path, provider, run):
                             "longitudeOfFirstGridPointInDegrees",
                             "latitudeOfLastGridPointInDegrees",
                             "longitudeOfLastGridPointInDegrees",
+                            "typeOfLevel", "level", "stepType", "startStep", "endStep", "stepRange",
                             "forecastTime", "dataDate", "dataTime"):
                     try: item[key] = codes_get(gid, key)
                     except Exception: pass
@@ -672,6 +673,14 @@ def compare_area_b_exports(report):
     if not all(report["models"].get(k, {}).get("status") == "success"
                for k in ("aifs_single", "gfs", "icon_global")):
         return {"status": "not_run", "reason": "Nem todos os modelos passaram."}
+
+    cycles_by_model = {k: report["models"][k].get("cycle") for k in ("aifs_single", "gfs", "icon_global")}
+    if len(set(cycles_by_model.values())) != 1:
+        return {
+            "status": "not_comparable",
+            "reason": "Os ciclos dos três modelos não coincidem; não comparar campos de horas válidas diferentes.",
+            "cycles": cycles_by_model,
+        }
 
     def read_rows(key):
         path = pathlib.Path(report["models"][key]["area_b_extract"]["file"])
