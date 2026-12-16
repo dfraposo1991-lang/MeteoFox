@@ -1,22 +1,22 @@
 {
-  "checked_utc": "2026-12-16T17:03:44.605896Z",
+  "checked_utc": "2026-12-16T17:53:40.698071Z",
   "ready": true,
   "source": "EUMETSAT EUMETView WMS GetCapabilities",
   "geo_layer": "mtg_fd:rgb_geocolour",
   "fog_layer": "mtg_fd:rgb_fog",
-  "matching_time_utc": "2026-12-16T16:30:00Z",
+  "matching_time_utc": "2026-12-16T17:10:00Z",
   "reason": "Fog WMS returned differing PNGs for two GeoColour UTC times; exact source acquisition stamps remain unproven",
   "candidate_layers": [
     {
       "name": "mtg_fd:rgb_fog",
       "title": "Fog / Low Clouds RGB - MTG-I - 0 degree",
-      "last_listed_utc": "2026-12-16T16:30:00Z",
+      "last_listed_utc": "2026-12-16T17:20:00Z",
       "is_mtg": true
     },
     {
       "name": "msg_fes:rgb_fog",
       "title": "Fog / Low Clouds RGB - MSG - 0 degree",
-      "last_listed_utc": "2026-12-16T16:30:00Z",
+      "last_listed_utc": "2026-12-16T17:15:00Z",
       "is_mtg": false
     }
   ],
@@ -32,7 +32,7 @@
       },
       {
         "name": "time",
-        "raw_preview": "2025-06-06T18:40:00.000Z/2026-12-16T16:30:00.000Z/PT10M"
+        "raw_preview": "2025-06-06T18:40:00.000Z/2026-12-16T17:20:00.000Z/PT10M"
       }
     ],
     "mtg_fd:rgb_geocolour": [
@@ -42,21 +42,21 @@
       },
       {
         "name": "time",
-        "raw_preview": "2024-09-23T00:00:00.000Z/2026-12-16T16:40:00.000Z/PT10M"
+        "raw_preview": "2024-09-23T00:00:00.000Z/2026-12-16T17:30:00.000Z/PT10M"
       }
     ]
   },
   "time_basis": "GeoColour reference time; Fog WMS tested with explicit TIME",
   "sample_test": {
-    "time_utc": "2026-12-16T16:30:00Z",
-    "bytes": 39274,
-    "sha256": "3796e76fe77d8d2393e2c8af752eb1b7fb6c476f4b7e77a823f1c69474f2dd62"
+    "time_utc": "2026-12-16T17:10:00Z",
+    "bytes": 41063,
+    "sha256": "bf311d44cbb0928fab1b7dc5bedd65994f550fe80a76e062347441596be21976"
   },
   "time_pair_test": {
-    "earlier_utc": "2026-12-16T16:20:00Z",
-    "later_utc": "2026-12-16T16:30:00Z",
+    "earlier_utc": "2026-12-16T17:00:00Z",
+    "later_utc": "2026-12-16T17:10:00Z",
     "earlier_is_png": true,
-    "earlier_bytes": 39076,
+    "earlier_bytes": 40712,
     "different_pixels": true,
     "later_is_png": true
   }
