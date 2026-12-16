@@ -146,7 +146,7 @@ def attempt_aifs():
 def attempt_gfs():
     errors = []
     for run in cycles()[:8]:
-        fname = f"gfs.t{model_run:%H}z.pgrb2.0p25.f006"
+        fname = f"gfs.t{run:%H}z.pgrb2.0p25.f006"
         query = {
             "file": fname, "lev_2_m_above_ground": "on", "var_TMP": "on",
             "subregion": "", "leftlon": "350", "rightlon": "354",
