@@ -19,6 +19,7 @@ def main(folder, require_both):
     detected = 0
     for frame in radar["frames"]:
         assert (folder / frame["image"]).read_bytes().startswith(b"\x89PNG\r\n\x1a\n")
+        assert "rate" in frame, "Fotograma sem grelha numérica OPERA."
         stamp = datetime.fromisoformat(frame["time"].replace("Z", "+00:00"))
         if "rate" in frame:
             start = datetime.fromisoformat(frame["rate_start"].replace("Z", "+00:00"))
