@@ -26,20 +26,24 @@ def cycles():
                 candidates.append(run)
     return candidates
 
-def retry_candidates(candidates, latest_attempts=3, retry_delay_seconds=300):
-    """Retry the newest candidate independently before falling back to older cycles."""
-    for index, run in enumerate(candidates):
-        attempts = latest_attempts if index == 0 else 1
-        for attempt in range(1, attempts + 1):
-            if attempt > 1:
-                print(
-                    f"[recuperação] Novo teste do ciclo {run:%Y-%m-%d %H}Z "
-                    f"({attempt}/{attempts}) após {retry_delay_seconds // 60} min.",
-                    flush=True,
-                )
-                time.sleep(retry_delay_seconds)
-            yield run
+def latest_cycle():
+    candidates = cycles()
+    if not candidates:
+        raise RuntimeError("Não existe um ciclo de previsão elegível para recolha.")
+    return candidates[0]
 
+
+def retry_latest_cycle(run, attempts=3, retry_delay_seconds=300):
+    """Retry only the requested latest cycle; never fall back to older cycles."""
+    for attempt in range(1, attempts + 1):
+        if attempt > 1:
+            print(
+                f"[recuperação] Nova tentativa do ciclo {run:%Y-%m-%d %H}Z "
+                f"({attempt}/{attempts}) após {retry_delay_seconds // 60} min.",
+                flush=True,
+            )
+            time.sleep(retry_delay_seconds)
+        yield run
 
 def inspect_grib(path, provider, run):
     messages = []
@@ -138,7 +142,7 @@ def export_area_b_csv(path, output_path, latitudes=None, longitudes=None):
 
 def attempt_aifs():
     errors = []
-    for run in retry_candidates(cycles()[:8]):
+    for run in retry_latest_cycle(latest_cycle()):
         target = OUT / f"aifs_{run:%Y%m%d%H}_f006_2t.grib2"
         try:
             client = Client(source="ecmwf", model="aifs-single")
@@ -161,7 +165,7 @@ def attempt_aifs():
 
 def attempt_gfs():
     errors = []
-    for run in cycles()[:8]:
+    for run in retry_latest_cycle(latest_cycle()):
         fname = f"gfs.t{run:%H}z.pgrb2.0p25.f006"
         query = {
             "file": fname, "lev_2_m_above_ground": "on", "var_TMP": "on",
@@ -218,16 +222,9 @@ def read_icon_coordinate_field(path):
 
 def attempt_icon():
     errors = []
-    # Prefer the common AIFS/GFS cycle so the three models can be compared
-    # at identical valid times whenever DWD has that ICON cycle available.
-    aifs_cycle = report.get("models", {}).get("aifs_single", {}).get("cycle")
-    gfs_cycle = report.get("models", {}).get("gfs", {}).get("cycle")
-    preferred_run = None
-    if aifs_cycle and aifs_cycle == gfs_cycle:
-        preferred_run = dt.datetime.strptime(aifs_cycle, "%Y-%m-%dT%HZ").replace(tzinfo=dt.timezone.utc)
-    candidate_runs = ([preferred_run] if preferred_run else [])
-    candidate_runs += [r for r in cycles()[:8] if r != preferred_run]
-    for run in retry_candidates(candidate_runs):
+    # Each provider is tested independently against the latest eligible cycle.
+    # A missing ICON cycle is reported as failed; older forecast cycles are never substituted.
+    for run in retry_latest_cycle(latest_cycle()):
         run_id = run.strftime("%Y-%m-%dT%H:00")
         directory = (
             "https://opendata.dwd.de/weather/nwp/v1/m/icon/"
