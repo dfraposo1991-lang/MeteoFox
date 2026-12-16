@@ -145,7 +145,7 @@ def attempt_aifs():
 def attempt_gfs():
     errors = []
     for run in cycles()[:8]:
-        fname = f"gfs.t{run:%H}z.pgrb2.0p25.f006"
+        fname = f"gfs.t{model_run:%H}z.pgrb2.0p25.f006"
         query = {
             "file": fname, "lev_2_m_above_ground": "on", "var_TMP": "on",
             "subregion": "", "leftlon": "350", "rightlon": "354",
@@ -499,7 +499,7 @@ def download_additional_fields(report, run):
                         target=str(target)
                     )
                 elif definition["provider"] == "gfs":
-                    fname = f"gfs.t{run:%H}z.pgrb2.0p25.f006"
+                    fname = f"gfs.t{model_run:%H}z.pgrb2.0p25.f006"
                     query = {
                         "file": fname,
                         f"lev_{level}": "on",
@@ -521,7 +521,7 @@ def download_additional_fields(report, run):
                 else:
                     url = (
                         "https://opendata.dwd.de/weather/nwp/v1/m/icon/p/"
-                        f"{parameter}/r/{run:%Y-%m-%dT%H:00}/s/PT006H00M.grib2"
+                        f"{parameter}/r/{model_run:%Y-%m-%dT%H:00}/s/PT006H00M.grib2"
                     )
                     response = session.get(url, timeout=(20, 180))
                     response.raise_for_status()
