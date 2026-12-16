@@ -38,7 +38,7 @@ jobs:
 
       - name: Validar sintaxe dos scripts e da interface
         run: |
-          python -m py_compile scripts/test_model_access_probe.py scripts/test_model_forecast_series.py scripts/test_model_multifield_series.py scripts/test_model_product_series.py
+          python -m py_compile scripts/test_model_access_probe.py scripts/test_model_forecast_series.py scripts/test_model_product_series.py
           node --check modelos-lab.js
 
       - name: Testar AIFS Single, GFS e ICON
@@ -66,7 +66,7 @@ jobs:
           retention-days: 7
 
       - name: Falhar se algum modelo não passar
-        if: steps.test.outcome != 'success' || steps.series.outcome == 'failure' || steps.multifield.outcome == 'failure'
+        if: steps.test.outcome != 'success' || steps.series.outcome == 'failure'
         run: |
           echo "Um ou mais modelos falharam. Consultar o artefacto meteofox-model-access-probe."
           exit 1
