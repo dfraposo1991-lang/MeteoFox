@@ -1,5 +1,5 @@
 (() => {
-const MODELS=[["aifs_single","AIFS Single"],["gfs","GFS"],["icon_global","ICON"]];
+const MODELS=[["ifs","IFS 0.1°"],["aifs_single","AIFS Single"],["gfs","GFS"],["icon_global","ICON"]];
 const PRODUCTS=[["temperature_2m","Temperatura 2 m"],["precipitation_total","Precipitação"],["wind_speed_10m_derived","Vento 10 m"],["wind_gust","Rajadas"],["cloud_low","Nuvens baixas"],["cloud_medium","Nuvens médias"],["cloud_high","Nuvens altas"],["cloud_total","Nebulosidade total"]];
 const $=id=>document.getElementById(id);let report=null,series=null;
 const state={models:new Set(MODELS.map(x=>x[0])),products:new Set(["temperature_2m","precipitation_total"]),validTime:null};
