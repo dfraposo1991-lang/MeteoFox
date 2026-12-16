@@ -260,8 +260,12 @@ def main():
        temporal["method"]="Intervalo GRIB direto"
       else:
        raise RuntimeError(f"Intervalo GRIB {start_step}–{end_step} h não permite comparar precipitação em 6 h.")
-      previous_precip_cumulative=current_cumulative
-      previous_precip_lead=lead
+      if start_step==0:
+       previous_precip_cumulative=current_cumulative
+       previous_precip_lead=lead
+      else:
+       previous_precip_cumulative=None
+       previous_precip_lead=None
      elif kind=="accum":
       temporal["label"]=f'{meta.get("startStep","?")}–{meta.get("endStep","?")} h acumulados'
      elif kind=="max":
