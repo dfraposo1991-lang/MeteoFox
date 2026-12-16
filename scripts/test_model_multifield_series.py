@@ -77,7 +77,7 @@ def grib_messages(path):
  if not out:raise RuntimeError("GRIB sem mensagens.")
  return out
 
-def export_message(path,index,csv_path,icon_coords=None,temperature=False):
+def export_message(path,index,csv_path,icon_coords=None,temperature=False,scale=1.0):
  with path.open("rb") as f:
   gid=None
   for i in range(index+1):
@@ -93,7 +93,7 @@ def export_message(path,index,csv_path,icon_coords=None,temperature=False):
  with csv_path.open("w",newline="",encoding="utf-8") as f:
   w=csv.writer(f);w.writerow(["latitude","longitude","value"])
   for lat,lon,val in zip(lats,lons,vals):
-   lat=float(lat);lon=((float(lon)+180)%360)-180;val=float(val)-(273.15 if temperature else 0.0)
+   lat=float(lat);lon=((float(lon)+180)%360)-180;val=float(val)*scale-(273.15 if temperature else 0.0)
    if AREA["south"]<=lat<=AREA["north"] and AREA["west"]<=lon<=AREA["east"] and math.isfinite(val):
     w.writerow([f"{lat:.6f}",f"{lon:.6f}",f"{val:.6f}"]);selected.append(val)
  if not selected:raise RuntimeError("Sem pontos válidos na Área B.")
@@ -184,7 +184,7 @@ def main():
      units,kind,param=download(model,cycle,lead,field_key,target)
      messages=grib_messages(target);index,meta=choose_message(messages,kind,lead)
      coords=icon_coords if model=="icon_global" else None
-     stats=export_message(target,index,csv_path,coords,field_key=="temperature_2m")
+     precip_scale=1000.0 if field_key=="precipitation_total" and str(meta.get("units","")).strip()=="m" else 1.0\n     stats=export_message(target,index,csv_path,coords,field_key=="temperature_2m",precip_scale)
      temporal={"step_type":meta.get("stepType"),"start_step":meta.get("startStep"),
       "end_step":meta.get("endStep"),"step_range":meta.get("stepRange")}
      if kind=="accum":
@@ -194,7 +194,7 @@ def main():
      else:temporal["label"]="Instantâneo"
      step["fields"][field_key]={"status":"success","file":stats["file"],"units":units,
       "parameter":param,"grib_message_index":index+1,"grib_message_count":len(messages),
-      "grib_metadata":meta,"temporal":temporal,"download_seconds":round(time.time()-started,2),**stats}
+      "grib_metadata":meta,"source_units":meta.get("units"),"temporal":temporal,"download_seconds":round(time.time()-started,2),**stats}
     except Exception as e:
      step["fields"][field_key]={"status":"failed","error":f"{type(e).__name__}: {e}"}
      target.unlink(missing_ok=True)
