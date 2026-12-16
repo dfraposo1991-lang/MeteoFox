@@ -282,7 +282,7 @@ class MeteoFoxSatellite{
  state(s){this.status.textContent=s;}
  observationChanged(){this.onObservationChange?.();}
  operaAt(time){
-  return this.radarOn?this.operaFrames.find(frame=>time>=frame.rateStart&&time<=frame.rateEnd):null;
+  return this.radarOn?this.operaFrames.findLast(frame=>frame.rateEnd<=time):null;
  }
  observationAt(point){
   const time=this.timeline[this.index];
