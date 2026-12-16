@@ -3,7 +3,7 @@
 Downloads one 2m-temperature GRIB2 forecast field per provider, decodes it,
 and records metadata/Area B coverage. No MeteoFox production data is touched.
 """
-import bz2, datetime as dt, json, os, pathlib, sys, time, urllib.parse
+import datetime as dt, json, pathlib, sys, time, urllib.parse
 import requests
 from eccodes import codes_grib_new_from_file, codes_get, codes_get_array, codes_release
 from ecmwf.opendata import Client
@@ -112,7 +112,12 @@ def attempt_gfs():
             response = session.get(url, timeout=(20, 180))
             response.raise_for_status()
             if not response.content.startswith(b"GRIB"):
-                raise RuntimeError("Resposta não parece ser um GRIB2 válido: " + response.text[:200])
+                preview = repr(response.content[:80])
+                content_type = response.headers.get("Content-Type", "desconhecido")
+                raise RuntimeError(
+                    f"Resposta não é GRIB2: {len(response.content)} bytes; "
+                    f"Content-Type={content_type}; início={preview}; URL={response.url}"
+                )
             target.write_bytes(response.content)
             result = inspect_grib(target, "NOAA GFS 0.25°", run)
             result["download_seconds"] = round(time.time()-start, 1)
@@ -126,29 +131,35 @@ def attempt_gfs():
 def attempt_icon():
     errors = []
     for run in cycles()[:8]:
-        fname = f"icon_global_icosahedral_single-level_{run:%Y%m%d%H}_006_T_2M.grib2.bz2"
-        directory = f"https://opendata.dwd.de/weather/nwp/icon/grib/{run:%H}/t_2m/"
-        target = OUT / fname.replace(".bz2", "")
+        # DWD retirou a antiga estrutura /weather/nwp/icon/grib/... em 30-11-2026.
+        # A nova estrutura separa modelo, parâmetro, ciclo e passo de previsão.
+        run_id = run.strftime("%Y-%m-%dT%H:00")
+        directory = (
+            "https://opendata.dwd.de/weather/nwp/v1/m/icon/"
+            f"p/T_2M/r/{run_id}/s/"
+        )
+        fname = "PT006H00M.grib2"
+        url = directory + fname
+        target = OUT / f"icon_global_{run:%Y%m%d%H}_f006_2t.grib2"
         try:
             start = time.time()
-            listing = session.get(directory, timeout=(20, 90))
-            listing.raise_for_status()
-            # DWD directory indexes are authoritative; do not assume that a run
-            # exists merely because its nominal cycle time has passed.
-            import re
-            links = set(re.findall(r'href=["\\']([^"\\']+\\.grib2\\.bz2)["\\']', listing.text, re.I))
-            if fname not in links:
-                raise RuntimeError(f"Ficheiro ainda não listado no índice DWD: {fname}")
-            response = session.get(directory + fname, timeout=(20, 180))
+            response = session.get(url, timeout=(20, 180))
             response.raise_for_status()
-            raw = bz2.decompress(response.content)
-            if not raw.startswith(b"GRIB"):
-                raise RuntimeError("Conteúdo descomprimido não é GRIB2.")
-            target.write_bytes(raw)
+            if not response.content.startswith(b"GRIB"):
+                preview = repr(response.content[:80])
+                content_type = response.headers.get("Content-Type", "desconhecido")
+                raise RuntimeError(
+                    f"Resposta DWD não é GRIB2: {len(response.content)} bytes; "
+                    f"Content-Type={content_type}; início={preview}; URL={response.url}"
+                )
+            target.write_bytes(response.content)
             result = inspect_grib(target, "DWD ICON Global", run)
             result["download_seconds"] = round(time.time()-start, 1)
-            result["grid_note"] = "ICON Global usa grelha nativa icosaédrica; não assumir grelha regular."
-            result["source_index"] = directory
+            result["grid_note"] = (
+                "ICON Global: grelha nativa não regular; validar remapeamento "
+                "antes de integrar na grelha MeteoFox."
+            )
+            result["source_url"] = url
             return result
         except Exception as e:
             errors.append(f"{run:%Y-%m-%d %H}Z: {type(e).__name__}: {e}")
