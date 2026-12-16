@@ -1,6 +1,13 @@
 name: "MeteoFox | Teste isolado de acesso AIFS-GFS-ICON"
 
 on:
+  # Mesmo instante de arranque do fluxo IFS 0,1°; independente do processo IFS.
+  # O schedule só dispara quando este workflow existir na branch predefinida.
+  schedule:
+    - cron: '40 2 * * *'
+    - cron: '45 9 * * *'
+    - cron: '40 14 * * *'
+    - cron: '45 21 * * *'
   push:
     branches:
       - "test/model-access-probe-v2-20261216"
