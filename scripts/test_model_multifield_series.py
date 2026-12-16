@@ -184,7 +184,8 @@ def main():
      units,kind,param=download(model,cycle,lead,field_key,target)
      messages=grib_messages(target);index,meta=choose_message(messages,kind,lead)
      coords=icon_coords if model=="icon_global" else None
-     precip_scale=1000.0 if field_key=="precipitation_total" and str(meta.get("units","")).strip()=="m" else 1.0\n     stats=export_message(target,index,csv_path,coords,field_key=="temperature_2m",precip_scale)
+     precip_scale=1000.0 if field_key=="precipitation_total" and str(meta.get("units","")).strip()=="m" else 1.0
+     stats=export_message(target,index,csv_path,coords,field_key=="temperature_2m",precip_scale)
      temporal={"step_type":meta.get("stepType"),"start_step":meta.get("startStep"),
       "end_step":meta.get("endStep"),"step_range":meta.get("stepRange")}
      if kind=="accum":
