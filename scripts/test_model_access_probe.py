@@ -144,36 +144,6 @@ def attempt_aifs():
     raise RuntimeError("Nenhum ciclo AIFS foi descarregado. " + " | ".join(errors[-4:]))
 
 
-def attempt_ifs():
-    errors = []
-    aifs_cycle = report.get("models", {}).get("aifs_single", {}).get("cycle")
-    gfs_cycle = report.get("models", {}).get("gfs", {}).get("cycle")
-    preferred_run = None
-    if aifs_cycle and aifs_cycle == gfs_cycle:
-        preferred_run = dt.datetime.strptime(aifs_cycle, "%Y-%m-%dT%HZ").replace(tzinfo=dt.timezone.utc)
-    candidate_runs = ([preferred_run] if preferred_run else [])
-    candidate_runs += [r for r in cycles()[:8] if r != preferred_run]
-    for run in candidate_runs:
-        target = OUT / f"ifs_{run:%Y%m%d%H}_f006_2t_0p1.grib2"
-        try:
-            client = Client(source="ecmwf", model="ifs", resol="0p1")
-            start = time.time()
-            client.retrieve(date=run.strftime("%Y%m%d"), time=run.hour,
-                            stream="oper", type="fc", levtype="sfc",
-                            param="2t", step=6, target=str(target))
-            result = inspect_grib(target, "ECMWF IFS 0.1°", run)
-            result["area_b_extract"] = export_area_b_csv(
-                target, OUT / f"ifs_{run:%Y%m%d%H}_area_b_2t_0p1.csv"
-            )
-            result["download_seconds"] = round(time.time()-start, 1)
-            result["resolution_note"] = "ECMWF IFS Open Data: 0.1° (single-level fields)"
-            return result
-        except Exception as e:
-            errors.append(f"{run:%Y-%m-%d %H}Z: {type(e).__name__}: {e}")
-            target.unlink(missing_ok=True)
-    raise RuntimeError("Nenhum ciclo IFS 0.1° foi descarregado. " + " | ".join(errors[-4:]))
-
-
 def attempt_gfs():
     errors = []
     for run in cycles()[:8]:
@@ -377,7 +347,7 @@ report = {
     "purpose": "Acesso de leitura e descodificação; não publica nem altera dados MeteoFox.",
     "models": {}
 }
-for key, fn in (("aifs_single", attempt_aifs), ("gfs", attempt_gfs), ("ifs", attempt_ifs), ("icon_global", attempt_icon)):
+for key, fn in (("aifs_single", attempt_aifs), ("gfs", attempt_gfs), ("icon_global", attempt_icon)):
     try:
         report["models"][key] = {"status": "success", **fn()}
     except Exception as e:
@@ -453,19 +423,6 @@ def export_generic_area_b(path, output_path, latitudes=None, longitudes=None, me
 def download_additional_fields(report, run):
     """Download wind, gust/max-wind, precipitation and cloud fields per provider."""
     definitions = {
-        "ifs": {
-            "provider": "ifs",
-            "fields": {
-                "wind_u10": ("10u", None, "10 m U wind component"),
-                "wind_v10": ("10v", None, "10 m V wind component"),
-                "wind_gust": ("10fg", None, "Maximum 10 m wind gust since previous post-processing"),
-                "precipitation_total": ("tp", None, "Total precipitation"),
-                "cloud_low": ("lcc", None, "Low cloud cover"),
-                "cloud_medium": ("mcc", None, "Medium cloud cover"),
-                "cloud_high": ("hcc", None, "High cloud cover"),
-                "cloud_total": ("tcc", None, "Total cloud cover"),
-            },
-        },
         "aifs_single": {
             "provider": "aifs",
             "fields": {
@@ -552,13 +509,6 @@ def download_additional_fields(report, run):
                         date=model_run.strftime("%Y%m%d"), time=model_run.hour,
                         stream="oper", type="fc", param=parameter, step=6,
                         target=str(target)
-                    )
-                elif definition["provider"] == "ifs":
-                    client = Client(source="ecmwf", model="ifs", resol="0p1")
-                    client.retrieve(
-                        date=model_run.strftime("%Y%m%d"), time=model_run.hour,
-                        stream="oper", type="fc", levtype="sfc",
-                        param=parameter, step=6, target=str(target)
                     )
                 elif definition["provider"] == "gfs":
                     fname = f"gfs.t{model_run:%H}z.pgrb2.0p25.f006"
@@ -815,5 +765,5 @@ report["area_b_additional_fields"] = download_additional_fields(report, cycles()
 report["area_b_comparison"] = compare_area_b_exports(report)
 (OUT / "report.json").write_text(json.dumps(report, indent=2, ensure_ascii=False), encoding="utf-8")
 successes = sum(v.get("status") == "success" for v in report["models"].values())
-print(f"\nRESULTADO: {successes}/4 modelos com download e descodificação GRIB2.")
+print(f"\nRESULTADO: {successes}/3 modelos com download e descodificação GRIB2.")
 sys.exit(0 if successes >= 3 else 1)
