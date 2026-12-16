@@ -99,27 +99,39 @@ def export_message(path,index,csv_path,icon_coords=None,temperature=False,scale=
 
 def download(model,cycle,lead,field_key,target):
  provider=DEFS[model]["provider"];param,level,units,kind=DEFS[model]["fields"][field_key]
- if provider=="aifs":
-  Client(source="ecmwf",model="aifs-single").retrieve(date=cycle.strftime("%Y%m%d"),time=cycle.hour,
-   stream="oper",type="fc",param=param,step=lead,target=str(target))
- elif provider=="ifs":
-  Client(source="ecmwf",model="ifs",resol="0p1").retrieve(date=cycle.strftime("%Y%m%d"),time=cycle.hour,
-   stream="oper",type="fc",levtype="sfc",param=param,step=lead,target=str(target))
- elif provider=="gfs":
-  fname=f"gfs.t{cycle:%H}z.pgrb2.0p25.f{lead:03d}"
-  q={"file":fname,f"lev_{level}":"on",f"var_{param}":"on","subregion":"",
-   "leftlon":"350","rightlon":"354","toplat":"42.2","bottomlat":"36.9",
-   "dir":f"/gfs.{cycle:%Y%m%d}/{cycle:%H}/atmos"}
-  r=session.get("https://nomads.ncep.noaa.gov/cgi-bin/filter_gfs_0p25.pl?"+urllib.parse.urlencode(q),timeout=(20,180))
-  r.raise_for_status()
-  if not r.content.startswith(b"GRIB"):raise RuntimeError(f"GFS não devolveu GRIB2 ({len(r.content)} bytes)")
-  target.write_bytes(r.content)
- else:
-  url=f"https://opendata.dwd.de/weather/nwp/v1/m/icon/p/{param}/r/{cycle:%Y-%m-%dT%H:00}/s/PT{lead:03d}H00M.grib2"
-  r=session.get(url,timeout=(20,180));r.raise_for_status()
-  if not r.content.startswith(b"GRIB"):raise RuntimeError(f"ICON não devolveu GRIB2 ({len(r.content)} bytes)")
-  target.write_bytes(r.content)
- return units,kind,param
+ errors=[]
+ # Recuperação independente por campo: repetir a mesma combinação modelo/ciclo/prazo
+ # sem mudar silenciosamente de ciclo. A recuperação de ciclo é feita no teste base.
+ for attempt in range(1,4):
+  try:
+   target.unlink(missing_ok=True)
+   if provider=="aifs":
+    Client(source="ecmwf",model="aifs-single").retrieve(date=cycle.strftime("%Y%m%d"),time=cycle.hour,
+     stream="oper",type="fc",param=param,step=lead,target=str(target))
+   elif provider=="gfs":
+    fname=f"gfs.t{cycle:%H}z.pgrb2.0p25.f{lead:03d}"
+    q={"file":fname,f"lev_{level}":"on",f"var_{param}":"on","subregion":"",
+     "leftlon":"350","rightlon":"354","toplat":"42.2","bottomlat":"36.9",
+     "dir":f"/gfs.{cycle:%Y%m%d}/{cycle:%H}/atmos"}
+    r=session.get("https://nomads.ncep.noaa.gov/cgi-bin/filter_gfs_0p25.pl?"+urllib.parse.urlencode(q),timeout=(20,180))
+    r.raise_for_status()
+    if not r.content.startswith(b"GRIB"):raise RuntimeError(f"GFS não devolveu GRIB2 ({len(r.content)} bytes)")
+    target.write_bytes(r.content)
+   else:
+    url=f"https://opendata.dwd.de/weather/nwp/v1/m/icon/p/{param}/r/{cycle:%Y-%m-%dT%H:00}/s/PT{lead:03d}H00M.grib2"
+    r=session.get(url,timeout=(20,180));r.raise_for_status()
+    if not r.content.startswith(b"GRIB"):raise RuntimeError(f"ICON não devolveu GRIB2 ({len(r.content)} bytes)")
+    target.write_bytes(r.content)
+   if not target.is_file() or target.stat().st_size<16:raise RuntimeError("Ficheiro vazio ou incompleto")
+   if provider=="aifs" and not target.read_bytes()[:4]==b"GRIB":raise RuntimeError("AIFS não devolveu GRIB2")
+   # Validar descodificação ecCodes antes de aceitar o ficheiro.
+   grib_messages(target)
+   return units,kind,param
+  except Exception as exc:
+   errors.append(f"tentativa {attempt}/3: {type(exc).__name__}: {exc}")
+   target.unlink(missing_ok=True)
+   if attempt<3:time.sleep(5*attempt)
+ raise RuntimeError(f"{model} {field_key} falhou após 3 tentativas no ciclo {cycle:%Y-%m-%d %H}Z: "+" | ".join(errors))
 
 def choose_message(messages,kind,lead):
  if kind=="accum":
