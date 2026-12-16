@@ -159,7 +159,7 @@ def main():
  cycles={m:dt.datetime.strptime(report["models"][m]["cycle"],"%Y-%m-%dT%HZ").replace(tzinfo=dt.timezone.utc) for m in MODELS}
  latest=max(cycles.values())
  valid_times=[latest+dt.timedelta(hours=h) for h in (6,12,18)]
- display_times=sorted(set(valid_times+[c+dt.timedelta(hours=6) for c in cycles.values()]))
+ display_times=valid_times
  icon_coords=read_icon_coords(report)
  manifest={"created_utc":dt.datetime.now(dt.timezone.utc).isoformat(),"area_b":AREA,
   "time_axis":"valid_time_utc","method":"Cada produto é descarregado e validado individualmente por modelo e hora válida; intervalos GRIB são preservados.",
