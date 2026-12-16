@@ -1,4 +1,4 @@
-/* MeteoFox — Satélite EUMETSAT + Radar RainViewer sincronizados.
+/* MeteoFox — Satélite EUMETSAT, radar e descargas sincronizados.
    Usa apenas datas UTC confirmadas. Sem imagens fictícias ou animação com horas inventadas.
    Observações de satélite com WMS; radar com frames históricos RainViewer.
 */
@@ -16,6 +16,8 @@ const FOG_LAYER='mtg_fd:rgb_fog';
 const BLANK_TILE='data:image/svg+xml,%3Csvg xmlns=%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22 width=%221%22 height=%221%22%2F%3E';
 const FOG_STATUS='https://raw.githubusercontent.com/dfraposo1991-lang/MeteoFox/main/data/satellite_fog_status.json';
 const RADAR_API='https://api.rainviewer.com/public/weather-maps.json';
+const OBSERVATION_ROOT='https://raw.githubusercontent.com/dfraposo1991-lang/MeteoFox/observations-data/';
+const LI_SLOT=5*60000,LI_WINDOW=2*LI_SLOT,LI_RADIUS=20;
 const RADAR_MAX_DIFF=8*60*1000;
 const SAT_MAX_DIFF=8*60*1000;
 const DATE=s=>{const n=Date.parse(s);return Number.isFinite(n)?n:null;};
@@ -65,6 +67,137 @@ async function actualSatelliteTimes(product=LAYER){
   catch(directError){throw Error('Manifesto: '+manifestError.message+'; EUMETSAT: '+directError.message);}
  }
 }
+const liWindowEnd=time=>Math.floor(time/LI_SLOT)*LI_SLOT;
+const mercY=lat=>Math.log(Math.tan(Math.PI/4+lat*Math.PI/360));
+function inObservationBounds(bounds,{lat,lng},latMargin=0,lonMargin=0){
+ return Array.isArray(bounds)&&bounds.length===2&&
+  lat>=bounds[0][0]+latMargin&&lat<bounds[1][0]-latMargin&&
+  lng>=bounds[0][1]+lonMargin&&lng<bounds[1][1]-lonMargin;
+}
+function flashDistance(point,lat,lon){
+ const rad=Math.PI/180;
+ const a=Math.sin((lat-point.lat)*rad/2)**2+
+  Math.cos(point.lat*rad)*Math.cos(lat*rad)*Math.sin((lon-point.lng)*rad/2)**2;
+ return 12742*Math.asin(Math.sqrt(Math.min(1,a)));
+}
+class ObservationData{
+ constructor(changed){
+  this.changed=changed;this.files=new Map();this.lastAttempt=-Infinity;
+ }
+ async fetch(name){
+  const response=await fetch(OBSERVATION_ROOT+name,{signal:AbortSignal.timeout(10000)});
+  if(!response.ok)throw Error('Observações HTTP '+response.status);
+  return response;
+ }
+ manifest(){
+  if(this.pending)return this.pending;
+  if(Date.now()-this.lastAttempt<60000)return Promise.resolve(this.data);
+  this.lastAttempt=Date.now();
+  this.pending=this.fetch('observations.json?t='+Math.floor(Date.now()/60000)).then(r=>r.json()).then(data=>{
+   if(data.version!==1)throw Error('Versão de observações desconhecida');
+   this.data=data;
+   this.liFrames=(data.lightning?.frames||[]).map(frame=>({...frame,from:DATE(frame.start),to:DATE(frame.end)}))
+    .filter(frame=>frame.from!==null&&frame.to!==null&&frame.to>frame.from&&
+     /^flashes-\d{8}T\d{6}Z\.json$/.test(frame.file)).sort((a,b)=>a.from-b.from);
+   return data;
+  }).catch(()=>this.data).finally(()=>{
+   this.pending=null;
+   this.changed();
+  });
+  return this.pending;
+ }
+ async operaFrames(){
+  const data=await this.manifest();
+  return (data?.radar?.frames||[]).flatMap(frame=>{
+   const stamp=DATE(frame.time);
+   if(stamp===null||stamp>Date.now()||Date.now()-stamp>4*3600000||
+      !/^radar-\d{8}T\d{4}Z-rate\.png$/.test(frame.image))return [];
+   return [{...frame,time:stamp/1000,bounds:data.radar.grid.bounds,grid:data.radar.grid}];
+  }).sort((a,b)=>a.time-b.time);
+ }
+ cached(name,read){
+  if(!this.files.has(name)){
+   const entry={};
+   this.files.set(name,entry);
+   this.fetch(name).then(read).then(value=>{
+    entry.value=value;
+    this.changed();
+   }).catch(()=>{
+    // Keep an unavailable result briefly so a drag cannot retry on every pixel.
+    setTimeout(()=>{if(this.files.get(name)===entry)this.files.delete(name);},60000);
+   });
+   if(this.files.size>10)this.files.delete(this.files.keys().next().value);
+  }
+  return this.files.get(name).value;
+ }
+ rain(frame,point){
+  const g=frame.grid;
+  if(!g||!inObservationBounds(g.bounds,point)||
+     ![g.width,g.height].every(n=>Number.isInteger(n)&&n>0&&n<=4096))return {};
+  const [[south,west],[north,east]]=g.bounds;
+  const x=Math.floor((point.lng-west)/(east-west)*g.width);
+  const y=Math.min(g.height-1,Math.floor((mercY(north)-mercY(point.lat))/(mercY(north)-mercY(south))*g.height));
+  const read=name=>{
+   if(!/^radar-\d{8}T\d{4}Z-(rate|acrr)\.bin\.gz$/.test(name))return null;
+   const data=this.cached(name,async response=>{
+    const stream=response.body.pipeThrough(new DecompressionStream('gzip'));
+    const bytes=await new Response(stream).arrayBuffer();
+    if(bytes.byteLength!==g.width*g.height*2)throw Error('Grelha OPERA incompleta');
+    return new DataView(bytes);
+   });
+   const code=data?.getUint16(2*(y*g.width+x),true);
+   return code===undefined||code===g.nodata?null:code*g.scale;
+  };
+  return {rate:read(frame.rate),accumulation:read(frame.accumulation)};
+ }
+ flashes(time,point){
+  if(!this.pending&&Date.now()-this.lastAttempt>=60000)void this.manifest();
+  const data=this.data?.lightning;
+  const delta=LI_RADIUS/110;
+  if(!inObservationBounds(data?.bounds,point,delta,delta/Math.cos(point.lat*Math.PI/180)))return null;
+  const end=liWindowEnd(time),start=end-LI_WINDOW;
+  const frames=this.lightningCoverage(end);
+  if(!frames)return null;
+  const tiles=frames.map(frame=>this.cached(frame.file,async response=>{
+   const tile=await response.json();
+   if(DATE(tile.start)!==frame.from||DATE(tile.end)!==frame.to||!Array.isArray(tile.flashes))throw Error('Período LI incompatível');
+   return tile.flashes;
+  }));
+  if(tiles.some(tile=>!tile))return null;
+  const seen=new Set();
+  let nearest=null;
+  for(const tile of tiles)for(const [stamp,lat,lon,id] of tile){
+   if(stamp<start||stamp>=end||!Number.isFinite(stamp)||!Number.isFinite(lat)||!Number.isFinite(lon)||
+      Math.abs(lat-point.lat)>delta)continue;
+   const key=stamp+'|'+id;
+   if(seen.has(key))continue;
+   const distance=flashDistance(point,lat,lon);
+   if(distance<=LI_RADIUS){
+    seen.add(key);
+    if(!nearest||distance<nearest.distance)nearest={distance,time:stamp};
+   }
+  }
+  return {count:seen.size,nearest,start,end};
+ }
+ lightningCoverage(end){
+  const start=end-LI_WINDOW;
+  const frames=(this.liFrames||[]).filter(frame=>frame.to>start&&frame.from<end);
+  let covered=start;
+  for(const frame of frames){
+   if(frame.from>covered)return null;
+   covered=Math.max(covered,frame.to);
+  }
+  return covered>=end?frames:null;
+ }
+ lightningTimeline(){
+  const last=Math.min(Date.now(),Math.max(...(this.liFrames||[]).map(frame=>frame.to)));
+  const times=[];
+  for(let t=liWindowEnd(last);Number.isFinite(t)&&t>=last-4*3600000;t-=LI_SLOT){
+   if(this.lightningCoverage(t))times.push(t);
+  }
+  return times.reverse();
+ }
+}
 class MeteoFoxSatellite{
  constructor(map,host){this.map=map;this.host=host;this.satOn=false;this.radarOn=false;this.satTimes=[];this.radarFrames=[];this.timeline=[];this.index=0;this.interval=null;this.satLayer=null;this.radarLayer=null;this.pending=0;this.satKnown=false;this.ready=false;this.radarLayers=new Set();this.radarEpoch=0;this.satRequestSeq=0;this.satRenderedTime=null;this.satPendingTime=null;this.satPendingLayer=null;this.transition=null;this.transitionSeq=0;this.frameTimeout=null;this.playing=false;this.fadeTimer=null;this.fadeOutLayers=[];this.prefetchSat=null;this.prefetchTimer=null;this.speedIndex=1;this.speeds=[.5,1,1.5,2,3];this.satOpacity=1;this.radarOpacity=.66;this.satMode='geo';this.satRenderedMode=null;this.fogLayer=null;this.fogRenderedTime=null;this.fogStatus=null;
   // Fronteiras discretas sobre a nebulosidade: só com satélite ativo.
@@ -79,7 +212,8 @@ class MeteoFoxSatellite{
   this.oca=add('button',productRow,'Cloud Type Modified',{'type':'button','aria-pressed':'false'});
   this.fog=add('button',productRow,'☾ RGB Fog: desligado',{'type':'button','aria-pressed':'false'});
   this.radar=add('button',productRow,'🌧 Radar: desligado',{'type':'button','aria-pressed':'false'});
-  this.liOn=false;this.liLayers=[];this.liSeq=0;this.liTimes=null;this.liChecked=0;
+  this.liOn=false;this.liLayers=[];this.liSeq=0;this.liTimes=[];this.liChecked=0;
+  this.observations=new ObservationData(()=>this.observationChanged());
   this.liButton=add('button',productRow,'⚡ Descargas: desligado',{type:'button','aria-pressed':'false',title:'MTG Lightning Imager · atividade elétrica observada'});
   const timelineControls=add('div',productRow,null,{class:'mf-observation-timeline',role:'group','aria-label':'Cursor temporal de observação UTC'});
   timelineControls.style.cssText='display:inline-flex;align-items:center;gap:6px;flex:0 1 auto;max-width:100%;white-space:nowrap';
@@ -89,7 +223,7 @@ class MeteoFoxSatellite{
   this.end=add('span',timelineControls,'—',{'class':'sat-clock'});
   this.forward=add('button',timelineControls,'▶',{'type':'button','title':'Imagem seguinte'});this.forward.disabled=true;
   this.liStatus=add('span',host,'',{class:'sat-status','aria-live':'polite'});
-  this.liButton.onclick=()=>{this.liOn=!this.liOn;this.liButton.textContent='⚡ Descargas: '+(this.liOn?'ligado':'desligado');this.liButton.setAttribute('aria-pressed',String(this.liOn));this.syncLightning();};
+  this.liButton.onclick=()=>this.setLightning(!this.liOn);
   this.ocaLegend=add('div',host,null,{class:'sat-status','aria-label':'Altura do topo das nuvens · Cloud Type Modified'});
   for(const [color,label] of [['#ffd64e','● < 6 562 ft'],['#ffaee6','● 6 562 a < 19 685 ft'],['#fff8df','● ≥ 19 685 ft']]){
    const item=add('span',this.ocaLegend,label);item.style.color=color;item.style.marginRight='.65em';
@@ -131,7 +265,7 @@ class MeteoFoxSatellite{
   this.satOpacitySlider=makeOpacity('Satélite',100,'sat');
   this.radarOpacitySlider=makeOpacity('Radar',66,'radar');
   this.status=add('span',host,'Ativa o radar e/ou o satélite. As horas apresentadas são UTC verificadas.',{'class':'sat-status','aria-live':'polite'});
-  this.attr=add('span',host,'Fonte: Meteosat MTG GeoColour / Fog RGB © EUMETSAT/NASA · Radar © RainViewer · dados de observação. ',{'class':'sat-attribution'});
+  this.attr=add('span',host,'Fonte: Meteosat MTG GeoColour / Fog RGB © EUMETSAT/NASA · Radar © EUMETNET OPERA / RainViewer · dados de observação. ',{'class':'sat-attribution'});
   const a=add('a',this.attr,'EUMETView',{href:'https://view.eumetsat.int/',target:'_blank',rel:'noopener noreferrer'});a.style.color='#07518b';
   this.sat.onclick=()=>this.setSatellite(!(this.satOn&&this.satMode==='geo'),'geo');this.oca.onclick=()=>this.setSatellite(!(this.satOn&&this.satMode==='oca'),'oca');this.fog.onclick=()=>this.setSatellite(!(this.satOn&&this.satMode==='fog'),'fog');this.radar.onclick=()=>this.setRadar(!this.radarOn);
   this.play.onclick=()=>this.togglePlay();this.speedButton.onclick=()=>this.cycleSpeed();this.back.onclick=()=>this.select(this.index-1);this.forward.onclick=()=>this.select(this.index+1);
@@ -144,32 +278,59 @@ class MeteoFoxSatellite{
   map.on('zoomstart movestart',()=>{this.tileWarmEpoch++;this.dropPrefetch();});
  }
  state(s){this.status.textContent=s;}
+ observationChanged(){this.onObservationChange?.();}
+ observationAt(point){
+  const time=this.timeline[this.index];
+  const radar=Number.isFinite(time)&&this.radarRenderedFrame?.time*1000===time
+   ?this.radarRenderedFrame:null;
+  return {
+   time,radar:this.radarOn,lightning:this.liOn,
+   rain:this.radarOn&&radar?.image?this.observations.rain(radar,point):{},
+   flashes:this.liOn&&Number.isFinite(time)?this.observations.flashes(time,point):null,
+  };
+ }
+ async lightningTimes(needed=[]){
+  if(Date.now()-this.liChecked<300000&&needed.every(v=>this.liTimes.includes(v)))return this.liTimes;
+  if(!this.liRequest)this.liRequest=(async()=>{
+   let values=[];
+   try{
+    const r=await fetch(SAT_MANIFEST+'?v='+Date.now(),{cache:'no-store',signal:AbortSignal.timeout(10000)});
+    if(!r.ok)throw Error('manifest');
+    const d=await r.json();
+    if(Date.now()-Date.parse(d.checked_utc)<90*60000)values=(d.lightning_times_utc||[]).map(DATE).filter(Number.isFinite);
+   }catch{}
+   if(values.length<2||!needed.every(v=>values.includes(v))){
+    try{values=[...new Set([...values,...await actualSatelliteTimesDirect('mtg_fd:li_afa')])];}catch{}
+   }
+   this.liTimes=values.sort((a,b)=>a-b);this.liChecked=Date.now();
+   return this.liTimes;
+  })().finally(()=>{this.liRequest=null;});
+  return this.liRequest;
+ }
+ async setLightning(on){
+  this.liOn=on;
+  this.liButton.textContent='⚡ Descargas: '+(on?'ligado':'desligado');
+  this.liButton.setAttribute('aria-pressed',String(on));
+  this.observationChanged();
+  if(on)void this.observations.manifest();
+  if(this.satOn||this.radarOn||!on)void this.syncLightning();
+  if(!this.satOn&&(!this.radarOn||!this.radarFrames.length)){
+   this.stop();
+   if(on)await Promise.all([this.lightningTimes(),this.observations.manifest()]);
+   if(this.liOn===on&&!this.satOn&&(!this.radarOn||!this.radarFrames.length))this.refreshTimeline();
+  }
+ }
  async syncLightning(){
   const seq=++this.liSeq;
   for(const l of this.liLayers)this.map.removeLayer(l);
   this.liLayers=[];
   if(!this.liOn){this.liStatus.textContent='';return;}
-  const t=this.satOn?this.satRenderedTime:(this.radarOn?this.timeline[this.index]:null);
-  if(!Number.isFinite(t)){this.liStatus.textContent='LI: ativa VIS, Fog ou Radar';return;}
-  const end=Math.floor(t/300000)*300000, times=[end-600000,end-300000];
+  const t=this.timeline[this.index];
+  if(!Number.isFinite(t)){this.liStatus.textContent='LI: sem horários disponíveis';return;}
+  const end=liWindowEnd(t),times=[end-LI_WINDOW,end-LI_SLOT];
   this.liStatus.textContent='LI: a verificar '+fmt(times[0])+' – '+fmt(end);
   try{
-   if(!this.liTimes||Date.now()-this.liChecked>300000||!times.every(v=>this.liTimes.includes(v))){
-    if(!this.liRequest)this.liRequest=(async()=>{
-     let values=[];
-     try{
-      const r=await fetch(SAT_MANIFEST+'?v='+Date.now(),{cache:'no-store'});
-      if(!r.ok)throw Error('manifest');
-      const d=await r.json();
-      if(Date.now()-Date.parse(d.checked_utc)<90*60000)values=(d.lightning_times_utc||[]).map(DATE).filter(Number.isFinite);
-     }catch(e){}
-     if(!times.every(v=>values.includes(v))){
-      try{values=[...new Set([...values,...await actualSatelliteTimesDirect('mtg_fd:li_afa')])];}catch(e){}
-     }
-     this.liTimes=values;this.liChecked=Date.now();
-    })().finally(()=>{this.liRequest=null;});
-    await this.liRequest;
-   }
+   await this.lightningTimes(times);
    if(seq!==this.liSeq||!this.liOn)return;
    if(!times.every(v=>this.liTimes.includes(v))||end>Date.now()){this.liStatus.textContent='LI: dados indisponíveis para '+fmt(times[0])+' – '+fmt(end);return;}
    const pane=this.map.getPane('meteofoxLightning')||this.map.createPane('meteofoxLightning');
@@ -307,6 +468,25 @@ class MeteoFoxSatellite{
    (!this.timeline.length||this.index===this.timeline.length-1);
  }
  async refreshSatelliteAutomatically(){
+  if(!this.satOn&&!document.hidden&&!this.playing&&!this.transition&&!this.satelliteRefreshPending&&
+     (!this.timeline.length||this.index===this.timeline.length-1)&&(this.radarOn||this.liOn)){
+   this.satelliteRefreshPending=true;
+   try{
+    if(this.radarOn){
+     const request=this.radarRequest;
+     const result=await this.radarTimes();
+     if(this.radarOn&&request===this.radarRequest&&this.updateRadarFrames(result))this.refreshTimeline();
+    }else{
+     const previous=this.timeline.at(-1);
+     await Promise.all([this.lightningTimes(),this.observations.manifest()]);
+     const latest=Math.max(this.liTimes.at(-1)+LI_SLOT||0,this.observations.lightningTimeline().at(-1)||0);
+     if(this.liOn&&!this.radarOn&&!this.satOn&&latest>(previous||0))this.refreshTimeline();
+    }
+    if(this.liOn)void this.observations.manifest();
+   }catch{}
+   finally{this.satelliteRefreshPending=false;}
+   return;
+  }
   if(!this.canRefreshSatellite()||this.satelliteRefreshPending||
     Date.now()-(this.satelliteLastChecked||0)<10*60000)return;
   this.satelliteRefreshPending=true;
@@ -314,12 +494,21 @@ class MeteoFoxSatellite{
   finally{this.satelliteRefreshPending=false;}
  }
  async radarTimes(){
+  const opera=await this.observations.operaFrames();
+  if(opera.length&&Date.now()-opera.at(-1).time*1000<45*60000)return {frames:opera,host:null};
   const r=await fetch(RADAR_API+'?t='+Date.now(),{cache:'no-store',signal:AbortSignal.timeout(10000)});
   if(!r.ok)throw Error('HTTP '+r.status);
   const d=await r.json();
   const frames=(d.radar?.past||[]).filter(f=>Number.isFinite(f.time)&&typeof f.path==='string').sort((a,b)=>a.time-b.time);
   if(!frames.length)throw Error('Sem instantes disponíveis');
   return {frames,host:String(d.host||'https://tilecache.rainviewer.com').replace(/\/$/,'')};
+ }
+ updateRadarFrames(result){
+  if(!result)return false;
+  const sameSource=this.radarHost===result.host;
+  if(sameSource&&result.frames.at(-1).time<=(this.radarFrames.at(-1)?.time??0))return false;
+  this.radarFrames=result.frames;this.radarHost=result.host;
+  return true;
  }
  async setSatellite(on,mode=this.satMode,automatic=false){
   if(!automatic){this.stop();this.dropPrefetch();this.cancelTransition();}
@@ -330,8 +519,7 @@ class MeteoFoxSatellite{
   const radarUpdate=automatic&&this.radarOn?this.radarTimes().catch(()=>null):null;
   const updateRadar=result=>{
    if(!result||!this.radarOn||this.radarRequest!==radarRequest)return false;
-   if(result.frames.at(-1).time<=(this.radarFrames.at(-1)?.time??0))return false;
-   this.radarFrames=result.frames;this.radarHost=result.host;return true;
+   return this.updateRadarFrames(result);
   };
   const changed=this.satMode!==mode;
   this.satMode=mode;this.satOn=on;
@@ -341,7 +529,11 @@ class MeteoFoxSatellite{
    const active=on&&mode===key;button.textContent=label+': '+(active?'ligado':'desligado');button.setAttribute('aria-pressed',String(active));
   }
   this.syncSatelliteBorders();
-  if(!on){this.satRequestSeq++;this.satRenderedTime=null;this.satRenderedMode=null;this.fogRenderedTime=null;if(this.fogLayer&&this.map.hasLayer(this.fogLayer))this.map.removeLayer(this.fogLayer);this.fogLayer=null;this.satPendingTime=null;if(this.satPendingLayer&&this.map.hasLayer(this.satPendingLayer))this.map.removeLayer(this.satPendingLayer);this.satPendingLayer=null;if(this.satLayer&&this.map.hasLayer(this.satLayer))this.map.removeLayer(this.satLayer);this.satLayer=null;this.satKnown=false;this.satTimes=[];this.syncLightning();this.refreshTimeline();return;}
+  if(!on){this.satRequestSeq++;this.satRenderedTime=null;this.satRenderedMode=null;this.fogRenderedTime=null;if(this.fogLayer&&this.map.hasLayer(this.fogLayer))this.map.removeLayer(this.fogLayer);this.fogLayer=null;this.satPendingTime=null;if(this.satPendingLayer&&this.map.hasLayer(this.satPendingLayer))this.map.removeLayer(this.satPendingLayer);this.satPendingLayer=null;if(this.satLayer&&this.map.hasLayer(this.satLayer))this.map.removeLayer(this.satLayer);this.satLayer=null;this.satKnown=false;this.satTimes=[];
+   if(this.liOn&&!this.radarOn)await Promise.all([this.lightningTimes(),this.observations.manifest()]);
+   if(this.satRequest===satRequest)this.refreshTimeline();
+   return;
+  }
 
   if(changed){this.satKnown=false;this.satTimes=[];this.satRenderedMode=null;if(this.satLayer&&this.map.hasLayer(this.satLayer))this.map.removeLayer(this.satLayer);this.satLayer=null;this.satRenderedTime=null;}
   this.ensureRadarAbove();
@@ -396,14 +588,25 @@ class MeteoFoxSatellite{
   if(this.satRequest===satRequest)this.refreshTimeline();
  }
  async setRadar(on){this.stop();this.dropPrefetch();this.cancelTransition();this.clearRadar();this.radarOn=on;this.radar.textContent='🌧 Radar: '+(on?'ligado':'desligado');this.radar.setAttribute('aria-pressed',String(on));
-  if(!on){this.radarRequest=null;this.radarFrames=[];this.clearRadar();this.refreshTimeline();return;}
-  this.state('A consultar horas de radar RainViewer…');
+  this.observationChanged();
+  if(!on){
+   this.radarRequest=null;this.radarFrames=[];
+   if(this.liOn&&!this.satOn)await Promise.all([this.lightningTimes(),this.observations.manifest()]);
+   if(!this.radarOn)this.refreshTimeline();
+   return;
+  }
+  this.state('A consultar horários do radar…');
   const radarRequest=Symbol('radar');this.radarRequest=radarRequest;
   try{const {frames,host}=await this.radarTimes();
    if(this.radarRequest!==radarRequest||!this.radarOn)return;
    this.radarHost=host;this.radarFrames=frames;
    this.state(frames.length+' imagens de radar disponíveis, com hora UTC indicada.');
-  }catch(e){if(this.radarRequest!==radarRequest||!this.radarOn)return;this.radarFrames=[];this.state('Radar indisponível: '+e.message);}
+  }catch(e){
+   if(this.radarRequest!==radarRequest||!this.radarOn)return;
+   this.radarFrames=[];this.state('Radar indisponível: '+e.message);
+   if(this.liOn&&!this.satOn)await Promise.all([this.lightningTimes(),this.observations.manifest()]);
+   if(this.radarRequest!==radarRequest)return;
+  }
   if(!this.radarOn)return;this.refreshTimeline();
  }
  refreshTimeline(){
@@ -411,11 +614,16 @@ class MeteoFoxSatellite{
   this.cancelTransition();
   const sat=this.satOn&&this.satKnown?this.satTimes:[];
   const rad=this.radarOn?this.radarFrames.map(x=>x.time*1000):[];
-  if(this.satOn&&this.radarOn){
+  if(sat.length&&rad.length){
    // As duas camadas só animam quando há pares temporalmente compatíveis (máx. 8 min).
-   this.timeline=sat.length&&rad.length?rad.filter(t=>this.nearestSat(t)!==null):[];
-  }else if(this.radarOn)this.timeline=rad;
-  else if(this.satOn)this.timeline=sat;
+   const paired=rad.filter(t=>this.nearestSat(t)!==null);
+   this.timeline=paired.length?paired:rad;
+  }else if(rad.length)this.timeline=rad;
+  else if(sat.length)this.timeline=sat;
+  else if(this.liOn){
+   const images=this.liTimes.filter(t=>this.liTimes.includes(t+LI_SLOT)&&t+LI_WINDOW<=Date.now()).map(t=>t+LI_WINDOW);
+   this.timeline=[...new Set([...images,...this.observations.lightningTimeline()])].sort((a,b)=>a-b);
+  }
   else this.timeline=[];
   const ok=this.timeline.length>0;
   this.play.disabled=!ok;this.back.disabled=!ok;this.forward.disabled=!ok;this.slider.disabled=!ok;
@@ -427,6 +635,8 @@ class MeteoFoxSatellite{
    if(this.radarOn)this.clearRadar();
    if(this.satOn&&this.satLayer&&this.map.hasLayer(this.satLayer)){this.map.removeLayer(this.satLayer);this.satLayer=null;this.satRenderedTime=null;}
    if(this.fogLayer&&this.map.hasLayer(this.fogLayer)){this.map.removeLayer(this.fogLayer);this.fogLayer=null;this.fogRenderedTime=null;}
+   this.syncLightning();
+   this.observationChanged();
    this.state(this.satOn&&this.radarOn?'Sem imagens radar/Meteosat com horários UTC compatíveis. Desliga uma camada para a consultar isoladamente.':this.satOn?'Meteosat sem horários recentes confirmados. A imagem fica oculta para não apresentar uma hora errada.':'Ativa uma camada com imagens temporais disponíveis.');
   }
  }
@@ -603,7 +813,7 @@ class MeteoFoxSatellite{
   this.radarEpoch++;
   for(const layer of this.radarLayers){if(this.map.hasLayer(layer))this.map.removeLayer(layer);}
   if(this.radarLayer&&this.map.hasLayer(this.radarLayer))this.map.removeLayer(this.radarLayer);
-  this.radarLayers.clear();this.radarLayer=null;
+  this.radarLayers.clear();this.radarLayer=null;this.radarRenderedFrame=null;this.radarRenderedTime=null;
  }
  ensureRadarAbove(){
   // Os símbolos METAR permanecem sobre as imagens meteorológicas.
@@ -616,19 +826,22 @@ class MeteoFoxSatellite{
   const seq=this.transitionSeq,mode=this.satMode;
   const satTime=this.satOn?this.nearestSat(time):null;
   const radFrame=this.radarOn?this.nearestRadar(time):null;
-  if((this.satOn&&satTime===null)||(this.radarOn&&!radFrame))return false;
+  if(satTime===null&&!radFrame&&!this.liOn)return false;
   const oldSat=this.satLayer,oldRadar=this.radarLayer;
-  const persistent=!!(this.satOn&&oldSat&&this.map.hasLayer(oldSat)&&oldSat.meteofoxMode===mode);
-  const satLayer=this.satOn?(persistent?oldSat:this.createSatLayer(satTime)):null;
-  const radarLayer=this.radarOn?L.tileLayer(this.radarHost+radFrame.path+'/256/{z}/{x}/{y}/2/1_1.png',{opacity:this.radarOpacity,zIndex:350,maxNativeZoom:10,maxZoom:18,attribution:'Radar © RainViewer',keepBuffer:0,updateWhenIdle:true}):null;
+  const persistent=!!(satTime!==null&&oldSat&&this.map.hasLayer(oldSat)&&oldSat.meteofoxMode===mode);
+  const satLayer=satTime!==null?(persistent?oldSat:this.createSatLayer(satTime)):null;
+  const radarLayer=!radFrame?null:radFrame.image
+   ?L.imageOverlay(OBSERVATION_ROOT+radFrame.image,radFrame.bounds,{opacity:this.radarOpacity,zIndex:350,attribution:'Radar OPERA © EUMETNET',interactive:false})
+   :L.tileLayer(this.radarHost+radFrame.path+'/256/{z}/{x}/{y}/2/1_1.png',{opacity:this.radarOpacity,zIndex:350,maxNativeZoom:10,maxZoom:18,attribution:'Radar © RainViewer',keepBuffer:0,updateWhenIdle:true});
   const fresh=[persistent?null:satLayer,radarLayer].filter(Boolean);
   const job={layers:fresh,timeout:null,abort:()=>{}};this.transition=job;
   const valid=()=>this.transition===job&&seq===this.transitionSeq;
   const mount=layer=>new Promise((resolve,reject)=>{
    let errors=0;
    layer.on('tileerror',()=>errors++);
+   layer.once('error',()=>reject(Error('imagem indisponível')));
    layer.once('load',()=>errors?reject(Error('tile error')):resolve());
-   layer.once('add',()=>{const c=layer.getContainer();if(c)c.style.visibility='hidden';});
+   layer.once('add',()=>{const c=layer.getContainer?.()||layer.getElement?.();if(c)c.style.visibility='hidden';});
    layer.addTo(this.map);
   });
   if(satLayer)satLayer.meteofoxArchiveUsed=false;
@@ -657,25 +870,28 @@ class MeteoFoxSatellite{
     for(const p of prepared){const ctx=p.tile.el.getContext('2d');ctx.globalCompositeOperation='copy';ctx.drawImage(p.canvas,0,0);ctx.globalCompositeOperation='source-over';}
     satLayer.meteofoxTime=satTime;satLayer.wmsParams.time=new Date(satTime).toISOString().replace('.000Z','Z');
    }
-   for(const layer of fresh){const c=layer.getContainer();if(c){for(const tile of c.querySelectorAll('.leaflet-tile')){tile.style.setProperty('transition','none','important');tile.style.setProperty('opacity','1','important');}c.style.visibility='visible';}}
+   for(const layer of fresh){const c=layer.getContainer?.()||layer.getElement?.();if(c){for(const tile of c.querySelectorAll('.leaflet-tile')){tile.style.setProperty('transition','none','important');tile.style.setProperty('opacity','1','important');}c.style.visibility='visible';}}
    if(oldSat&&oldSat!==satLayer&&this.map.hasLayer(oldSat))this.map.removeLayer(oldSat);
    if(oldRadar&&this.map.hasLayer(oldRadar))this.map.removeLayer(oldRadar);
    this.radarLayers.clear();if(radarLayer)this.radarLayers.add(radarLayer);
    this.satLayer=satLayer;this.radarLayer=radarLayer;this.radarRenderedTime=radarLayer?Number(radFrame.time)*1000:null;this.fogLayer=null;this.satRenderedTime=satTime;this.satRenderedMode=mode;
+   this.radarRenderedFrame=radFrame;
    this.transition=null;this.syncSatelliteBorders();this.syncLightning();
+   this.observationChanged();
    const info=[];if(satLayer)info.push((mode==='oca'?'Cloud Type Modified':mode==='fog'?'RGB Fog':'GeoColour RGB')+' · '+fmt(satTime)+' · idade '+Math.max(0,Math.round((Date.now()-satTime)/60000))+' min');
-   if(radFrame)info.push('Radar'+' '+fmt(radFrame.time*1000)+' · idade '+Math.max(0,Math.round((Date.now()-radFrame.time*1000)/60000))+' min');
-   this.state(info.join(' · ')+' · '+(satLayer?.meteofoxArchiveUsed?'Arquivo MeteoFox / WMS':'carregado'));if(satLayer&&mode!=='oca')this.warmTiles(satLayer);return true;
+   if(radFrame)info.push((radFrame.image?'Radar OPERA':'Radar RainViewer')+' '+fmt(radFrame.time*1000)+' · idade '+Math.max(0,Math.round((Date.now()-radFrame.time*1000)/60000))+' min');
+   this.state(info.length?info.join(' · ')+' · '+(satLayer?.meteofoxArchiveUsed?'Arquivo MeteoFox / WMS':'carregado'):'Descargas · '+fmt(time));if(satLayer&&mode!=='oca')this.warmTiles(satLayer);return true;
   }catch(e){
    clearTimeout(job.timeout);if(!valid())return false;
    for(const layer of fresh)if(this.map.hasLayer(layer))this.map.removeLayer(layer);
-   this.transition=null;this.state('Imagem anterior mantida · '+e.message);return false;
+   this.transition=null;this.state('Imagem anterior mantida · '+e.message);this.syncLightning();return false;
   }
  }
  select(i){
   if(!this.timeline.length)return Promise.resolve(false);
   this.index=Math.max(0,Math.min(this.timeline.length-1,i));
   this.slider.value=String(this.index);
+  this.observationChanged();
   return this.stageFrame(this.timeline[this.index]);
  }
  stop(){
