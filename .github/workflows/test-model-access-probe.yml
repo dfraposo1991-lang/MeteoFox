@@ -1,0 +1,61 @@
+name: "MeteoFox | Teste isolado de acesso AIFS-GFS-ICON"
+
+on:
+  push:
+    branches:
+      - "test/model-access-probe-20261216"
+    paths:
+      - ".github/workflows/test-model-access-probe.yml"
+      - "scripts/test_model_access_probe.py"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: meteofox-model-access-probe
+  cancel-in-progress: false
+
+jobs:
+  probe:
+    name: Descarregar e validar GRIB2 por modelo
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - name: Obter apenas o código de teste
+        uses: actions/checkout@v4
+        with:
+          ref: test/model-access-probe-20261216
+
+      - name: Preparar Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Instalar ecCodes e cliente ECMWF
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libeccodes-tools libeccodes0
+          python -m pip install --upgrade pip
+          python -m pip install eccodes ecmwf-opendata requests
+
+      - name: Testar AIFS Single, GFS e ICON
+        id: test
+        continue-on-error: true
+        run: python scripts/test_model_access_probe.py
+
+      - name: Guardar relatório e GRIB2 descarregados
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: meteofox-model-access-probe
+          path: model_probe/
+          if-no-files-found: warn
+          retention-days: 7
+
+      - name: Falhar se algum modelo não passar
+        if: steps.test.outcome != 'success'
+        run: |
+          echo "Um ou mais modelos falharam. Consultar o artefacto meteofox-model-access-probe."
+          exit 1
