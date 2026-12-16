@@ -482,18 +482,19 @@ def download_additional_fields(report, run):
         if base_status != "success":
             result["models"][model_key] = {"status": "skipped", "reason": "O teste base do modelo não passou."}
             continue
-        model_result = {"status": "success", "fields": {}}
+        model_run = dt.datetime.strptime(report["models"][model_key]["cycle"], "%Y-%m-%dT%HZ").replace(tzinfo=dt.timezone.utc)
+        model_result = {"status": "success", "cycle": model_run.strftime("%Y-%m-%dT%HZ"), "fields": {}}
         result["models"][model_key] = model_result
         for field_key, (parameter, level, description) in definition["fields"].items():
             safe_name = f"{model_key}_{field_key}"
-            target = OUT / f"{safe_name}_{run:%Y%m%d%H}_f006.grib2"
-            csv_path = OUT / f"{safe_name}_{run:%Y%m%d%H}_area_b.csv"
+            target = OUT / f"{safe_name}_{model_run:%Y%m%d%H}_f006.grib2"
+            csv_path = OUT / f"{safe_name}_{model_run:%Y%m%d%H}_area_b.csv"
             try:
                 started = time.time()
                 if definition["provider"] == "aifs":
                     client = Client(source="ecmwf", model="aifs-single")
                     client.retrieve(
-                        date=run.strftime("%Y%m%d"), time=run.hour,
+                        date=model_run.strftime("%Y%m%d"), time=model_run.hour,
                         stream="oper", type="fc", param=parameter, step=6,
                         target=str(target)
                     )
@@ -506,7 +507,7 @@ def download_additional_fields(report, run):
                         "subregion": "",
                         "leftlon": "350", "rightlon": "354",
                         "toplat": "42.2", "bottomlat": "36.9",
-                        "dir": f"/gfs.{run:%Y%m%d}/{run:%H}/atmos",
+                        "dir": f"/gfs.{model_run:%Y%m%d}/{model_run:%H}/atmos",
                     }
                     url = "https://nomads.ncep.noaa.gov/cgi-bin/filter_gfs_0p25.pl?" + urllib.parse.urlencode(query)
                     response = session.get(url, timeout=(20, 180))
@@ -531,7 +532,7 @@ def download_additional_fields(report, run):
                         )
                     target.write_bytes(response.content)
 
-                field_report = inspect_grib(target, model_key, run)
+                field_report = inspect_grib(target, model_key, model_run)
                 if definition["provider"] == "icon":
                     if icon_coords is None:
                         raise RuntimeError("Coordenadas ICON CLAT/CLON indisponíveis.")
