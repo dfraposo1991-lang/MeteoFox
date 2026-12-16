@@ -41,7 +41,7 @@ jobs:
           python -m py_compile scripts/test_model_access_probe.py scripts/test_model_multifield_series.py
           node --check modelos-lab.js
 
-      - name: Testar AIFS Single, GFS e ICON
+      - name: Testar IFS 0.1°, AIFS Single, GFS e ICON
         id: test
         continue-on-error: true
         run: python scripts/test_model_access_probe.py
