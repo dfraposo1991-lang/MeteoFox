@@ -199,11 +199,15 @@ def load_ifs_frame(products,product,step,cache):
  if key in cache:return cache[key]
  filename=products.get(product,{}).get(step)
  if not filename:return None
- response=session.get(PUBLISHED_BASE+filename,timeout=(10,25));response.raise_for_status()
- frame=response.json()["frame"]
- if int(frame.get("step",-1))!=step:raise RuntimeError(f"Prazo inesperado no produto IFS {product}: {step}")
- cache[key]=frame
- return frame
+ try:
+  response=session.get(PUBLISHED_BASE+filename,timeout=(10,25));response.raise_for_status()
+  frame=response.json()["frame"]
+  if int(frame.get("step",-1))!=step:raise RuntimeError(f"Prazo inesperado no produto IFS {product}: {step}")
+  cache[key]=frame
+  return frame
+ except Exception:
+  cache[key]=None
+  return None
 
 
 def write_existing_matrix(path,frame,field,scale=1.0,second=None):
