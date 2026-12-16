@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="pt">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>MeteoFox | Laboratório de Modelos</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="./modelos-lab.css">
+</head>
+<body>
+<header class="header"><div class="brand"><span class="fox">M</span><div><b>MeteoFox</b><small>LABORATÓRIO DE MODELOS</small></div></div><div class="header-note">PROTÓTIPO ISOLADO · ÁREA B</div></header>
+<main class="wrap">
+  <section class="intro"><div><p class="eyebrow">VISUALIZADOR MULTIMODELO</p><h1>Escolhe o que queres analisar</h1><p class="muted">Combina livremente modelos e produtos. Cada carta mantém a identificação do ciclo, hora válida e intervalo temporal dos dados.</p></div><div class="cycle" id="cycleInfo">A carregar dados…</div></section>
+  <section class="controls">
+    <div class="control-group"><div class="group-head"><h2>Modelos</h2><button class="link" id="modelsAll">Selecionar todos</button></div><div class="checks" id="modelChoices"></div></div>
+    <div class="control-group"><div class="group-head"><h2>Produtos</h2><button class="link" id="productsAll">Selecionar todos</button></div><div class="checks products" id="productChoices"></div></div>
+    <div class="control-group time-control"><label for="validTime">Hora válida (UTC)</label><select id="validTime" disabled><option>A carregar…</option></select><p class="hint">A hora válida é sincronizada entre modelos; cada modelo pode utilizar um ciclo e um passo de previsão diferentes.</p></div>
+    <div class="control-footer"><span id="selectionCount">A preparar seleção…</span><button class="primary" id="apply">Atualizar visualização</button></div>
+  </section>
+  <section class="results-head"><div><h2>Visualização</h2><p class="muted" id="resultSummary">Seleciona os modelos e os produtos.</p></div><div class="legend"><span><i class="dot good"></i> Dados disponíveis</span><span><i class="dot warn"></i> Não disponível</span></div></section>
+  <section class="cards" id="cards"><div class="empty">A carregar o relatório dos modelos…</div></section>
+  <p class="footnote">Dados experimentais da Área B. As grelhas nativas dos modelos são preservadas; o ICON utiliza a sua grelha não regular. Esta vista é um diagnóstico de dados, ainda não a cartografia operacional do MeteoFox.</p>
+</main>
+<script src="./modelos-lab.js"></script>
+</body></html>
