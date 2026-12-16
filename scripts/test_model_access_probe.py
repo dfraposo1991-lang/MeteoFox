@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Isolated access probe for AIFS Single, NOAA GFS and DWD ICON.
-Downloads one 2m-temperature GRIB2 forecast field per provider, decodes it,
-and records metadata/Area B coverage. No MeteoFox production data is touched.
+"""Isolated access probe for ECMWF IFS/AIFS, NOAA GFS and DWD ICON.
+Downloads and decodes 2m-temperature GRIB2 fields, recording Area B coverage.
+No MeteoFox production data is touched.
 """
 import csv, datetime as dt, hashlib, json, math, pathlib, sys, time, urllib.parse
 import requests
