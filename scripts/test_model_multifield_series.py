@@ -9,11 +9,21 @@ ROOT=pathlib.Path("model_probe")
 OUT=ROOT/"series"
 OUT.mkdir(parents=True,exist_ok=True)
 AREA={"west":-10.0,"east":-6.0,"south":36.9,"north":42.2}
-MODELS=("aifs_single","gfs","icon_global")
+MODELS=("ifs","aifs_single","gfs","icon_global")
 session=requests.Session()
 session.headers["User-Agent"]="MeteoFox-model-series-probe/2.0"
 
 DEFS={
+ "ifs":{
+  "provider":"ifs","fields":{
+   "temperature_2m":("2t",None,"°C","instant"),
+   "wind_u10":("10u",None,"m/s","instant"),
+   "wind_v10":("10v",None,"m/s","instant"),
+   "precipitation_total":("tp",None,"mm","accum"),
+   "cloud_low":("lcc",None,"%","instant"),
+   "cloud_medium":("mcc",None,"%","instant"),
+   "cloud_high":("hcc",None,"%","instant"),
+   "cloud_total":("tcc",None,"%","instant")}},
  "aifs_single":{
   "provider":"aifs","fields":{
    "temperature_2m":("2t",None,"°C","instant"),
@@ -105,6 +115,9 @@ def download(model,cycle,lead,field_key,target):
  if provider=="aifs":
   Client(source="ecmwf",model="aifs-single").retrieve(date=cycle.strftime("%Y%m%d"),time=cycle.hour,
    stream="oper",type="fc",param=param,step=lead,target=str(target))
+ elif provider=="ifs":
+  Client(source="ecmwf",model="ifs",resol="0p1").retrieve(date=cycle.strftime("%Y%m%d"),time=cycle.hour,
+   stream="oper",type="fc",levtype="sfc",param=param,step=lead,target=str(target))
  elif provider=="gfs":
   fname=f"gfs.t{cycle:%H}z.pgrb2.0p25.f{lead:03d}"
   q={"file":fname,f"lev_{level}":"on",f"var_{param}":"on","subregion":"",
@@ -156,18 +169,21 @@ def derive_wind(model,step,valid):
 
 def main():
  report=json.loads((ROOT/"report.json").read_text(encoding="utf-8"))
- cycles={m:dt.datetime.strptime(report["models"][m]["cycle"],"%Y-%m-%dT%HZ").replace(tzinfo=dt.timezone.utc) for m in MODELS}
+ cycles={m:dt.datetime.strptime(report["models"][m]["cycle"],"%Y-%m-%dT%HZ").replace(tzinfo=dt.timezone.utc) for m in MODELS if report["models"].get(m,{}).get("status")=="success"}
  latest=max(cycles.values())
  valid_times=[latest+dt.timedelta(hours=h) for h in (6,12,18)]
  display_times=valid_times
- icon_coords=read_icon_coords(report)
+ icon_coords=read_icon_coords(report) if report["models"].get("icon_global",{}).get("status")=="success" else None
  manifest={"created_utc":dt.datetime.now(dt.timezone.utc).isoformat(),"area_b":AREA,
   "time_axis":"valid_time_utc","method":"Cada produto é descarregado e validado individualmente por modelo e hora válida; intervalos GRIB são preservados.",
   "models":{},"valid_times":[t.strftime("%Y-%m-%dT%HZ") for t in valid_times],
   "display_valid_times":[t.strftime("%Y-%m-%dT%HZ") for t in display_times],
   "product_definitions":LABELS}
  for model in MODELS:
-  cycle=cycles[model];entry={"cycle":cycle.strftime("%Y-%m-%dT%HZ"),"steps":{}}
+  if model not in cycles:
+   manifest["models"][model]={"status":"unavailable","reason":report["models"].get(model,{}).get("error","Base GRIB não validado."),"steps":{}}
+   continue
+  cycle=cycles[model];entry={"status":"success","cycle":cycle.strftime("%Y-%m-%dT%HZ"),"steps":{}}
   manifest["models"][model]=entry
   for valid in valid_times:
    lead=int((valid-cycle).total_seconds()/3600);key=valid.strftime("%Y-%m-%dT%HZ")
