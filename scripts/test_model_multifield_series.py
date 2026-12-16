@@ -16,6 +16,7 @@ session.headers["User-Agent"]="MeteoFox-model-series-probe/2.0"
 DEFS={
  "aifs_single":{
   "provider":"aifs","fields":{
+   "temperature_2m":("2t",None,"°C","instant"),
    "wind_u10":("10u",None,"m/s","instant"),
    "wind_v10":("10v",None,"m/s","instant"),
    "precipitation_total":("tp",None,"mm","accum"),
@@ -25,6 +26,7 @@ DEFS={
    "cloud_total":("tcc",None,"%","instant")}},
  "gfs":{
   "provider":"gfs","fields":{
+   "temperature_2m":("TMP","2_m_above_ground","°C","instant"),
    "wind_u10":("UGRD","10_m_above_ground","m/s","instant"),
    "wind_v10":("VGRD","10_m_above_ground","m/s","instant"),
    "wind_gust":("GUST","surface","m/s","instant"),
@@ -35,6 +37,7 @@ DEFS={
    "cloud_high":("HCDC","high_cloud_layer","%","instant")}},
  "icon_global":{
   "provider":"icon","fields":{
+   "temperature_2m":("T_2M",None,"°C","instant"),
    "wind_u10":("U_10M",None,"m/s","instant"),
    "wind_v10":("V_10M",None,"m/s","instant"),
    "wind_max10":("VMAX_10M",None,"m/s","max"),
@@ -74,7 +77,7 @@ def grib_messages(path):
  if not out:raise RuntimeError("GRIB sem mensagens.")
  return out
 
-def export_message(path,index,csv_path,icon_coords=None):
+def export_message(path,index,csv_path,icon_coords=None,temperature=False):
  with path.open("rb") as f:
   gid=None
   for i in range(index+1):
@@ -90,7 +93,7 @@ def export_message(path,index,csv_path,icon_coords=None):
  with csv_path.open("w",newline="",encoding="utf-8") as f:
   w=csv.writer(f);w.writerow(["latitude","longitude","value"])
   for lat,lon,val in zip(lats,lons,vals):
-   lat=float(lat);lon=((float(lon)+180)%360)-180;val=float(val)
+   lat=float(lat);lon=((float(lon)+180)%360)-180;val=float(val)-(273.15 if temperature else 0.0)
    if AREA["south"]<=lat<=AREA["north"] and AREA["west"]<=lon<=AREA["east"] and math.isfinite(val):
     w.writerow([f"{lat:.6f}",f"{lon:.6f}",f"{val:.6f}"]);selected.append(val)
  if not selected:raise RuntimeError("Sem pontos válidos na Área B.")
@@ -181,7 +184,7 @@ def main():
      units,kind,param=download(model,cycle,lead,field_key,target)
      messages=grib_messages(target);index,meta=choose_message(messages,kind,lead)
      coords=icon_coords if model=="icon_global" else None
-     stats=export_message(target,index,csv_path,coords)
+     stats=export_message(target,index,csv_path,coords,field_key=="temperature_2m")
      temporal={"step_type":meta.get("stepType"),"start_step":meta.get("startStep"),
       "end_step":meta.get("endStep"),"step_range":meta.get("stepRange")}
      if kind=="accum":
