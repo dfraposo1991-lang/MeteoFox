@@ -20,6 +20,8 @@ jobs:
   recolher:
     runs-on: ubuntu-24.04
     timeout-minutes: 12
+    outputs:
+      previous: ${{ steps.previous.outputs.sha }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -28,12 +30,14 @@ jobs:
         with:
           python-version: '3.12'
       - name: Reaproveitar a janela de observações existente
+        id: previous
         shell: bash
         run: |
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/observations"
           test "$GITHUB_EVENT_NAME" = schedule && test "$GITHUB_REF" = refs/heads/main || exit 0
           previous=$(git ls-remote --heads origin refs/heads/observations-data | cut -f1)
+          echo "sha=$previous" >> "$GITHUB_OUTPUT"
           if [[ -n "$previous" ]]; then
             git fetch --no-tags --depth=1 origin "$previous"
             git archive "$previous" | tar -xf - -C "$RUNNER_TEMP/observations"
@@ -47,7 +51,11 @@ jobs:
           python scripts/observations/collect.py --out "$RUNNER_TEMP/observations"
       - name: Validar o pacote de observação
         run: |
-          python scripts/observations/check.py "$RUNNER_TEMP/observations"
+          if [[ "$GITHUB_EVENT_NAME" == schedule ]]; then
+            python scripts/observations/check.py "$RUNNER_TEMP/observations"
+          else
+            python scripts/observations/check.py "$RUNNER_TEMP/observations" --require-both
+          fi
       - uses: actions/upload-artifact@v4
         with:
           name: observacoes-opera-li
@@ -70,10 +78,13 @@ jobs:
           path: ${{ runner.temp }}/observations
       - name: Atualizar apenas a branch de dados de observação
         shell: bash
+        env:
+          OBSERVATIONS_PREVIOUS: ${{ needs.recolher.outputs.previous }}
         run: |
           set -euo pipefail
           ref=refs/heads/observations-data
-          previous=$(git ls-remote --heads origin "$ref" | cut -f1)
+          previous=$OBSERVATIONS_PREVIOUS
+          test "$(git ls-remote --heads origin "$ref" | cut -f1)" = "$previous"
           export GIT_DIR="$GITHUB_WORKSPACE/.git"
           export GIT_WORK_TREE="$RUNNER_TEMP/observations"
           export GIT_INDEX_FILE="$RUNNER_TEMP/observations-index"

@@ -35,12 +35,12 @@ WIDTH = math.ceil((RIGHT - LEFT) / 2000)
 HEIGHT = math.ceil((TOP - BOTTOM) / 2000)
 GRID_TRANSFORM = from_bounds(LEFT, BOTTOM, RIGHT, TOP, WIDTH, HEIGHT)
 NODATA = np.uint16(65535)
-GRID = dict(bounds=BOUNDS, width=WIDTH, height=HEIGHT, scale=0.1, nodata=int(NODATA))
+GRID = dict(bounds=BOUNDS, width=WIDTH, height=HEIGHT, scale=0.01, nodata=int(NODATA))
 PROFILE_NAME = re.compile(r"OPERA@(\d{8}T\d{4})@0@(RATE|ACRR)\.h5")
 RATE_PALETTE = (
-    (1, (107, 196, 252)), (10, (43, 119, 234)), (25, (17, 169, 97)),
-    (50, (242, 210, 41)), (100, (255, 142, 30)), (250, (213, 51, 46)),
-    (500, (153, 43, 170)),
+    (1, (107, 196, 252)), (100, (43, 119, 234)), (250, (17, 169, 97)),
+    (500, (242, 210, 41)), (1000, (255, 142, 30)), (2500, (213, 51, 46)),
+    (5000, (153, 43, 170)),
 )
 
 
@@ -99,7 +99,9 @@ def radar_grid(path, product, stamp):
         levels = raw.astype(np.float32) * quantity["gain"] + quantity["offset"]
         values = np.full(raw.shape, NODATA, dtype="<u2")
         valid = np.isfinite(levels) & (levels >= 0) & (raw != quantity["nodata"]) & (raw != quantity["undetect"])
-        values[valid] = np.clip(np.rint(levels[valid] * 10), 0, int(NODATA) - 1).astype("<u2")
+        observed = levels[valid]
+        rounded = np.rint(observed / GRID["scale"])
+        values[valid] = np.clip(rounded, (observed > 0).astype(np.uint8), int(NODATA) - 1).astype("<u2")
         values[raw == quantity["undetect"]] = 0
 
     result = np.full((HEIGHT, WIDTH), NODATA, dtype="<u2")
@@ -238,7 +240,8 @@ def main():
     previous = json.loads(source.read_text()) if source.exists() else {}
     now = datetime.now(timezone.utc)
     since = now - timedelta(hours=4)
-    previous_radar = previous.get("radar", {}).get("frames", [])
+    old_radar = previous.get("radar", {})
+    previous_radar = old_radar.get("frames", []) if old_radar.get("grid") == GRID else []
     previous_li = previous.get("lightning", {}).get("frames", [])
     with ThreadPoolExecutor(max_workers=2) as pool:
         radar_task = pool.submit(radar, args.out, previous_radar, now, since)
