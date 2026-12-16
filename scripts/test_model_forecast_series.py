@@ -74,13 +74,15 @@ def main():
         cycles[key]=dt.datetime.strptime(model["cycle"],"%Y-%m-%dT%HZ").replace(tzinfo=dt.timezone.utc)
     latest=max(cycles.values())
     valid_times=[latest+dt.timedelta(hours=h) for h in (3,6,9)]
+    display_times=sorted(set(valid_times+[cycle+dt.timedelta(hours=6) for cycle in cycles.values()]))
     icon_info=report["models"]["icon_global"]["coordinate_files"]
     coords=(read_coords(pathlib.Path(icon_info["CLAT"]["file"])),
             read_coords(pathlib.Path(icon_info["CLON"]["file"])))
     manifest={"created_utc":dt.datetime.now(dt.timezone.utc).isoformat(),"area_b":AREA,
               "variable":"temperature_2m","units":"°C",
               "time_axis":"valid_time_utc","method":"Cada modelo usa o seu ciclo mais recente disponível; os passos são ajustados para a mesma hora válida.",
-              "models":{},"valid_times":[t.strftime("%Y-%m-%dT%HZ") for t in valid_times]}
+              "models":{},"valid_times":[t.strftime("%Y-%m-%dT%HZ") for t in valid_times],
+              "display_valid_times":[t.strftime("%Y-%m-%dT%HZ") for t in display_times]}
     complete=0
     for model,cycle in cycles.items():
         entry={"cycle":cycle.strftime("%Y-%m-%dT%HZ"),"steps":{}}
