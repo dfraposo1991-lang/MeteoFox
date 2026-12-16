@@ -278,7 +278,8 @@ def populate_ifs(ifs_cycle,ifs_products,valid_times,manifest,frame_cache):
 def main():
  report=json.loads((ROOT/"report.json").read_text(encoding="utf-8"))
  cycles={m:dt.datetime.strptime(report["models"][m]["cycle"],"%Y-%m-%dT%HZ").replace(tzinfo=dt.timezone.utc) for m in MODELS if m!="ifs" and report["models"].get(m,{}).get("status")=="success"}
- ifs_cycle,ifs_products,ifs_errors=load_published_ifs()\n ifs_frame_cache={}
+ ifs_cycle,ifs_products,ifs_errors=load_published_ifs()
+ ifs_frame_cache={}
  if ifs_cycle is not None:cycles["ifs"]=ifs_cycle
  latest=max(cycles.values())
  valid_times=[latest+dt.timedelta(hours=h) for h in (12,18,24)]
