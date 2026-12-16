@@ -18,18 +18,18 @@ async function load(){
  try{const [r,s,p]=await Promise.all([fetch("./model_probe/report.json"),fetch("./model_probe/series/manifest.json"),fetch("./model_probe/product_series/manifest.json")]);if(!r.ok||!s.ok||!p.ok)throw Error("Relatórios não encontrados. Abre esta página a partir do artefacto completo da execução.");report=await r.json();series=await s.json();productSeries=await p.json();makeChoices();const times=series.display_valid_times||series.valid_times||[];$("validTime").innerHTML=times.map(t=>`<option value="${t}">${t.replace("T"," · ").replace("Z","Z")}</option>`).join("");$("validTime").disabled=!times.length;state.validTime=times[0]||null;$("validTime").value=state.validTime||"";$("cycleInfo").textContent="Ciclos: "+MODELS.map(([k,n])=>n+" "+(report.models?.[k]?.cycle||"—").replace("T"," ")).join(" · ");$("validTime").onchange=e=>{state.validTime=e.target.value;render()};count();render()}
  catch(e){$("cards").innerHTML=`<div class="empty">${e.message}</div>`;$("cycleInfo").textContent="Dados não carregados"}
 }
-function getField(model,product){
- const fields=report?.area_b_additional_fields?.models?.[model]?.fields||{};
- const key=product==="wind_gust"?(model==="gfs"?"wind_gust":model==="icon_global"?"wind_max10":null):product;
- return key?fields[key]||null:null;
-}
 function fieldFile(model,product){
  const aliases={wind_gust:model==="gfs"?"wind_gust":model==="icon_global"?"wind_max10":null};
  const key=aliases[product]||product;
- const f=productSeries?.models?.[model]?.valid_times?.[state.validTime]?.products?.[key];
- if(!f)return {status:"unavailable",reason:"Este produto ainda não foi validado para esta hora válida neste modelo."};
- if(f.status!=="success")return {status:"unavailable",reason:f.reason||"Dados não disponíveis."};
- return {status:"success",file:f.file,meta:{cycle:productSeries.models[model].cycle,lead_hours:productSeries.models[model].valid_times[state.validTime].lead_hours,stepType:f.step_type,startStep:f.start_step,endStep:f.end_step,interval_label:f.interval_label},stats:f};
+ if(!key)return {status:"unavailable",reason:"Este modelo não disponibiliza este produto."};
+ const step=series?.models?.[model]?.steps?.[state.validTime];
+ const f=step?.fields?.[key];
+ if(!f)return {status:"unavailable",reason:"Este produto ainda não foi descarregado para esta hora válida."};
+ if(f.status!=="success")return {status:f.status||"unavailable",reason:f.error||"Campo indisponível neste passo."};
+ const meta=f.grib_metadata||{},temporal=f.temporal||{};
+ return {status:"success",file:f.file,meta:{cycle:step.cycle,lead_hours:step.lead_hours,
+  stepType:meta.stepType,startStep:meta.startStep,endStep:meta.endStep,temporalLabel:temporal.label},
+  stats:f,units:f.units};
 }
 function tempFile(model){
  const f=series?.models?.[model]?.steps?.[state.validTime];
