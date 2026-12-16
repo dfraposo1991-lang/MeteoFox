@@ -36,6 +36,11 @@ jobs:
           python -m pip install --upgrade pip
           python -m pip install eccodes ecmwf-opendata requests
 
+      - name: Validar sintaxe dos scripts e da interface
+        run: |
+          python -m py_compile scripts/test_model_access_probe.py scripts/test_model_forecast_series.py
+          node --check modelos-lab.js
+
       - name: Testar AIFS Single, GFS e ICON
         id: test
         continue-on-error: true
