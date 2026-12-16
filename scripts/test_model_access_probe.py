@@ -26,6 +26,21 @@ def cycles():
                 candidates.append(run)
     return candidates
 
+def retry_candidates(candidates, latest_attempts=3, retry_delay_seconds=300):
+    """Retry the newest candidate independently before falling back to older cycles."""
+    for index, run in enumerate(candidates):
+        attempts = latest_attempts if index == 0 else 1
+        for attempt in range(1, attempts + 1):
+            if attempt > 1:
+                print(
+                    f"[recuperação] Novo teste do ciclo {run:%Y-%m-%d %H}Z "
+                    f"({attempt}/{attempts}) após {retry_delay_seconds // 60} min.",
+                    flush=True,
+                )
+                time.sleep(retry_delay_seconds)
+            yield run
+
+
 def inspect_grib(path, provider, run):
     messages = []
     with path.open("rb") as f:
@@ -123,7 +138,7 @@ def export_area_b_csv(path, output_path, latitudes=None, longitudes=None):
 
 def attempt_aifs():
     errors = []
-    for run in cycles()[:8]:
+    for run in retry_candidates(cycles()[:8]):
         target = OUT / f"aifs_{run:%Y%m%d%H}_f006_2t.grib2"
         try:
             client = Client(source="ecmwf", model="aifs-single")
@@ -212,7 +227,7 @@ def attempt_icon():
         preferred_run = dt.datetime.strptime(aifs_cycle, "%Y-%m-%dT%HZ").replace(tzinfo=dt.timezone.utc)
     candidate_runs = ([preferred_run] if preferred_run else [])
     candidate_runs += [r for r in cycles()[:8] if r != preferred_run]
-    for run in candidate_runs:
+    for run in retry_candidates(candidate_runs):
         run_id = run.strftime("%Y-%m-%dT%H:00")
         directory = (
             "https://opendata.dwd.de/weather/nwp/v1/m/icon/"
@@ -420,7 +435,7 @@ def export_generic_area_b(path, output_path, latitudes=None, longitudes=None, me
     }
 
 
-def download_additional_fields(report, run):
+def download_additional_fields(report):
     """Download wind, gust/max-wind, precipitation and cloud fields per provider."""
     definitions = {
         "aifs_single": {
@@ -465,7 +480,6 @@ def download_additional_fields(report, run):
     }
 
     result = {
-        "cycle": run.strftime("%Y-%m-%dT%HZ"),
         "forecast_step_hours": 6,
         "area": AREA,
         "models": {},
@@ -761,7 +775,7 @@ def compare_area_b_exports(report):
         "caution": "Diferenças entre modelos, não validação contra observações.",
     }
 
-report["area_b_additional_fields"] = download_additional_fields(report, cycles()[0])
+report["area_b_additional_fields"] = download_additional_fields(report)
 report["area_b_comparison"] = compare_area_b_exports(report)
 (OUT / "report.json").write_text(json.dumps(report, indent=2, ensure_ascii=False), encoding="utf-8")
 successes = sum(v.get("status") == "success" for v in report["models"].values())
