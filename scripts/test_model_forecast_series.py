@@ -73,7 +73,7 @@ def main():
         if model.get("status")!="success": raise RuntimeError(f"{key}: ciclo base indisponível")
         cycles[key]=dt.datetime.strptime(model["cycle"],"%Y-%m-%dT%HZ").replace(tzinfo=dt.timezone.utc)
     latest=max(cycles.values())
-    valid_times=[latest+dt.timedelta(hours=h) for h in (3,6,9)]
+    valid_times=[latest+dt.timedelta(hours=h) for h in (6,12,18)]
     display_times=sorted(set(valid_times+[cycle+dt.timedelta(hours=6) for cycle in cycles.values()]))
     icon_info=report["models"]["icon_global"]["coordinate_files"]
     coords=(read_coords(pathlib.Path(icon_info["CLAT"]["file"])),
