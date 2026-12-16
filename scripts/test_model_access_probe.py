@@ -346,6 +346,251 @@ for key, fn in (("aifs_single", attempt_aifs), ("gfs", attempt_gfs), ("icon_glob
         m = report["models"][key]
         print(f"\n[{key}] OK — {m['cycle']} — {m['bytes']} bytes — {m['grib_messages']} mensagem(ns)", flush=True)
 
+
+def export_generic_area_b(path, output_path, latitudes=None, longitudes=None):
+    """Export a decoded single-field GRIB2 to a coordinate/value CSV for Area B."""
+    with path.open("rb") as f:
+        gid = codes_grib_new_from_file(f)
+        if gid is None:
+            raise RuntimeError(f"Sem mensagem GRIB2 em {path.name}")
+        try:
+            values = codes_get_array(gid, "values")
+            if latitudes is None:
+                latitudes = codes_get_array(gid, "latitudes")
+            if longitudes is None:
+                longitudes = codes_get_array(gid, "longitudes")
+            metadata = {}
+            for key in ("shortName", "name", "units", "typeOfLevel", "level",
+                        "stepType", "startStep", "endStep", "stepRange",
+                        "forecastTime", "dataDate", "dataTime"):
+                try:
+                    metadata[key] = codes_get(gid, key)
+                except Exception:
+                    pass
+        finally:
+            codes_release(gid)
+    if not (len(values) == len(latitudes) == len(longitudes)):
+        raise RuntimeError(
+            f"Dimensões incompatíveis em {path.name}: "
+            f"values={len(values)}, lat={len(latitudes)}, lon={len(longitudes)}"
+        )
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    selected = []
+    with output_path.open("w", newline="", encoding="utf-8") as f:
+        writer = csv.writer(f)
+        writer.writerow(["latitude", "longitude", "value"])
+        for lat, lon, value in zip(latitudes, longitudes, values):
+            lat = float(lat)
+            lon = ((float(lon) + 180) % 360) - 180
+            value = float(value)
+            if (AREA["south"] <= lat <= AREA["north"]
+                    and AREA["west"] <= lon <= AREA["east"]
+                    and math.isfinite(value)):
+                writer.writerow([f"{lat:.6f}", f"{lon:.6f}", f"{value:.6f}"])
+                selected.append(value)
+    if not selected:
+        raise RuntimeError(f"{path.name}: nenhum ponto válido na Área B.")
+    return {
+        "file": str(output_path),
+        "points": len(selected),
+        "minimum": round(min(selected), 4),
+        "maximum": round(max(selected), 4),
+        "mean": round(sum(selected) / len(selected), 4),
+        "metadata": metadata,
+        "bytes": output_path.stat().st_size,
+    }
+
+
+def download_additional_fields(report, run):
+    """Download wind, gust/max-wind, precipitation and cloud fields per provider."""
+    definitions = {
+        "aifs_single": {
+            "provider": "aifs",
+            "fields": {
+                "wind_u10": ("10u", None, "10 m U wind component"),
+                "wind_v10": ("10v", None, "10 m V wind component"),
+                "precipitation_total": ("tp", None, "Total precipitation"),
+                "cloud_low": ("lcc", None, "Low cloud cover"),
+                "cloud_medium": ("mcc", None, "Medium cloud cover"),
+                "cloud_high": ("hcc", None, "High cloud cover"),
+                "cloud_total": ("tcc", None, "Total cloud cover"),
+            },
+        },
+        "gfs": {
+            "provider": "gfs",
+            "fields": {
+                "wind_u10": ("UGRD", "10_m_above_ground", "10 m U wind component"),
+                "wind_v10": ("VGRD", "10_m_above_ground", "10 m V wind component"),
+                "wind_gust": ("GUST", "surface", "Wind gust"),
+                "precipitation_total": ("APCP", "surface", "Total accumulated precipitation"),
+                "cloud_total": ("TCDC", "entire_atmosphere", "Total cloud cover"),
+                "cloud_low": ("LCDC", "low_cloud_layer", "Low cloud cover"),
+                "cloud_medium": ("MCDC", "middle_cloud_layer", "Middle cloud cover"),
+                "cloud_high": ("HCDC", "high_cloud_layer", "High cloud cover"),
+            },
+        },
+        "icon_global": {
+            "provider": "icon",
+            "fields": {
+                "wind_u10": ("U_10M", None, "10 m U wind component"),
+                "wind_v10": ("V_10M", None, "10 m V wind component"),
+                "wind_max10": ("VMAX_10M", None, "10 m maximum wind"),
+                "precipitation_total": ("TOT_PREC", None, "Total accumulated precipitation"),
+                "cloud_total": ("CLCT", None, "Total cloud cover"),
+                "cloud_low": ("CLCL", None, "Low cloud cover"),
+                "cloud_medium": ("CLCM", None, "Medium cloud cover"),
+                "cloud_high": ("CLCH", None, "High cloud cover"),
+            },
+        },
+    }
+
+    result = {
+        "cycle": run.strftime("%Y-%m-%dT%HZ"),
+        "forecast_step_hours": 6,
+        "area": AREA,
+        "models": {},
+        "notes": {
+            "aifs_gust": "Não consta como variável de rajada na lista oficial AIFS Single Open Data consultada.",
+            "icon_wind_max": "VMAX_10M é máximo do vento a 10 m; não assumir equivalência temporal exata com GFS GUST.",
+            "precipitation": "Verificar stepType/startStep/endStep em cada GRIB antes de comparar acumulados.",
+            "cloud_layers": "A disponibilidade e o significado das camadas devem ser confirmados pelos metadados GRIB.",
+        },
+    }
+
+    # ICON coordinates are reused from the validated invariant CLAT/CLON files.
+    icon_coords = None
+    icon_model = report["models"].get("icon_global", {})
+    if icon_model.get("status") == "success":
+        try:
+            coord_files = icon_model["coordinate_files"]
+            lats, _, _ = read_icon_coordinate_field(pathlib.Path(coord_files["CLAT"]["file"]))
+            lons, _, _ = read_icon_coordinate_field(pathlib.Path(coord_files["CLON"]["file"]))
+            icon_coords = (lats, lons)
+        except Exception as e:
+            result["models"]["icon_global"] = {"status": "failed_coordinates", "error": str(e)}
+
+    for model_key, definition in definitions.items():
+        base_status = report["models"].get(model_key, {}).get("status")
+        if base_status != "success":
+            result["models"][model_key] = {"status": "skipped", "reason": "O teste base do modelo não passou."}
+            continue
+        model_result = {"status": "success", "fields": {}}
+        result["models"][model_key] = model_result
+        for field_key, (parameter, level, description) in definition["fields"].items():
+            safe_name = f"{model_key}_{field_key}"
+            target = OUT / f"{safe_name}_{run:%Y%m%d%H}_f006.grib2"
+            csv_path = OUT / f"{safe_name}_{run:%Y%m%d%H}_area_b.csv"
+            try:
+                started = time.time()
+                if definition["provider"] == "aifs":
+                    client = Client(source="ecmwf", model="aifs-single")
+                    client.retrieve(
+                        date=run.strftime("%Y%m%d"), time=run.hour,
+                        stream="oper", type="fc", param=parameter, step=6,
+                        target=str(target)
+                    )
+                elif definition["provider"] == "gfs":
+                    fname = f"gfs.t{run:%H}z.pgrb2.0p25.f006"
+                    query = {
+                        "file": fname,
+                        f"lev_{level}": "on",
+                        f"var_{parameter}": "on",
+                        "subregion": "",
+                        "leftlon": "350", "rightlon": "354",
+                        "toplat": "42.2", "bottomlat": "36.9",
+                        "dir": f"/gfs.{run:%Y%m%d}/{run:%H}/atmos",
+                    }
+                    url = "https://nomads.ncep.noaa.gov/cgi-bin/filter_gfs_0p25.pl?" + urllib.parse.urlencode(query)
+                    response = session.get(url, timeout=(20, 180))
+                    response.raise_for_status()
+                    if not response.content.startswith(b"GRIB"):
+                        raise RuntimeError(
+                            f"Resposta não GRIB2 ({len(response.content)} bytes; "
+                            f"Content-Type={response.headers.get('Content-Type')}; URL={response.url})"
+                        )
+                    target.write_bytes(response.content)
+                else:
+                    url = (
+                        "https://opendata.dwd.de/weather/nwp/v1/m/icon/p/"
+                        f"{parameter}/r/{run:%Y-%m-%dT%H:00}/s/PT006H00M.grib2"
+                    )
+                    response = session.get(url, timeout=(20, 180))
+                    response.raise_for_status()
+                    if not response.content.startswith(b"GRIB"):
+                        raise RuntimeError(
+                            f"Resposta não GRIB2 ({len(response.content)} bytes; "
+                            f"Content-Type={response.headers.get('Content-Type')}; URL={response.url})"
+                        )
+                    target.write_bytes(response.content)
+
+                field_report = inspect_grib(target, model_key, run)
+                if field_report["grib_messages"] != 1:
+                    raise RuntimeError(f"Esperada uma mensagem GRIB2; recebidas {field_report['grib_messages']}")
+                if definition["provider"] == "icon":
+                    if icon_coords is None:
+                        raise RuntimeError("Coordenadas ICON CLAT/CLON indisponíveis.")
+                    extracted = export_generic_area_b(
+                        target, csv_path, latitudes=icon_coords[0], longitudes=icon_coords[1]
+                    )
+                else:
+                    extracted = export_generic_area_b(target, csv_path)
+                model_result["fields"][field_key] = {
+                    "status": "success",
+                    "parameter": parameter,
+                    "description": description,
+                    "grib": field_report,
+                    "area_b_extract": extracted,
+                    "download_seconds": round(time.time() - started, 2),
+                }
+            except Exception as e:
+                model_result["fields"][field_key] = {
+                    "status": "failed",
+                    "parameter": parameter,
+                    "description": description,
+                    "error": f"{type(e).__name__}: {e}",
+                }
+                target.unlink(missing_ok=True)
+                csv_path.unlink(missing_ok=True)
+
+        # Derive scalar 10 m wind speed from the downloaded U/V components.
+        try:
+            u_info = model_result["fields"]["wind_u10"]
+            v_info = model_result["fields"]["wind_v10"]
+            if u_info["status"] == "success" and v_info["status"] == "success":
+                def read_scalar_csv(info):
+                    with pathlib.Path(info["area_b_extract"]["file"]).open(newline="", encoding="utf-8") as f:
+                        return {
+                            (round(float(row["latitude"]), 6), round(float(row["longitude"]), 6)): float(row["value"])
+                            for row in csv.DictReader(f)
+                        }
+                u_values, v_values = read_scalar_csv(u_info), read_scalar_csv(v_info)
+                if set(u_values) != set(v_values):
+                    raise RuntimeError("Grelhas U10 e V10 não coincidem.")
+                speed_values = [math.hypot(u_values[k], v_values[k]) for k in u_values]
+                speed_path = OUT / f"{model_key}_wind_speed_10m_{run:%Y%m%d%H}_area_b.csv"
+                with speed_path.open("w", newline="", encoding="utf-8") as f:
+                    writer = csv.writer(f)
+                    writer.writerow(["latitude", "longitude", "wind_speed_10m_ms"])
+                    for key in sorted(u_values):
+                        writer.writerow([f"{key[0]:.6f}", f"{key[1]:.6f}", f"{math.hypot(u_values[key], v_values[key]):.6f}"])
+                model_result["fields"]["wind_speed_10m_derived"] = {
+                    "status": "success",
+                    "method": "sqrt(U10^2 + V10^2)",
+                    "units": "m/s",
+                    "points": len(speed_values),
+                    "minimum": round(min(speed_values), 3),
+                    "maximum": round(max(speed_values), 3),
+                    "mean": round(sum(speed_values) / len(speed_values), 3),
+                    "file": str(speed_path),
+                }
+        except Exception as e:
+            model_result["fields"]["wind_speed_10m_derived"] = {
+                "status": "failed", "error": f"{type(e).__name__}: {e}"
+            }
+
+    return result
+
+
 def compare_area_b_exports(report):
     """Compare same-cycle Area B CSVs; ICON uses nearest native cell to AIFS nodes."""
     if not all(report["models"].get(k, {}).get("status") == "success"
@@ -420,6 +665,7 @@ def compare_area_b_exports(report):
         "caution": "Diferenças entre modelos, não validação contra observações.",
     }
 
+report["area_b_additional_fields"] = download_additional_fields(report, cycles()[0])
 report["area_b_comparison"] = compare_area_b_exports(report)
 (OUT / "report.json").write_text(json.dumps(report, indent=2, ensure_ascii=False), encoding="utf-8")
 successes = sum(v.get("status") == "success" for v in report["models"].values())
