@@ -433,11 +433,17 @@ body.skew-dialog-open{overflow:hidden}
 </style>
 <script src="./meteofox_fir.js?v=1"></script><script src="./meteofox_aviation_codes.js"></script><script src="./meteofox_aviation_snapshot.js?v=20261208"></script>
 <script>
-async function nativeOverview(lat,lon,continental,ru){
- const get=async file=>{const r=await fetch('./'+file,{cache:'no-store'});if(!r.ok)throw Error(file);return r.json()};
+async function nativeOverview(lat,lon,continental,ru,{signal,onProgress}){
+ async function get(file){
+  const requestSignal=AbortSignal.any([signal,AbortSignal.timeout(6000)]);
+  const response=await fetch('./'+file,{cache:'no-store',signal:requestSignal});
+  if(!response.ok)throw Error(file);
+  return response.json();
+ }
  const products=['rain','gust','temperature','cloud_rgb','snow'];
  const indexes={};
  await Promise.all(['A','B'].flatMap(region=>products.filter(p=>region==='A'||(continental&&p!=='snow')).map(async p=>{try{indexes[region+p]=await get('forecast_'+region+'_'+p+'_index.json')}catch{}})));
+ signal.throwIfAborted();
  const available=Object.values(indexes).filter(i=>Array.isArray(i.frames)&&Number.isFinite(Date.parse(i.run_utc)));
  const cycle=Math.max(...available.map(i=>Date.parse(i.run_utc)));if(!Number.isFinite(cycle))throw Error('Grelha ECMWF indisponível');
  const base={run_utc:new Date(cycle).toISOString(),frames:Array.from({length:30},(_,i)=>({step:6+i*3,valid_utc:new Date(cycle+(6+i*3)*3600000).toISOString()}))};
@@ -451,11 +457,13 @@ async function nativeOverview(lat,lon,continental,ru){
    const out=Object.fromEntries(keys.map(k=>[k,f[k]?.[j]?.[i]]));return Object.values(out).some(Number.isFinite)?out:null;
   }catch{return null}
  }
- const rows=[];
- for(const meta of base.frames.filter(f=>f.step<=93&&Date.parse(f.valid_utc)>Date.now()).sort((a,b)=>a.step-b.step)){
-  const vals=await Promise.all(products.map(async p=>(continental&&meta.step<=54&&p!=='snow'?await sample('B',p,meta.step):null)||await sample('A',p,meta.step)));
+ async function makeRow(meta){
+  const rainARequest=sample('A','rain',meta.step);
+  const vals=await Promise.all(products.map(async p=>(continental&&meta.step<=54&&p!=='snow'?await sample('B',p,meta.step):null)||
+   (p==='rain'?await rainARequest:await sample('A',p,meta.step))));
+  if(vals.every(value=>!value))return null;
   const v=Object.assign({},...vals.filter(Boolean)),n=[v.lcc,v.mcc,v.hcc].every(Number.isFinite)?100*(1-(1-v.lcc/100)*(1-v.mcc/100)*(1-v.hcc/100)):null;
-  const rainA=await sample('A','rain',meta.step);
+  const rainA=await rainARequest;
   const frac=Number.isFinite(v.snow)&&rainA?.rain>0?Math.max(0,Math.min(1,v.snow/rainA.rain)):v.snow===0&&rainA?.rain===0?0:null;
   const snow=frac===null||!Number.isFinite(v.rain)?null:v.rain*frac;
   const date=new Date(meta.valid_utc),rad=Math.PI/180,day=Math.floor((date-Date.UTC(date.getUTCFullYear(),0,1))/86400000)+1,decl=23.44*Math.sin(2*Math.PI*(284+day)/365)*rad,ha=(date.getUTCHours()+date.getUTCMinutes()/60+lon/15-12)*15*rad;
@@ -463,12 +471,23 @@ async function nativeOverview(lat,lon,continental,ru){
   const icon=Number.isFinite(snow)&&snow>=.1?(frac>.9?'❄️':frac>=.1?'🌨️':n>=85?'🌧️':'🌦️'):v.rain>=.3?(n>=85?'🌧️':'🌦️'):v.hcc>=75&&v.mcc<=25&&v.lcc<=25?'🌤️':n>=85?'☁️':n>=55?'⛅':n>=25?'🌤️':'☀️';
   const sky=n===null?null:n>=85?'overcast':v.hcc>=75&&v.mcc<=25&&v.lcc<=25?'high':n>=55?'partly':n>=25?'little':'clear';
   const wind=Math.hypot(v.u,v.v)*1.9438444924406;
-  rows.push({run_utc:base.run_utc,step_h:meta.step,valid_utc:meta.valid_utc,temp_c:v.temperature,cloud_percent:n,rain_3h_mm:v.rain,snow_3h_mm:snow,liquid_3h_mm:snow===null?null:Math.max(0,v.rain-snow),wind_kt:wind*(ru?1.852:1),gust_kt:v.gust*(ru?1.852:1),wind_dir_deg:(Math.atan2(-v.u,-v.v)*180/Math.PI+360)%360,icon,night,sky});
+  return {run_utc:base.run_utc,step_h:meta.step,valid_utc:meta.valid_utc,temp_c:v.temperature,cloud_percent:n,rain_3h_mm:v.rain,snow_3h_mm:snow,liquid_3h_mm:snow===null?null:Math.max(0,v.rain-snow),wind_kt:wind*(ru?1.852:1),gust_kt:v.gust*(ru?1.852:1),wind_dir_deg:(Math.atan2(-v.u,-v.v)*180/Math.PI+360)%360,icon,night,sky};
  }
+ const now=Date.now();
+ const frames=base.frames.filter(frame=>Date.parse(frame.valid_utc)>now);
+ const rows=[];
+ const batchSize=4;
+ for(let offset=0;offset<frames.length;offset+=batchSize){
+  const batch=await Promise.all(frames.slice(offset,offset+batchSize).map(makeRow));
+  signal.throwIfAborted();
+  rows.push(...batch.filter(Boolean));
+  if(rows.length)onProgress(rows.slice(),offset+batchSize<frames.length);
+ }
+ if(!rows.length)throw Error('Sem prazos disponíveis');
  return rows;
 }
 </script>
-<script src="./meteofox_meteograma.js?v=20261212-partial"></script>
+<script src="./meteofox_meteograma.js?v=20261217-progressivo"></script>
 <script>
 (function(){
 'use strict';
@@ -509,6 +528,7 @@ const places={
 "Lisboa":[38.7223,-9.1393],"Valência":[39.4699,-0.3763],"Porto":[41.1579,-8.6291],"Coimbra":[40.2033,-8.4103],"Faro":[37.0194,-7.9304],"Braga":[41.5454,-8.4265],"Santarém":[39.2362,-8.6850],"Setúbal":[38.5244,-8.8882],"Castelo Branco":[39.8222,-7.4909],"Évora":[38.5714,-7.9135],"Madeira":[32.6669,-16.9241],"Açores":[38.7300,-27.3200],"Viana do Castelo":[41.6932,-8.8329]
 };
 window.meteofoxOverviewToken=0;
+let overviewRequest;
 const REGIONS={
  "Madeira":[{name:"Funchal",lat:32.6669,lon:-16.9241,icao:"LPMA"},{name:"Porto Santo",lat:33.0734,lon:-16.3499,icao:"LPPS"}],
  "Açores":[{name:"Terceira / Lajes",lat:38.7618,lon:-27.0908,icao:"LPLA"},{name:"Ponta Delgada",lat:37.7412,lon:-25.6756,icao:"LPPD"}]
@@ -557,13 +577,24 @@ async function loadOverview(){
  const [lat,lon]=island?[island[activeIsland[name]||0].lat,island[activeIsland[name]||0].lon]:places[name];
  current=[lat,lon];const selected=ru?'Валенсия':island?island[activeIsland[name]||0].name:name;
  const token=++window.meteofoxOverviewToken;
+ overviewRequest?.abort();
+ overviewRequest=new AbortController();
  window.MeteoFoxMeteogram?.loading(selected);
  $('forecastError').hidden=true;
+ const nativeForecast=nativeOverview(lat,lon,!island&&!ru,ru,{
+  signal:overviewRequest.signal,
+  onProgress(rows,pending){
+   if(token===window.meteofoxOverviewToken)window.MeteoFoxMeteogram?.setForecast(selected,rows,{pending});
+  }
+ }).catch(error=>{
+  if(token===window.meteofoxOverviewToken)window.MeteoFoxMeteogram?.error(selected,error);
+  return [];
+ });
  try{
   const d=await getForecast(lat,lon,'ecmwf_ifs025',ru?'kmh':'kn');
   if(token!==window.meteofoxOverviewToken)return;
   const c=d.current,h=d.hourly,day=d.daily,unit=ru?'км/ч':'kt',dateLang=ru?'ru-RU':document.documentElement.lang;
-  nativeOverview(lat,lon,!island&&!ru,ru).then(rows=>{if(token!==window.meteofoxOverviewToken)return;window.MeteoFoxMeteogram?.setForecast(selected,rows);const cards=$('daily').children;day.time.forEach((t,i)=>{const end=Date.parse(t+'T00:00:00Z')+86400000;const rr=rows.filter(r=>Date.parse(r.valid_utc)>end-86400000&&Date.parse(r.valid_utc)<=end);if(rr.length!==8||rr.some(r=>![r.temp_c,r.rain_3h_mm,r.cloud_percent].every(Number.isFinite)))return;const card=cards[i];if(!card)return;card.querySelector('.symbol').textContent=rr.reduce((a,b)=>b.rain_3h_mm>a.rain_3h_mm?b:a,rr[3]).icon;card.querySelector('strong').textContent=fmt(Math.max(...rr.map(r=>r.temp_c)))+'°';const small=card.querySelectorAll('small');small[0].textContent=fmt(Math.min(...rr.map(r=>r.temp_c)))+'° '+(ru?'мин.':'min');small[1].textContent='☔ '+fmt(rr.reduce((a,b)=>a+b.rain_3h_mm,0),1)+' '+(ru?'мм':'mm');card.title='MeteoFox / ECMWF';});}).catch(e=>{if(token===window.meteofoxOverviewToken)window.MeteoFoxMeteogram?.error(selected,e)});
+  nativeForecast.then(rows=>{if(token!==window.meteofoxOverviewToken)return;const cards=$('daily').children;day.time.forEach((t,i)=>{const end=Date.parse(t+'T00:00:00Z')+86400000;const rr=rows.filter(r=>Date.parse(r.valid_utc)>end-86400000&&Date.parse(r.valid_utc)<=end);if(rr.length!==8||rr.some(r=>![r.temp_c,r.rain_3h_mm,r.cloud_percent].every(Number.isFinite)))return;const card=cards[i];if(!card)return;card.querySelector('.symbol').textContent=rr.reduce((a,b)=>b.rain_3h_mm>a.rain_3h_mm?b:a,rr[3]).icon;card.querySelector('strong').textContent=fmt(Math.max(...rr.map(r=>r.temp_c)))+'°';const small=card.querySelectorAll('small');small[0].textContent=fmt(Math.min(...rr.map(r=>r.temp_c)))+'° '+(ru?'мин.':'min');small[1].textContent='☔ '+fmt(rr.reduce((a,b)=>a+b.rain_3h_mm,0),1)+' '+(ru?'мм':'mm');card.title='MeteoFox / ECMWF';});});
   $('temp').textContent=fmt(c.temperature_2m,1)+' °C';
   $('feels').textContent=(ru?'Ощущается как ':'Sensação ')+fmt(c.apparent_temperature,1)+' °C';
   $('humidity').textContent=fmt(c.relative_humidity_2m)+' %';
@@ -576,7 +607,6 @@ async function loadOverview(){
   $('updated').textContent=(ru?'Обновлено ':'Consulta ')+new Date().toLocaleTimeString(dateLang,{hour:'2-digit',minute:'2-digit',timeZone:'UTC'})+' UTC';
  }catch(e){
   if(token!==window.meteofoxOverviewToken)return;
-  window.MeteoFoxMeteogram?.error(selected,e);
   $('forecastError').hidden=false;
   $('forecastError').textContent=(ru?'Прогноз временно недоступен: ':'Previsão temporariamente indisponível: ')+e.message;
   $('updated').textContent=ru?'Ошибка обновления':'Falha na atualização';
