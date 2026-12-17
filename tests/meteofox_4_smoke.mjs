@@ -246,6 +246,8 @@ try{
  }
  if(enabled('mapa')){
  await page.goto('http://127.0.0.1:8765/',{waitUntil:'domcontentloaded',timeout:45000});
+ assert.equal(await page.locator('#visual-video').isVisible(),true,'A página inicial abre com a animação');
+ await page.getByRole('link',{name:'MeteoFox · Abrir mapa interativo'}).click();
  await page.waitForURL(url=>url.pathname.endsWith('/mapa.html'));
  const initialSatelliteToggle=page.locator('#toggleMapControls');
  assert.equal(await initialSatelliteToggle.getAttribute('aria-expanded'),'false');
