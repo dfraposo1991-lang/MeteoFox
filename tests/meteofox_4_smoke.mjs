@@ -80,10 +80,13 @@ try{
  await page.locator('#place').selectOption('Lisboa');
  await page.waitForFunction(()=>document.querySelector('#meteoInfo')?.textContent?.includes('Lisboa'),{timeout:15000});
  assert.equal(await page.locator('#overview .metric .k').first().innerText(),'Temperatura','Lisboa mantém português');
- assert.equal(await page.locator('[data-tab="precipGust"]').innerText(),'▤ Produtos');
+ assert.equal(await page.locator('[data-tab="precipGust"]').getAttribute('aria-label'),'Produtos');
  assert.equal(await page.locator('[data-tab="satRadar"]').count(),0);
+ await page.getByRole('button',{name:'Comparador',exact:true}).click();
+ assert.equal(await page.locator('#models #foxVerifiedButton').isVisible(),true,'Fox Verified está disponível no Comparador');
+ assert.equal(await page.locator('#models #openSkewVerified').isVisible(),true,'Verificar Skew-T está disponível no Comparador');
  await page.locator('[data-tab="precipGust"]').click();
- assert.equal(await page.locator('#openSkewVerified').isVisible(),true,'Fox Verified está disponível em Produtos');
+ assert.equal(await page.locator('#openSkewVerified').isVisible(),false,'Verificar Skew-T sai de vista em Produtos');
  await page.waitForFunction(()=>document.getElementById('ecmwfRain')?.getAttribute('src')?.includes('chuva_009.png'));
  const first=await page.locator('#ecmwfRain').getAttribute('src');
  assert.equal(await page.locator('#visSimSlider').count(),0,'SW Europe retirado dos Produtos');
