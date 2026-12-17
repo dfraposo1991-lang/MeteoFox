@@ -20,7 +20,12 @@
     const heroBottom = hero.getBoundingClientRect().bottom;
     const mastheadHeight = masthead.offsetHeight;
     const nextSolid = heroBottom <= mastheadHeight + 4;
-    masthead.classList.toggle("is-away", heroBottom < mastheadHeight - 16);
+    const scrollIntoContent = Math.max(0,-heroBottom);
+    const fadeStart = 16;
+    const fadeDistance = 56;
+    const opacity = 1 - Math.min(1,Math.max(0,(scrollIntoContent - fadeStart) / fadeDistance));
+    masthead.style.setProperty("--masthead-opacity",opacity);
+    masthead.classList.toggle("is-away",opacity===0);
     if (nextSolid !== solid) {
       solid = nextSolid;
       masthead.classList.toggle("is-solid", solid);
