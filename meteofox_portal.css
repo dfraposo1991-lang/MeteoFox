@@ -141,7 +141,10 @@
   gap: 10px;
   margin: 0 0 14px;
 }
-.visual-trial #visual-dados { min-height: 100svh; scroll-margin-top: calc(var(--visual-nav-height) + 2px); }
+.visual-trial #visual-dados {
+  min-height: calc(100svh + 72px);
+  scroll-margin-top: calc(var(--visual-nav-height) + 2px);
+}
 .visual-return {
   display: flex;
   justify-content: flex-end;
