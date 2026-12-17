@@ -54,8 +54,8 @@
 
   function addSwitch() {
     if (window.parent !== window || new URLSearchParams(location.search).get('embedded') === '1') return;
-    const header = document.querySelector('header');
-    if (!header) return;
+    const target = document.querySelector('[data-mf-language-target]') || document.querySelector('header');
+    if (!target) return;
     const controls = document.createElement('div');
     controls.className = 'mf-language-switch';
     controls.setAttribute('role', 'group');
@@ -77,7 +77,7 @@
       });
       controls.append(button);
     }
-    header.append(controls);
+    target.append(controls);
   }
 
   function start() {
