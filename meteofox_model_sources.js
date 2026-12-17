@@ -83,7 +83,7 @@ async function readFrame(ifs, dataset, lead) {
   const key = `${ifs.cycle}/${item.file}`;
   if (!frameCache.has(key)) {
     const request = read(`./${item.file}?cycle=${ifs.run}`).then(payload => {
-      if (Date.parse(payload.run_utc) !== ifs.run || payload.frame?.step !== lead ||
+      if (Date.parse(payload.run_utc) !== ifs.run || payload.frame?.step !== lead || payload.frame?.resolution !== 0.1 ||
           Date.parse(payload.frame?.valid_utc) !== Date.parse(item.valid_utc)) {
         throw new Error("A carta IFS pertence a um ciclo diferente.");
       }
@@ -97,16 +97,18 @@ async function readFrame(ifs, dataset, lead) {
   return frameCache.get(key);
 }
 
-export function ifsField(ifs, product, valid) {
+export function ifsField(ifs, product, valid, rainHours = 3) {
   const step = ifs?.steps?.[valid];
   if (!step || product === "cloud_total") return null;
   const lead = step.lead_hours;
   const cloudKey = {cloud_low: "lcc", cloud_medium: "mcc", cloud_high: "hcc"}[product];
   const rain = product === "precipitation_total";
+  const gust = product === "wind_gust" || product === "wind_gust_combined";
+  const needsEarlier = rain && rainHours === 6;
   const dataset = cloudKey ? "cloud_rgb" : rain ? "rain" : "gust";
-  if (!ifs.indexes[dataset]?.has(lead) || rain && !ifs.indexes.rain?.has(lead - 3)) return null;
-  const interval_label = rain ? `${lead - 6}–${lead} h acumulados`
-    : product === "wind_gust" ? "Máximo no intervalo de 3 h" : "";
+  if (!ifs.indexes[dataset]?.has(lead) || needsEarlier && !ifs.indexes.rain?.has(lead - 3)) return null;
+  const interval_label = rain ? `${lead - rainHours}–${lead} h acumulados`
+    : gust ? "Rajada máxima na última hora" : "";
   return {
     status: "success",
     meta: {...step, interval_label},
@@ -125,12 +127,15 @@ export function ifsField(ifs, product, valid) {
         for (const [x, longitude] of frame.x.entries()) {
           const row = {latitude, longitude};
           if (cloudKey) row.value = frame[cloudKey][y][x];
-          else if (rain) row.value = frame.rain[y][x] + earlier.rain[y][x];
-          else if (product === "wind_gust") row.value = frame.gust[y][x] / KNOTS_PER_MS;
+          else if (rain) row.value = frame.rain[y][x] + (earlier ? earlier.rain[y][x] : 0);
           else {
-            row.u10_ms = frame.u[y][x];
-            row.v10_ms = frame.v[y][x];
-            row.wind_speed_10m_ms = Math.hypot(row.u10_ms, row.v10_ms);
+            if (gust) row.value = Number.isFinite(frame.gust?.[y]?.[x]) ? frame.gust[y][x] / KNOTS_PER_MS : NaN;
+            if (product !== "wind_gust") {
+              row.u10_ms = frame.u?.[y]?.[x];
+              row.v10_ms = frame.v?.[y]?.[x];
+              row.wind_speed_10m_ms = Number.isFinite(row.u10_ms) && Number.isFinite(row.v10_ms)
+                ? Math.hypot(row.u10_ms, row.v10_ms) : NaN;
+            }
           }
           rows.push(row);
         }
@@ -145,6 +150,6 @@ export async function csvRows(url) {
   const headers = lines.shift().split(",");
   return lines.map(line => {
     const cells = line.split(",");
-    return Object.fromEntries(headers.map((name, i) => [name, Number(cells[i])]));
+    return Object.fromEntries(headers.map((name, i) => [name, cells[i]?.trim() ? Number(cells[i]) : NaN]));
   });
 }

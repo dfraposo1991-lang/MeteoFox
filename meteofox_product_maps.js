@@ -88,18 +88,19 @@ const productMaps = (() => {
   ctx.drawImage(image,x(west),y(north),x(east)-x(west),y(south)-y(north),0,0,width,height);
  }
  // Match the projected plot and colour-bar rectangles used by both PNG renderers.
- function frameChart(canvas, map, id){
+ const ceilingStyle={title:'Ceiling [ft AGL] | ECMWF IFS',colors:ceilingColors,
+  labels:['0','200','500','1000','1500','3000','5000','∞'],units:'ft AGL'};
+ const visibilityStyle={title:'Visibilidade [m] | ECMWF',colors:['#FF0000','#FF8000','#FFFF00','#00FF00','#6666F3','#999999'],
+  labels:['0','100','500','1000','5000','10000','20000'],units:'m'};
+ function frameChart(canvas,map,{title='',colors=[],labels=[],units=''}){
   canvas.width=1037;canvas.height=1650;
   const ctx=canvas.getContext('2d'), w=canvas.width, h=canvas.height;
   const left=.08*w, top=.095*h, plotW=.8*w, plotH=.865*h;
-  const ceiling=id==='ecmwfCeiling';
-  const colors=ceiling?ceilingColors:['#FF0000','#FF8000','#FFFF00','#00FF00','#6666F3','#999999'];
-  const labels=ceiling?['0','200','500','1000','1500','3000','5000','∞']:['0','100','500','1000','5000','10000','20000'];
   ctx.fillStyle='white';ctx.fillRect(0,0,w,h);
   ctx.imageSmoothingEnabled=false;
   ctx.drawImage(map,left,top,plotW,plotH);
   ctx.fillStyle='#222';ctx.textAlign='center';ctx.font='34px sans-serif';
-  ctx.fillText(ceiling?'Ceiling [ft AGL] | ECMWF IFS':'Visibilidade [m] | ECMWF',w*.47,h*.048);
+  if(title)ctx.fillText(title,w*.47,h*.048);
   ctx.font='20px sans-serif';
   function gridLine(x1,y1,x2,y2){
    ctx.beginPath();ctx.setLineDash([2,4]);ctx.strokeStyle='#7776';
@@ -117,9 +118,10 @@ const productMaps = (() => {
    ctx.fillText(lat.toFixed(1)+'°N',left-8,y+7);
   }
   ctx.strokeStyle='#222';ctx.lineWidth=2;ctx.strokeRect(left,top,plotW,plotH);
+  if(!colors.length)return;
   const x=.912*w,y=.17*h,barW=.026*w,barH=.70*h,band=barH/colors.length;
   ctx.textAlign='center';ctx.font='22px sans-serif';
-  ctx.fillText(ceiling?'ft AGL':'m',x+barW/2,y-14);
+  ctx.fillText(units,x+barW/2,y-14);
   ctx.font='17px sans-serif';ctx.textAlign='left';
   labels.forEach((label,i)=>{
    const edge=y+barH-i*band;
@@ -130,28 +132,70 @@ const productMaps = (() => {
   });
   ctx.strokeRect(x,y,barW,barH);
  }
+ function mapBuffer(){
+  const map=document.createElement('canvas');
+  map.width=width;
+  map.height=height;
+  const ctx=map.getContext('2d');
+  ctx.fillStyle='#fafafa';
+  ctx.fillRect(0,0,width,height);
+  return map;
+ }
+ function drawOutlines(ctx){
+  ctx.strokeStyle='#384655';ctx.lineWidth=1.2;ctx.beginPath();
+  for(const line of outlines)line.forEach(([lon,lat],i)=>{if(i)ctx.lineTo(px(lon),py(lat));else ctx.moveTo(px(lon),py(lat))});
+  ctx.stroke();
+ }
  async function prepareOne(id,draw,run,step){
   try{
-   const chart=await cached(id+'/'+run+'/'+step,async()=>{
-    const buffer=document.createElement('canvas');buffer.width=width;buffer.height=height;
-    const ctx=buffer.getContext('2d');ctx.fillStyle='#fafafa';ctx.fillRect(0,0,width,height);
+   return await cached(id+'/'+run+'/'+step,async()=>{
+    const buffer=mapBuffer();
+    const ctx=buffer.getContext('2d');
     await draw(ctx,run,step);
-    ctx.strokeStyle='#384655';ctx.lineWidth=1.2;ctx.beginPath();
-    for(const line of outlines)line.forEach(([lon,lat],i)=>{if(i)ctx.lineTo(px(lon),py(lat));else ctx.moveTo(px(lon),py(lat))});
-    ctx.stroke();return buffer;
+    drawOutlines(ctx);
+    return buffer;
    });
-   return chart;
   }catch{return null}
  }
- const products=[['ecmwfCeiling',drawCeiling],['ecmwfVisibility',drawVisibility]];
+ const products=[['ecmwfCeiling',drawCeiling,ceilingStyle],['ecmwfVisibility',drawVisibility,visibilityStyle]];
  return {
+  async chart(product,run,step){
+   const entry=products[product==='ceiling'?0:product==='visibility'?1:-1];
+   if(!entry)return null;
+   const [id,draw,style]=entry;
+   const map=await prepareOne(id,draw,run,step);
+   if(!map)return null;
+   const canvas=document.createElement('canvas');
+   frameChart(canvas,map,style);
+   return canvas;
+  },
+  renderGrid(canvas,draw,style){
+   const buffer=mapBuffer();
+   const ctx=buffer.getContext('2d');
+   draw(ctx,{x:px,y:py,width,height});
+   drawOutlines(ctx);
+   frameChart(canvas,buffer,style);
+  },
+  async publishedChart(product,run,step){
+   const root=productsRoot(run);
+   const index=await cached('area-b/'+run,()=>json('./produtos_area_b/manifest.json'));
+   const directory=root.split('/').at(-2);
+   const file=(product==='rain'?'chuva_':'rajadas_')+String(step).padStart(3,'0')+'.png';
+   const hash=index.images?.[file];
+   if(Date.parse(index.cycle_utc)!==Date.parse(run)||index.directory!==directory||
+      index.complete_products!==true||!/^[\da-f]{64}$/i.test(hash||''))return null;
+   const image=new Image();
+   image.src=root+file+'?v='+encodeURIComponent(hash);
+   await image.decode();
+   return image;
+  },
   prepare(run,step){
    return Promise.all(products.map(([id,draw])=>prepareOne(id,draw,run,step)));
   },
   display(charts){
-   products.forEach(([id],i)=>{
+   products.forEach(([id,,style],i)=>{
     const canvas=document.getElementById(id),status=canvas.nextElementSibling;
-    if(charts[i])frameChart(canvas,charts[i],id);
+    if(charts[i])frameChart(canvas,charts[i],style);
     else status.textContent='A aguardar carta deste run e prazo.';
     canvas.hidden=!charts[i];
     status.hidden=Boolean(charts[i]);

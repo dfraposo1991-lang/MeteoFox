@@ -14,19 +14,32 @@
 </header>
 <main class="wrap">
   <section class="intro">
-    <div><h1>Laboratório de Modelos</h1><p class="muted">Compara previsões para a Área B na mesma hora válida.</p></div>
-    <div class="cycle-summary"><div class="cycle" id="cycleInfo" aria-live="polite">A carregar ciclos…</div><button class="link" id="refresh" type="button">Atualizar dados</button></div>
+    <h1>Laboratório de Modelos</h1>
+    <button class="link" id="refresh" type="button">Atualizar dados</button>
   </section>
   <section class="controls">
     <div class="control-group"><div class="group-head"><h2>Modelos</h2><button class="link" id="modelsAll">Selecionar todos</button></div><div class="checks" id="modelChoices"></div></div>
-    <div class="control-group"><div class="group-head"><h2>Produtos</h2><button class="link" id="productsAll">Selecionar todos</button></div><div class="checks products" id="productChoices"></div></div>
-    <div class="control-group time-control"><label for="validTime">Hora válida (UTC)</label><select id="validTime" disabled><option>A carregar…</option></select><p class="hint">A janela de previsão respeita +9 a +54 h em cada modelo, com horas válidas de 3 em 3 horas e de 6 em 6 horas no AIFS. Para comparar, escolhe a mesma hora válida. Cada modelo conserva o seu último ciclo validado.</p></div>
-    <div class="control-footer"><span id="selectionCount">A preparar seleção…</span><button class="primary" id="apply">Atualizar visualização</button></div>
+    <div class="control-group"><div class="group-head"><h2>Produtos</h2><button class="link" id="productsAll">Selecionar todos</button></div><div class="checks products" id="productChoices"></div><button class="check" id="windCombined" type="button" aria-pressed="false">Vento + rajadas</button></div>
+    <div class="control-group time-control">
+      <label for="validTime">Hora válida (UTC)</label>
+      <select id="validTime" disabled><option>A carregar…</option></select>
+      <div class="time-navigation">
+        <button id="timeBack" type="button" aria-label="Prazo anterior" disabled>‹</button>
+        <input id="timeSlider" type="range" min="0" max="0" value="0" step="1" aria-label="Cursor temporal (UTC)" disabled>
+        <button id="timeForward" type="button" aria-label="Prazo seguinte" disabled>›</button>
+      </div>
+      <label for="rainHours">Acumulado de precipitação</label>
+      <select id="rainHours">
+        <option value="native">3 h · AIFS 6 h</option>
+        <option value="6">6 h para todos</option>
+      </select>
+    </div>
+    <div class="control-footer"><button class="primary" id="apply">Atualizar visualização</button></div>
   </section>
-  <section class="results-head"><div><h2>Visualização</h2><p class="muted" id="resultSummary">Seleciona os modelos e os produtos.</p></div><div class="legend"><span><i class="dot good"></i> Dados disponíveis</span><span><i class="dot warn"></i> Não disponível</span></div></section>
+  <section class="results-head"><h2>Cartas meteorológicas</h2></section>
   <section class="cards" id="cards"><div class="empty">A carregar o relatório dos modelos…</div></section>
-  <p class="footnote">Precipitação acumulada em 6 h e vento médio a 10 m. As rajadas representam o máximo em 3 h no IFS, um valor instantâneo no GFS e o máximo do intervalo indicado no ICON. O AIFS tem prazos de 6 em 6 h e não disponibiliza rajadas de 10 m.</p>
   <p class="footnote">Fontes: ECMWF (IFS, AIFS Single, CC BY 4.0), NOAA (GFS) e DWD (ICON Global). O ICON conserva a grelha nativa.</p>
 </main>
+<script src="./meteofox_product_maps.js?v=modelos-lab"></script>
 <script type="module" src="./modelos-lab.js"></script>
 </body></html>
