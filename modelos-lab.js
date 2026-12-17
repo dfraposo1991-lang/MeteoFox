@@ -71,13 +71,44 @@ const GUST_LEVELS=[0,5,8,10,12,14,15,16,17,18,19,20,21,22,23,24,25,26,28,30,32,3
 const GUST_COLORS=["#ECECEC","#D7E7EE","#B9D4E4","#A4C6DA","#7FB3D7","#4CA3DC","#B5D9B8","#8FD58F","#57D84B","#24C914","#F2EDC6","#EEE7B0","#E7DEA1","#E4D88B","#E9D061","#E9C542","#F0BB1E","#F2D5D5","#E9A1A1","#EE7272","#FF4B4B","#FF2020","#D3B5E1","#C08ED4","#A567B6","#82428F","#C59A46","#B3822C","#996200","#7F5200","#B6B6B6","#9E9E9E"];
 function gustColor(ms){const kt=Math.max(0,Number(ms)*1.9438444924406);let i=GUST_LEVELS.findIndex((v,n)=>n<GUST_LEVELS.length-1&&kt>=v&&kt<GUST_LEVELS[n+1]);if(i<0)i=kt>=100?GUST_COLORS.length-1:0;return GUST_COLORS[i]}
 function palette(v,min,max){const t=Math.max(0,Math.min(1,(v-min)/(max-min||1)));const stops=[[35,95,170],[52,160,190],[90,180,120],[238,205,75],[224,105,55],[170,48,70]];const p=t*(stops.length-1),i=Math.min(stops.length-2,Math.floor(p)),q=p-i;const c=stops[i].map((x,j)=>Math.round(x+(stops[i+1][j]-x)*q));return `rgb(${c.join(",")})`}
-function draw(canvas,rows,product,range){
+function projectedCells(rows,coordinate,project){
+ const positions=[...new Set(rows.map(row=>row[coordinate]).filter(Number.isFinite))].sort((a,b)=>a-b);
+ if(positions.length<2)return null;
+
+ const spacing=Math.min(...positions.slice(1).map((value,index)=>value-positions[index]));
+ const half=spacing/2;
+
+ // Share the rounded edge between adjacent cells, but keep gaps in the source grid.
+ return new Map(positions.map((center,index)=>{
+  const previous=positions[index-1],next=positions[index+1];
+  const lower=center-previous<=spacing+1e-6?(previous+center)/2:center-half;
+  const upper=next-center<=spacing+1e-6?(center+next)/2:center+half;
+  const start=Math.round(project(lower)),end=Math.round(project(upper));
+  return [center,[Math.min(start,end),Math.abs(start-end)]];
+ }));
+}
+function draw(canvas,rows,product,range,model){
  const ctx=canvas.getContext("2d"),w=canvas.width=canvas.clientWidth*devicePixelRatio,h=canvas.height=canvas.clientHeight*devicePixelRatio;ctx.clearRect(0,0,w,h);
  const vals=rows.map(r=>valueOf(r,product)).filter(Number.isFinite);if(!vals.length)return;
  const min=range?.min??Math.min(...vals),max=range?.max??Math.max(...vals);ctx.fillStyle="#eef4f6";ctx.fillRect(0,0,w,h);
  const x=lon=>((lon+10)/4)*w,y=lat=>((42.2-lat)/5.3)*h;
  ctx.strokeStyle="#c7d7e0";ctx.lineWidth=1*devicePixelRatio;for(let i=0;i<=4;i++){let xx=w*i/4;ctx.beginPath();ctx.moveTo(xx,0);ctx.lineTo(xx,h);ctx.stroke()}for(let i=0;i<=5;i++){let yy=h*i/5;ctx.beginPath();ctx.moveTo(0,yy);ctx.lineTo(w,yy);ctx.stroke()}
- const cell=Math.max(3,Math.min(10,Math.sqrt(w*h/rows.length)*.62));for(const r of rows){const v=valueOf(r,product);if(!Number.isFinite(v))continue;ctx.fillStyle=product==="wind_gust"?gustColor(v):palette(v,min,max);const xx=x(Number(r.longitude)),yy=y(Number(r.latitude));ctx.fillRect(xx-cell/2,yy-cell/2,cell,cell)}
+ const columns=model==="icon_global"?null:projectedCells(rows,"longitude",x);
+ const lines=columns?projectedCells(rows,"latitude",y):null;
+ const marker=Math.max(3,Math.min(10,Math.sqrt(w*h/rows.length)*.62));
+
+ for(const row of rows){
+  const value=valueOf(row,product);
+  if(!Number.isFinite(value))continue;
+  ctx.fillStyle=product==="wind_gust"?gustColor(value):palette(value,min,max);
+  if(columns&&lines){
+   const column=columns.get(row.longitude),line=lines.get(row.latitude);
+   if(column&&line)ctx.fillRect(column[0],line[0],column[1],line[1]);
+  }else{
+   const px=x(row.longitude),py=y(row.latitude);
+   if(Number.isFinite(px)&&Number.isFinite(py))ctx.fillRect(px-marker/2,py-marker/2,marker,marker);
+  }
+ }
  ctx.fillStyle="#36566b";ctx.font=`${10*devicePixelRatio}px Inter`;ctx.fillText("42.2°N",6*devicePixelRatio,13*devicePixelRatio);ctx.fillText("36.9°N",6*devicePixelRatio,h-6*devicePixelRatio);ctx.fillText("10°W",6*devicePixelRatio,h-18*devicePixelRatio);ctx.fillText("6°W",w-34*devicePixelRatio,h-18*devicePixelRatio);
 }
 function drawWind(canvas,rows){
@@ -153,7 +184,7 @@ async function render(){
    fields[3].textContent=values.length;
   }
   const range=ranges[entry.item.product];
-  if(entry.item.product==="wind_speed_10m_derived")drawWind(canvas,entry.rows);else draw(canvas,entry.rows,entry.item.product,range);
+  if(entry.item.product==="wind_speed_10m_derived")drawWind(canvas,entry.rows);else draw(canvas,entry.rows,entry.item.product,range,entry.item.model);
   if(entry.item.product==="wind_gust"){const note=document.createElement("div");note.className="scale-note";note.textContent="Escala MeteoFox de rajadas, fixa e comum a todos os modelos (kt).";canvas.insertAdjacentElement("afterend",note)}else if(range&&entry.item.product!=="wind_speed_10m_derived"){
    const note=document.createElement("div");note.className="scale-note";
    const unit=entry.item.src.units||(entry.item.product==="precipitation_total"?"mm":entry.item.product.includes("cloud")?"%":"m/s");
