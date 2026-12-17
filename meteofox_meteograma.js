@@ -1,4 +1,4 @@
-/* MeteoFox · meteograma por localidade, a partir da previsão ECMWF IFS 0p25 via Open-Meteo (sem ciclos inferidos). */
+/* MeteoFox · desenho do meteograma a partir dos prazos e do ciclo de previsão recebidos. */
 (function () {
 'use strict';
 var svgNS='http://www.w3.org/2000/svg', rows=[], region='', active=0, expanded=false, previousFocus=null;

@@ -17,7 +17,10 @@
   function syncScroll() {
     scheduled = false;
     hero.classList.toggle("is-scrolled", window.scrollY > 2);
-    const nextSolid = hero.getBoundingClientRect().bottom <= masthead.offsetHeight + 4;
+    const heroBottom = hero.getBoundingClientRect().bottom;
+    const mastheadHeight = masthead.offsetHeight;
+    const nextSolid = heroBottom <= mastheadHeight + 4;
+    masthead.classList.toggle("is-away", heroBottom < mastheadHeight - 16);
     if (nextSolid !== solid) {
       solid = nextSolid;
       masthead.classList.toggle("is-solid", solid);

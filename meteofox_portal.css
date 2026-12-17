@@ -17,7 +17,6 @@
   position: relative;
   min-height: 100vh;
   min-height: 100dvh;
-  margin-top: calc(-1 * var(--visual-nav-height));
   color: #fff;
   background: #12282f url("./meteofox_satelite_fundo.jpg") center 48% / cover no-repeat;
   overflow: clip;
@@ -53,8 +52,9 @@
 .visual-hero.is-scrolled::after { opacity: 1; }
 
 .visual-masthead {
-  position: sticky;
+  position: fixed;
   inset-block-start: 0;
+  inset-inline: 0;
   z-index: 1100;
   background-color: #13273238;
   transition: background-color 160ms ease, box-shadow 160ms ease;
@@ -63,6 +63,7 @@
   background-color: #fff;
   box-shadow: 0 1px 0 #e4eaf0, 0 3px 14px #1b364e12;
 }
+.visual-masthead.is-away { visibility: hidden; }
 .visual-nav {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
