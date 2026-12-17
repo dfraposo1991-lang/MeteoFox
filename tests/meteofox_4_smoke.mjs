@@ -80,6 +80,7 @@ try{
  await page.locator('#place').selectOption('Lisboa');
  await page.waitForFunction(()=>document.querySelector('#meteoInfo')?.textContent?.includes('Lisboa'),{timeout:15000});
  assert.equal(await page.locator('#overview .metric .k').first().innerText(),'Temperatura','Lisboa mantém português');
+ assert.equal(await page.locator('[data-tab="spaceWeather"] + [data-mf-language-target] .mf-language-switch').isVisible(),true,'Idiomas à direita do Space Weather na Síntese');
  assert.equal(await page.locator('[data-tab="precipGust"]').getAttribute('aria-label'),'Produtos');
  assert.equal(await page.locator('[data-tab="satRadar"]').count(),0);
  await page.getByRole('button',{name:'Comparador',exact:true}).click();
@@ -87,6 +88,9 @@ try{
  assert.equal(await page.locator('#models #openSkewVerified').isVisible(),true,'Verificar Skew-T está disponível no Comparador');
  await page.locator('[data-tab="precipGust"]').click();
  assert.equal(await page.locator('#openSkewVerified').isVisible(),false,'Verificar Skew-T sai de vista em Produtos');
+ assert.equal(await page.locator('.mf-language-switch').isVisible(),false,'Idiomas fora dos restantes separadores');
+ const productBounds=await page.locator('#precipGust').boundingBox();
+ assert.ok(productBounds.width>=page.viewportSize().width-40,'Produtos aproveita a largura do ecrã');
  await page.waitForFunction(()=>document.getElementById('ecmwfRain')?.getAttribute('src')?.includes('chuva_009.png'));
  const first=await page.locator('#ecmwfRain').getAttribute('src');
  assert.equal(await page.locator('#visSimSlider').count(),0,'SW Europe retirado dos Produtos');
@@ -246,7 +250,10 @@ try{
  }
  if(enabled('mapa')){
  await page.goto('http://127.0.0.1:8765/',{waitUntil:'domcontentloaded',timeout:45000});
- assert.equal(await page.locator('#visual-video').isVisible(),true,'A página inicial abre com a animação');
+ await page.waitForURL(url=>url.pathname.endsWith('/mapa.html'));
+ await page.locator('.map-brand').click();
+ await page.waitForURL(url=>url.pathname.endsWith('/index.html'));
+ assert.equal(await page.locator('#visual-video').isVisible(),true,'O portal abre com a animação');
  await page.getByRole('link',{name:'MeteoFox · Abrir mapa interativo'}).click();
  await page.waitForURL(url=>url.pathname.endsWith('/mapa.html'));
  const initialSatelliteToggle=page.locator('#toggleMapControls');

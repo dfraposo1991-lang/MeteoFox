@@ -70,7 +70,7 @@
   grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
   align-items: center;
   gap: clamp(12px, 3vw, 42px);
-  width: min(100% - 8vw, 1260px);
+  width: calc(100% - 36px);
   height: var(--visual-nav-height);
   margin-inline: auto;
   padding-block: 4px;
@@ -133,14 +133,15 @@
 .is-solid :is(.visual-logo img,.visual-nav .tab svg) { filter: none; }
 .is-solid .visual-nav :is(button,a):focus-visible { outline-color: #1769aa; }
 
-.visual-data-header {
+.visual-portal-language {
   display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  flex-wrap: wrap;
-  gap: 10px;
-  margin: 0 0 14px;
+  flex: 0 0 auto;
+  visibility: hidden;
 }
+.visual-trial:has(#overview.active):not(:has(#mfWarningPreview[open])) .visual-portal-language {
+  visibility: visible;
+}
+.visual-portal-language .mf-language-switch { margin-inline-start: 0; }
 .visual-trial #visual-dados {
   min-height: calc(100svh + 72px);
   scroll-margin-top: calc(var(--visual-nav-height) + 2px);
@@ -156,8 +157,9 @@
 #mfWarningPreview .visual-return { flex: none; margin: 0; padding: 10px 16px; }
 .visual-trial #overview:focus { outline: none; }
 .visual-trial .wrap {
-  max-width: 1390px;
-  padding: clamp(17px, 2.4vw, 32px) clamp(18px, 4vw, 58px) 60px;
+  width: 100%;
+  max-width: none;
+  padding: clamp(17px, 2.4vw, 32px) 18px 60px;
 }
 .visual-comparator-tools { align-items: center; }
 .visual-comparator-tools .fox-trigger { margin-inline-start: 0; text-decoration: none; }
@@ -188,8 +190,12 @@
   .visual-nav { width: calc(100% - 16px); gap: 6px; }
   .visual-nav-group { gap: 0; }
   .visual-nav .tab { width: clamp(34px,10.5vw,44px); flex-shrink: 0; }
+  .visual-nav-right .tab { width: clamp(26px,8vw,40px); }
   .visual-nav .tab svg { width: 21px; height: 21px; }
   .visual-logo img { width: 36px; height: 36px; }
+  .visual-portal-language .mf-language-switch { display: grid; gap: 3px; }
+  .visual-portal-language .mf-language-switch button { width: 25px; height: 24px; padding: 2px; }
+  .visual-portal-language .mf-language-switch svg { width: 17px; height: 12px; }
   .visual-video { object-position: 70% center; }
   .visual-trial .metric { padding: 14px; }
 }
