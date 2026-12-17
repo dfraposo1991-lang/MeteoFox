@@ -172,6 +172,70 @@ def previous_precipitation(model,cycle,lead,icon_coords,attempts=3):
  export_message(target,index,csv_path,icon_coords,False,scale)
  return read_csv_map(csv_path)
 
+def precipitation_messages(model, cycle, lead, attempts):
+    path = OUT / f"{model}_{cycle:%Y%m%d%H}_f{lead:03d}_precipitation_total.grib2"
+    if not path.is_file():
+        download(model, cycle, lead, "precipitation_total", path, attempts)
+    messages = [
+        (index, meta) for index, meta in enumerate(grib_messages(path))
+        if meta.get("stepType") == "accum"
+        and int(meta.get("dataDate", 0)) == int(cycle.strftime("%Y%m%d"))
+        and int(meta.get("dataTime", -1)) == cycle.hour * 100
+        and int(meta.get("endStep", -1)) == lead
+    ]
+    return path, messages
+
+
+def precipitation_values(path, message, coords):
+    index, meta = message
+    start, end = int(meta["startStep"]), int(meta["endStep"])
+    raw = path.with_name(f"{path.stem}_{start:03d}_{end:03d}_source.csv")
+    if not raw.is_file():
+        scale = 1000.0 if str(meta.get("units", "")).strip() == "m" else 1.0
+        export_message(path, index, raw, coords, False, scale)
+    return read_csv_map(raw)
+
+
+def collect_precipitation_3h(model, cycle, lead, coords, attempts):
+    start = lead - 3
+    path, messages = precipitation_messages(model, cycle, lead, attempts)
+    direct = next((message for message in messages if int(message[1]["startStep"]) == start), None)
+    if direct:
+        values = precipitation_values(path, direct, coords)
+        method = "Intervalo GRIB direto"
+    else:
+        cumulative = sorted(
+            (message for message in messages if int(message[1]["startStep"]) < start),
+            key=lambda message: int(message[1]["startStep"]),
+        )
+        previous_path, previous_messages = precipitation_messages(model, cycle, start, attempts)
+        previous_by_start = {int(message[1]["startStep"]): message for message in previous_messages}
+        pair = next(
+            ((message, previous_by_start[int(message[1]["startStep"])]) for message in cumulative
+             if int(message[1]["startStep"]) in previous_by_start),
+            None,
+        )
+        if pair is None:
+            raise RuntimeError(f"GRIB não permite calcular o intervalo de precipitação {start}–{lead} h.")
+        current, previous = pair
+        end_values = precipitation_values(path, current, coords)
+        start_values = precipitation_values(previous_path, previous, coords)
+        if end_values.keys() != start_values.keys():
+            raise RuntimeError("Grelhas diferentes no acumulado de precipitação de 3 h.")
+        values = {point: value - start_values[point] for point, value in end_values.items()}
+        if min(values.values()) < -0.1:
+            raise RuntimeError("O acumulado diminuiu entre prazos; intervalo de 3 h inválido.")
+        values = {point: max(0.0, value) for point, value in values.items()}
+        method = "Diferença entre acumulados com o mesmo início"
+    output = path.with_name(f"{path.stem}_interval_3h.csv")
+    return {
+        "status": "success", "units": "mm",
+        "temporal": {"start_step": start, "end_step": lead, "step_type": "accum",
+                     "label": f"{start}–{lead} h acumulados", "method": method},
+        **write_value_map(output, values),
+    }
+
+
 def derive_wind(model,step,valid):
  u=step["fields"].get("wind_u10");v=step["fields"].get("wind_v10")
  if not(u and v and u["status"]=="success" and v["status"]=="success"):return

@@ -22,7 +22,7 @@ class ModelRecoveryTests(unittest.TestCase):
 
     def complete(self, model, cycle, pending):
         fields = {}
-        for name in (*recovery.series.DEFS[model]["fields"], "wind_speed_10m_derived"):
+        for name in recovery.required_fields(model):
             path = pending / f"{name}.csv"
             path.write_text("latitude,longitude,value\n39,-8,1\n", encoding="utf-8")
             fields[name] = {"status": "success", "file": str(path)}
@@ -78,6 +78,23 @@ class ModelRecoveryTests(unittest.TestCase):
         self.assertFalse((self.root / "aifs_single" / "current").exists())
         self.assertTrue((self.root / "gfs" / "current" / "entry.json").is_file())
         self.assertTrue((self.root / "icon_global" / "current" / "entry.json").is_file())
+
+    def test_upgrade_keeps_saved_cycle_until_three_hour_precipitation_is_validated(self):
+        directory = self.root / "gfs"
+        current = directory / "current"
+        current.mkdir(parents=True)
+        old = self.complete("gfs", self.cycle, current)
+        for step in old["steps"].values():
+            step["fields"].pop("precipitation_3h")
+        recovery.write_json(current / "entry.json", old)
+        original = (current / "entry.json").read_bytes()
+        unavailable = Mock(side_effect=RuntimeError("GRIB ainda incompleto"))
+        recovery.recover("gfs", self.cycle, collect=unavailable, sleep=Mock())
+        self.assertEqual((current / "entry.json").read_bytes(), original)
+        recovery.recover("gfs", self.cycle, collect=self.complete, sleep=Mock())
+        entry = recovery.read_json(current / "entry.json")
+        self.assertEqual(entry["cycle"], old["cycle"])
+        self.assertTrue(all("precipitation_3h" in step["fields"] for step in entry["steps"].values()))
 
     def test_already_validated_cycle_does_not_download(self):
         recovery.recover("gfs", self.cycle, collect=self.complete)

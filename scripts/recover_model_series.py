@@ -35,8 +35,13 @@ def forecast_hours(model, cycle):
     return [cycle + dt.timedelta(hours=lead) for lead in range(12 if step == 6 else 9, 55, step)]
 
 
+def required_fields(model):
+    base = (*series.DEFS[model]["fields"], "wind_speed_10m_derived")
+    return base if model == "aifs_single" else (*base, "precipitation_3h")
+
+
 def missing_fields(model, cycle, entry):
-    required = (*series.DEFS[model]["fields"], "wind_speed_10m_derived")
+    required = required_fields(model)
     for valid in forecast_hours(model, cycle):
         key = valid.strftime(CYCLE_FORMAT)
         fields = entry.get("steps", {}).get(key, {}).get("fields", {})
@@ -86,6 +91,18 @@ def collect_pending(model, cycle, pending):
         icon_coords = series.read_icon_coords({"models": {model: {"coordinate_files": coords}}})
 
     entry = series.collect_model(model, cycle, forecast_hours(model, cycle), icon_coords, entry, attempts=1)
+    if model != "aifs_single":
+        for step in entry["steps"].values():
+            fields = step["fields"]
+            current = fields.get("precipitation_3h", {})
+            if current.get("status") == "success" and Path(current["file"]).is_file():
+                continue
+            try:
+                fields["precipitation_3h"] = series.collect_precipitation_3h(
+                    model, cycle, step["lead_hours"], icon_coords, attempts=1
+                )
+            except Exception as error:
+                fields["precipitation_3h"] = {"status": "failed", "error": str(error)}
     write_json(pending / "entry.json", entry)
     coordinate_files = {Path(value["file"]) for value in (read_json(pending / "coordinates.json") or {}).values()}
     for path in pending.glob("*.grib2"):
@@ -102,13 +119,25 @@ def recover(model, cycle, *, collect=collect_pending, sleep=time.sleep):
     previous = read_json(status_file, {})
     stamp = cycle.strftime(CYCLE_FORMAT)
 
-    if stamp <= current.get("cycle", "") or stamp < previous.get("candidate_cycle", ""):
+    if stamp < current.get("cycle", "") or stamp < previous.get("candidate_cycle", ""):
+        return
+    upgrading = stamp == current.get("cycle", "")
+    if upgrading and not any(missing_fields(model, cycle, current)):
         return
     pending = directory / "pending"
     first_attempt = previous.get("candidate_cycle") != stamp
     if first_attempt:
         shutil.rmtree(pending, ignore_errors=True)
     pending.mkdir(exist_ok=True)
+    if upgrading and not (pending / "entry.json").exists():
+        for step in current["steps"].values():
+            for field in step["fields"].values():
+                source = Path(field["file"])
+                destination = pending / source.name
+                if source.is_file():
+                    shutil.copy2(source, destination)
+                field["file"] = str(destination)
+        write_json(pending / "entry.json", current)
     status = {
         "candidate_cycle": stamp,
         "valid_cycle": current.get("cycle"),
