@@ -125,7 +125,7 @@ function setForecast(name,data,{pending=false}={}){
  $('meteoTimeSlider').max=String(rows.length-1);
  $('meteoTimeSlider').value=String(active);
  draw('meteoSmallSvg',true);
- if(expanded)select(active);
+ if(expanded||!$('meteoLargeSvg').childElementCount)select(active);
  var run=new Date(rows[0]?.run_utc),ref=Number.isFinite(run.getTime())?' · Run '+run.toISOString().slice(0,10).split('-').reverse().join('/')+' '+run.toISOString().slice(11,13)+'Z':' · Run indisponível';
  var status='ECMWF'+ref+(pending?(isRussian()?' · Загрузка остальных сроков…':' · A carregar os prazos seguintes…'):'');
  $('meteoInfo').textContent=status;
