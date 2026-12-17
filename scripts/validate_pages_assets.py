@@ -15,6 +15,8 @@ REQUIRED = (
     "meteofox_meteograma.js", "meteofox_meteograma.css",
     "meteofox_keyboard.js", "fox_verified.js", "fox_verified.css",
     "meteofox_conveccao.js", "meteofox_analysis.js", "fox-verified-skewt.html",
+    "meteofox_portal.css", "meteofox_portal.js",
+    "meteofox_satelite_fundo.mp4", "meteofox_satelite_fundo.jpg",
 )
 OPTIONAL = ("favicon.ico", "MeteoFox_logo_v1.svg")
 
