@@ -15,6 +15,7 @@ REQUIRED = (
     "meteofox_meteograma.js", "meteofox_meteograma.css",
     "meteofox_keyboard.js", "fox_verified.js", "fox_verified.css",
     "meteofox_conveccao.js", "meteofox_analysis.js", "fox-verified-skewt.html",
+    "modelos-lab.html", "modelos-lab.css", "modelos-lab.js", "meteofox_model_sources.js",
 )
 OPTIONAL = ("favicon.ico", "MeteoFox_logo_v1.svg")
 

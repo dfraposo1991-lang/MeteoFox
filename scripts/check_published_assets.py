@@ -11,6 +11,7 @@ FILES = (
     "MeteoFox_icon_v1_solid.svg", "meteofox-favicon-32.png",
     "meteofox_satelite.js", "meteofox_fog_mask.js", "meteofox_aviation_snapshot.js", "meteofox_warning_aviation.js",
     "laboratorio.html", "meteofox_analysis.js",
+    "modelos-lab.html", "modelos-lab.css", "modelos-lab.js", "meteofox_model_sources.js",
 )
 def check(name):
     req = Request(BASE + name + "?health=" + str(int(time.time())),
