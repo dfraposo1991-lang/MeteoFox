@@ -38,11 +38,12 @@ function count(){
 }
 function syncTimeControls(){
  const index=validTimes.indexOf(state.validTime);
- $("validTime").value=state.validTime||"";
+ const label=state.validTime?state.validTime.replace("T"," · ").replace("Z"," UTC"):"Sem horas disponíveis";
+ $("timeLabel").value=label;
  $("timeSlider").max=String(Math.max(0,validTimes.length-1));
  $("timeSlider").value=String(Math.max(0,index));
  $("timeSlider").disabled=validTimes.length<2;
- $("timeSlider").setAttribute("aria-valuetext",state.validTime?state.validTime.replace("T"," ").replace("Z"," UTC"):"Sem horas disponíveis");
+ $("timeSlider").setAttribute("aria-valuetext",label);
  $("timeBack").disabled=index<=0;
  $("timeForward").disabled=index<0||index>=validTimes.length-1;
 }
@@ -54,6 +55,9 @@ function setTime(index,dragging=false){
  clearTimeout(timeRenderTimer);
  if(dragging){
   renderVersion++;
+  if(!$("cards").firstElementChild?.matches(".time-loading")){
+   $("cards").innerHTML='<div class="empty time-loading">A atualizar cartas…</div>';
+  }
   timeRenderTimer=setTimeout(render,100);
  }else render();
 }
@@ -66,9 +70,6 @@ async function load(){
   const times=validTimes=[...new Set(loaded.flatMap(model=>Object.keys(model.steps)))].sort();
   const common=times.find(time=>loaded.every(model=>model.steps[time]));
   if(!times.includes(state.validTime))state.validTime=common||times[0]||null;
-  $("validTime").replaceChildren(...times.map(time=>new Option(time.replace("T"," · "),time)),
-   ...(!times.length?[new Option("Sem horas disponíveis","")]:[]));
-  $("validTime").disabled=!times.length;
   syncTimeControls();
   render();
  } finally {
@@ -143,22 +144,50 @@ const cloudScale=scale(CLOUD_LIMITS,CLOUD_COLORS,"%");
 function productScale(product){
  return product==="precipitation_total"?rainScale:gustProducts.has(product)?gustScale:cloudScale;
 }
-function projectedCells(rows,coordinate,project){
- const positions=[...new Set(rows.map(row=>row[coordinate]).filter(Number.isFinite))].sort((a,b)=>a-b);
- if(positions.length<2)return null;
-
- const spacing=Math.min(...positions.slice(1).map((value,index)=>value-positions[index]));
- const half=spacing/2;
-
- // Share the rounded edge between adjacent cells, but keep gaps in the source grid.
- return new Map(positions.map((center,index)=>{
-  const previous=positions[index-1],next=positions[index+1];
-  const lower=center-previous<=spacing+1e-6?(previous+center)/2:center-half;
-  const upper=next-center<=spacing+1e-6?(center+next)/2:center+half;
-  const start=Math.round(project(lower)),end=Math.round(project(upper));
-  return [center,[Math.min(start,end),Math.abs(start-end)]];
- }));
+function gridAxis(positions, project, size){
+ const coordinates=positions.map(project);
+ const spacing=Math.min(...positions.slice(1).map((value,index)=>Math.abs(value-positions[index])));
+ const direction=Math.sign(coordinates.at(-1)-coordinates[0]);
+ return Array.from({length:size},(_,pixel)=>{
+  const center=(pixel+.5)*direction;
+  const first=coordinates[0]*direction,last=coordinates.at(-1)*direction;
+  const before=Math.abs(coordinates[1]-coordinates[0])/2;
+  const after=Math.abs(coordinates.at(-1)-coordinates.at(-2))/2;
+  if(center<first-before||center>last+after)return null;
+  if(center<=first)return [0,0,0];
+  if(center>=last)return [positions.length-1,positions.length-1,0];
+  const upper=coordinates.findIndex(position=>position*direction>=center);
+  const lower=upper-1;
+  if(Math.abs(positions[upper]-positions[lower])>spacing+1e-6)return null;
+  return [lower,upper,(pixel+.5-coordinates[lower])/(coordinates[upper]-coordinates[lower])];
+ });
 }
+
+function regularSampler(rows,values,{x,y,width,height}){
+ const longitudes=[...new Set(rows.map(row=>row.longitude).filter(Number.isFinite))].sort((a,b)=>a-b);
+ const latitudes=[...new Set(rows.map(row=>row.latitude).filter(Number.isFinite))].sort((a,b)=>a-b);
+ if(longitudes.length<2||latitudes.length<2)return ()=>NaN;
+ const columns=new Map(longitudes.map((lon,i)=>[lon,i]));
+ const lines=new Map(latitudes.map((lat,i)=>[lat,i]));
+ const stride=longitudes.length;
+ const grid=new Float64Array(stride*latitudes.length).fill(NaN);
+ rows.forEach((row,i)=>{
+  grid[lines.get(row.latitude)*stride+columns.get(row.longitude)]=values[i];
+ });
+ const across=gridAxis(longitudes,x,width);
+ const down=gridAxis(latitudes,y,height);
+ const mix=(a,b,fraction)=>fraction===0?a:fraction===1?b:a+(b-a)*fraction;
+ return (col,line)=>{
+  const horizontal=across[col],vertical=down[line];
+  if(!horizontal||!vertical)return NaN;
+  const [west,east,tx]=horizontal,[south,north,ty]=vertical;
+  return mix(
+   mix(grid[south*stride+west],grid[south*stride+east],tx),
+   mix(grid[north*stride+west],grid[north*stride+east],tx),ty
+  );
+ };
+}
+
 let iconGrid=null;
 function nearestTree(points,depth=0){
  if(!points.length)return null;
@@ -167,65 +196,86 @@ function nearestTree(points,depth=0){
  const middle=Math.floor(points.length/2);
  return {point:points[middle],axis,left:nearestTree(points.slice(0,middle),depth+1),right:nearestTree(points.slice(middle+1),depth+1)};
 }
-function nearestIndex(tree,x,y){
- let best=-1,distance=Infinity;
- function visit(node){
-  if(!node)return;
-  const [px,py,index]=node.point;
-  const dx=x-px,dy=y-py,score=dx*dx+dy*dy;
-  if(score<distance){distance=score;best=index;}
-  const delta=node.axis===0?dx:dy;
-  visit(delta<0?node.left:node.right);
-  if(delta*delta<=distance)visit(delta<0?node.right:node.left);
+
+const ICON_NEIGHBORS=5;
+function nearestPoints(node,x,y,indices,distances){
+ if(!node)return;
+ const [px,py,index]=node.point;
+ const dx=x-px,dy=y-py,score=dx*dx+dy*dy;
+ for(let i=0;i<ICON_NEIGHBORS;i++){
+  if(score>=distances[i])continue;
+  for(let j=ICON_NEIGHBORS-1;j>i;j--){
+   distances[j]=distances[j-1];
+   indices[j]=indices[j-1];
+  }
+  distances[i]=score;
+  indices[i]=index;
+  break;
  }
- visit(tree);
- return best;
+ const delta=node.axis===0?dx:dy;
+ nearestPoints(delta<0?node.left:node.right,x,y,indices,distances);
+ if(delta*delta<distances[ICON_NEIGHBORS-1]){
+  nearestPoints(delta<0?node.right:node.left,x,y,indices,distances);
+ }
 }
-function iconOwners(rows,{x,y,width,height}){
+function iconSampler(rows,values,{x,y,width,height}){
  const key=rows.map(({latitude,longitude})=>latitude+"/"+longitude).join("|");
- if(iconGrid?.key===key)return iconGrid.owners;
- const points=rows.map((row,index)=>[x(row.longitude),y(row.latitude),index])
-  .filter(([px,py])=>Number.isFinite(px)&&Number.isFinite(py));
- if(!points.length)return null;
- const tree=nearestTree(points);
- const owners=new Uint16Array(width*height);
- for(let iy=0;iy<height;iy++)for(let ix=0;ix<width;ix++){
-  owners[iy*width+ix]=nearestIndex(tree,ix+.5,iy+.5);
+ const count=ICON_NEIGHBORS-1;
+ if(iconGrid?.key!==key){
+  const points=rows.map((row,index)=>[x(row.longitude),y(row.latitude),index])
+   .filter(([px,py])=>Number.isFinite(px)&&Number.isFinite(py));
+  if(points.length<ICON_NEIGHBORS)return ()=>NaN;
+  const tree=nearestTree(points);
+  const indices=new Uint32Array(width*height*count);
+  const weights=new Float32Array(indices.length);
+  const nearby=new Uint32Array(ICON_NEIGHBORS);
+  const distances=new Float64Array(ICON_NEIGHBORS);
+  for(let iy=0;iy<height;iy++)for(let ix=0;ix<width;ix++){
+   distances.fill(Infinity);
+   nearestPoints(tree,ix+.5,iy+.5,nearby,distances);
+   const offset=(iy*width+ix)*count;
+   // The fifth point defines the radius. A point enters or leaves with zero weight.
+   const radius=distances[count];
+   for(let j=0;j<count;j++){
+    indices[offset+j]=nearby[j];
+    weights[offset+j]=distances[0]===0?Number(j===0):1/distances[j]-1/radius;
+   }
+  }
+  iconGrid={key,indices,weights};
  }
- iconGrid={key,owners};
- return owners;
+ const {indices,weights}=iconGrid;
+ return (col,line)=>{
+  const offset=(line*width+col)*count;
+  let sum=0,total=0;
+  for(let j=offset;j<offset+count;j++){
+   const weight=weights[j];
+   if(weight<=0)continue;
+   sum+=weight*values[indices[j]];
+   total+=weight;
+  }
+  return total?sum/total:NaN;
+ };
 }
+
 function drawField(ctx,rows,product,model,geometry){
- const {x,y,width,height}=geometry;
+ const {width,height}=geometry;
  const colors=productScale(product);
- const indices=rows.map(row=>{
-  const value=valueOf(row,product)*(gustProducts.has(product)?KNOTS_PER_MS:1);
-  return Number.isFinite(value)?colors.limits.findLastIndex(limit=>value>=limit):-1;
- });
- if(model==="icon_global"){
-  const owners=iconOwners(rows,geometry);
-  if(!owners)return;
-  const pixels=ctx.getImageData(0,0,width,height);
-  const palette=colors.colors.map(color=>parseInt(color.slice(1),16));
-  for(let i=0;i<owners.length;i++){
-   const rgb=palette[indices[owners[i]]];
-   if(rgb===undefined)continue;
-   pixels.data[i*4]=rgb>>16;
-   pixels.data[i*4+1]=(rgb>>8)&255;
-   pixels.data[i*4+2]=rgb&255;
-  }
-  ctx.putImageData(pixels,0,0);
-  return;
+ const factor=gustProducts.has(product)?KNOTS_PER_MS:1;
+ const values=rows.map(row=>valueOf(row,product)*factor);
+ const sample=model==="icon_global"?iconSampler(rows,values,geometry):regularSampler(rows,values,geometry);
+ const pixels=ctx.getImageData(0,0,width,height);
+ const palette=colors.colors.map(color=>parseInt(color.slice(1),16));
+ for(let line=0;line<height;line++)for(let col=0;col<width;col++){
+  const value=sample(col,line);
+  if(!Number.isFinite(value))continue;
+  const rgb=palette[colors.limits.findLastIndex(limit=>value>=limit)];
+  if(rgb===undefined)continue;
+  const pixel=(line*width+col)*4;
+  pixels.data[pixel]=rgb>>16;
+  pixels.data[pixel+1]=(rgb>>8)&255;
+  pixels.data[pixel+2]=rgb&255;
  }
- const columns=projectedCells(rows,"longitude",x),lines=projectedCells(rows,"latitude",y);
- if(!columns||!lines)return;
- rows.forEach((row,index)=>{
-  const column=columns.get(row.longitude),line=lines.get(row.latitude);
-  if(column&&line&&indices[index]>=0){
-   ctx.fillStyle=colors.colors[indices[index]];
-   ctx.fillRect(column[0],line[0],column[1],line[1]);
-  }
- });
+ ctx.putImageData(pixels,0,0);
 }
 function drawWind(ctx,rows,{x,y}){
  const occupied=[];
@@ -256,11 +306,12 @@ function drawChart(canvas,rows,product,model){
 function productLabel(p,model){if(p==="precipitation_total")return "Precipitação · "+precipitationHours(model)+" h";if(p==="wind_gust_combined")return "Vento + rajadas";if(p==="wind_gust"&&model==="ifs")return "Rajada máxima 10 m";if(p==="wind_gust"&&model==="gfs")return "Rajada instantânea";if(p==="wind_gust"&&model==="icon_global")return "Vento máximo 10 m";if(p==="wind_gust"&&model==="aifs_single")return "Rajadas · não disponível";return PRODUCTS.find(x=>x[0]===p)?.[1]||p}
 function card(model,product,source,index){
  const label=MODELS.find(x=>x[0]===model)?.[1]||model;const id="map-"+index;
- if(source.status!=="success")return `<article class="wx-card"><div class="wx-head"><span class="wx-title">${label} · ${productLabel(product,model)}</span><span class="wx-meta">INDISPONÍVEL</span></div><div class="availability warn">${escapeHtml(source.reason)}</div></article>`;
+ const time=`data-valid-time="${escapeHtml(state.validTime)}"`;
+ if(source.status!=="success")return `<article class="wx-card" ${time}><div class="wx-head"><span class="wx-title">${label} · ${productLabel(product,model)}</span><span class="wx-meta">INDISPONÍVEL</span></div><div class="availability warn">${escapeHtml(source.reason)}</div></article>`;
  const meta=source.meta;
  const cycle=meta.cycle||"";
  const lead=meta.interval_label||"+"+meta.lead_hours+" h";
- return `<article class="wx-card"><div class="wx-head"><span class="wx-title">${label} · ${productLabel(product,model)}</span><span class="wx-meta">${escapeHtml(cycle.replace("T"," "))} · ${escapeHtml(lead)}</span></div><div class="wx-body" id="${id}">A carregar…</div></article>`;
+ return `<article class="wx-card" ${time}><div class="wx-head"><span class="wx-title">${label} · ${productLabel(product,model)}</span><span class="wx-meta">${escapeHtml(cycle.replace("T"," "))} · ${escapeHtml(lead)}</span></div><div class="wx-body" id="${id}">A carregar…</div></article>`;
 }
 async function render(){
  const version=++renderVersion;
@@ -299,7 +350,11 @@ async function render(){
  }));
 }
 makeChoices();
-$("validTime").onchange=event=>setTime(event.target.selectedIndex);
+$("toggleModels").onclick=()=>{
+ const settings=$("modelSettings");
+ settings.hidden=!settings.hidden;
+ $("toggleModels").setAttribute("aria-expanded",String(!settings.hidden));
+};
 $("timeSlider").oninput=event=>setTime(Number(event.target.value),true);
 $("timeBack").onclick=()=>setTime(validTimes.indexOf(state.validTime)-1);
 $("timeForward").onclick=()=>setTime(validTimes.indexOf(state.validTime)+1);

@@ -13,28 +13,41 @@
   <nav aria-label="Navegação"><a href="./mapa.html">Mapa meteorológico</a></nav>
 </header>
 <main class="wrap">
-  <section class="intro">
-    <h1>Laboratório de Modelos</h1>
-    <button class="link" id="refresh" type="button">Atualizar dados</button>
-  </section>
   <section class="controls">
-    <div class="control-group"><div class="group-head"><h2>Modelos</h2><button class="link" id="modelsAll">Selecionar todos</button></div><div class="checks" id="modelChoices"></div></div>
-    <div class="control-group"><div class="group-head"><h2>Produtos</h2><button class="link" id="productsAll">Selecionar todos</button></div><div class="checks products" id="productChoices"></div><button class="check" id="windCombined" type="button" aria-pressed="false">Vento + rajadas</button></div>
-    <div class="control-group time-control">
-      <label for="validTime">Hora válida (UTC)</label>
-      <select id="validTime" disabled><option>A carregar…</option></select>
+    <div class="toolbar">
+      <button class="primary" id="toggleModels" type="button" aria-controls="modelSettings" aria-expanded="false">Modelos</button>
+      <button class="link" id="refresh" type="button">Atualizar dados</button>
+    </div>
+    <div id="modelSettings" hidden>
+      <section class="control-group">
+        <div class="group-head"><h2>Modelos</h2><button class="link" id="modelsAll" type="button">Selecionar todos</button></div>
+        <div class="checks" id="modelChoices"></div>
+      </section>
+      <section class="control-group">
+        <div class="group-head"><h2>Produtos</h2><button class="link" id="productsAll" type="button">Selecionar todos</button></div>
+        <div class="checks products" id="productChoices"></div>
+        <div class="product-options">
+          <button class="check" id="windCombined" type="button" aria-pressed="false">Vento + rajadas</button>
+          <label for="rainHours">Acumulado de precipitação</label>
+          <select id="rainHours" aria-describedby="rainInfo">
+            <option value="3">3 h</option>
+            <option value="6">6 h</option>
+          </select>
+        </div>
+        <p class="product-info" id="rainInfo">AIFS: precipitação sempre em 6 h.</p>
+        <p class="product-info">Escala comum por produto. A interpolação suaviza as cartas na grelha de 0,25° do AIFS e do GFS e na grelha irregular do ICON, preservando a resolução dos dados.</p>
+        <div class="control-footer"><button class="primary" id="apply" type="button">Atualizar visualização</button></div>
+      </section>
+    </div>
+    <div class="time-control">
+      <label for="timeSlider">Hora válida</label>
+      <output id="timeLabel" for="timeSlider" aria-live="off">A carregar…</output>
       <div class="time-navigation">
         <button id="timeBack" type="button" aria-label="Prazo anterior" disabled>‹</button>
-        <input id="timeSlider" type="range" min="0" max="0" value="0" step="1" aria-label="Cursor temporal (UTC)" disabled>
+        <input id="timeSlider" type="range" min="0" max="0" value="0" step="1" disabled>
         <button id="timeForward" type="button" aria-label="Prazo seguinte" disabled>›</button>
       </div>
-      <label for="rainHours">Acumulado de precipitação</label>
-      <select id="rainHours">
-        <option value="native">3 h · AIFS 6 h</option>
-        <option value="6">6 h para todos</option>
-      </select>
     </div>
-    <div class="control-footer"><button class="primary" id="apply">Atualizar visualização</button></div>
   </section>
   <section class="results-head"><h2>Cartas meteorológicas</h2></section>
   <section class="cards" id="cards"><div class="empty">A carregar o relatório dos modelos…</div></section>
