@@ -1,16 +1,86 @@
 name: MeteoFox | Recuperação multimodelo experimental
+run-name: MeteoFox multimodelo · ${{ inputs.auto_tick || github.event_name }}
 
 on:
   push:
     branches: [test/model-access-probe-v2-20261216]
   workflow_dispatch:
+    inputs:
+      auto_tick:
+        description: Use start para iniciar o relógio. O relógio preenche os restantes disparos.
+        type: string
+        default: ''
 
 permissions:
   contents: read
 
 jobs:
+  schedule_next:
+    if: github.ref == 'refs/heads/test/model-access-probe-v2-20261216' && github.event_name == 'workflow_dispatch' && inputs.auto_tick != '' && github.run_attempt == 1
+    name: Disparar o próximo quarto de hora UTC
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    concurrency:
+      group: meteofox-model-recovery-v2-clock
+      cancel-in-progress: false
+    permissions:
+      actions: write
+    steps:
+      - name: Aguardar e chamar o workflow experimental
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          AUTO_TICK: ${{ inputs.auto_tick }}
+        run: |
+          set -euo pipefail
+          branch=test/model-access-probe-v2-20261216
+          [[ "$GITHUB_REF" == "refs/heads/$branch" ]]
+          workflow="repos/$GITHUB_REPOSITORY/actions/workflows/test-model-access-probe-v2.yml"
+          now=$(date -u +%s)
+          if [[ "$AUTO_TICK" == start ]]; then
+            # Ancorar ao início do run, mesmo se o runner arrancar depois do quarto de hora.
+            start=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" --jq .created_at)
+            tick=$(( ($(date -u -d "$start" +%s) / 900 + 1) * 900 ))
+          elif [[ "$AUTO_TICK" =~ ^[1-9][0-9]{9}$ ]] && (( AUTO_TICK <= now && AUTO_TICK % 900 == 0 )); then
+            tick=$(( (now / 900 + 1) * 900 ))
+          else
+            echo "Identificador de disparo automático inválido." >&2
+            exit 1
+          fi
+
+          title="MeteoFox multimodelo · $tick"
+          existing_run() {
+            gh api --method GET "$workflow/runs" -f branch="$branch" -f event=workflow_dispatch -f per_page=30 |
+              jq -r --arg title "$title" '[.workflow_runs[] | select(.display_title == $title)][0].html_url // empty'
+          }
+
+          if [[ -n "$(existing_run)" ]]; then
+            echo "O disparo $tick já existe."
+            exit 0
+          fi
+          now=$(date -u +%s)
+          echo "Próximo disparo · $(date -u -d "@$tick" +%FT%TZ)"
+          if (( tick > now )); then
+            sleep "$(( tick - now ))"
+          fi
+
+          for delay in 0 10 30; do
+            if (( delay )); then sleep "$delay"; fi
+            url=$(existing_run)
+            if [[ -n "$url" ]]; then
+              echo "Disparo já aceite · $url"
+              exit 0
+            fi
+            if gh api --method POST "$workflow/dispatches" -f ref="$branch" -f "inputs[auto_tick]=$tick"; then
+              echo "Disparo aceite pela API do GitHub · $tick"
+              exit 0
+            fi
+          done
+          echo "O GitHub não aceitou o disparo experimental $tick." >&2
+          exit 1
+
   recover:
-    if: github.ref == 'refs/heads/test/model-access-probe-v2-20261216'
+    if: github.ref == 'refs/heads/test/model-access-probe-v2-20261216' && inputs.auto_tick != 'start'
     name: Recuperar ${{ matrix.model }}
     strategy:
       fail-fast: false
@@ -71,7 +141,7 @@ jobs:
           git push --force-with-lease="$ref:$PREVIOUS" origin "$snapshot:$ref"
 
   bundle:
-    if: ${{ always() && github.ref == 'refs/heads/test/model-access-probe-v2-20261216' }}
+    if: ${{ always() && github.ref == 'refs/heads/test/model-access-probe-v2-20261216' && inputs.auto_tick != 'start' }}
     needs: recover
     name: Preparar visualizador com os últimos ciclos válidos
     runs-on: ubuntu-24.04

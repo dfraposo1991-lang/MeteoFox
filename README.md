@@ -10,8 +10,13 @@ ciclo completo na sua branch de dados experimental. O artefacto
 cartas IFS da Área B publicadas. Para abrir o visualizador, extrair todo o ZIP e
 servir a pasta por HTTP.
 
-O GitHub Actions só ativa agendamentos definidos na branch predefinida. Para
-manter esta experiência isolada, o disparador externo deve chamar o workflow
-na branch experimental de 15 em 15 minutos. Cada execução retoma a recolha onde
-ficou. Quando ainda não há um ciclo validado para um modelo, o visualizador
-mostra-o como indisponível até à primeira recolha completa.
+O relógio experimental corre no próprio GitHub Actions. Para iniciar uma sequência,
+disparar o workflow na branch experimental com o parâmetro `auto_tick=start`.
+A sequência dispara o mesmo workflow no próximo quarto de hora UTC, usando o
+token temporário do job. Um disparo manual com o parâmetro vazio apenas executa
+uma recolha. Para interromper o relógio, cancelar o run que estiver a aguardar o
+próximo quarto de hora. Se a sequência parar, voltar a iniciá-la com `auto_tick=start`.
+
+Cada execução retoma a recolha onde ficou. Quando ainda não há um ciclo validado
+para um modelo, o visualizador mostra-o como indisponível até à primeira recolha
+completa.
