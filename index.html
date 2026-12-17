@@ -2,12 +2,13 @@
 <html lang="pt">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="./meteofox_language.css?v=1"><script src="./meteofox_language.js?v=1"></script>
+<style>html.visual-summary-entry .visual-intro{visibility:hidden}</style>
 <script>
-if (location.pathname.endsWith('/') && !location.search && !location.hash) {
-  location.replace('./mapa.html?v=relevo-dinamico');
+if (location.hash === "#visual-dados") {
+  document.documentElement.classList.add("visual-summary-entry");
 }
 </script>
+<meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="./meteofox_language.css?v=1"><script src="./meteofox_language.js?v=1"></script>
 <meta name="theme-color" content="#07111f">
 <link rel="icon" type="image/png" sizes="32x32" href="./meteofox-favicon-32.png?v=20261122-stable"><link rel="shortcut icon" type="image/png" href="./meteofox-favicon-32.png?v=20261122-stable">
 <link rel="apple-touch-icon" href="./meteofox-logo.png">
@@ -260,25 +261,44 @@ if(navigator.userAgentData?.platform==='Android'||/\bAndroid\b/i.test(navigator.
 .aviation-code{font:bold 12px/1.3 system-ui;color:#183c54;background:#edf3f7;border:1px solid #d5dee6;border-left:6px solid;padding:4px 7px;border-radius:6px}
 .metar-table [data-aviation-scale] :is(th,td){text-align:center;padding:3px 6px}
 .metar-table [data-aviation-scale] td:nth-child(2){font-weight:bold;width:4em}
-</style></head>
-<body>
-<div class="wrap">
-<header class="top">
- <a class="brand meteologo-link" href="./mapa.html?v=relevo-dinamico" title="Abrir mapa meteorológico interativo em grande"><span class="logo"><img src="./MeteoFox_icon_v1_solid.svg" onerror="this.onerror=null;this.src='./meteofox-logo.png'" alt="" width="52" height="52"></span><span class="brand-copy"><h1>MeteoFox</h1><small>PORTUGAL · CENTRO DE ANÁLISE METEOROLÓGICA</small></span></a>
- <div class="topright"><span class="pill">● DADOS ONLINE · DISPONIBILIDADE VARIÁVEL</span><span id="updated" class="status">A iniciar…</span></div>
+</style><link rel="stylesheet" href="./meteofox_portal.css?v=1909"></head>
+<body class="visual-trial">
+<div class="visual-intro">
+<div class="visual-masthead">
+  <nav class="visual-nav" aria-label="Secções do MeteoFox">
+    <div class="visual-nav-group visual-nav-left">
+      <button class="tab" type="button" data-tab="precipGust" aria-label="Produtos" title="Produtos"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m12 3 9 5-9 5-9-5 9-5Zm-9 9 9 5 9-5M3 16l9 5 9-5"/></svg></button>
+      <button class="tab" type="button" data-tab="models" aria-label="Comparador" title="Comparador"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 4v16h16M8 15l4-4 3 3 5-7M8 10l4-4 3 2"/></svg></button>
+      <button class="tab" type="button" data-tab="aerodromes" aria-label="Aeródromos" title="Aeródromos"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 3c1 0 1.5 1 1.5 2v5l7 4v2l-7-2v4l2 2v1l-3.5-1-3.5 1v-1l2-2v-4l-7 2v-2l7-4V5c0-1 .5-2 1.5-2Z"/></svg></button>
+    </div>
+    <a class="visual-logo" href="./mapa.html?v=relevo-dinamico" aria-label="MeteoFox · Abrir mapa interativo" title="Abrir mapa interativo">
+      <img src="./MeteoFox_icon_v1_solid.svg" width="56" height="56" alt="">
+      <span>MeteoFox</span>
+    </a>
+    <div class="visual-nav-group visual-nav-right">
+      <button class="tab" type="button" data-tab="synop" aria-label="SYNOP" title="SYNOP"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M7 16a4 4 0 1 1 .8-7.9A5 5 0 0 1 17.4 10h.6a3 3 0 0 1 0 6H7Zm2 2-1 3m5-3-1 3m5-3-1 3"/></svg></button>
+      <button class="tab" id="openAvisos" type="button" aria-label="Avisos" title="Avisos" aria-haspopup="dialog" aria-controls="mfWarningPreview"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M10.5 4.5a1.7 1.7 0 0 1 3 0l7.8 13.3a1.7 1.7 0 0 1-1.5 2.5H4.2a1.7 1.7 0 0 1-1.5-2.5l7.8-13.3ZM12 9v4m0 3.5h.01"/></svg></button>
+      <button class="tab" type="button" data-tab="spaceWeather" aria-label="Space Weather" title="Space Weather"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="13" r="5.6"/><ellipse cx="12" cy="13" rx="10" ry="3" transform="rotate(-27 12 13)"/><path d="M19 2v4m-2-2h4M5 5v2M4 6h2"/></svg></button>
+    </div>
+  </nav>
+</div>
+<section class="visual-hero" aria-label="MeteoFox">
+  <video id="visual-video" class="visual-video" muted loop playsinline preload="none" poster="./meteofox_satelite_fundo.jpg" aria-hidden="true">
+    <source src="./meteofox_satelite_fundo.mp4" type="video/mp4">
+  </video>
+</section>
+</div>
+<div class="wrap" id="visual-dados">
+<header class="visual-data-header">
+  <span id="updated" hidden></span>
 </header>
-<nav class="tabs">
- <button class="tab active" data-tab="overview">▦ Síntese</button><button class="tab" data-tab="precipGust">▤ Produtos</button><button class="tab" data-tab="models">⌁ Comparação de modelos</button><button class="tab" data-tab="aerodromes">✈ Aeródromos</button><button class="tab" data-tab="synop">◈ Precipitação SYNOP</button>
- <button class="tab" id="openAvisos" type="button" aria-haspopup="dialog" aria-controls="mfWarningPreview">⚠ Avisos</button>
- <button class="tab" data-tab="spaceWeather">☀ Space Weather</button>
-</nav>
 <div id="mfPlaceBar" style="margin:12px 0;display:flex;align-items:center;gap:10px"><label for="place" style="font-weight:600">Localidade</label><select id="place" class="select" aria-label="Localidade">
  <option value="Viana do Castelo">Viana do Castelo</option><option value="Braga">Braga</option><option value="Porto">Porto</option><option value="Coimbra">Coimbra</option><option value="Castelo Branco">Castelo Branco</option><option value="Santarém">Santarém</option><option value="Lisboa" selected>Lisboa</option><option value="Valência">Valência · Валенсия</option><option value="Setúbal">Setúbal</option><option value="Évora">Évora</option><option value="Faro">Faro</option><option value="Madeira">Madeira</option><option value="Açores">Açores</option></select></div>
-<section id="overview" class="section active">
+<section id="overview" class="section active" tabindex="-1" aria-label="Síntese meteorológica">
  <p class="note" id="forecastError" role="status" hidden></p>
  <div id="islandForecasts" class="grid two" style="display:none;margin:12px 0"></div>
  <div class="grid metrics">
-  <div class="card metric"><span class="ico">🌡</span><div class="k">Temperatura</div><div class="v" id="temp">—</div><div class="u" id="feels">Sensação —</div></div>
+  <div class="card metric visual-primary-metric"><span class="ico">🌡</span><div class="k">Temperatura</div><div class="v" id="temp">—</div><div class="u" id="feels">Sensação —</div></div>
   <div class="card metric"><span class="ico">💧</span><div class="k">Humidade relativa</div><div class="v" id="humidity">—</div><div class="u">a 2 metros</div></div>
   <div class="card metric"><span class="ico">🌧</span><div class="k">Precipitação</div><div class="v" id="rain">—</div><div class="u">valor previsto para a hora atual</div></div>
   <div class="card metric"><span class="ico">💨</span><div class="k">Vento</div><div class="v" id="wind">—</div><div class="u" id="gust">Rajada —</div></div>
@@ -288,7 +308,6 @@ if(navigator.userAgentData?.platform==='Android'||/\bAndroid\b/i.test(navigator.
   <div class="card"><h3>Previsão diária · 7 dias</h3><div id="daily" class="forecast"></div></div>
  </div>
  <div class="card" style="margin-top:13px"><h3>Previsão horária · próximas 12 horas</h3><div class="hourly"><div id="hours" class="hourrow"></div></div></div>
- <div id="foxVerifiedActions" style="display:flex;margin-top:13px"></div>
 </section>
 <section id="satRadar" class="section">
  <div class="card" style="margin-bottom:14px">
@@ -331,12 +350,14 @@ if(navigator.userAgentData?.platform==='Android'||/\bAndroid\b/i.test(navigator.
  </div>
  <div class="maptools" style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:14px">
   <a class="action" href="./laboratorio.html?embedded=1&v=20261121-thermo-audit11" id="openSkewT" role="button" aria-haspopup="dialog" style="text-decoration:none;display:inline-flex;align-items:center;justify-content:center" title="Ampliar sondagens previstas ECMWF e hodógrafo para Porto, Lisboa e Beja">Skew-T + Hodógrafo</a>
-  <a class="action fox-trigger" href="./fox-verified-skewt.html" id="openSkewVerified" role="button" aria-haspopup="dialog" style="text-decoration:none;display:inline-flex;align-items:center;justify-content:center;margin-left:auto" title="Comparar Skew-T ECMWF das 12Z com radiossondagem real de Lisboa às mesmas 12Z">✓ Fox Verified</a>
  </div>
 </section>
 <section id="models" class="section">
- <div class="heading"><div><h2 style="white-space:nowrap;font-size:clamp(12px,4.2vw,22px)">Comparação de modelos numéricos</h2><div class="sub" style="white-space:nowrap;font-size:clamp(7px,2.25vw,12px)">ECMWF IFS · NOAA GFS · DWD ICON · ECMWF AIFS</div></div><span class="status" id="modelStatus">Por carregar</span></div>
- <div class="card"><h3>Disponibilidade e referência temporal</h3><div id="modelRuns" class="legend">A aguardar consulta…</div></div>
+ <div class="heading"><h2>Comparação de modelos numéricos</h2><span id="modelStatus" hidden></span></div>
+ <div class="maptools visual-comparator-tools">
+  <div id="foxVerifiedActions"></div>
+  <a class="action fox-trigger" href="./fox-verified-skewt.html" id="openSkewVerified" role="button" aria-haspopup="dialog" title="Comparar Skew-T ECMWF das 12Z com radiossondagem real de Lisboa às mesmas 12Z">✓ Verificar Skew-T</a>
+ </div>
  <div class="grid two" style="margin-top:13px"><div class="card"><h3>Temperatura a 2 m · °C</h3><div class="chartbox tall"><canvas id="modelTemp"></canvas></div></div><div class="card"><h3>Precipitação horária · mm</h3><div class="chartbox tall"><canvas id="modelRain"></canvas></div></div></div>
  <div class="grid two" style="margin-top:13px"><div class="card"><h3>Vento a 10 m · kt</h3><div class="chartbox"><canvas id="modelWind"></canvas></div></div><div class="card"><h3>Pressão MSL · hPa</h3><div class="chartbox"><canvas id="modelPressure"></canvas></div></div></div>
  <div class="card" style="margin-top:13px"><h3>Comparação diária por variável · próximos 3 dias</h3><div class="tablewrap"><table><thead><tr><th>Variável</th><th>Dia</th><th>ECMWF IFS</th><th>NOAA GFS</th><th>DWD ICON</th><th>ECMWF AIFS</th></tr></thead><tbody id="modelTable"></tbody></table></div></div>
@@ -564,7 +585,7 @@ async function loadOverview(){
 const MODELS=[{key:'ecmwf_ifs025',name:'ECMWF IFS',color:'#51d6e7'},{key:'gfs_seamless',name:'NOAA GFS',color:'#ffca72'},{key:'icon_seamless',name:'DWD ICON',color:'#65d6a4'},{key:'ecmwf_aifs025',name:'ECMWF AIFS',color:'#ba9cff'}];
 async function loadModels(){const [lat,lon]=current,token=lat+','+lon;$('modelStatus').textContent='A consultar quatro modelos…';
  const results=await Promise.all(MODELS.map(async m=>{try{const d=await getForecast(lat,lon,m.key);return {...m,d}}catch(e){return {...m,error:e.message}}}));if(token!==current.join(','))return;modelData={loaded:true};
- const ok=results.filter(m=>m.d),bad=results.filter(m=>!m.d);$('modelRuns').innerHTML=results.map(m=>`<span class="tag" style="color:${m.d?m.color:'#ff7e86'}">${m.name}: ${m.d?'disponível · ciclo não indicado pela API':'indisponível'}</span>`).join('');
+ const ok=results.filter(m=>m.d),bad=results.filter(m=>!m.d);
  if(!ok.length){$('modelStatus').textContent='Nenhum modelo disponível';return}
  const start=new Date();start.setUTCMinutes(0,0,0);const valid=Array.from({length:48},(_,i)=>new Date(start.getTime()+i*3600000).toISOString().slice(0,16));
  const series=(m,key)=>{const h=m.d.hourly,lookup=new Map(h.time.map((t,i)=>[t,i]));return valid.map(t=>{const idx=lookup.get(t);return idx===undefined?null:h[key]?.[idx]??null})};
@@ -1419,4 +1440,4 @@ el('aviHistoryClose').onclick=()=>el('aviHistory').close();el('aviHistorySearch'
 })();
 </script>
 <script src="./meteofox_warning_preview.js?v=20261209-language"></script>
-</body></html>
+<script src="./meteofox_portal.js?v=regresso-sintese" defer></script></body></html>
