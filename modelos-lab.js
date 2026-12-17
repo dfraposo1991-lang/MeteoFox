@@ -1,40 +1,33 @@
 import {csvRows, ifsField, loadModels} from "./meteofox_model_sources.js";
 
 const MODELS=[["ifs","IFS 0.1°"],["aifs_single","AIFS Single"],["gfs","GFS 0.25°"],["icon_global","ICON Global"]];
-const PRODUCTS=[["precipitation_total","Precipitação"],["wind_speed_10m_derived","Vento médio 10 m"],["wind_gust","Rajadas"],["ceiling","Teto de nuvens (Ceiling)"],["visibility","Visibilidade"],["cloud_low","Nuvens baixas"],["cloud_medium","Nuvens médias"],["cloud_high","Nuvens altas"],["cloud_total","Nebulosidade total"]];
+const combinedWind="wind_gust_combined";
+const PRODUCTS=[[combinedWind,"Vento + rajadas"],["precipitation_total","Precipitação"],["ceiling","Teto de nuvens (Ceiling)"],["visibility","Visibilidade"],["cloud_low","Nuvens baixas"],["cloud_medium","Nuvens médias"],["cloud_high","Nuvens altas"],["cloud_total","Nebulosidade total"]];
 const $=id=>document.getElementById(id);
 let models={}, validTimes=[], renderVersion=0, timeRenderTimer;
 const unavailable=reason=>({status:"unavailable",reason});
-const state={models:new Set(MODELS.map(x=>x[0])),products:new Set(["precipitation_total","wind_speed_10m_derived","wind_gust"]),validTime:null,windCombined:false};
+const state={models:new Set(MODELS.map(x=>x[0])),products:new Set([combinedWind,"precipitation_total"]),validTime:null};
 function makeChoices(){
  $("modelChoices").innerHTML=MODELS.map(([id,label])=>`<label class="check"><input type="checkbox" data-model="${id}" checked><span>${label}</span></label>`).join("");
- $("productChoices").innerHTML=PRODUCTS.map(([id,label])=>`<label class="check"><input type="checkbox" data-product="${id}" ${state.products.has(id)?"checked":""}><span>${label}</span></label>`).join("");
+ $("productChoices").innerHTML=PRODUCTS.map(([id,label])=>id===combinedWind
+  ?`<button class="check" id="windCombined" type="button" aria-pressed="true">${label}</button>`
+  :`<label class="check"><input type="checkbox" data-product="${id}" ${state.products.has(id)?"checked":""}><span>${label}</span></label>`).join("");
  $("modelChoices").addEventListener("change",e=>{const x=e.target;if(!x.dataset.model)return;x.checked?state.models.add(x.dataset.model):state.models.delete(x.dataset.model);count()});
  $("productChoices").addEventListener("change",e=>{const x=e.target;if(!x.dataset.product)return;x.checked?state.products.add(x.dataset.product):state.products.delete(x.dataset.product);count()});
  $("modelsAll").onclick=()=>toggleAll("model");$("productsAll").onclick=()=>toggleAll("product");
  $("apply").onclick=render;
  $("windCombined").onclick=()=>{
-  state.windCombined=!state.windCombined;
+  if(!state.products.delete(combinedWind))state.products.add(combinedWind);
   count();
   render();
  };
  count();
 }
 function toggleAll(kind){const isModel=kind==="model",set=isModel?state.models:state.products,all=isModel?MODELS:PRODUCTS; if(set.size===all.length)set.clear();else all.forEach(x=>set.add(x[0]));document.querySelectorAll(isModel?"[data-model]":"[data-product]").forEach(x=>x.checked=set.has(x.dataset[isModel?"model":"product"]));count()}
-const gustProducts=new Set(["wind_gust","wind_gust_combined"]);
 const supplementaryProducts=new Set(["ceiling","visibility"]);
 
-function selectedProducts(){
- if(!state.windCombined)return [...state.products];
- return [...state.products].filter(product=>product!=="wind_speed_10m_derived"&&product!=="wind_gust")
-  .concat("wind_gust_combined");
-}
 function count(){
- const button=$("windCombined");
- button.disabled=![...state.models].some(model=>model!=="aifs_single");
- if(button.disabled)state.windCombined=false;
- button.setAttribute("aria-pressed",String(state.windCombined));
-
+ $("windCombined").setAttribute("aria-pressed",String(state.products.has(combinedWind)));
 }
 function syncTimeControls(){
  const index=validTimes.indexOf(state.validTime);
@@ -91,16 +84,15 @@ function fieldFile(model,product){
  if(model==="ifs"){
   const source=ifsField(entry,product,state.validTime,interval);
   if(!source)return unavailable(product==="cloud_total"?"A Área B do IFS não publica nebulosidade total.":"Produto IFS indisponível nesta hora.");
-  if(rain&&interval===3||product==="wind_gust_combined"){
+  if(rain&&interval===3||product===combinedWind){
    const run=new Date(entry.run).toISOString();
    source.published=()=>productMaps.publishedChart(rain?"rain":"gust",run,step.lead_hours);
   }
   return source;
  }
- if(model==="aifs_single"&&gustProducts.has(product))return unavailable("O AIFS Single não disponibiliza rajadas de 10 m.");
  if(!entry?.cycle)return unavailable("Ainda não há um ciclo validado para este modelo.");
  const key=rain&&interval===3?"precipitation_3h"
-  :gustProducts.has(product)?(model==="icon_global"?"wind_max10":"wind_gust"):product;
+  :product===combinedWind?(model==="icon_global"?"wind_max10":"wind_gust"):product;
  const field=step?.fields?.[key],wind=step?.fields?.wind_speed_10m_derived;
  const rainHours=field?.temporal?.end_step-field?.temporal?.start_step;
  if(field?.status!=="success"||!field.url||(rain&&rainHours!==interval)){
@@ -110,17 +102,9 @@ function fieldFile(model,product){
  const source={status:"success",meta:{cycle:entry.cycle,lead_hours:step.lead_hours,
   interval_label:field.temporal?.label},rows:()=>csvRows(field.url),
  };
- if(product==="wind_gust_combined"){
+ if(product===combinedWind){
   if(wind?.status!=="success"||!wind.url)return unavailable("Vento e rajadas não estão ambos disponíveis nesta hora.");
-  source.rows=async()=>{
-   const [gustRows,windRows]=await Promise.all([csvRows(field.url),csvRows(wind.url)]);
-   const pointKey=row=>row.latitude+"/"+row.longitude;
-   const byPoint=new Map(windRows.map(row=>[pointKey(row),row]));
-   return gustRows.map(row=>{
-    const point=byPoint.get(pointKey(row));
-    return point?{...row,u10_ms:point.u10_ms,v10_ms:point.v10_ms}:row;
-   });
-  };
+  source.windRows=()=>csvRows(wind.url);
  }
  return source;
 }
@@ -140,9 +124,11 @@ function scale(limits,colors,units){
 }
 const rainScale=scale(RAIN_LIMITS,RAIN_COLORS,"mm");
 const gustScale=scale(GUST_LIMITS,GUST_COLORS,"kt");
+const gustLabels=new Set([0,5,10,15,20,25,30,40,50,60,80,100]);
+gustScale.labels=GUST_LIMITS.map(value=>gustLabels.has(value)?String(value):"");
 const cloudScale=scale(CLOUD_LIMITS,CLOUD_COLORS,"%");
 function productScale(product){
- return product==="precipitation_total"?rainScale:gustProducts.has(product)?gustScale:cloudScale;
+ return product==="precipitation_total"?rainScale:product===combinedWind?gustScale:cloudScale;
 }
 function gridAxis(positions, project, size){
  const coordinates=positions.map(project);
@@ -219,7 +205,7 @@ function nearestPoints(node,x,y,indices,distances){
  }
 }
 function iconSampler(rows,values,{x,y,width,height}){
- const key=rows.map(({latitude,longitude})=>latitude+"/"+longitude).join("|");
+ const key=width+"x"+height+"|"+rows.map(({latitude,longitude})=>latitude+"/"+longitude).join("|");
  const count=ICON_NEIGHBORS-1;
  if(iconGrid?.key!==key){
   const points=rows.map((row,index)=>[x(row.longitude),y(row.latitude),index])
@@ -260,7 +246,7 @@ function iconSampler(rows,values,{x,y,width,height}){
 function drawField(ctx,rows,product,model,geometry){
  const {width,height}=geometry;
  const colors=productScale(product);
- const factor=gustProducts.has(product)?KNOTS_PER_MS:1;
+ const factor=product===combinedWind?KNOTS_PER_MS:1;
  const values=rows.map(row=>valueOf(row,product)*factor);
  const sample=model==="icon_global"?iconSampler(rows,values,geometry):regularSampler(rows,values,geometry);
  const pixels=ctx.getImageData(0,0,width,height);
@@ -277,33 +263,81 @@ function drawField(ctx,rows,product,model,geometry){
  }
  ctx.putImageData(pixels,0,0);
 }
-function drawWind(ctx,rows,{x,y}){
- const occupied=[];
- const stride=Math.max(1,Math.ceil(rows.length/420));
- ctx.strokeStyle="#172b3d";ctx.fillStyle="#172b3d";ctx.lineWidth=1.25;ctx.lineCap="round";
- for(let i=0;i<rows.length;i+=stride){
-  const r=rows[i],u=Number(r.u10_ms),v=Number(r.v10_ms),speed=Math.hypot(u,v),kt=speed*KNOTS_PER_MS;
-  if(!Number.isFinite(u)||!Number.isFinite(v)||!Number.isFinite(r.latitude)||!Number.isFinite(r.longitude))continue;
-  const px=x(Number(r.longitude)),py=y(Number(r.latitude)),len=20;
-  if(occupied.some(point=>Math.hypot(point.x-px,point.y-py)<31))continue;
-  occupied.push({x:px,y:py});
-  let units=Math.round(kt/5)*5,used=0;
-  if(!units){ctx.beginPath();ctx.arc(px,py,3,0,Math.PI*2);ctx.stroke();continue;}
-  const dx=(-u/speed)*len,dy=(v/speed)*len;
-  ctx.beginPath();ctx.moveTo(px,py);ctx.lineTo(px+dx,py+dy);ctx.stroke();
-  while(units>=50){const bx=px+dx*(1-used/len),by=py+dy*(1-used/len),ex=bx-dx*(5/len),ey=by-dy*(5/len);ctx.beginPath();ctx.moveTo(bx,by);ctx.lineTo(ex,ey);ctx.lineTo(ex-dy*.48,ey+dx*.48);ctx.closePath();ctx.fill();units-=50;used+=5}
-  while(units>=10){const bx=px+dx*(1-used/len),by=py+dy*(1-used/len);ctx.beginPath();ctx.moveTo(bx,by);ctx.lineTo(bx-dy*.48,by+dx*.48);ctx.stroke();units-=10;used+=4}
-  if(units>=5){const bx=px+dx*(1-used/len),by=py+dy*(1-used/len);ctx.beginPath();ctx.moveTo(bx,by);ctx.lineTo(bx-dy*.25,by+dx*.25);ctx.stroke()}
+function drawWind(ctx,rows,{x,y,width,height,pixelRatio}){
+ const step=48*pixelRatio;
+ const cells=new Map();
+ for(const {latitude,longitude,u10_ms:u,v10_ms:v} of rows){
+  if(![latitude,longitude,u,v].every(Number.isFinite))continue;
+  const px=x(longitude),py=y(latitude);
+  if(px<0||px>width||py<0||py>height)continue;
+  const col=Math.floor(px/step),line=Math.floor(py/step);
+  const distance=Math.hypot(px-(col+.5)*step,py-(line+.5)*step);
+  const key=line+"/"+col;
+  if(!cells.has(key)||distance<cells.get(key).distance)cells.set(key,{px,py,u,v,distance});
  }
+ ctx.save();
+ ctx.scale(pixelRatio,pixelRatio);
+ ctx.lineCap="round";
+ ctx.lineJoin="round";
+ for(const {px,py,u,v} of cells.values()){
+  const speed=Math.hypot(u,v);
+  let knots=Math.round(speed*KNOTS_PER_MS/5)*5;
+  const x0=px/pixelRatio,y0=py/pixelRatio;
+  const lines=new Path2D(),flags=new Path2D();
+  if(!knots)lines.arc(x0,y0,2.4,0,Math.PI*2);
+  else{
+   const dx=-u/speed,dy=v/speed;
+   const length=Math.max(15,Math.floor(knots/50)*5+Math.floor(knots%50/10)*3+5);
+   const tipX=x0+dx*length,tipY=y0+dy*length;
+   lines.moveTo(x0,y0);
+   lines.lineTo(tipX,tipY);
+   let offset=0;
+   while(knots>=50){
+    const fx=tipX-dx*offset,fy=tipY-dy*offset;
+    flags.moveTo(fx,fy);
+    flags.lineTo(fx-dx*5,fy-dy*5);
+    flags.lineTo(fx-dx*5-dy*7,fy-dy*5+dx*7);
+    flags.closePath();
+    knots-=50;
+    offset+=5;
+   }
+   while(knots>=5){
+    const full=knots>=10;
+    if(!full&&offset===0)offset=3;
+    const fx=tipX-dx*offset,fy=tipY-dy*offset,barb=full?7:4;
+    lines.moveTo(fx,fy);
+    lines.lineTo(fx+dx*2-dy*barb,fy+dy*2+dx*barb);
+    knots-=full?10:5;
+    offset+=3;
+   }
+  }
+  ctx.strokeStyle="#ffffff";
+  ctx.lineWidth=2.7;
+  ctx.stroke(lines);
+  ctx.stroke(flags);
+  ctx.strokeStyle="#172b3d";
+  ctx.fillStyle="#172b3d";
+  ctx.lineWidth=1.15;
+  ctx.stroke(lines);
+  ctx.fill(flags);
+ }
+ ctx.restore();
 }
-function drawChart(canvas,rows,product,model){
+function drawChart(canvas,rows,windRows,product,model){
  const wind=product==="wind_speed_10m_derived";
+ const combined=product===combinedWind;
+ const gustTitle=model==="icon_global"?"Vento máximo 10 m":"Rajadas 10 m";
+ const style=wind?{title:"Vento médio 10 m [kt]"}:productScale(product);
  productMaps.renderGrid(canvas,(ctx,geometry)=>{
   if(!wind)drawField(ctx,rows,product,model,geometry);
-  if(wind||product==="wind_gust_combined")drawWind(ctx,rows,geometry);
- },wind?{title:"Vento a 10 m · barbelas em kt"}:productScale(product));
+  if(wind||combined)drawWind(ctx,windRows??rows,geometry);
+ },combined?{...style,title:gustTitle+" e vento médio [kt]"}:style);
 }
-function productLabel(p,model){if(p==="precipitation_total")return "Precipitação · "+precipitationHours(model)+" h";if(p==="wind_gust_combined")return "Vento + rajadas";if(p==="wind_gust"&&model==="ifs")return "Rajada máxima 10 m";if(p==="wind_gust"&&model==="gfs")return "Rajada instantânea";if(p==="wind_gust"&&model==="icon_global")return "Vento máximo 10 m";if(p==="wind_gust"&&model==="aifs_single")return "Rajadas · não disponível";return PRODUCTS.find(x=>x[0]===p)?.[1]||p}
+function productLabel(product,model){
+ if(product==="precipitation_total")return "Precipitação · "+precipitationHours(model)+" h";
+ if(product==="wind_speed_10m_derived")return "Vento médio 10 m";
+ return PRODUCTS.find(([id])=>id===product)?.[1]||product;
+}
 function card(model,product,source,index){
  const label=MODELS.find(x=>x[0]===model)?.[1]||model;const id="map-"+index;
  const time=`data-valid-time="${escapeHtml(state.validTime)}"`;
@@ -316,7 +350,10 @@ function card(model,product,source,index){
 async function render(){
  const version=++renderVersion;
  if(!state.validTime){$("cards").innerHTML='<div class="empty">Sem previsões disponíveis para a Área B.</div>';return}
- const items=selectedProducts().flatMap(product=>[...state.models].map(model=>({model,product,source:fieldFile(model,product)})));
+ const items=[...state.products].flatMap(selection=>[...state.models].map(model=>{
+  const product=selection===combinedWind&&model==="aifs_single"?"wind_speed_10m_derived":selection;
+  return {model,product,source:fieldFile(model,product)};
+ }));
  if(!items.length){$("cards").innerHTML='<div class="empty">Seleciona pelo menos um modelo e um produto.</div>';return}
  $("cards").innerHTML=items.map(({model,product,source},i)=>card(model,product,source,i)).join("");
  await Promise.all(items.map(async({model,product,source},i)=>{
@@ -327,12 +364,13 @@ async function render(){
    else {
     chart=await source.published?.().catch(()=>null);
     if(!chart){
-     const rows=await source.rows();
-     if(product==="wind_gust_combined"&&!rows.some(row=>Number.isFinite(row.value)&&Number.isFinite(row.u10_ms)&&Number.isFinite(row.v10_ms)))
-      throw new Error("Sem vento e rajadas válidos na mesma grelha.");
+     const [rows,windRows]=await Promise.all([source.rows(),source.windRows?.()]);
+     if(product===combinedWind&&(!rows.some(row=>Number.isFinite(row.value))||
+       !(windRows??rows).some(row=>Number.isFinite(row.u10_ms)&&Number.isFinite(row.v10_ms))))
+      throw new Error("Sem vento e rajadas válidos nesta hora.");
      if(version!==renderVersion)return;
      chart=document.createElement("canvas");
-     drawChart(chart,rows,product,model);
+     drawChart(chart,rows,windRows,product,model);
     }
    }
   }catch{chart=null;}

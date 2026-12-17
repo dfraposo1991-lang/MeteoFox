@@ -122,23 +122,23 @@ const productMaps = (() => {
   const x=.912*w,y=.17*h,barW=.026*w,barH=.70*h,band=barH/colors.length;
   ctx.textAlign='center';ctx.font='22px sans-serif';
   ctx.fillText(units,x+barW/2,y-14);
-  ctx.font='17px sans-serif';ctx.textAlign='left';
+  ctx.font=labels.includes('')?'23px sans-serif':'17px sans-serif';ctx.textAlign='left';
   labels.forEach((label,i)=>{
    const edge=y+barH-i*band;
    if(i<colors.length){
     ctx.fillStyle=colors[i];ctx.fillRect(x,edge-band,barW,band+1);
    }
-   ctx.fillStyle='#222';ctx.fillText(label,x+barW+4,edge+5);
+   if(label){ctx.fillStyle='#222';ctx.fillText(label,x+barW+4,edge+5);}
   });
   ctx.strokeRect(x,y,barW,barH);
  }
- function mapBuffer(){
+ function mapBuffer(pixelRatio=1){
   const map=document.createElement('canvas');
-  map.width=width;
-  map.height=height;
+  map.width=width*pixelRatio;
+  map.height=height*pixelRatio;
   const ctx=map.getContext('2d');
   ctx.fillStyle='#fafafa';
-  ctx.fillRect(0,0,width,height);
+  ctx.fillRect(0,0,map.width,map.height);
   return map;
  }
  function drawOutlines(ctx){
@@ -170,10 +170,15 @@ const productMaps = (() => {
    return canvas;
   },
   renderGrid(canvas,draw,style){
-   const buffer=mapBuffer();
+   const pixelRatio=2;
+   const buffer=mapBuffer(pixelRatio);
    const ctx=buffer.getContext('2d');
-   draw(ctx,{x:px,y:py,width,height});
+   draw(ctx,{x:lon=>px(lon)*pixelRatio,y:lat=>py(lat)*pixelRatio,
+    width:buffer.width,height:buffer.height,pixelRatio});
+   ctx.save();
+   ctx.scale(pixelRatio,pixelRatio);
    drawOutlines(ctx);
+   ctx.restore();
    frameChart(canvas,buffer,style);
   },
   async publishedChart(product,run,step){

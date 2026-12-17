@@ -11,7 +11,10 @@
 .time-navigation input{flex:1;min-width:0;accent-color:var(--blue)}
 .time-navigation button{border:1px solid var(--line);border-radius:8px;background:var(--white);color:var(--blue);font:600 23px/1 Inter;min-width:40px;min-height:40px;cursor:pointer}
 .time-navigation button:disabled{opacity:.55;cursor:default}
-.wx-body .published-chart{height:auto;max-width:470px;margin:auto}
+.cards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.cards>.empty{grid-column:1/-1}
+.wx-body .published-chart{height:auto;max-width:540px;margin:auto}
+@media(max-width:800px){.cards{grid-template-columns:1fr}}
 #windCombined{font-weight:600}
 #windCombined[aria-pressed="true"]{border-color:#7bb3d0;background:var(--blue2)}
 #windCombined:disabled{opacity:.55;cursor:default}
