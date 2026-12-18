@@ -2,12 +2,16 @@
 <html lang="pt">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="./meteofox_language.css?v=1"><script src="./meteofox_language.js?v=1"></script>
+<style>html.visual-summary-entry .visual-intro{visibility:hidden}</style>
 <script>
-if (location.pathname.endsWith('/') && !location.search && !location.hash) {
-  location.replace('./mapa.html?v=relevo-dinamico');
+if (location.pathname.endsWith("/") && !new URLSearchParams(location.search).has("tab") && !location.hash) {
+  location.replace("./mapa.html?v=relevo-dinamico");
+}
+if (location.hash === "#visual-dados") {
+  document.documentElement.classList.add("visual-summary-entry");
 }
 </script>
+<meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="./meteofox_language.css?v=1"><script src="./meteofox_language.js?v=idiomas-portal"></script>
 <meta name="theme-color" content="#07111f">
 <link rel="icon" type="image/png" sizes="32x32" href="./meteofox-favicon-32.png?v=20261122-stable"><link rel="shortcut icon" type="image/png" href="./meteofox-favicon-32.png?v=20261122-stable">
 <link rel="apple-touch-icon" href="./meteofox-logo.png">
@@ -50,11 +54,12 @@ if (location.pathname.endsWith('/') && !location.search && !location.hash) {
 .ecmwf-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:13px}
 .ecmwf-field{min-width:0;border:1px solid var(--line);background:var(--panel2);border-radius:10px;overflow:hidden}
 .ecmwf-field h4{font-size:12px;color:var(--txt);padding:11px 13px;margin:0;border-bottom:1px solid var(--line)}
-.ecmwf-field img{display:block;width:100%;height:auto;background:#e7edf4}
+.ecmwf-field canvas{display:block;width:100%;height:auto;background:#e7edf4}
 /* Uma legenda única na faixa branca ACIMA da área meteorológica.
    Sem posicionamento absoluto: não pode ficar por baixo nem sobrepor o mapa. */
 .mf-image-wrap{min-width:0;background:#fff}
-.mf-image-wrap > img{display:block;width:100%;height:auto}
+.mf-image-wrap > canvas{display:block;width:100%;height:auto}
+.mf-image-wrap > canvas[hidden]{display:none}
 .mf-image-times{display:flex;justify-content:space-between;align-items:baseline;gap:16px;margin:0;padding:8px 14px!important;min-height:30px;background:#fff!important;background-image:none!important;border:0!important;border-radius:0!important;outline:0!important;box-shadow:none!important;filter:none!important;backdrop-filter:none!important;color:#52677a;font:400 11px/1.4 Inter,system-ui,sans-serif;letter-spacing:0}
 .mf-image-times span{min-width:0;margin:0!important;padding:0!important;background:none!important;border:0!important;box-shadow:none!important;text-shadow:none!important;white-space:normal}
 .mf-image-times span:first-child{text-align:left}
@@ -98,8 +103,8 @@ if (location.pathname.endsWith('/') && !location.search && !location.hash) {
 #ecmwfPanorama .ecmwf-field h4,#ecmwfPanorama .mf-image-times{display:none}
 #ecmwfPanorama .mf-image-wrap,#ecmwfPanorama .ecmwf-extra-map{flex:1;min-height:0;display:grid;grid-template:minmax(0,1fr)/minmax(0,1fr);place-items:center}
 #ecmwfPanorama img,#ecmwfPanorama canvas{width:100%;height:100%;max-height:none;object-fit:contain;background:white}
-#ecmwfPanorama .ecmwf-field:nth-child(1) img{object-position:right bottom}
-#ecmwfPanorama .ecmwf-field:nth-child(2) img{object-position:left bottom}
+#ecmwfPanorama .ecmwf-field:nth-child(1) canvas{object-position:right bottom}
+#ecmwfPanorama .ecmwf-field:nth-child(2) canvas{object-position:left bottom}
 #ecmwfPanorama .ecmwf-field:nth-child(3) canvas{object-position:right top}
 #ecmwfPanorama .ecmwf-field:nth-child(4) canvas{object-position:left top}
 /* Em ecrãs largos, a informação temporal cabe nas margens laterais das cartas. */
@@ -260,25 +265,43 @@ if(navigator.userAgentData?.platform==='Android'||/\bAndroid\b/i.test(navigator.
 .aviation-code{font:bold 12px/1.3 system-ui;color:#183c54;background:#edf3f7;border:1px solid #d5dee6;border-left:6px solid;padding:4px 7px;border-radius:6px}
 .metar-table [data-aviation-scale] :is(th,td){text-align:center;padding:3px 6px}
 .metar-table [data-aviation-scale] td:nth-child(2){font-weight:bold;width:4em}
-</style></head>
-<body>
-<div class="wrap">
-<header class="top">
- <a class="brand meteologo-link" href="./mapa.html?v=relevo-dinamico" title="Abrir mapa meteorológico interativo em grande"><span class="logo"><img src="./MeteoFox_icon_v1_solid.svg" onerror="this.onerror=null;this.src='./meteofox-logo.png'" alt="" width="52" height="52"></span><span class="brand-copy"><h1>MeteoFox</h1><small>PORTUGAL · CENTRO DE ANÁLISE METEOROLÓGICA</small></span></a>
- <div class="topright"><span class="pill">● DADOS ONLINE · DISPONIBILIDADE VARIÁVEL</span><span id="updated" class="status">A iniciar…</span></div>
-</header>
-<nav class="tabs">
- <button class="tab active" data-tab="overview">▦ Síntese</button><button class="tab" data-tab="precipGust">▤ Produtos</button><button class="tab" data-tab="models">⌁ Comparação de modelos</button><button class="tab" data-tab="aerodromes">✈ Aeródromos</button><button class="tab" data-tab="synop">◈ Precipitação SYNOP</button>
- <button class="tab" id="openAvisos" type="button" aria-haspopup="dialog" aria-controls="mfWarningPreview">⚠ Avisos</button>
- <button class="tab" data-tab="spaceWeather">☀ Space Weather</button>
-</nav>
+</style><link rel="stylesheet" href="./meteofox_portal.css?v=20261218-video"></head>
+<body class="visual-trial">
+<div class="visual-intro">
+<div class="visual-masthead">
+  <nav class="visual-nav" aria-label="Secções do MeteoFox">
+    <div class="visual-nav-group visual-nav-left">
+      <button class="tab" type="button" data-tab="precipGust" aria-label="Produtos" title="Produtos"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m12 3 9 5-9 5-9-5 9-5Zm-9 9 9 5 9-5M3 16l9 5 9-5"/></svg></button>
+      <button class="tab" type="button" data-tab="models" aria-label="Comparador" title="Comparador"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 4v16h16M8 15l4-4 3 3 5-7M8 10l4-4 3 2"/></svg></button>
+      <button class="tab" type="button" data-tab="aerodromes" aria-label="Aeródromos" title="Aeródromos"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 3c1 0 1.5 1 1.5 2v5l7 4v2l-7-2v4l2 2v1l-3.5-1-3.5 1v-1l2-2v-4l-7 2v-2l7-4V5c0-1 .5-2 1.5-2Z"/></svg></button>
+    </div>
+    <a class="visual-logo" href="./mapa.html?v=relevo-dinamico" aria-label="MeteoFox · Abrir mapa interativo" title="Abrir mapa interativo">
+      <img src="./MeteoFox_icon_v1_solid.svg" width="56" height="56" alt="">
+      <span>MeteoFox</span>
+    </a>
+    <div class="visual-nav-group visual-nav-right">
+      <button class="tab" type="button" data-tab="synop" aria-label="SYNOP" title="SYNOP"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M7 16a4 4 0 1 1 .8-7.9A5 5 0 0 1 17.4 10h.6a3 3 0 0 1 0 6H7Zm2 2-1 3m5-3-1 3m5-3-1 3"/></svg></button>
+      <button class="tab" id="openAvisos" type="button" aria-label="Avisos" title="Avisos" aria-haspopup="dialog" aria-controls="mfWarningPreview"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M10.5 4.5a1.7 1.7 0 0 1 3 0l7.8 13.3a1.7 1.7 0 0 1-1.5 2.5H4.2a1.7 1.7 0 0 1-1.5-2.5l7.8-13.3ZM12 9v4m0 3.5h.01"/></svg></button>
+      <button class="tab" type="button" data-tab="spaceWeather" aria-label="Space Weather" title="Space Weather"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="13" r="5.6"/><ellipse cx="12" cy="13" rx="10" ry="3" transform="rotate(-27 12 13)"/><path d="M19 2v4m-2-2h4M5 5v2M4 6h2"/></svg></button>
+      <div class="visual-portal-language" data-mf-language-target></div>
+    </div>
+  </nav>
+</div>
+<section class="visual-hero" aria-label="MeteoFox">
+  <video id="visual-video" class="visual-video" muted loop playsinline preload="none" poster="./meteofox_satelite_fundo.jpg?v=20261218-1031" aria-hidden="true">
+    <source src="./meteofox_satelite_fundo.mp4?v=20261218-1031" type="video/mp4">
+  </video>
+</section>
+</div>
+<div class="wrap" id="visual-dados">
+<span id="updated" hidden></span>
 <div id="mfPlaceBar" style="margin:12px 0;display:flex;align-items:center;gap:10px"><label for="place" style="font-weight:600">Localidade</label><select id="place" class="select" aria-label="Localidade">
  <option value="Viana do Castelo">Viana do Castelo</option><option value="Braga">Braga</option><option value="Porto">Porto</option><option value="Coimbra">Coimbra</option><option value="Castelo Branco">Castelo Branco</option><option value="Santarém">Santarém</option><option value="Lisboa" selected>Lisboa</option><option value="Valência">Valência · Валенсия</option><option value="Setúbal">Setúbal</option><option value="Évora">Évora</option><option value="Faro">Faro</option><option value="Madeira">Madeira</option><option value="Açores">Açores</option></select></div>
-<section id="overview" class="section active">
+<section id="overview" class="section active" tabindex="-1" aria-label="Síntese meteorológica">
  <p class="note" id="forecastError" role="status" hidden></p>
  <div id="islandForecasts" class="grid two" style="display:none;margin:12px 0"></div>
  <div class="grid metrics">
-  <div class="card metric"><span class="ico">🌡</span><div class="k">Temperatura</div><div class="v" id="temp">—</div><div class="u" id="feels">Sensação —</div></div>
+  <div class="card metric visual-primary-metric"><span class="ico">🌡</span><div class="k">Temperatura</div><div class="v" id="temp">—</div><div class="u" id="feels">Sensação —</div></div>
   <div class="card metric"><span class="ico">💧</span><div class="k">Humidade relativa</div><div class="v" id="humidity">—</div><div class="u">a 2 metros</div></div>
   <div class="card metric"><span class="ico">🌧</span><div class="k">Precipitação</div><div class="v" id="rain">—</div><div class="u">valor previsto para a hora atual</div></div>
   <div class="card metric"><span class="ico">💨</span><div class="k">Vento</div><div class="v" id="wind">—</div><div class="u" id="gust">Rajada —</div></div>
@@ -288,7 +311,6 @@ if(navigator.userAgentData?.platform==='Android'||/\bAndroid\b/i.test(navigator.
   <div class="card"><h3>Previsão diária · 7 dias</h3><div id="daily" class="forecast"></div></div>
  </div>
  <div class="card" style="margin-top:13px"><h3>Previsão horária · próximas 12 horas</h3><div class="hourly"><div id="hours" class="hourrow"></div></div></div>
- <div id="foxVerifiedActions" style="display:flex;margin-top:13px"></div>
 </section>
 <section id="satRadar" class="section">
  <div class="card" style="margin-bottom:14px">
@@ -321,8 +343,8 @@ if(navigator.userAgentData?.platform==='Android'||/\bAndroid\b/i.test(navigator.
     </div>
     <output id="ecmwfTime"><span id="ecmwfTimeRun"></span><span id="ecmwfTimeStep"></span><span id="ecmwfTimeValid"></span></output>
     <div class="ecmwf-fields">
-      <div class="ecmwf-field"><div class="mf-image-wrap"><img id="ecmwfRain" alt="Mapa ECMWF de precipitação em 3 horas" loading="lazy"></div></div>
-      <div class="ecmwf-field"><div class="mf-image-wrap"><img id="ecmwfGust" alt="Mapa ECMWF de rajadas" loading="lazy"></div></div>
+      <div class="ecmwf-field"><div class="mf-image-wrap"><canvas id="ecmwfRain" role="img" aria-label="Mapa ECMWF de precipitação em 3 horas" hidden></canvas><p>A aguardar carta deste run e prazo.</p></div></div>
+      <div class="ecmwf-field"><div class="mf-image-wrap"><canvas id="ecmwfGust" role="img" aria-label="Mapa ECMWF de vento e rajadas" hidden></canvas><p>A aguardar carta deste run e prazo.</p></div></div>
       <div class="ecmwf-field ecmwf-extra"><div class="ecmwf-extra-map"><canvas id="ecmwfCeiling" role="img" aria-label="Ceiling · ft AGL, Área B" hidden></canvas><p>A aguardar carta deste run e prazo.</p></div></div>
       <div class="ecmwf-field ecmwf-extra"><div class="ecmwf-extra-map"><canvas id="ecmwfVisibility" role="img" aria-label="Visibilidade · m, Área B" hidden></canvas><p>A aguardar carta deste run e prazo.</p></div></div>
     </div>
@@ -331,12 +353,15 @@ if(navigator.userAgentData?.platform==='Android'||/\bAndroid\b/i.test(navigator.
  </div>
  <div class="maptools" style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:14px">
   <a class="action" href="./laboratorio.html?embedded=1&v=20261121-thermo-audit11" id="openSkewT" role="button" aria-haspopup="dialog" style="text-decoration:none;display:inline-flex;align-items:center;justify-content:center" title="Ampliar sondagens previstas ECMWF e hodógrafo para Porto, Lisboa e Beja">Skew-T + Hodógrafo</a>
-  <a class="action fox-trigger" href="./fox-verified-skewt.html" id="openSkewVerified" role="button" aria-haspopup="dialog" style="text-decoration:none;display:inline-flex;align-items:center;justify-content:center;margin-left:auto" title="Comparar Skew-T ECMWF das 12Z com radiossondagem real de Lisboa às mesmas 12Z">✓ Fox Verified</a>
  </div>
 </section>
 <section id="models" class="section">
- <div class="heading"><div><h2 style="white-space:nowrap;font-size:clamp(12px,4.2vw,22px)">Comparação de modelos numéricos</h2><div class="sub" style="white-space:nowrap;font-size:clamp(7px,2.25vw,12px)">ECMWF IFS · NOAA GFS · DWD ICON · ECMWF AIFS</div></div><span class="status" id="modelStatus">Por carregar</span></div>
- <div class="card"><h3>Disponibilidade e referência temporal</h3><div id="modelRuns" class="legend">A aguardar consulta…</div><p><a class="action" href="./modelos-lab.html">Laboratório de Modelos · cartas da Área B</a></p></div>
+ <div class="heading"><h2>Comparação de modelos numéricos</h2><span id="modelStatus" hidden></span></div>
+ <div class="maptools visual-comparator-tools">
+  <div id="foxVerifiedActions"></div>
+  <a class="action fox-trigger" href="./fox-verified-skewt.html" id="openSkewVerified" role="button" aria-haspopup="dialog" title="Comparar Skew-T ECMWF das 12Z com radiossondagem real de Lisboa às mesmas 12Z">✓ Verificar Skew-T</a>
+  <a class="action" href="./modelos-lab.html">Laboratório de Modelos · cartas da Área B</a>
+ </div>
  <div class="grid two" style="margin-top:13px"><div class="card"><h3>Temperatura a 2 m · °C</h3><div class="chartbox tall"><canvas id="modelTemp"></canvas></div></div><div class="card"><h3>Precipitação horária · mm</h3><div class="chartbox tall"><canvas id="modelRain"></canvas></div></div></div>
  <div class="grid two" style="margin-top:13px"><div class="card"><h3>Vento a 10 m · kt</h3><div class="chartbox"><canvas id="modelWind"></canvas></div></div><div class="card"><h3>Pressão MSL · hPa</h3><div class="chartbox"><canvas id="modelPressure"></canvas></div></div></div>
  <div class="card" style="margin-top:13px"><h3>Comparação diária por variável · próximos 3 dias</h3><div class="tablewrap"><table><thead><tr><th>Variável</th><th>Dia</th><th>ECMWF IFS</th><th>NOAA GFS</th><th>DWD ICON</th><th>ECMWF AIFS</th></tr></thead><tbody id="modelTable"></tbody></table></div></div>
@@ -412,11 +437,17 @@ body.skew-dialog-open{overflow:hidden}
 </style>
 <script src="./meteofox_fir.js?v=1"></script><script src="./meteofox_aviation_codes.js"></script><script src="./meteofox_aviation_snapshot.js?v=20261208"></script>
 <script>
-async function nativeOverview(lat,lon,continental,ru){
- const get=async file=>{const r=await fetch('./'+file,{cache:'no-store'});if(!r.ok)throw Error(file);return r.json()};
+async function nativeOverview(lat,lon,continental,ru,{signal,onProgress}){
+ async function get(file){
+  const requestSignal=AbortSignal.any([signal,AbortSignal.timeout(6000)]);
+  const response=await fetch('./'+file,{cache:'no-store',signal:requestSignal});
+  if(!response.ok)throw Error(file);
+  return response.json();
+ }
  const products=['rain','gust','temperature','cloud_rgb','snow'];
  const indexes={};
  await Promise.all(['A','B'].flatMap(region=>products.filter(p=>region==='A'||(continental&&p!=='snow')).map(async p=>{try{indexes[region+p]=await get('forecast_'+region+'_'+p+'_index.json')}catch{}})));
+ signal.throwIfAborted();
  const available=Object.values(indexes).filter(i=>Array.isArray(i.frames)&&Number.isFinite(Date.parse(i.run_utc)));
  const cycle=Math.max(...available.map(i=>Date.parse(i.run_utc)));if(!Number.isFinite(cycle))throw Error('Grelha ECMWF indisponível');
  const base={run_utc:new Date(cycle).toISOString(),frames:Array.from({length:30},(_,i)=>({step:6+i*3,valid_utc:new Date(cycle+(6+i*3)*3600000).toISOString()}))};
@@ -430,11 +461,13 @@ async function nativeOverview(lat,lon,continental,ru){
    const out=Object.fromEntries(keys.map(k=>[k,f[k]?.[j]?.[i]]));return Object.values(out).some(Number.isFinite)?out:null;
   }catch{return null}
  }
- const rows=[];
- for(const meta of base.frames.filter(f=>f.step<=93&&Date.parse(f.valid_utc)>Date.now()).sort((a,b)=>a.step-b.step)){
-  const vals=await Promise.all(products.map(async p=>(continental&&meta.step<=54&&p!=='snow'?await sample('B',p,meta.step):null)||await sample('A',p,meta.step)));
+ async function makeRow(meta){
+  const rainARequest=sample('A','rain',meta.step);
+  const vals=await Promise.all(products.map(async p=>(continental&&meta.step<=54&&p!=='snow'?await sample('B',p,meta.step):null)||
+   (p==='rain'?await rainARequest:await sample('A',p,meta.step))));
+  if(vals.every(value=>!value))return null;
   const v=Object.assign({},...vals.filter(Boolean)),n=[v.lcc,v.mcc,v.hcc].every(Number.isFinite)?100*(1-(1-v.lcc/100)*(1-v.mcc/100)*(1-v.hcc/100)):null;
-  const rainA=await sample('A','rain',meta.step);
+  const rainA=await rainARequest;
   const frac=Number.isFinite(v.snow)&&rainA?.rain>0?Math.max(0,Math.min(1,v.snow/rainA.rain)):v.snow===0&&rainA?.rain===0?0:null;
   const snow=frac===null||!Number.isFinite(v.rain)?null:v.rain*frac;
   const date=new Date(meta.valid_utc),rad=Math.PI/180,day=Math.floor((date-Date.UTC(date.getUTCFullYear(),0,1))/86400000)+1,decl=23.44*Math.sin(2*Math.PI*(284+day)/365)*rad,ha=(date.getUTCHours()+date.getUTCMinutes()/60+lon/15-12)*15*rad;
@@ -442,12 +475,23 @@ async function nativeOverview(lat,lon,continental,ru){
   const icon=Number.isFinite(snow)&&snow>=.1?(frac>.9?'❄️':frac>=.1?'🌨️':n>=85?'🌧️':'🌦️'):v.rain>=.3?(n>=85?'🌧️':'🌦️'):v.hcc>=75&&v.mcc<=25&&v.lcc<=25?'🌤️':n>=85?'☁️':n>=55?'⛅':n>=25?'🌤️':'☀️';
   const sky=n===null?null:n>=85?'overcast':v.hcc>=75&&v.mcc<=25&&v.lcc<=25?'high':n>=55?'partly':n>=25?'little':'clear';
   const wind=Math.hypot(v.u,v.v)*1.9438444924406;
-  rows.push({run_utc:base.run_utc,step_h:meta.step,valid_utc:meta.valid_utc,temp_c:v.temperature,cloud_percent:n,rain_3h_mm:v.rain,snow_3h_mm:snow,liquid_3h_mm:snow===null?null:Math.max(0,v.rain-snow),wind_kt:wind*(ru?1.852:1),gust_kt:v.gust*(ru?1.852:1),wind_dir_deg:(Math.atan2(-v.u,-v.v)*180/Math.PI+360)%360,icon,night,sky});
+  return {run_utc:base.run_utc,step_h:meta.step,valid_utc:meta.valid_utc,temp_c:v.temperature,cloud_percent:n,rain_3h_mm:v.rain,snow_3h_mm:snow,liquid_3h_mm:snow===null?null:Math.max(0,v.rain-snow),wind_kt:wind*(ru?1.852:1),gust_kt:v.gust*(ru?1.852:1),wind_dir_deg:(Math.atan2(-v.u,-v.v)*180/Math.PI+360)%360,icon,night,sky};
  }
+ const now=Date.now();
+ const frames=base.frames.filter(frame=>Date.parse(frame.valid_utc)>now);
+ const rows=[];
+ const batchSize=4;
+ for(let offset=0;offset<frames.length;offset+=batchSize){
+  const batch=await Promise.all(frames.slice(offset,offset+batchSize).map(makeRow));
+  signal.throwIfAborted();
+  rows.push(...batch.filter(Boolean));
+  if(rows.length)onProgress(rows.slice(),offset+batchSize<frames.length);
+ }
+ if(!rows.length)throw Error('Sem prazos disponíveis');
  return rows;
 }
 </script>
-<script src="./meteofox_meteograma.js?v=20261212-partial"></script>
+<script src="./meteofox_meteograma.js?v=20261217-ampliacao"></script>
 <script>
 (function(){
 'use strict';
@@ -480,7 +524,7 @@ document.addEventListener('keydown',event=>{if(!dialog.hidden&&event.key==='Esca
 window.addEventListener('message',event=>{if(event.origin===location.origin&&event.source===frame.contentWindow&&event.data?.type==='meteofox-skew-close')closeSkew()});
 })();
 </script>
-<script src="./meteofox_product_maps.js?v=ciclo-completo"></script><script src="./meteofox_keyboard.js"></script>
+<script src="./meteofox_product_maps.js?v=grelhas-area-b"></script><script src="./meteofox_keyboard.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script><script src="./meteofox_popup_layout.js?v=20261209-language"></script>
 <script>
@@ -488,6 +532,7 @@ const places={
 "Lisboa":[38.7223,-9.1393],"Valência":[39.4699,-0.3763],"Porto":[41.1579,-8.6291],"Coimbra":[40.2033,-8.4103],"Faro":[37.0194,-7.9304],"Braga":[41.5454,-8.4265],"Santarém":[39.2362,-8.6850],"Setúbal":[38.5244,-8.8882],"Castelo Branco":[39.8222,-7.4909],"Évora":[38.5714,-7.9135],"Madeira":[32.6669,-16.9241],"Açores":[38.7300,-27.3200],"Viana do Castelo":[41.6932,-8.8329]
 };
 window.meteofoxOverviewToken=0;
+let overviewRequest;
 const REGIONS={
  "Madeira":[{name:"Funchal",lat:32.6669,lon:-16.9241,icao:"LPMA"},{name:"Porto Santo",lat:33.0734,lon:-16.3499,icao:"LPPS"}],
  "Açores":[{name:"Terceira / Lajes",lat:38.7618,lon:-27.0908,icao:"LPLA"},{name:"Ponta Delgada",lat:37.7412,lon:-25.6756,icao:"LPPD"}]
@@ -536,13 +581,24 @@ async function loadOverview(){
  const [lat,lon]=island?[island[activeIsland[name]||0].lat,island[activeIsland[name]||0].lon]:places[name];
  current=[lat,lon];const selected=ru?'Валенсия':island?island[activeIsland[name]||0].name:name;
  const token=++window.meteofoxOverviewToken;
+ overviewRequest?.abort();
+ overviewRequest=new AbortController();
  window.MeteoFoxMeteogram?.loading(selected);
  $('forecastError').hidden=true;
+ const nativeForecast=nativeOverview(lat,lon,!island&&!ru,ru,{
+  signal:overviewRequest.signal,
+  onProgress(rows,pending){
+   if(token===window.meteofoxOverviewToken)window.MeteoFoxMeteogram?.setForecast(selected,rows,{pending});
+  }
+ }).catch(error=>{
+  if(token===window.meteofoxOverviewToken)window.MeteoFoxMeteogram?.error(selected,error);
+  return [];
+ });
  try{
   const d=await getForecast(lat,lon,'ecmwf_ifs025',ru?'kmh':'kn');
   if(token!==window.meteofoxOverviewToken)return;
   const c=d.current,h=d.hourly,day=d.daily,unit=ru?'км/ч':'kt',dateLang=ru?'ru-RU':document.documentElement.lang;
-  nativeOverview(lat,lon,!island&&!ru,ru).then(rows=>{if(token!==window.meteofoxOverviewToken)return;window.MeteoFoxMeteogram?.setForecast(selected,rows);const cards=$('daily').children;day.time.forEach((t,i)=>{const end=Date.parse(t+'T00:00:00Z')+86400000;const rr=rows.filter(r=>Date.parse(r.valid_utc)>end-86400000&&Date.parse(r.valid_utc)<=end);if(rr.length!==8||rr.some(r=>![r.temp_c,r.rain_3h_mm,r.cloud_percent].every(Number.isFinite)))return;const card=cards[i];if(!card)return;card.querySelector('.symbol').textContent=rr.reduce((a,b)=>b.rain_3h_mm>a.rain_3h_mm?b:a,rr[3]).icon;card.querySelector('strong').textContent=fmt(Math.max(...rr.map(r=>r.temp_c)))+'°';const small=card.querySelectorAll('small');small[0].textContent=fmt(Math.min(...rr.map(r=>r.temp_c)))+'° '+(ru?'мин.':'min');small[1].textContent='☔ '+fmt(rr.reduce((a,b)=>a+b.rain_3h_mm,0),1)+' '+(ru?'мм':'mm');card.title='MeteoFox / ECMWF';});}).catch(e=>{if(token===window.meteofoxOverviewToken)window.MeteoFoxMeteogram?.error(selected,e)});
+  nativeForecast.then(rows=>{if(token!==window.meteofoxOverviewToken)return;const cards=$('daily').children;day.time.forEach((t,i)=>{const end=Date.parse(t+'T00:00:00Z')+86400000;const rr=rows.filter(r=>Date.parse(r.valid_utc)>end-86400000&&Date.parse(r.valid_utc)<=end);if(rr.length!==8||rr.some(r=>![r.temp_c,r.rain_3h_mm,r.cloud_percent].every(Number.isFinite)))return;const card=cards[i];if(!card)return;card.querySelector('.symbol').textContent=rr.reduce((a,b)=>b.rain_3h_mm>a.rain_3h_mm?b:a,rr[3]).icon;card.querySelector('strong').textContent=fmt(Math.max(...rr.map(r=>r.temp_c)))+'°';const small=card.querySelectorAll('small');small[0].textContent=fmt(Math.min(...rr.map(r=>r.temp_c)))+'° '+(ru?'мин.':'min');small[1].textContent='☔ '+fmt(rr.reduce((a,b)=>a+b.rain_3h_mm,0),1)+' '+(ru?'мм':'mm');card.title='MeteoFox / ECMWF';});});
   $('temp').textContent=fmt(c.temperature_2m,1)+' °C';
   $('feels').textContent=(ru?'Ощущается как ':'Sensação ')+fmt(c.apparent_temperature,1)+' °C';
   $('humidity').textContent=fmt(c.relative_humidity_2m)+' %';
@@ -555,7 +611,6 @@ async function loadOverview(){
   $('updated').textContent=(ru?'Обновлено ':'Consulta ')+new Date().toLocaleTimeString(dateLang,{hour:'2-digit',minute:'2-digit',timeZone:'UTC'})+' UTC';
  }catch(e){
   if(token!==window.meteofoxOverviewToken)return;
-  window.MeteoFoxMeteogram?.error(selected,e);
   $('forecastError').hidden=false;
   $('forecastError').textContent=(ru?'Прогноз временно недоступен: ':'Previsão temporariamente indisponível: ')+e.message;
   $('updated').textContent=ru?'Ошибка обновления':'Falha na atualização';
@@ -564,7 +619,7 @@ async function loadOverview(){
 const MODELS=[{key:'ecmwf_ifs025',name:'ECMWF IFS',color:'#51d6e7'},{key:'gfs_seamless',name:'NOAA GFS',color:'#ffca72'},{key:'icon_seamless',name:'DWD ICON',color:'#65d6a4'},{key:'ecmwf_aifs025',name:'ECMWF AIFS',color:'#ba9cff'}];
 async function loadModels(){const [lat,lon]=current,token=lat+','+lon;$('modelStatus').textContent='A consultar quatro modelos…';
  const results=await Promise.all(MODELS.map(async m=>{try{const d=await getForecast(lat,lon,m.key);return {...m,d}}catch(e){return {...m,error:e.message}}}));if(token!==current.join(','))return;modelData={loaded:true};
- const ok=results.filter(m=>m.d),bad=results.filter(m=>!m.d);$('modelRuns').innerHTML=results.map(m=>`<span class="tag" style="color:${m.d?m.color:'#ff7e86'}">${m.name}: ${m.d?'disponível · ciclo não indicado pela API':'indisponível'}</span>`).join('');
+ const ok=results.filter(m=>m.d),bad=results.filter(m=>!m.d);
  if(!ok.length){$('modelStatus').textContent='Nenhum modelo disponível';return}
  const start=new Date();start.setUTCMinutes(0,0,0);const valid=Array.from({length:48},(_,i)=>new Date(start.getTime()+i*3600000).toISOString().slice(0,16));
  const series=(m,key)=>{const h=m.d.hourly,lookup=new Map(h.time.map((t,i)=>[t,i]));return valid.map(t=>{const idx=lookup.get(t);return idx===undefined?null:h[key]?.[idx]??null})};
@@ -956,7 +1011,7 @@ $('radarPlay').onclick=()=>{if(radarTimer){clearInterval(radarTimer);radarTimer=
 
 /* Os 16 passos das duas cartas usam o mesmo índice; radar/Meteosat não é alterado. */
 const ECMWF_STEPS=Array.from({length:16},(_,i)=>(i+3)*3);
-let ecmwfCycleUTC=null,ecmwfImagesReady=false;
+let ecmwfCycleUTC=null,ecmwfChartsReady=false;
 function mfDateUTC(value){
  const date=new Date(value);
  if(!Number.isFinite(date.getTime()))return '—';
@@ -967,7 +1022,6 @@ function ecmwfValidUTC(cycle,step){
  const valid=new Date(Date.parse(cycle)+step*3600000);
  return new Intl.DateTimeFormat(document.documentElement.lang,{timeZone:'UTC',weekday:'long',day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}).format(valid)+' UTC';
 }
-let ecmwfCardsPath=null,ecmwfCardHashes={};
 async function ecmwfLoadCycle(){
  try{
   const resp=await fetch('./produtos_area_b/manifest.json?v='+Date.now(),{cache:'no-store'});
@@ -977,45 +1031,29 @@ async function ecmwfLoadCycle(){
   const stamp=Number.isFinite(cycle)?new Date(cycle).toISOString().slice(0,13).replace(/\D/g,''):'';
   if(!stamp||manifest.directory!==stamp||manifest.area!=='B'||manifest.resolution!==.1)throw Error('Cartas da Área B a 0,1° indisponíveis');
   ecmwfCycleUTC=manifest.cycle_utc;
-  ecmwfCardsPath='./produtos_area_b/'+stamp+'/';
-  const actual=Object.keys(manifest.images||{}).sort();
-  const expected=['chuva','rajadas'].flatMap(product=>ECMWF_STEPS.map(step=>product+'_'+String(step).padStart(3,'0')+'.png'));
-  if(JSON.stringify(actual)!==JSON.stringify(expected))throw Error('As cartas +9 a +54 h ainda não foram publicadas');
-  ecmwfCardHashes=manifest.images;
-  ecmwfImagesReady=true;
+  if(manifest.schema!==2||manifest.complete_products!==true||
+     JSON.stringify(manifest.steps)!==JSON.stringify(ECMWF_STEPS))throw Error('Grelhas da Área B indisponíveis');
+  ecmwfChartsReady=true;
   $('ecmwfMessage').hidden=true;
   for(const id of ['ecmwfPrevious','ecmwfNext'])$(id).disabled=false;
   await ecmwfRender(ecmwfAt);
  }catch(err){
-  ecmwfImagesReady=false;
+  ecmwfChartsReady=false;
   $('ecmwfMessage').hidden=false;$('ecmwfMessage').textContent='A aguardar as cartas ECMWF: '+err.message;
   for(const id of ['ecmwfPrevious','ecmwfNext'])$(id).disabled=true;
-  $('ecmwfRain').removeAttribute('src');
-  $('ecmwfGust').removeAttribute('src');
+  productMaps.display([]);
  }
 }
 let ecmwfAt=0,ecmwfReady=false;
 let ecmwfRequest=0;
 async function ecmwfRender(i){
- if(!ecmwfImagesReady)return;
+ if(!ecmwfChartsReady)return;
  $('ecmwfMessage').hidden=true;
  ecmwfAt=(i+ECMWF_STEPS.length)%ECMWF_STEPS.length;
  const request=++ecmwfRequest;
  const hours=ECMWF_STEPS[ecmwfAt];
- const step=String(hours).padStart(3,'0');
- const images=['chuva','rajadas'].map(product=>{
-  const file=product+'_'+step+'.png';
-  const image=new Image();
-  image.src=ecmwfCardsPath+file+'?v='+encodeURIComponent(ecmwfCardHashes[file]);
-  return image;
- });
- const [charts]=await Promise.all([
-  productMaps.prepare(ecmwfCycleUTC,hours),
-  Promise.allSettled(images.map(image=>image.decode()))
- ]);
+ const charts=await productMaps.prepare(ecmwfCycleUTC,hours);
  if(request!==ecmwfRequest)return;
- $('ecmwfRain').src=images[0].src;
- $('ecmwfGust').src=images[1].src;
  productMaps.display(charts);
  $('ecmwfTimeRun').textContent='Run '+new Date(ecmwfCycleUTC).toLocaleTimeString('pt-PT',{timeZone:'UTC',hour:'2-digit',minute:'2-digit'})+' UTC';
  $('ecmwfTimeStep').textContent='+'+ECMWF_STEPS[ecmwfAt]+' h';
@@ -1040,7 +1078,7 @@ panorama.addEventListener('close',()=>{
 function ecmwfInit(){
  if(ecmwfReady)return;ecmwfReady=true;
  document.addEventListener('keydown',event=>{
-  if(!ecmwfImagesReady||!viewer.getClientRects().length||event.defaultPrevented||event.isComposing||event.altKey||event.metaKey||event.ctrlKey)return;
+  if(!ecmwfChartsReady||!viewer.getClientRects().length||event.defaultPrevented||event.isComposing||event.altKey||event.metaKey||event.ctrlKey)return;
   if(event.target.closest('input,textarea,select,[contenteditable="true"]')||document.querySelector('#skewDialog:not([hidden]),#meteoDialog:not([hidden])'))return;
   const last=ECMWF_STEPS.length-1;
   const steps={ArrowLeft:-1,ArrowDown:-1,ArrowRight:1,ArrowUp:1,PageDown:-3,PageUp:3,Home:-last,End:last};
@@ -1050,15 +1088,6 @@ function ecmwfInit(){
  });
  $('ecmwfPrevious').onclick=()=>{ecmwfRender(ecmwfAt-1)};
  $('ecmwfNext').onclick=()=>{ecmwfRender(ecmwfAt+1)};
- const images=[$('ecmwfRain'),$('ecmwfGust')];
- function updateImageStatus(){
-  if(!ecmwfImagesReady)return;
-  const failed=images.some(img=>img.complete && img.naturalWidth===0);
-  const message=$('ecmwfMessage');
-  message.hidden=!failed;
-  if(failed)message.textContent='Não foi possível carregar as cartas ECMWF.';
- }
- for(const img of images){img.onload=updateImageStatus;img.onerror=updateImageStatus;}
  ecmwfLoadCycle();
 }
 // Tap the left/right half of a product image; scrolling and pinch gestures remain native.
@@ -1419,4 +1448,4 @@ el('aviHistoryClose').onclick=()=>el('aviHistory').close();el('aviHistorySearch'
 })();
 </script>
 <script src="./meteofox_warning_preview.js?v=20261209-language"></script>
-</body></html>
+<script src="./meteofox_portal.js?v=barra-sintese" defer></script></body></html>

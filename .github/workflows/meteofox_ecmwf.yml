@@ -57,20 +57,45 @@ env:
   ECMWF_ONLY_025: ${{ github.event.schedule == '49 7,19 * * *' || github.event.schedule == '42 0,12 * * *' }}
 
 jobs:
+  selecionar:
+    name: Confirmar ciclo ECMWF na origem
+    runs-on: ubuntu-24.04
+    timeout-minutes: 110
+    outputs:
+      cycle: ${{ steps.cycle.outputs.cycle }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Selecionar o ciclo completo mais recente
+        id: cycle
+        env:
+          ECMWF_REQUESTED_CYCLE: ${{ inputs.cycle || '' }}
+          ECMWF_AREA_B_RETRY: ${{ inputs.area_b_retry || false }}
+        shell: bash
+        run: |
+          args=()
+          if [[ -n "$ECMWF_REQUESTED_CYCLE" ]]; then
+            args+=(--cycle "$ECMWF_REQUESTED_CYCLE")
+          fi
+          if [[ "$ECMWF_AREA_B_RETRY" == "true" ]]; then
+            args+=(--area-b-retry)
+          fi
+          if [[ "$ECMWF_ONLY_025" == "true" ]]; then
+            python3 verificar_ecmwf_48h.py --tries 4 --interval 600 "${args[@]}"
+          else
+            python3 verificar_ecmwf_48h.py --tries 10 --interval 600 "${args[@]}"
+          fi
+
   gerar:
     name: Descarregar e gerar os mapas
+    needs: selecionar
+    if: needs.selecionar.outputs.cycle != ''
     runs-on: ubuntu-24.04
     timeout-minutes: 220
-
+    env:
+      ECMWF_EXPECTED_RUN_UTC: ${{ needs.selecionar.outputs.cycle }}
     steps:
       - name: Obter os programas MeteoFox
         uses: actions/checkout@v4
-
-      # A verificação é leve: não instala Cartopy, ecCodes nem cria mapas.
-      - name: Preparar Python para verificar os dados
-        uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
 
       - name: Reutilizar cache pip ECMWF
         uses: actions/cache@v4
@@ -79,29 +104,6 @@ jobs:
           key: meteofx-ecmwf-pip-v2-ubuntu24-py312
           restore-keys: |
             meteofx-ecmwf-pip-v2-ubuntu24-
-
-      - name: Instalar cliente de verificação ECMWF
-        shell: bash
-        run: |
-          start=$(date +%s)
-          python -m pip install 'ecmwf-opendata>=0.3,<1'
-          echo "- Cliente de verificação ECMWF: $(($(date +%s)-start)) s" >> "$GITHUB_STEP_SUMMARY"
-
-      - name: Aguardar novo ciclo completo (verificar cada 10 minutos)
-        env:
-          ECMWF_REQUESTED_CYCLE: ${{ inputs.cycle || '' }}
-        shell: bash
-        run: |
-          started=$(date +%s)
-          if [[ "$ECMWF_ONLY_025" == "true" ]]; then
-            cycle=$(python -c 'from verificar_ecmwf_48h import early_cycle; print(early_cycle())')
-            python verificar_ecmwf_48h.py --tries 4 --interval 600 --cycle "$cycle"
-          elif [[ -n "$ECMWF_REQUESTED_CYCLE" ]]; then
-            python verificar_ecmwf_48h.py --tries 10 --interval 600 --cycle "$ECMWF_REQUESTED_CYCLE"
-          else
-            python verificar_ecmwf_48h.py --tries 10 --interval 600
-          fi
-          echo "- Esperar ciclo ECMWF completo: $(($(date +%s)-started)) s" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Recuperar produtos publicados do mesmo ciclo
         if: env.ECMWF_ONLY_025 != 'true'
@@ -211,9 +213,6 @@ jobs:
           for product in ("ceiling", "tcucb", "cloud_rgb", "temperature", "snow", "k_index", "cloud_profile"):
               for frame_file in folder.glob(f"forecast_A_{product}_*.json"):
                   shutil.copy2(frame_file, out / frame_file.name)
-          regional_cards = folder / "produtos_area_b"
-          if (regional_cards / "manifest.json").is_file():
-              shutil.copytree(regional_cards, out / regional_cards.name, dirs_exist_ok=True)
           for frame_file in folder.glob("forecast_B_*.json"):
               shutil.copy2(frame_file, out / frame_file.name)
           (out / "cycle.txt").write_text(run + "\n", encoding="utf-8")
@@ -273,9 +272,6 @@ jobs:
           for product in ("ceiling", "tcucb", "cloud_rgb", "temperature", "snow", "k_index", "cloud_profile"):
               for frame_file in source.glob(f"forecast_A_{product}_*.json"):
                   shutil.copy2(frame_file, out / frame_file.name)
-          regional_cards = source / "produtos_area_b"
-          if (regional_cards / "manifest.json").is_file():
-              shutil.copytree(regional_cards, out / regional_cards.name, dirs_exist_ok=True)
           for frame_file in source.glob("forecast_B_*.json"):
               shutil.copy2(frame_file, out / frame_file.name)
           main_site = Path("index.html")

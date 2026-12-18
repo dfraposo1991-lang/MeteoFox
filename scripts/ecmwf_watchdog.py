@@ -25,7 +25,8 @@ def request_json(url: str, token: str, method="GET", payload=None):
 
 
 PAGES = "https://dfraposo1991-lang.github.io/MeteoFox/"
-STEPS = range(9, 94, 3)
+# The 6 h frame provides the baseline for the first 3 h rainfall accumulation.
+STEPS = range(6, 94, 3)
 AREA_B_STEPS = range(9, 55, 3)
 WIND_RAIN = {"tp", "10fg", "10u", "10v"}
 CEILING = {"2t", "2d", "lcc"}
@@ -93,7 +94,8 @@ def published_cycles(manifest, report, cards):
     valid_cards = (cards.get("complete_products") is True
                    and cards.get("area") == "B" and cards.get("resolution") == .1
                    and cards.get("directory") == regional.strftime("%Y%m%d%H")
-                   and set(cards.get("images", {})) == AREA_B_IMAGES)
+                   and (cards.get("steps") == list(AREA_B_STEPS) if cards.get("schema") == 2
+                        else set(cards.get("images", {})) == AREA_B_IMAGES))
     return min(main_cycle, *core_cycles), regional if valid_cards else EPOCH
 
 

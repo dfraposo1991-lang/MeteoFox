@@ -1,4 +1,4 @@
-/* MeteoFox · meteograma por localidade, a partir da previsão ECMWF IFS 0p25 via Open-Meteo (sem ciclos inferidos). */
+/* MeteoFox · desenho do meteograma a partir dos prazos e do ciclo de previsão recebidos. */
 (function () {
 'use strict';
 var svgNS='http://www.w3.org/2000/svg', rows=[], region='', active=0, expanded=false, previousFocus=null;
@@ -118,16 +118,21 @@ function fromHourly(data){
 function reset(){if($('meteoRunFooter'))$('meteoRunFooter').textContent='';rows=[];$('meteoPreview').disabled=true;$('meteoSmallSvg').replaceChildren();$('meteoLargeSvg').replaceChildren();}
 function loading(name){region=name;reset();$('meteoInfo').textContent=isRussian()?name+' · Загрузка прогноза ECMWF…':name+' · A consultar previsão ECMWF…';$('meteoModalTitle').textContent=(isRussian()?'Метеограмма · ':'Meteograma · ')+name;}
 function error(name,exception){if(name!==region)return;reset();$('meteoInfo').textContent=name+(isRussian()?' · Метеограмма недоступна: ':' · Meteograma indisponível: ')+exception.message;}
-function setForecast(name,data){
- region=name;rows=Array.isArray(data)?data:fromHourly(data);if(!rows.length)throw Error('Sem prazos disponíveis');active=0;
- $('meteoModalTitle').textContent=(isRussian()?'Метеограмма · ':'Meteograma · ')+name;
- draw('meteoSmallSvg',true);select(0);
+function setForecast(name,data,{pending=false}={}){
+ var selectedTime=region===name?rows[active]?.valid_utc:null;
+ region=name;rows=Array.isArray(data)?data:fromHourly(data);if(!rows.length)throw Error('Sem prazos disponíveis');
+ active=Math.max(0,rows.findIndex(function(row){return row.valid_utc===selectedTime;}));
+ $('meteoTimeSlider').max=String(rows.length-1);
+ $('meteoTimeSlider').value=String(active);
+ draw('meteoSmallSvg',true);
+ if(expanded||!$('meteoLargeSvg').childElementCount)select(active);
  var run=new Date(rows[0]?.run_utc),ref=Number.isFinite(run.getTime())?' · Run '+run.toISOString().slice(0,10).split('-').reverse().join('/')+' '+run.toISOString().slice(11,13)+'Z':' · Run indisponível';
- $('meteoInfo').textContent='ECMWF'+ref;
+ var status='ECMWF'+ref+(pending?(isRussian()?' · Загрузка остальных сроков…':' · A carregar os prazos seguintes…'):'');
+ $('meteoInfo').textContent=status;
  $('meteoInfo').style.cssText='font-size:11px;color:#8794a3;text-align:right';
  $('meteoModalTitle').textContent=(isRussian()?'Метеограмма · ':'Meteograma · ')+name;
- var footer=$('meteoRunFooter');if(!footer){footer=document.createElement('div');footer.id='meteoRunFooter';footer.style.cssText='font-size:11px;color:#8794a3;text-align:right;padding:3px 12px';$('meteoDetails').parentElement.after(footer);}footer.textContent='ECMWF'+ref+' · — sem dados · ? fase da precipitação desconhecida';
- $('meteoTimeSlider').max=String(rows.length-1);$('meteoPreview').disabled=false;
+ var footer=$('meteoRunFooter');if(!footer){footer=document.createElement('div');footer.id='meteoRunFooter';footer.style.cssText='font-size:11px;color:#8794a3;text-align:right;padding:3px 12px';$('meteoDetails').parentElement.after(footer);}footer.textContent=status+' · — sem dados · ? fase da precipitação desconhecida';
+ $('meteoPreview').disabled=false;
 }
 window.MeteoFoxMeteogram={loading:loading,error:error,setForecast:setForecast};
 function init(){
