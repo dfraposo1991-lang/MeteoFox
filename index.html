@@ -54,11 +54,12 @@ if (location.hash === "#visual-dados") {
 .ecmwf-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:13px}
 .ecmwf-field{min-width:0;border:1px solid var(--line);background:var(--panel2);border-radius:10px;overflow:hidden}
 .ecmwf-field h4{font-size:12px;color:var(--txt);padding:11px 13px;margin:0;border-bottom:1px solid var(--line)}
-.ecmwf-field img{display:block;width:100%;height:auto;background:#e7edf4}
+.ecmwf-field canvas{display:block;width:100%;height:auto;background:#e7edf4}
 /* Uma legenda única na faixa branca ACIMA da área meteorológica.
    Sem posicionamento absoluto: não pode ficar por baixo nem sobrepor o mapa. */
 .mf-image-wrap{min-width:0;background:#fff}
-.mf-image-wrap > img{display:block;width:100%;height:auto}
+.mf-image-wrap > canvas{display:block;width:100%;height:auto}
+.mf-image-wrap > canvas[hidden]{display:none}
 .mf-image-times{display:flex;justify-content:space-between;align-items:baseline;gap:16px;margin:0;padding:8px 14px!important;min-height:30px;background:#fff!important;background-image:none!important;border:0!important;border-radius:0!important;outline:0!important;box-shadow:none!important;filter:none!important;backdrop-filter:none!important;color:#52677a;font:400 11px/1.4 Inter,system-ui,sans-serif;letter-spacing:0}
 .mf-image-times span{min-width:0;margin:0!important;padding:0!important;background:none!important;border:0!important;box-shadow:none!important;text-shadow:none!important;white-space:normal}
 .mf-image-times span:first-child{text-align:left}
@@ -102,8 +103,8 @@ if (location.hash === "#visual-dados") {
 #ecmwfPanorama .ecmwf-field h4,#ecmwfPanorama .mf-image-times{display:none}
 #ecmwfPanorama .mf-image-wrap,#ecmwfPanorama .ecmwf-extra-map{flex:1;min-height:0;display:grid;grid-template:minmax(0,1fr)/minmax(0,1fr);place-items:center}
 #ecmwfPanorama img,#ecmwfPanorama canvas{width:100%;height:100%;max-height:none;object-fit:contain;background:white}
-#ecmwfPanorama .ecmwf-field:nth-child(1) img{object-position:right bottom}
-#ecmwfPanorama .ecmwf-field:nth-child(2) img{object-position:left bottom}
+#ecmwfPanorama .ecmwf-field:nth-child(1) canvas{object-position:right bottom}
+#ecmwfPanorama .ecmwf-field:nth-child(2) canvas{object-position:left bottom}
 #ecmwfPanorama .ecmwf-field:nth-child(3) canvas{object-position:right top}
 #ecmwfPanorama .ecmwf-field:nth-child(4) canvas{object-position:left top}
 /* Em ecrãs largos, a informação temporal cabe nas margens laterais das cartas. */
@@ -342,8 +343,8 @@ if(navigator.userAgentData?.platform==='Android'||/\bAndroid\b/i.test(navigator.
     </div>
     <output id="ecmwfTime"><span id="ecmwfTimeRun"></span><span id="ecmwfTimeStep"></span><span id="ecmwfTimeValid"></span></output>
     <div class="ecmwf-fields">
-      <div class="ecmwf-field"><div class="mf-image-wrap"><img id="ecmwfRain" alt="Mapa ECMWF de precipitação em 3 horas" loading="lazy"></div></div>
-      <div class="ecmwf-field"><div class="mf-image-wrap"><img id="ecmwfGust" alt="Mapa ECMWF de rajadas" loading="lazy"></div></div>
+      <div class="ecmwf-field"><div class="mf-image-wrap"><canvas id="ecmwfRain" role="img" aria-label="Mapa ECMWF de precipitação em 3 horas" hidden></canvas><p>A aguardar carta deste run e prazo.</p></div></div>
+      <div class="ecmwf-field"><div class="mf-image-wrap"><canvas id="ecmwfGust" role="img" aria-label="Mapa ECMWF de vento e rajadas" hidden></canvas><p>A aguardar carta deste run e prazo.</p></div></div>
       <div class="ecmwf-field ecmwf-extra"><div class="ecmwf-extra-map"><canvas id="ecmwfCeiling" role="img" aria-label="Ceiling · ft AGL, Área B" hidden></canvas><p>A aguardar carta deste run e prazo.</p></div></div>
       <div class="ecmwf-field ecmwf-extra"><div class="ecmwf-extra-map"><canvas id="ecmwfVisibility" role="img" aria-label="Visibilidade · m, Área B" hidden></canvas><p>A aguardar carta deste run e prazo.</p></div></div>
     </div>
@@ -522,7 +523,7 @@ document.addEventListener('keydown',event=>{if(!dialog.hidden&&event.key==='Esca
 window.addEventListener('message',event=>{if(event.origin===location.origin&&event.source===frame.contentWindow&&event.data?.type==='meteofox-skew-close')closeSkew()});
 })();
 </script>
-<script src="./meteofox_product_maps.js?v=ciclo-completo"></script><script src="./meteofox_keyboard.js"></script>
+<script src="./meteofox_product_maps.js?v=grelhas-area-b"></script><script src="./meteofox_keyboard.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script><script src="./meteofox_popup_layout.js?v=20261209-language"></script>
 <script>
@@ -1009,7 +1010,7 @@ $('radarPlay').onclick=()=>{if(radarTimer){clearInterval(radarTimer);radarTimer=
 
 /* Os 16 passos das duas cartas usam o mesmo índice; radar/Meteosat não é alterado. */
 const ECMWF_STEPS=Array.from({length:16},(_,i)=>(i+3)*3);
-let ecmwfCycleUTC=null,ecmwfImagesReady=false;
+let ecmwfCycleUTC=null,ecmwfChartsReady=false;
 function mfDateUTC(value){
  const date=new Date(value);
  if(!Number.isFinite(date.getTime()))return '—';
@@ -1020,7 +1021,6 @@ function ecmwfValidUTC(cycle,step){
  const valid=new Date(Date.parse(cycle)+step*3600000);
  return new Intl.DateTimeFormat(document.documentElement.lang,{timeZone:'UTC',weekday:'long',day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}).format(valid)+' UTC';
 }
-let ecmwfCardsPath=null,ecmwfCardHashes={};
 async function ecmwfLoadCycle(){
  try{
   const resp=await fetch('./produtos_area_b/manifest.json?v='+Date.now(),{cache:'no-store'});
@@ -1030,45 +1030,29 @@ async function ecmwfLoadCycle(){
   const stamp=Number.isFinite(cycle)?new Date(cycle).toISOString().slice(0,13).replace(/\D/g,''):'';
   if(!stamp||manifest.directory!==stamp||manifest.area!=='B'||manifest.resolution!==.1)throw Error('Cartas da Área B a 0,1° indisponíveis');
   ecmwfCycleUTC=manifest.cycle_utc;
-  ecmwfCardsPath='./produtos_area_b/'+stamp+'/';
-  const actual=Object.keys(manifest.images||{}).sort();
-  const expected=['chuva','rajadas'].flatMap(product=>ECMWF_STEPS.map(step=>product+'_'+String(step).padStart(3,'0')+'.png'));
-  if(JSON.stringify(actual)!==JSON.stringify(expected))throw Error('As cartas +9 a +54 h ainda não foram publicadas');
-  ecmwfCardHashes=manifest.images;
-  ecmwfImagesReady=true;
+  if(manifest.schema!==2||manifest.complete_products!==true||
+     JSON.stringify(manifest.steps)!==JSON.stringify(ECMWF_STEPS))throw Error('Grelhas da Área B indisponíveis');
+  ecmwfChartsReady=true;
   $('ecmwfMessage').hidden=true;
   for(const id of ['ecmwfPrevious','ecmwfNext'])$(id).disabled=false;
   await ecmwfRender(ecmwfAt);
  }catch(err){
-  ecmwfImagesReady=false;
+  ecmwfChartsReady=false;
   $('ecmwfMessage').hidden=false;$('ecmwfMessage').textContent='A aguardar as cartas ECMWF: '+err.message;
   for(const id of ['ecmwfPrevious','ecmwfNext'])$(id).disabled=true;
-  $('ecmwfRain').removeAttribute('src');
-  $('ecmwfGust').removeAttribute('src');
+  productMaps.display([]);
  }
 }
 let ecmwfAt=0,ecmwfReady=false;
 let ecmwfRequest=0;
 async function ecmwfRender(i){
- if(!ecmwfImagesReady)return;
+ if(!ecmwfChartsReady)return;
  $('ecmwfMessage').hidden=true;
  ecmwfAt=(i+ECMWF_STEPS.length)%ECMWF_STEPS.length;
  const request=++ecmwfRequest;
  const hours=ECMWF_STEPS[ecmwfAt];
- const step=String(hours).padStart(3,'0');
- const images=['chuva','rajadas'].map(product=>{
-  const file=product+'_'+step+'.png';
-  const image=new Image();
-  image.src=ecmwfCardsPath+file+'?v='+encodeURIComponent(ecmwfCardHashes[file]);
-  return image;
- });
- const [charts]=await Promise.all([
-  productMaps.prepare(ecmwfCycleUTC,hours),
-  Promise.allSettled(images.map(image=>image.decode()))
- ]);
+ const charts=await productMaps.prepare(ecmwfCycleUTC,hours);
  if(request!==ecmwfRequest)return;
- $('ecmwfRain').src=images[0].src;
- $('ecmwfGust').src=images[1].src;
  productMaps.display(charts);
  $('ecmwfTimeRun').textContent='Run '+new Date(ecmwfCycleUTC).toLocaleTimeString('pt-PT',{timeZone:'UTC',hour:'2-digit',minute:'2-digit'})+' UTC';
  $('ecmwfTimeStep').textContent='+'+ECMWF_STEPS[ecmwfAt]+' h';
@@ -1093,7 +1077,7 @@ panorama.addEventListener('close',()=>{
 function ecmwfInit(){
  if(ecmwfReady)return;ecmwfReady=true;
  document.addEventListener('keydown',event=>{
-  if(!ecmwfImagesReady||!viewer.getClientRects().length||event.defaultPrevented||event.isComposing||event.altKey||event.metaKey||event.ctrlKey)return;
+  if(!ecmwfChartsReady||!viewer.getClientRects().length||event.defaultPrevented||event.isComposing||event.altKey||event.metaKey||event.ctrlKey)return;
   if(event.target.closest('input,textarea,select,[contenteditable="true"]')||document.querySelector('#skewDialog:not([hidden]),#meteoDialog:not([hidden])'))return;
   const last=ECMWF_STEPS.length-1;
   const steps={ArrowLeft:-1,ArrowDown:-1,ArrowRight:1,ArrowUp:1,PageDown:-3,PageUp:3,Home:-last,End:last};
@@ -1103,15 +1087,6 @@ function ecmwfInit(){
  });
  $('ecmwfPrevious').onclick=()=>{ecmwfRender(ecmwfAt-1)};
  $('ecmwfNext').onclick=()=>{ecmwfRender(ecmwfAt+1)};
- const images=[$('ecmwfRain'),$('ecmwfGust')];
- function updateImageStatus(){
-  if(!ecmwfImagesReady)return;
-  const failed=images.some(img=>img.complete && img.naturalWidth===0);
-  const message=$('ecmwfMessage');
-  message.hidden=!failed;
-  if(failed)message.textContent='Não foi possível carregar as cartas ECMWF.';
- }
- for(const img of images){img.onload=updateImageStatus;img.onerror=updateImageStatus;}
  ecmwfLoadCycle();
 }
 // Tap the left/right half of a product image; scrolling and pinch gestures remain native.

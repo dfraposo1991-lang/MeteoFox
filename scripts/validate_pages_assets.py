@@ -180,7 +180,6 @@ def preserve_area_b_cards(public):
     root = public / "produtos_area_b"
     manifest_path = root / "manifest.json"
     steps = set(range(9, 55, 3))
-    png_names = {f"{kind}_{step:03d}.png" for kind in ("chuva", "rajadas") for step in steps}
     visibility_root = "data/visibility_ecmwf_europe"
     expected_errors = (OSError, ValueError, KeyError, TypeError, AttributeError, AssertionError)
 
@@ -207,105 +206,91 @@ def preserve_area_b_cards(public):
             raise ValueError(f"Carta inválida: {name}")
         return body
 
-    def load_bundle(manifest, read_cards, read_ceiling, read_visibility):
-        cycle = dt(manifest["cycle_utc"])
-        directory = cycle.strftime("%Y%m%d%H")
-        if (manifest["area"], manifest["resolution"], manifest["directory"]) != ("B", .1, directory):
-            raise ValueError("Metadados das cartas Área B inválidos")
-        if set(manifest["images"]) != png_names:
-            raise ValueError("Conjunto de chuva e rajadas incompleto")
-
+    def load_bundle(cycle, read_grid, read_visibility):
         files = {}
-        if read_ceiling is not None:
-            ceiling = collect("B", "ceiling", read_ceiling, expected_cycle=cycle)
-            if ceiling is None:
-                raise ValueError("Ceiling indisponível para o ciclo")
+        for product in ("rain", "gust", "ceiling"):
+            grids = collect("B", product, read_grid, expected_cycle=cycle)
+            if grids is None:
+                raise ValueError(f"Grelha {product} indisponível para o ciclo")
             files.update({name: json.dumps(payload, separators=(",", ":"), allow_nan=False).encode()
-                          for name, payload in ceiling[1].items()})
+                          for name, payload in grids[1].items()})
 
-            visibility = json.loads(read_visibility("manifest.json"))
-            vis_dir = visibility["directory"]
-            legacy = vis_dir == cycle.strftime("%Y%m%d%H%M") + "-v2"
-            current = vis_dir in {cycle.strftime("%Y%m%d%H%M") + version for version in ("-v3", "-v4", "-v5", "-v6", "-v7")}
-            bounds = [[25, -40], [50, 0]] if legacy else [[22.5, -49], [50.5, 19]]
-            if (dt(visibility["run_utc"]) != cycle or not (legacy or current)
-                    or visibility["product"] != "medium-visibility"
-                    or visibility["projection"] != "EPSG:3857"
-                    or visibility["bounds"] != bounds):
-                raise ValueError("Visibilidade incompatível com o ciclo")
-            frames = [frame for frame in visibility["frames"] if frame["step"] in steps]
-            if len(frames) != len(steps) or {frame["step"] for frame in frames} != steps:
-                raise ValueError("Visibilidade incompleta")
-            for frame in frames:
-                step = frame["step"]
-                if (frame["file"] != f"VIS_{step:03d}.png"
-                        or dt(frame["valid_utc"]) != cycle + timedelta(hours=step)):
-                    raise ValueError("Prazo de visibilidade inválido")
-            visibility["frames"] = frames
-            files["visibility/manifest.json"] = json.dumps(visibility).encode()
-
-        def rain_or_gust(name):
-            return name, checked_png(read_cards, f"{directory}/{name}", manifest["images"][name])
+        visibility = json.loads(read_visibility("manifest.json"))
+        vis_dir = visibility["directory"]
+        legacy = vis_dir == cycle.strftime("%Y%m%d%H%M") + "-v2"
+        current = vis_dir in {cycle.strftime("%Y%m%d%H%M") + version for version in ("-v3", "-v4", "-v5", "-v6", "-v7")}
+        bounds = [[25, -40], [50, 0]] if legacy else [[22.5, -49], [50.5, 19]]
+        if (dt(visibility["run_utc"]) != cycle or not (legacy or current)
+                or visibility["product"] != "medium-visibility"
+                or visibility["projection"] != "EPSG:3857"
+                or visibility["bounds"] != bounds):
+            raise ValueError("Visibilidade incompatível com o ciclo")
+        frames = [frame for frame in visibility["frames"] if frame["step"] in steps]
+        if len(frames) != len(steps) or {frame["step"] for frame in frames} != steps:
+            raise ValueError("Visibilidade incompleta")
+        for frame in frames:
+            step = frame["step"]
+            if (frame["file"] != f"VIS_{step:03d}.png"
+                    or dt(frame["valid_utc"]) != cycle + timedelta(hours=step)):
+                raise ValueError("Prazo de visibilidade inválido")
+        visibility["frames"] = frames
+        files["visibility/manifest.json"] = json.dumps(visibility).encode()
 
         def visibility_png(frame):
             name = vis_dir + "/" + frame["file"]
             return "visibility/" + name, checked_png(read_visibility, name, frame["sha256"])
 
         with ThreadPoolExecutor(max_workers=6) as pool:
-            files.update(pool.map(rain_or_gust, png_names))
-            if read_ceiling is not None:
-                files.update(pool.map(visibility_png, frames))
+            files.update(pool.map(visibility_png, frames))
         return files
 
-    def install(manifest, files):
-        target = root / manifest["directory"]
+    def install(cycle, files):
+        directory = cycle.strftime("%Y%m%d%H")
+        target = root / directory
         for name, body in files.items():
             path = target / name
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_bytes(body)
+        manifest = dict(schema=2, cycle_utc=cycle.isoformat(), resolution=.1, area="B",
+                        bounds=list(AREA_B), directory=directory, complete_products=True,
+                        steps=sorted(steps))
         manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
 
     previous = remote("produtos_area_b/manifest.json")
-    candidate = read_json(manifest_path)
-    if candidate and (not previous or dt(candidate["cycle_utc"]) >= dt(previous["cycle_utc"])):
-        try:
-            visibility_path = public / visibility_root
-            cycle = dt(candidate["cycle_utc"])
-            visibility = read_json(visibility_path / "manifest.json") or {}
-            if dt(visibility.get("run_utc", "1970-01-01T00:00:00Z")) != cycle:
-                # A delayed regional recovery may need visibility from an older
-                # cycle than the one currently shown on the interactive map.
-                from tempfile import TemporaryDirectory
-                from scripts.publish_vis_europe import generate
-                with TemporaryDirectory() as temporary:
-                    region_visibility = Path(temporary)
-                    manifest = generate(region_visibility, cycle, visibility=True, steps=sorted(steps))
-                    (region_visibility / "manifest.json").write_text(json.dumps(manifest))
-                    files = load_bundle(candidate, lambda name: (root / name).read_bytes(),
-                                        lambda name: read_json(public / name),
-                                        lambda name: (region_visibility / name).read_bytes())
+    previous_cycle = dt(previous["cycle_utc"]) if previous else None
+    candidate = read_json(public / "forecast_B_rain_index.json")
+    if candidate:
+        cycle = dt(candidate["run_utc"])
+        if previous_cycle is None or cycle >= previous_cycle:
+            try:
+                visibility_path = public / visibility_root
+                visibility = read_json(visibility_path / "manifest.json") or {}
+                reader = lambda name: read_json(public / name)
+                if dt(visibility.get("run_utc", "1970-01-01T00:00:00Z")) != cycle:
+                    from tempfile import TemporaryDirectory
+                    from scripts.publish_vis_europe import generate
+                    with TemporaryDirectory() as temporary:
+                        regional = Path(temporary)
+                        index = generate(regional, cycle, visibility=True, steps=sorted(steps))
+                        (regional / "manifest.json").write_text(json.dumps(index))
+                        files = load_bundle(cycle, reader, lambda name: (regional / name).read_bytes())
+                else:
+                    files = load_bundle(cycle, reader, lambda name: (visibility_path / name).read_bytes())
+            except expected_errors as error:
+                print(f"Ciclo de Produtos ainda incompleto: {error}")
             else:
-                files = load_bundle(candidate, lambda name: (root / name).read_bytes(),
-                                    lambda name: read_json(public / name),
-                                    lambda name: (visibility_path / name).read_bytes())
-        except expected_errors as error:
-            print(f"Ciclo de Produtos ainda incompleto: {error}")
-        else:
-            install(dict(candidate, complete_products=True), files)
-            return
+                install(cycle, files)
+                return
 
-    if previous:
-        directory = dt(previous["cycle_utc"]).strftime("%Y%m%d%H")
-        if previous.get("complete_products") is True:
-            files = load_bundle(previous, download,
-                                lambda name: json.loads(download(f"{directory}/{name}")),
-                                lambda name: download(f"{directory}/visibility/{name}"))
-        else:
-            # Bootstrap from a deployment predating the shared four-chart cycle.
-            files = load_bundle(previous, download, None, None)
-        install(previous, files)
-    else:
-        manifest_path.unlink(missing_ok=True)
+    if previous_cycle is not None:
+        directory = previous_cycle.strftime("%Y%m%d%H")
+
+        def published_grid(name):
+            grid = remote(f"produtos_area_b/{directory}/{name}")
+            return grid if grid is not None else remote(name)
+
+        install(previous_cycle, load_bundle(previous_cycle, published_grid,
+                                            lambda name: download(f"{directory}/visibility/{name}")))
 
 
 def main():

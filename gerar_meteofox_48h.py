@@ -1,24 +1,8 @@
 #!/usr/bin/env python3
-"""MeteoFox | 48h de chuva (3h) e rajadas | preserva as cartas aprovadas.
-
-Ubuntu/WSL, pasta METEO FOX:
-  python3 gerar_meteofox_48h.py
-
-Requer, na mesma pasta:
-  mapa_chuva_meteofox_v15_16W_6W_run.py
-  mapa_rajadas_meteofox_v4.py
-  dados_meteofox_48h/ultimo_run.json e GRIB2 descarregados
-
-Produz grelhas ECMWF e, quando a Área B está completa, 32 cartas PNG a 0,1°.
-
-"""
-import hashlib
-import shutil
-import tempfile
+"""Gera as grelhas ECMWF a partir do manifesto e dos GRIB em dados_meteofox_48h."""
 from pathlib import Path
 from meteofox_domains import AREA_A, AREA_B, restored
 from datetime import datetime, timedelta, timezone
-import importlib.util
 import json
 import numpy as np
 from eccodes import codes_grib_new_from_file, codes_get, codes_get_array, codes_release
@@ -26,21 +10,8 @@ from eccodes import codes_grib_new_from_file, codes_get, codes_get_array, codes_
 BASE = Path(__file__).resolve().parent
 DATOS = BASE / "dados_meteofox_48h"
 MANIFESTO = DATOS / "ultimo_run.json"
-FONTE_CHUVA = BASE / "mapa_chuva_meteofox_v15_16W_6W_run.py"
-FONTE_RAJADAS = BASE / "mapa_rajadas_meteofox_v4.py"
 CAMPOS = {"tp", "10fg", "10u", "10v"}
 CONV_KT = 1.9438444924406
-
-
-def carregar_modulo(path, name):
-    if not path.exists():
-        raise FileNotFoundError(f"Falta o script aprovado: {path.name}")
-    spec = importlib.util.spec_from_file_location(name, path)
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
-
-
 GRIB_QUALITY = []
 
 
@@ -153,44 +124,6 @@ def quality_report(run, regional, local, inventory):
     return result
 
 
-def render_area_b_cards(out, run, frames, run_folder, rain_module, wind_module):
-    if [frame["step"] for frame in frames] != list(range(9, 55, 3)):
-        print("Cartas da Área B: aguardar os 16 prazos a 0,1°", flush=True)
-        return
-    root = out / "produtos_area_b"
-    directory = run.strftime("%Y%m%d%H")
-    with tempfile.TemporaryDirectory(dir=out) as scratch:
-        cards = Path(scratch) / directory
-        cards.mkdir()
-        rain_module.OESTE, rain_module.ESTE, rain_module.SUL, rain_module.NORTE = AREA_B
-        wind_module.WEST, wind_module.EAST, wind_module.SOUTH, wind_module.NORTH = AREA_B
-        images = {}
-        for frame in frames:
-            step = frame["step"]
-            x, y = np.asarray(frame["x"]), np.asarray(frame["y"])
-            valid = run + timedelta(hours=step)
-            rain = np.asarray(frame["rain"])
-            grib_file = run_folder / f"step_{step:03d}_01.grib2"
-            rain_module.FICHEIRO_GRIB = grib_file
-            wind_module.GRIB = grib_file
-            rain_module.SAIDA = cards / f"chuva_{step:03d}.png"
-            rain_module.ler_grib = lambda _, x=x, y=y, rain=rain, valid=valid, step=step: (x, y, rain, run, valid, step)
-            rain_module.criar_mapa()
-            wind = {key: dict(x=x, y=y, step=step, cycle=run, value=np.asarray(frame[field]) / factor)
-                    for key, field, factor in (("10fg", "gust", CONV_KT), ("10u", "u", 1), ("10v", "v", 1))}
-            wind_module.OUTPUT = cards / f"rajadas_{step:03d}.png"
-            wind_module.read_fields = lambda _, wind=wind: wind
-            wind_module.make_map()
-        for image in cards.glob("*.png"):
-            images[image.name] = hashlib.sha256(image.read_bytes()).hexdigest()
-        if len(images) != 32:
-            raise RuntimeError("Pacote de cartas Área B incompleto")
-        root.mkdir(exist_ok=True)
-        shutil.copytree(cards, root / directory, dirs_exist_ok=True)
-        manifest = dict(cycle_utc=run.isoformat(), resolution=.1, area="B", bounds=list(AREA_B), directory=directory, images=images)
-        (root / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
-
-
 def restored_wind_rain(out, region, steps):
     frames = []
     for step in steps:
@@ -208,8 +141,6 @@ def main():
     run = datetime.strptime(manifest["run"], "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
     run_folder = DATOS / manifest["pasta"]
     steps = [int(v) for v in manifest["passos"]]
-    rain_module = carregar_modulo(FONTE_CHUVA, "meteofx_chuva_aprovada")
-    wind_module = carregar_modulo(FONTE_RAJADAS, "meteofx_rajadas_aprovadas")
     out = BASE / f"MeteoFox_48h_{run:%Y%m%d_%H}UTC"
     out.mkdir(exist_ok=True)
     if restored("A_rain", "A_gust"):
@@ -298,11 +229,6 @@ def main():
             (out / name).write_text(json.dumps(dict(run_utc=run.isoformat(),frame={k:frame[k] for k in keys}),allow_nan=False,separators=(",",":")),encoding="utf-8")
             index["frames"].append(dict(step=frame["step"],valid_utc=frame["valid_utc"],file=name))
         (out / f"forecast_B_{product}_index.json").write_text(json.dumps(index,separators=(",",":")),encoding="utf-8")
-    try:
-        if not restored("cards"):
-            render_area_b_cards(out, run, local, run_folder, rain_module, wind_module)
-    except Exception as exc:
-        print(f"Cartas Área B indisponíveis: {exc}", flush=True)
     quality = quality_report(run, interactive, local, GRIB_QUALITY)
     (out / "ecmwf_quality.json").write_text(json.dumps(quality,allow_nan=False,indent=2),encoding="utf-8")
     print("ECMWF QUALITY:", json.dumps({"run":quality["run_utc"],"warnings":quality["warnings"]}),flush=True)

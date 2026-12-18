@@ -1,100 +1,70 @@
-"""Tests ECMWF workflow's separated map and site packaging without network/deployment."""
+"""Tests the separation of generation and Pages and the grid-only IFS bundle."""
+
 import json
-import os
-import re
-import shutil
-import subprocess
-import tempfile
-import textwrap
-import unittest
+from datetime import datetime, timedelta, timezone
+from hashlib import sha256
 from pathlib import Path
+import tempfile
+import unittest
+from unittest.mock import patch
 
 import yaml
 
+from scripts import validate_pages_assets as assets
+
 ROOT = Path(__file__).resolve().parents[1]
 WORKFLOW = yaml.safe_load((ROOT / ".github/workflows/meteofox_ecmwf.yml").read_text())
-RUN = "2026-11-19T06:00:00Z"
-FOLDER = "MeteoFox_48h_20261119_06UTC"
-
-
-def python_in(name):
-    steps = [s for job in WORKFLOW["jobs"].values() for s in job["steps"]]
-    step = next(s for s in steps if s.get("name") == name)
-    match = re.search(r"(?:python3|\.venv/bin/python) - <<'PY'\n(.*?)\n\s*PY(?:\n|$)", step["run"], re.S)
-    if not match:
-        raise AssertionError(f"Inline Python is missing from {name}")
-    return textwrap.dedent(match.group(1))
+CYCLE = datetime(2026, 11, 19, 6, tzinfo=timezone.utc)
+STEPS = list(range(9, 55, 3))
+VIS_DIRECTORY = "202611190600-v7"
+PNG = b"\x89PNG\r\n\x1a\nvisibility fixture"
 
 
 class PackagingTests(unittest.TestCase):
     def test_stage_structure(self):
         jobs = WORKFLOW["jobs"]
+        self.assertEqual(jobs["gerar"]["needs"], "selecionar")
         self.assertEqual(jobs["preparar"]["needs"], "gerar")
         self.assertEqual(jobs["publicar"]["needs"], "preparar")
-        self.assertNotIn("deploy-pages", " ".join(str(x) for x in jobs["gerar"]["steps"]))
-        self.assertNotIn("deploy-pages", " ".join(str(x) for x in jobs["preparar"]["steps"]))
-        self.assertTrue(any(x.get("uses","").startswith("actions/cache@") for x in jobs["gerar"]["steps"]))
-        self.assertTrue(any(x.get("uses","").startswith("actions/download-artifact@") for x in jobs["preparar"]["steps"]))
+        for job in ("gerar", "preparar"):
+            self.assertFalse(any("deploy-pages" in step.get("uses", "") for step in jobs[job]["steps"]))
 
-    def sandbox(self):
-        tmp = tempfile.TemporaryDirectory()
-        work = Path(tmp.name)
-        source = work / FOLDER
-        source.mkdir()
-        data = work / "dados_meteofox_48h"
-        data.mkdir()
-        (data / "ultimo_run.json").write_text(json.dumps({"run": RUN}), encoding="utf-8")
-        for step in range(9, 55, 3):
-            for kind in ("chuva", "rajadas"):
-                (source / f"{kind}_{step:03d}.png").write_bytes(b"PNG" * 5000)
-        (source / "MeteoFox_animacao_48h.html").write_bytes(b"<html>" + b"."*2000)
-        for name in ("index.html", "mapa.html", "meteofox_satelite.js",
-                     "meteofox_meteograma.js", "meteofox_meteograma.css",
-                     "meteofox_keyboard.js", "fox_verified.js", "fox_verified.css", "laboratorio.html"):
-            shutil.copy2(ROOT / name, work / name)
-        obs = work / "data"
-        obs.mkdir()
-        for name in ("aviation.json", "synop.json"):
-            shutil.copy2(ROOT / "data" / name, obs / name)
-        lab = work / "produtos_experimentais"
-        lab.mkdir()
-        shutil.copy2(ROOT / "produtos_experimentais/previsao_ecmwf.json",
-                     lab / "previsao_ecmwf.json")
-        return tmp, work
+    def setUp(self):
+        workspace = tempfile.TemporaryDirectory()
+        self.addCleanup(workspace.cleanup)
+        self.public = Path(workspace.name)
+        visibility = self.public / "data/visibility_ecmwf_europe"
+        images = visibility / VIS_DIRECTORY
+        images.mkdir(parents=True)
+        manifest = dict(run_utc=CYCLE.isoformat(), product="medium-visibility", projection="EPSG:3857",
+                        bounds=[[22.5, -49], [50.5, 19]], directory=VIS_DIRECTORY, frames=[])
+        for step in STEPS:
+            filename = f"VIS_{step:03d}.png"
+            (images / filename).write_bytes(PNG)
+            manifest["frames"].append(dict(step=step, file=filename, sha256=sha256(PNG).hexdigest(),
+                                            valid_utc=(CYCLE + timedelta(hours=step)).isoformat()))
+        (visibility / "manifest.json").write_text(json.dumps(manifest))
+        (self.public / "forecast_B_rain_index.json").write_text(json.dumps({"run_utc": CYCLE.isoformat()}))
+        self.bundle = self.public / "produtos_area_b"
 
-    def invoke(self, script, work, should_pass):
-        result = subprocess.run(["python3", "-c", script], cwd=work,
-                                capture_output=True, text=True)
-        if should_pass:
-            self.assertEqual(result.returncode,0,result.stderr)
-        else:
-            self.assertNotEqual(result.returncode,0,result.stdout)
+    def test_bundle_uses_grids_and_keeps_independent_visibility(self):
+        def collect(region, product, reader, *, expected_cycle):
+            self.assertEqual(expected_cycle, CYCLE)
+            return CYCLE, {f"forecast_{region}_{product}_index.json": {"run_utc": CYCLE.isoformat()}}, 0, True
 
-    def test_separation_and_validation(self):
-        tmp, work = self.sandbox()
-        with tmp:
-            package = python_in("Guardar 32 cartas e animação como artefacto independente")
-            prepare = python_in("Montar o site com cartas validadas e interface atual")
-            self.invoke(package,work,True)
-            self.assertEqual(len(list((work/"mapas_ecmwf").glob("*.png"))),32)
-            self.invoke(prepare,work,True)
-            output=work/"public"
-            self.assertEqual(len(list(output.glob("*.png"))),32)
-            self.assertTrue((output/"laboratorio.html").is_file())
-            self.assertTrue((output/"mapa.html").is_file())
-            self.assertTrue((output/"MeteoFox_animacao_48h.html").is_file())
-            self.assertEqual((work/"mapas_ecmwf/cycle.txt").read_text().strip(),RUN)
+        with patch.object(assets, "remote", return_value=None), patch.object(assets, "collect", side_effect=collect):
+            assets.preserve_area_b_cards(self.public)
+        manifest = json.loads((self.bundle / "manifest.json").read_text())
+        self.assertEqual(manifest["schema"], 2)
+        self.assertEqual(manifest["steps"], STEPS)
+        self.assertTrue(manifest["complete_products"])
+        run = self.bundle / manifest["directory"]
+        self.assertEqual({p.name for p in run.glob("*.json")},
+                         {f"forecast_B_{product}_index.json" for product in ("rain", "gust", "ceiling")})
+        self.assertFalse(list(run.glob("*.png")))
+        self.assertEqual(len(list((run / "visibility").rglob("*.png"))), len(STEPS))
 
-    def test_incomplete_package_never_passes(self):
-        tmp, work = self.sandbox()
-        with tmp:
-            package = python_in("Guardar 32 cartas e animação como artefacto independente")
-            prepare = python_in("Montar o site com cartas validadas e interface atual")
-            (work/FOLDER/"chuva_009.png").unlink()
-            self.invoke(package,work,False)
-            (work/"mapas_ecmwf").mkdir(exist_ok=True)
-            (work/"mapas_ecmwf/cycle.txt").write_text(RUN)
-            self.invoke(prepare,work,False)
-
-if __name__=="__main__":
-    unittest.main()
+    def test_incomplete_grids_do_not_become_a_products_cycle(self):
+        with patch.object(assets, "remote", return_value=None), patch.object(assets, "collect", return_value=None):
+            assets.preserve_area_b_cards(self.public)
+        self.assertFalse((self.bundle / "manifest.json").exists())
