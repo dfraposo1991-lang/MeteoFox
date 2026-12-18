@@ -1,0 +1,31 @@
+name: MeteoFox | Monitor de disponibilidade dos modelos (teste)
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '*/10 * * * *'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: meteofox-model-run-monitor-test
+  cancel-in-progress: false
+
+jobs:
+  probe:
+    name: Consultar fornecedores sem gerar produtos
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - name: Obter código
+        uses: actions/checkout@v4
+      - name: Executar sondagens independentes
+        run: python3 scripts/probe_model_runs.py
+      - name: Guardar relatório da consulta
+        uses: actions/upload-artifact@v4
+        with:
+          name: meteofox-model-run-watch
+          path: model_run_watch.json
+          if-no-files-found: error
+          retention-days: 14
