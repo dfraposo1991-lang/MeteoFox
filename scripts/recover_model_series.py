@@ -51,6 +51,19 @@ def missing_fields(model, cycle, entry):
                 yield f"{key}/{field}"
 
 
+def pending_models(models, cycle):
+    stamp = cycle.strftime(CYCLE_FORMAT)
+    for model in models:
+        directory = STATE / model
+        current = read_json(directory / "current" / "entry.json", {})
+        status = read_json(directory / "status.json", {})
+        valid = current.get("cycle", "")
+        if stamp < valid or stamp < status.get("candidate_cycle", ""):
+            continue
+        if stamp != valid or any(missing_fields(model, cycle, current)):
+            yield model
+
+
 def promote(directory, pending, entry):
     """Update references only after the entire model cycle has been validated."""
     current = directory / "current"
@@ -195,12 +208,16 @@ def bundle():
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("model", choices=(*series.DEFS, "bundle"))
+    parser.add_argument("model", choices=(*series.DEFS, "bundle", "pending"))
+    parser.add_argument("--cycle", type=lambda stamp: dt.datetime.strptime(stamp, CYCLE_FORMAT).replace(tzinfo=dt.timezone.utc))
+    parser.add_argument("--models", type=json.loads, default=list(series.DEFS))
     args = parser.parse_args()
     if args.model == "bundle":
         bundle()
+    elif args.model == "pending":
+        print(json.dumps(list(pending_models(args.models, args.cycle or access.latest_cycle()))))
     else:
-        recover(args.model, access.latest_cycle())
+        recover(args.model, args.cycle or access.latest_cycle())
 
 
 if __name__ == "__main__":

@@ -103,6 +103,37 @@ class ModelRecoveryTests(unittest.TestCase):
         recovery.recover("gfs", self.cycle - dt.timedelta(hours=6), collect=collect)
         collect.assert_not_called()
 
+    def test_follow_up_only_includes_models_missing_products(self):
+        recovery.recover("gfs", self.cycle, collect=self.complete)
+        recovery.recover("icon_global", self.cycle, collect=self.complete)
+        models = list(recovery.series.DEFS)
+        self.assertEqual(list(recovery.pending_models(models, self.cycle)), ["aifs_single"])
+        recovery.recover("aifs_single", self.cycle, collect=self.complete)
+        self.assertEqual(list(recovery.pending_models(models, self.cycle)), [])
+        self.assertEqual(list(recovery.pending_models(["gfs"], self.next_cycle)), ["gfs"])
+        recovery.recover("aifs_single", self.next_cycle, collect=self.complete)
+        self.assertEqual(list(recovery.pending_models(models, self.cycle)), [])
+
+    def test_three_hour_precipitation_reuses_downloaded_source(self):
+        series = recovery.series
+        lead = 12
+        metadata = {
+            "stepType": "accum", "dataDate": 20261216,
+            "dataTime": 1200, "startStep": 9, "endStep": lead, "units": "mm",
+        }
+        source = self.root / "gfs_2026121612_f012_precipitation_total.grib2"
+        with patch.object(series, "OUT", self.root), patch.object(
+                series, "download", side_effect=lambda *args: source.touch()) as download, \
+                patch.object(series, "grib_messages", return_value=[metadata]), \
+                patch.object(series, "export_message", side_effect=lambda *args: series.write_value_map(
+                    args[2], {(39.0, -8.0): 2.0}
+                )):
+            first = series.collect_precipitation_3h("gfs", self.cycle, lead, None, attempts=1)
+            source.unlink()
+            second = series.collect_precipitation_3h("gfs", self.cycle, lead, None, attempts=1)
+        self.assertEqual(first, second)
+        download.assert_called_once()
+
 
 if __name__ == "__main__":
     unittest.main()
