@@ -81,7 +81,6 @@ function setTime(index,dragging=false){
  clearTimeout(timeRenderTimer);
  if(dragging){
   renderVersion++;
-  showChartStatus(`A carregar ${formatTime(time)}…`,true);
   timeRenderTimer=setTimeout(render,100);
  }else render();
 }
@@ -434,9 +433,7 @@ async function render(){
   return;
  }
  const previous=cards.dataset.validTime;
- showChartStatus(previous&&previous!==validTime
-  ?`A carregar ${formatTime(validTime)} · em exibição ${formatTime(previous)}.`
-  :`A carregar ${formatTime(validTime)}…`,true);
+ showChartStatus("",true);
  await Promise.all(items.map(async item=>{
   const {model,product,source}=item;
   if(source.status!=="success")return;
