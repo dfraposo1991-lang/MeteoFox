@@ -50,15 +50,14 @@ if(labQuery.get('vista')==='mapa')document.documentElement.classList.add('produc
         <div class="control-footer"><button class="primary" id="apply" type="button">Atualizar visualização</button></div>
       </section>
     </div>
-    <div class="time-control">
-      <label for="timeSlider">Hora válida</label>
-      <output id="timeLabel" for="timeSlider" aria-live="off">A carregar…</output>
-      <div class="time-navigation">
+    <div class="time-control" role="group" aria-label="Cursor temporal">
+      <div class="time-navigation products-time-controls">
         <button class="map-only" id="timePlay" type="button" aria-label="Reproduzir animação" disabled>▶</button>
-        <button id="timeBack" type="button" aria-label="Prazo anterior" disabled>‹</button>
-        <input id="timeSlider" type="range" min="0" max="0" value="0" step="1" disabled>
-        <button id="timeForward" type="button" aria-label="Prazo seguinte" disabled>›</button>
+        <button class="products-time-step" id="timeBack" type="button" aria-label="Prazo anterior" disabled>‹</button>
+        <button class="products-time-step" id="timeForward" type="button" aria-label="Prazo seguinte" disabled>›</button>
       </div>
+      <input id="timeSlider" type="range" min="0" max="0" value="0" step="1" aria-label="Hora válida" disabled>
+      <output id="timeLabel" for="timeSlider" aria-live="off">A carregar…</output>
     </div>
   </section>
   <section id="chartBoard">
@@ -68,30 +67,14 @@ if(labQuery.get('vista')==='mapa')document.documentElement.classList.add('produc
   <button type="button" class="map-only grid-resize" data-edge="bottom" aria-label="Redimensionar pela base" title="Redimensionar pela base"></button>
   <div class="map-only chart-board-tools">
     <button type="button" class="grid-drag-handle" id="gridDragHandle" aria-label="Mover grelha de cartas" title="Mover grelha">⠿</button>
-    <div class="map-zoom-controls" role="group" aria-label="Zoom das cartas">
-      <button id="chartZoomOut" type="button" aria-label="Reduzir zoom das cartas">−</button>
-      <output id="chartZoomLevel">100%</output>
-      <button id="chartZoomIn" type="button" aria-label="Aumentar zoom das cartas">+</button>
-    </div>
   </div>
   <section class="results-head">
     <h2>Cartas meteorológicas</h2>
-    <div class="grid-settings">
-      <label for="gridColumns">Colunas</label>
-      <select id="gridColumns"><option value="0">Auto</option></select>
-      <label for="gridRows">Linhas por página</label>
-      <select id="gridRows"><option value="0">Todas</option></select>
-    </div>
     <p id="chartStatus" role="status" hidden></p>
   </section>
   <div class="cards-scroll" role="region" aria-label="Grelha de cartas" tabindex="0">
     <section class="cards" id="cards"><div class="empty">A carregar o relatório dos modelos…</div></section>
   </div>
-  <nav class="grid-pagination" id="gridPagination" aria-label="Páginas das cartas" hidden>
-    <button class="link" id="gridPrevious" type="button">Página anterior</button>
-    <output id="gridPageLabel" aria-live="polite"></output>
-    <button class="link" id="gridNext" type="button">Página seguinte</button>
-  </nav>
   </section>
   <p class="footnote">Fontes: ECMWF (IFS, AIFS Single, CC BY 4.0), NOAA (GFS) e DWD (ICON Global). O ICON conserva a grelha nativa.</p>
 </main>
