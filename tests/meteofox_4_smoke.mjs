@@ -120,8 +120,16 @@ try{
  assert.equal(await page.locator('#gridRows').count(),0,'O seletor manual de linhas foi eliminado');
  assert.equal(await page.locator('#gridPagination').count(),0,'A paginação manual foi eliminada');
  assert.equal(await page.locator('.grid-resize').count(),4,'A grelha tem quatro pegas de redimensionamento');
+ assert.equal(await page.locator('#imageZoomIn').count(),1,'O zoom independente das imagens está disponível');
  const board=page.locator('#chartBoard');
  const initial=await board.boundingBox();
+ const initialImageWidth=await board.evaluate(el=>getComputedStyle(el).getPropertyValue('--chart-image-width').trim());
+ await page.getByRole('button',{name:'Aumentar zoom das imagens'}).click();
+ const zoomedImageWidth=await board.evaluate(el=>getComputedStyle(el).getPropertyValue('--chart-image-width').trim());
+ assert.notEqual(zoomedImageWidth,initialImageWidth,'O zoom altera a dimensão de apresentação das imagens');
+ assert.deepEqual(await board.boundingBox(),initial,'O zoom das imagens não redimensiona a área da grelha');
+ await page.getByRole('button',{name:'Reduzir zoom das imagens'}).click();
+ assert.equal(await board.evaluate(el=>getComputedStyle(el).getPropertyValue('--chart-image-width').trim()),initialImageWidth,'O zoom pode regressar ao tamanho original');
  const rightGrip=await page.locator('.grid-resize[data-edge="right"]').boundingBox();
  await page.mouse.move(rightGrip.x+rightGrip.width/2,rightGrip.y+rightGrip.height/2);
  await page.mouse.down();await page.mouse.move(rightGrip.x+rightGrip.width/2+100,rightGrip.y+rightGrip.height/2);await page.mouse.up();
