@@ -117,9 +117,9 @@ html:not(.embedded) .wrap{padding-bottom:115px}
 
 .products-map #productsBackdrop{pointer-events:auto}
 .products-map #chartBoard{pointer-events:none}
-.products-map #chartBoard :is(.grid-drag-handle,.map-zoom-controls,.cards-scroll,.grid-pagination){pointer-events:auto}
-.products-map :is(.cards-scroll,#modelSettings,.map-layout){scrollbar-width:none}
-.products-map :is(.cards-scroll,#modelSettings,.map-layout)::-webkit-scrollbar{display:none}
+.products-map #chartBoard :is(.grid-drag-handle,.image-zoom-controls,.cards-scroll,.grid-pagination){pointer-events:auto}
+.products-map :is(.cards-scroll,#modelSettings){scrollbar-width:none}
+.products-map :is(.cards-scroll,#modelSettings)::-webkit-scrollbar{display:none}
 .products-map #modelSettings{
  width:min(315px,calc(100vw - 20px));padding:8px;
  font-size:11px;
@@ -175,3 +175,12 @@ html:not(.embedded) .wrap{padding-bottom:115px}
  .products-map #timeForward{grid-column:4;grid-row:2}
  .products-map #timeLabel{grid-column:1/-1;grid-row:1;display:block;text-align:center;font-size:11px}
 }
+
+/* Topo da visualização: seletor à esquerda e símbolo centrado, ligado ao mapa principal. */
+.products-map .map-brand{position:fixed;z-index:6;top:calc(7px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);display:flex;align-items:center;justify-content:center;width:44px;height:44px;pointer-events:auto}
+.products-map .map-brand img{display:block;width:42px;height:42px;object-fit:contain;filter:drop-shadow(0 1px 3px #001522)}
+.products-map #toggleModels{z-index:7}
+.products-map #modelSettings .summary-link{display:block;margin-top:8px;padding-top:7px;border-top:1px solid #ffffff35;color:#e5f5ff;font-size:11px;text-decoration:none}
+.products-map #modelSettings .summary-link:hover{text-decoration:underline}
+.products-map .image-zoom-controls{pointer-events:auto}
+.products-map .published-chart{touch-action:pan-y}
