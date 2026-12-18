@@ -53,11 +53,12 @@ function toggleAll(kind){
 const supplementaryProducts=new Set(["ceiling","visibility"]);
 
 const formatTime=time=>time.replace("T"," · ").replace("Z"," UTC");
-function showChartStatus(message,busy=false){
+function showChartStatus(_message="",busy=false){
+ // O estado de carregamento é apenas semântico: nunca acrescenta texto nem altura à grelha.
  $("cards").setAttribute("aria-busy",String(busy));
  const status=$("chartStatus");
- status.textContent=message;
- status.hidden=!message;
+ status.textContent="";
+ status.hidden=true;
 }
 function syncTimeControls(){
  const index=validTimes.indexOf(state.validTime);
