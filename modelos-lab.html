@@ -50,7 +50,7 @@ if(labQuery.get('vista')==='mapa')document.documentElement.classList.add('produc
         <button class="products-time-step" id="timeForward" type="button" aria-label="Prazo seguinte" disabled>›</button>
       </div>
       <input id="timeSlider" type="range" min="0" max="0" value="0" step="1" aria-label="Hora válida" disabled>
-      <output id="timeLabel" for="timeSlider" aria-live="off">A carregar…</output>
+      <output id="timeLabel" for="timeSlider" aria-live="off">—</output>
     </div>
   </section>
   <section id="chartBoard">
@@ -71,7 +71,7 @@ if(labQuery.get('vista')==='mapa')document.documentElement.classList.add('produc
     <p id="chartStatus" role="status" hidden></p>
   </section>
   <div class="cards-scroll" role="region" aria-label="Grelha de cartas" tabindex="0">
-    <section class="cards" id="cards"><div class="empty">A carregar o relatório dos modelos…</div></section>
+    <section class="cards" id="cards"><div class="empty" aria-hidden="true"></div></section>
   </div>
   </section>
   <p class="footnote">Fontes: ECMWF (IFS, AIFS Single, CC BY 4.0), NOAA (GFS) e DWD (ICON Global). O ICON conserva a grelha nativa.</p>
