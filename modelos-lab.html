@@ -5,7 +5,7 @@
 <title>MeteoFox | Laboratório de Modelos</title>
 <link rel="icon" href="./meteofox-favicon-32.png" type="image/png">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="./modelos-lab.css?v=grelha-redimensionavel">
+<link rel="stylesheet" href="./modelos-lab.css?v=zoom-imagens">
 <script>const labQuery=new URLSearchParams(location.search);
 if(labQuery.get('embedded')==='1')document.documentElement.classList.add('embedded');
 if(labQuery.get('vista')==='mapa')document.documentElement.classList.add('products-map');</script>
@@ -67,6 +67,11 @@ if(labQuery.get('vista')==='mapa')document.documentElement.classList.add('produc
   <button type="button" class="map-only grid-resize" data-edge="bottom" aria-label="Redimensionar pela base" title="Redimensionar pela base"></button>
   <div class="map-only chart-board-tools">
     <button type="button" class="grid-drag-handle" id="gridDragHandle" aria-label="Mover grelha de cartas" title="Mover grelha">⠿</button>
+    <div class="image-zoom-controls" role="group" aria-label="Zoom das imagens">
+      <button id="imageZoomOut" type="button" aria-label="Reduzir zoom das imagens" title="Reduzir zoom das imagens" disabled>−</button>
+      <output id="imageZoomLevel" aria-live="polite">100%</output>
+      <button id="imageZoomIn" type="button" aria-label="Aumentar zoom das imagens" title="Aumentar zoom das imagens">+</button>
+    </div>
   </div>
   <section class="results-head">
     <h2>Cartas meteorológicas</h2>
@@ -79,5 +84,5 @@ if(labQuery.get('vista')==='mapa')document.documentElement.classList.add('produc
   <p class="footnote">Fontes: ECMWF (IFS, AIFS Single, CC BY 4.0), NOAA (GFS) e DWD (ICON Global). O ICON conserva a grelha nativa.</p>
 </main>
 <script src="./meteofox_product_maps.js?v=mapa-fixo"></script>
-<script type="module" src="./modelos-lab.js?v=grelha-redimensionavel"></script>
+<script type="module" src="./modelos-lab.js?v=zoom-imagens"></script>
 </body></html>
