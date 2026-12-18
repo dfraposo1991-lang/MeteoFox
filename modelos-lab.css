@@ -66,8 +66,9 @@ html:not(.embedded) .wrap{padding-bottom:115px}
 .products-map .grid-drag-handle{align-self:flex-start;border:1px solid #b9d1df99;border-radius:7px;background:#12394dbd;color:#fff;padding:6px 10px;cursor:grab;touch-action:none}
 .products-map .grid-drag-handle:active{cursor:grabbing}
 .products-map .cards-scroll{flex:1 1 auto;overflow:auto;min-height:0;overscroll-behavior:contain}
-.products-map .cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,280px),280px));grid-auto-rows:max-content;align-content:start;gap:14px;width:100%;min-width:0}
-.products-map .wx-card{width:100%;max-width:280px;min-width:0}
+.products-map #chartBoard{--chart-image-width:280px}
+.products-map .cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,var(--chart-image-width)),var(--chart-image-width)));grid-auto-rows:max-content;align-content:start;gap:14px;width:100%;min-width:0}
+.products-map .wx-card{width:100%;max-width:var(--chart-image-width);min-width:0}
 .products-map .wx-body .published-chart{display:block;width:100%;height:auto;max-width:100%}
 .products-map .wx-card,.products-map .mapcanvas,.products-map .empty,.products-map .availability{background:transparent;color:#fff;border:0}
 .products-map .wx-meta,.products-map #chartStatus{color:#e0f2ff}
@@ -144,6 +145,10 @@ html:not(.embedded) .wrap{padding-bottom:115px}
 .products-map #chartBoard.height-resized{max-height:calc(100dvh - 74px)}
 .products-map #chartBoard.height-resized .cards-scroll{flex:1}
 .products-map .grid-drag-handle{min-width:30px;font-size:16px;line-height:1;padding:5px}
+.products-map .image-zoom-controls{display:flex;align-items:center;gap:5px;padding:3px 6px;border:1px solid #b9d1df99;border-radius:8px;background:#12394dbd;color:#fff}
+.products-map .image-zoom-controls button{width:27px;height:27px;min-width:27px;padding:0;border:1px solid #b9d1df99;border-radius:6px;background:#ecf5fbe8;color:#152f43;font-size:17px;line-height:1}
+.products-map .image-zoom-controls button:disabled{opacity:.45}
+.products-map .image-zoom-controls output{min-width:3.5em;text-align:center;font:11px 'DM Mono',monospace}
 .products-map .grid-resize{pointer-events:auto;position:absolute;z-index:3;touch-action:none;border:0;padding:0;background:transparent;color:#d9ecf7}
 .products-map .grid-resize::before{content:"";position:absolute;inset:auto;top:50%;left:50%;transform:translate(-50%,-50%);background:currentColor;border-radius:4px;box-shadow:0 0 2px #082c3e}
 .products-map .grid-resize[data-edge="left"],.products-map .grid-resize[data-edge="right"]{inset-block:16px;width:13px;cursor:ew-resize}
@@ -159,7 +164,8 @@ html:not(.embedded) .wrap{padding-bottom:115px}
 /* A área da grelha aumenta; as cartas mantêm a dimensão e multiplicam-se em linhas e colunas. */
 @media(max-width:800px),(pointer:coarse){
  .products-map #chartBoard{width:calc(100vw - 24px);height:min(62dvh,620px);max-height:calc(100dvh - 118px)}
- .products-map .cards{grid-template-columns:repeat(auto-fill,minmax(min(100%,260px),260px))}
+ .products-map #chartBoard{--chart-image-width:260px}
+ .products-map .cards{grid-template-columns:repeat(auto-fill,minmax(min(100%,var(--chart-image-width)),var(--chart-image-width)))}
  .products-map .time-control{display:grid;grid-template-columns:40px 40px minmax(0,1fr) 40px;grid-template-rows:auto 40px;gap:4px 5px;align-items:center;justify-content:stretch;width:100%;padding:6px max(8px,env(safe-area-inset-right)) calc(6px + env(safe-area-inset-bottom)) max(8px,env(safe-area-inset-left))}
  .products-map .time-navigation{display:contents}
  .products-map .time-navigation button{width:40px;height:40px;min-width:40px;min-height:40px}
