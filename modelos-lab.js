@@ -417,17 +417,23 @@ function renderedChartKey(item, validTime){
  const meta=item.source.meta||{};
  return [item.model,item.product,meta.cycle||"",meta.lead_hours??"",meta.interval_label||"",validTime,mapView?"map":"page"].join("|");
 }
-function copyCachedChart(source){
+async function copyCachedChart(blobPromise){
+ const blob=await blobPromise;
+ if(!blob)return null;
+ const bitmap=await createImageBitmap(blob);
  const copy=document.createElement("canvas");
- copy.width=source.width;
- copy.height=source.height;
- copy.getContext("2d").drawImage(source,0,0);
+ copy.width=bitmap.width;
+ copy.height=bitmap.height;
+ copy.getContext("2d").drawImage(bitmap,0,0);
+ bitmap.close();
  return copy;
 }
 function rememberRenderedChart(key,chart){
  if(!(chart instanceof HTMLCanvasElement))return;
+ const blobPromise=new Promise(resolve=>chart.toBlob(resolve,"image/webp",0.88));
  renderedChartCache.delete(key);
- renderedChartCache.set(key,chart);
+ renderedChartCache.set(key,blobPromise);
+ blobPromise.then(blob=>{if(!blob&&renderedChartCache.get(key)===blobPromise)renderedChartCache.delete(key);});
  while(renderedChartCache.size>RENDERED_CHART_CACHE_LIMIT)
   renderedChartCache.delete(renderedChartCache.keys().next().value);
 }
@@ -462,8 +468,9 @@ async function render(){
   if(cachedChart){
    renderedChartCache.delete(cacheKey);
    renderedChartCache.set(cacheKey,cachedChart);
-   item.chart=copyCachedChart(cachedChart);
-   return;
+   item.chart=await copyCachedChart(cachedChart);
+   if(item.chart)return;
+   renderedChartCache.delete(cacheKey);
   }
   try{
    if(source.chart){
