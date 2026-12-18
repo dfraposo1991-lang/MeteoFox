@@ -171,7 +171,7 @@ const productMaps = (() => {
   ctx.drawImage(image,x(west),y(north),x(east)-x(west),y(south)-y(north),0,0,width,height);
  }
  // Match the projected plot and colour-bar rectangles used by both PNG renderers.
- function frameChart(canvas,map,{title,units,colors,labels}){
+ function frameChart(canvas,map,{title,units,colors=[],labels=[]}){
   canvas.width=1037;canvas.height=1650;
   const ctx=canvas.getContext('2d'), w=canvas.width, h=canvas.height;
   const left=.08*w, top=.095*h, plotW=.8*w, plotH=.865*h;
@@ -197,6 +197,7 @@ const productMaps = (() => {
    ctx.fillText(lat.toFixed(1)+'°N',left-8,y+7);
   }
   ctx.strokeStyle='#222';ctx.lineWidth=2;ctx.strokeRect(left,top,plotW,plotH);
+  if(!colors.length)return;
   const x=.912*w,y=.17*h,barW=.026*w,barH=.70*h,band=barH/colors.length;
   ctx.textAlign='center';ctx.font='22px sans-serif';
   ctx.fillText(units,x+barW/2,y-14);
@@ -210,17 +211,29 @@ const productMaps = (() => {
   });
   ctx.strokeRect(x,y,barW,barH);
  }
+ function mapBuffer(pixelRatio=1){
+  const map=document.createElement('canvas');
+  map.width=width*pixelRatio;
+  map.height=height*pixelRatio;
+  const ctx=map.getContext('2d');
+  ctx.fillStyle='#fafafa';
+  ctx.fillRect(0,0,map.width,map.height);
+  return map;
+ }
+ function drawOutlines(ctx){
+  ctx.strokeStyle='#384655';ctx.lineWidth=1.2;ctx.beginPath();
+  for(const line of outlines)line.forEach(([lon,lat],i)=>{if(i)ctx.lineTo(px(lon),py(lat));else ctx.moveTo(px(lon),py(lat))});
+  ctx.stroke();
+ }
  async function prepareOne(id,draw,run,step){
   try{
-   const chart=await cached(id+'/'+run+'/'+step,async()=>{
-    const buffer=document.createElement('canvas');buffer.width=width;buffer.height=height;
-    const ctx=buffer.getContext('2d');ctx.fillStyle='#fafafa';ctx.fillRect(0,0,width,height);
+   return await cached(id+'/'+run+'/'+step,async()=>{
+    const buffer=mapBuffer();
+    const ctx=buffer.getContext('2d');
     await draw(ctx,run,step);
-    ctx.strokeStyle='#384655';ctx.lineWidth=1.2;ctx.beginPath();
-    for(const line of outlines)line.forEach(([lon,lat],i)=>{if(i)ctx.lineTo(px(lon),py(lat));else ctx.moveTo(px(lon),py(lat))});
-    ctx.stroke();return buffer;
+    drawOutlines(ctx);
+    return buffer;
    });
-   return chart;
   }catch{return null}
  }
  const gustLabels=new Set([0,5,10,15,20,25,30,40,50,60,80,100]);
@@ -231,6 +244,29 @@ const productMaps = (() => {
   ['ecmwfVisibility',drawVisibility,{title:'Visibilidade [m] | ECMWF',units:'m',colors:['#FF0000','#FF8000','#FFFF00','#00FF00','#6666F3','#999999'],labels:[0,100,500,1000,5000,10000,20000]}]
  ];
  return {
+  async chart(product,run,step){
+   const idForProduct={ceiling:'ecmwfCeiling',visibility:'ecmwfVisibility'}[product];
+   const entry=products.find(([id])=>id===idForProduct);
+   if(!entry)return null;
+   const [id,draw,style]=entry;
+   const map=await prepareOne(id,draw,run,step);
+   if(!map)return null;
+   const canvas=document.createElement('canvas');
+   frameChart(canvas,map,style);
+   return canvas;
+  },
+  renderGrid(canvas,draw,style){
+   const pixelRatio=2;
+   const buffer=mapBuffer(pixelRatio);
+   const ctx=buffer.getContext('2d');
+   draw(ctx,{x:lon=>px(lon)*pixelRatio,y:lat=>py(lat)*pixelRatio,
+    width:buffer.width,height:buffer.height,pixelRatio});
+   ctx.save();
+   ctx.scale(pixelRatio,pixelRatio);
+   drawOutlines(ctx);
+   ctx.restore();
+   frameChart(canvas,buffer,style);
+  },
   prepare(run,step){
    return Promise.all(products.map(([id,draw])=>prepareOne(id,draw,run,step)));
   },

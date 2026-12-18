@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="pt-PT">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>MeteoFox | Laboratório de Modelos</title>
+<link rel="icon" href="./meteofox-favicon-32.png" type="image/png">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="./modelos-lab.css?v=produtos">
+<script>if(new URLSearchParams(location.search).get('embedded')==='1')document.documentElement.classList.add('embedded');</script>
+</head>
+<body>
+<header class="header">
+  <a class="brand" href="./index.html"><img src="./MeteoFox_icon_v1_solid.svg" width="38" height="38" alt=""><b>MeteoFox</b></a>
+  <nav aria-label="Navegação"><a href="./mapa.html">Mapa meteorológico</a></nav>
+</header>
+<main class="wrap">
+  <section class="controls">
+    <div class="toolbar">
+      <button class="primary" id="toggleModels" type="button" aria-controls="modelSettings" aria-expanded="false">Modelos</button>
+      <button class="link" id="refresh" type="button">Atualizar dados</button>
+    </div>
+    <div id="modelSettings" hidden>
+      <section class="control-group">
+        <div class="group-head"><h2>Modelos</h2><button class="link" id="modelsAll" type="button">Selecionar todos</button></div>
+        <div class="checks" id="modelChoices"></div>
+      </section>
+      <section class="control-group">
+        <div class="group-head"><h2>Produtos</h2><button class="link" id="productsAll" type="button">Selecionar todos</button></div>
+        <div class="checks products" id="productChoices"></div>
+        <div class="product-options">
+          <label for="rainHours">Acumulado de precipitação</label>
+          <select id="rainHours" aria-describedby="rainInfo">
+            <option value="3">3 h</option>
+            <option value="6">6 h</option>
+          </select>
+        </div>
+        <p class="product-info" id="rainInfo">AIFS: precipitação sempre em 6 h.</p>
+        <p class="product-info">As cores mostram as rajadas e as barbelas mostram o vento médio a 10 m. O AIFS tem apenas vento médio. Escala comum por produto. A interpolação suaviza as cartas na grelha de 0,25° do AIFS e do GFS e na grelha irregular do ICON, preservando a resolução dos dados.</p>
+        <div class="control-footer"><button class="primary" id="apply" type="button">Atualizar visualização</button></div>
+      </section>
+    </div>
+    <div class="time-control">
+      <label for="timeSlider">Hora válida</label>
+      <output id="timeLabel" for="timeSlider" aria-live="off">A carregar…</output>
+      <div class="time-navigation">
+        <button id="timeBack" type="button" aria-label="Prazo anterior" disabled>‹</button>
+        <input id="timeSlider" type="range" min="0" max="0" value="0" step="1" disabled>
+        <button id="timeForward" type="button" aria-label="Prazo seguinte" disabled>›</button>
+      </div>
+    </div>
+  </section>
+  <section class="results-head"><h2>Cartas meteorológicas</h2><p id="chartStatus" role="status" hidden></p></section>
+  <section class="cards" id="cards"><div class="empty">A carregar o relatório dos modelos…</div></section>
+  <p class="footnote">Fontes: ECMWF (IFS, AIFS Single, CC BY 4.0), NOAA (GFS) e DWD (ICON Global). O ICON conserva a grelha nativa.</p>
+</main>
+<script src="./meteofox_product_maps.js?v=produtos"></script>
+<script type="module" src="./modelos-lab.js?v=produtos"></script>
+</body></html>
