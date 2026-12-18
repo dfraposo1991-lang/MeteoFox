@@ -411,6 +411,26 @@ function card(item,validTime){
  article.append(head,body);
  return article;
 }
+const renderedChartCache = new Map();
+const RENDERED_CHART_CACHE_LIMIT = 96;
+function renderedChartKey(item, validTime){
+ const meta=item.source.meta||{};
+ return [item.model,item.product,meta.cycle||"",meta.lead_hours??"",meta.interval_label||"",validTime,mapView?"map":"page"].join("|");
+}
+function copyCachedChart(source){
+ const copy=document.createElement("canvas");
+ copy.width=source.width;
+ copy.height=source.height;
+ copy.getContext("2d").drawImage(source,0,0);
+ return copy;
+}
+function rememberRenderedChart(key,chart){
+ if(!(chart instanceof HTMLCanvasElement))return;
+ renderedChartCache.delete(key);
+ renderedChartCache.set(key,chart);
+ while(renderedChartCache.size>RENDERED_CHART_CACHE_LIMIT)
+  renderedChartCache.delete(renderedChartCache.keys().next().value);
+}
 async function render(){
  clearTimeout(timeRenderTimer);
  const version=++renderVersion;
@@ -437,6 +457,14 @@ async function render(){
  await Promise.all(items.map(async item=>{
   const {model,product,source}=item;
   if(source.status!=="success")return;
+  const cacheKey=renderedChartKey(item,validTime);
+  const cachedChart=renderedChartCache.get(cacheKey);
+  if(cachedChart){
+   renderedChartCache.delete(cacheKey);
+   renderedChartCache.set(cacheKey,cachedChart);
+   item.chart=copyCachedChart(cachedChart);
+   return;
+  }
   try{
    if(source.chart){
     item.chart=await source.chart();
@@ -449,6 +477,7 @@ async function render(){
     drawChart(chart,rows,windRows,product,model);
     item.chart=chart;
    }
+   if(version===renderVersion&&item.chart)rememberRenderedChart(cacheKey,item.chart);
   }catch{
    // Keep the displayed batch if any requested chart failed to load.
   }
