@@ -21,7 +21,8 @@ function toggleAll(kind){const isModel=kind==="model",set=isModel?state.models:s
 const supplementaryProducts=new Set(["ceiling","visibility"]);
 
 const formatTime=time=>time.replace("T"," · ").replace("Z"," UTC");
-function showChartStatus(message){
+function showChartStatus(message,busy=false){
+ $("cards").setAttribute("aria-busy",String(busy));
  const status=$("chartStatus");
  status.textContent=message;
  status.hidden=!message;
@@ -46,7 +47,7 @@ function setTime(index,dragging=false){
  clearTimeout(timeRenderTimer);
  if(dragging){
   renderVersion++;
-  showChartStatus(`A carregar ${formatTime(time)}…`);
+  showChartStatus(`A carregar ${formatTime(time)}…`,true);
   timeRenderTimer=setTimeout(render,100);
  }else render();
 }
@@ -385,7 +386,7 @@ async function render(){
  const previous=cards.dataset.validTime;
  showChartStatus(previous&&previous!==validTime
   ?`A carregar ${formatTime(validTime)} · em exibição ${formatTime(previous)}.`
-  :`A carregar ${formatTime(validTime)}…`);
+  :`A carregar ${formatTime(validTime)}…`,true);
  await Promise.all(items.map(async item=>{
   const {model,product,source}=item;
   if(source.status!=="success")return;
@@ -421,6 +422,7 @@ $("toggleModels").onclick=()=>{
  $("toggleModels").setAttribute("aria-expanded",String(!settings.hidden));
 };
 $("timeSlider").oninput=event=>setTime(Number(event.target.value),true);
+$("timeSlider").onchange=event=>setTime(Number(event.target.value));
 $("timeBack").onclick=()=>setTime(validTimes.indexOf(state.validTime)-1);
 $("timeForward").onclick=()=>setTime(validTimes.indexOf(state.validTime)+1);
 $("rainHours").onchange=render;

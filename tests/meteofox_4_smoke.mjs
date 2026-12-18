@@ -115,12 +115,22 @@ try{
  assert.equal(await page.locator('.mf-language-switch').isVisible(),false,'Idiomas fora dos restantes separadores');
  const productBounds=await page.locator('#precipGust').boundingBox();
  assert.ok(productBounds.width>=page.viewportSize().width-40,'Produtos aproveita a largura do ecrã');
- assert.equal(await page.locator('#modelProductsFrame').getAttribute('src'),'./modelos-lab.html?embedded=1&v=rodape');
- await page.getByRole('button',{name:'Cartas ECMWF',exact:true}).click();
+ assert.equal(await page.locator('#modelProductsFrame').getAttribute('src'),'./modelos-lab.html?embedded=1&v=cursor');
+ assert.equal(await page.getByRole('button',{name:'Cartas ECMWF',exact:true}).count(),0);
+ assert.equal(await page.locator('#productsTimeline').evaluate(el=>getComputedStyle(el).backgroundColor),'rgba(0, 0, 0, 0)');
+ assert.ok(await page.locator('.products-time-controls').evaluate(el=>el.getBoundingClientRect().right<=document.querySelector('#productsTimeSlider').getBoundingClientRect().left));
+ await page.goto('http://127.0.0.1:8765/index.html?tab=precipGust&vista=ecmwf',{waitUntil:'domcontentloaded'});
+
  await page.locator('#ecmwfRain:visible').waitFor();
  await page.locator('#ecmwfGust:visible').waitFor();
  assert.equal(await page.locator('#visSimSlider').count(),0,'SW Europe retirado dos Produtos');
  const first=await page.locator('#ecmwfRain').evaluate(canvas=>canvas.toDataURL());
+ await page.getByRole('button',{name:'Reproduzir animação'}).click();
+ await page.waitForFunction(()=>Number(document.querySelector('#productsTimeSlider').value)>0);
+ await page.getByRole('button',{name:'Pausar animação'}).click();
+ await page.locator('#productsTimeSlider').fill('0');
+ await page.waitForFunction(()=>document.querySelector('#ecmwfTimeStep').textContent==='+9 h');
+
  for(const step of productSteps.slice(1)){
   await page.locator('#ecmwfNext').click();
   await page.waitForFunction(h=>document.querySelector('#ecmwfTimeStep').textContent==='+'+h+' h',step);

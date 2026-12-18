@@ -269,7 +269,7 @@ if(navigator.userAgentData?.platform==='Android'||/\bAndroid\b/i.test(navigator.
 .aviation-code{font:bold 12px/1.3 system-ui;color:#183c54;background:#edf3f7;border:1px solid #d5dee6;border-left:6px solid;padding:4px 7px;border-radius:6px}
 .metar-table [data-aviation-scale] :is(th,td){text-align:center;padding:3px 6px}
 .metar-table [data-aviation-scale] td:nth-child(2){font-weight:bold;width:4em}
-</style><link rel="stylesheet" href="./meteofox_portal.css?v=produtos-rodape"></head>
+</style><link rel="stylesheet" href="./meteofox_portal.css?v=cursor-transparente"></head>
 <body class="visual-trial">
 <div class="visual-intro">
 <div class="visual-masthead">
@@ -339,12 +339,14 @@ if(navigator.userAgentData?.platform==='Android'||/\bAndroid\b/i.test(navigator.
 <section id="precipGust" class="section">
  <div class="products-views" role="group" aria-label="Produtos">
   <a class="action" href="./laboratorio.html?embedded=1&v=20261121-thermo-audit11" id="openSkewT" role="button" aria-haspopup="dialog" style="text-decoration:none;display:inline-flex;align-items:center;justify-content:center" title="Ampliar sondagens previstas ECMWF e hodógrafo para Porto, Lisboa e Beja">Skew-T + Hodógrafo</a>
-  <button class="action" type="button" id="nativeProductsButton" aria-controls="nativeProducts" aria-pressed="false">Cartas ECMWF</button>
  </div>
  <div id="productsTimeline" class="products-timeline" role="group" aria-label="Cursor temporal">
-  <button class="action" id="ecmwfPrevious" type="button" aria-label="Prazo anterior" disabled>‹</button>
+  <div class="products-time-controls">
+   <button id="productsPlay" type="button" aria-label="Reproduzir animação" title="Reproduzir animação" disabled></button>
+   <button id="ecmwfPrevious" class="products-time-step" type="button" aria-label="Prazo anterior" title="Prazo anterior" disabled></button>
+   <button id="ecmwfNext" class="products-time-step" type="button" aria-label="Prazo seguinte" title="Prazo seguinte" disabled></button>
+  </div>
   <input id="productsTimeSlider" type="range" min="0" max="0" value="0" aria-label="Hora válida" disabled>
-  <button class="action" id="ecmwfNext" type="button" aria-label="Prazo seguinte" disabled>›</button>
   <output id="productsTimeLabel" for="productsTimeSlider">A carregar…</output>
  </div>
  <iframe id="modelProductsFrame" title="Laboratório de Modelos"></iframe>
@@ -983,7 +985,7 @@ function initMap(){if(!window.L)return;map=L.map('radarMap',{zoomControl:false,s
  })(map);L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{attribution:'© OpenStreetMap contributors',maxZoom:18}).addTo(map);map.setView(current,6);loadRadar()}
 async function loadRadar(){try{const r=await fetch('https://api.rainviewer.com/public/weather-maps.json');if(!r.ok)throw Error('RainViewer indisponível');const j=await r.json();const past=j.radar?.past||[],now=j.radar?.nowcast||[];radarFrames=[...past,...now];if(!radarFrames.length)throw Error('Sem imagens disponíveis');$('radarStatus').textContent=`${past.length} imagens anteriores · ${now.length} previsão`;showRadar(radarFrames.length-1)}catch(e){$('radarStatus').innerHTML='<span class="error">Radar indisponível: '+e.message+'</span>'}}
 function showRadar(i){if(!radarFrames.length||!map)return;radarIndex=Math.max(0,Math.min(i,radarFrames.length-1));if(radarLayer)map.removeLayer(radarLayer);let frame=radarFrames[radarIndex];radarLayer=L.tileLayer(`https://tilecache.rainviewer.com${frame.path}/256/{z}/{x}/{y}/2/1_1.png`,{opacity:.72,zIndex:10,attribution:'Radar © RainViewer'});if(radarOn)radarLayer.addTo(map);let d=new Date(frame.time*1000);$('radarTime').textContent=d.toLocaleString(document.documentElement.lang,{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'});}
-function selectTab(id,writeURL=false){$('mfPlaceBar').style.display=['overview','models'].includes(id)?'flex':'none';if(writeURL){const url=new URL(location.href);if(id==='overview')url.searchParams.delete('tab');else url.searchParams.set('tab',id);history.replaceState(history.state,'',url.pathname+url.search+url.hash);}document.querySelectorAll('.tab').forEach(b=>b.classList.toggle('active',b.dataset.tab===id));document.querySelectorAll('.section').forEach(s=>s.classList.toggle('active',s.id===id));if(id==='satRadar'&&map&&$('radarPane').style.display!=='none')setTimeout(()=>map.invalidateSize(),100);if(id==='precipGust'){showProductsView(!$('nativeProducts').hidden);}if(id==='models'&&!modelData.loaded)loadModels();if(id==='aerodromes'){loadAerodromes();setTimeout(renderAviationMap,120)}if(id==='synop'){loadSynop();setTimeout(renderSynopMap,120)}}
+function selectTab(id,writeURL=false){$('mfPlaceBar').style.display=['overview','models'].includes(id)?'flex':'none';if(writeURL){const url=new URL(location.href);if(id==='overview')url.searchParams.delete('tab');else url.searchParams.set('tab',id);history.replaceState(history.state,'',url.pathname+url.search+url.hash);}document.querySelectorAll('.tab').forEach(b=>b.classList.toggle('active',b.dataset.tab===id));document.querySelectorAll('.section').forEach(s=>s.classList.toggle('active',s.id===id));if(id==='satRadar'&&map&&$('radarPane').style.display!=='none')setTimeout(()=>map.invalidateSize(),100);if(id==='precipGust'){showProductsView(new URLSearchParams(location.search).get('vista')==='ecmwf');}if(id==='models'&&!modelData.loaded)loadModels();if(id==='aerodromes'){loadAerodromes();setTimeout(renderAviationMap,120)}if(id==='synop'){loadSynop();setTimeout(renderSynopMap,120)}}
 document.querySelectorAll('.tab[data-tab]').forEach(b=>b.addEventListener('click',()=>selectTab(b.dataset.tab,true)));
 window.addEventListener('message',event=>{
  if(event.origin!==location.origin||event.source!==$('spaceWeatherFrame')?.contentWindow)return;
@@ -1019,8 +1021,9 @@ $('radarPlay').onclick=()=>{if(radarTimer){clearInterval(radarTimer);radarTimer=
 
 
 const modelProductsFrame=$('modelProductsFrame');
-const productsTimeline=$('productsTimeline'), productsSlider=$('productsTimeSlider');
-let productsResizeObserver;
+const productsTimeline=$('productsTimeline'), productsSlider=$('productsTimeSlider'), productsPlay=$('productsPlay');
+let productsResizeObserver, productsPlayback=0;
+const productsSection=$('precipGust');
 function nativeProductsVisible(){return !$('nativeProducts').hidden;}
 function updateProductsTimeline(){
  if(nativeProductsVisible()){
@@ -1041,6 +1044,10 @@ function updateProductsTimeline(){
   $('productsTimeLabel').textContent=lab?.getElementById('timeLabel')?.value||'A carregar…';
  }
  productsSlider.setAttribute('aria-valuetext',$('productsTimeLabel').textContent);
+ const progress=productsSlider.max>0?100*productsSlider.value/productsSlider.max:0;
+ productsSlider.style.setProperty('--mf-time-progress',progress+'%');
+ productsPlay.disabled=productsSlider.disabled||Number(productsSlider.max)<1;
+ if(productsPlay.disabled)setProductsPlayback(false);
 }
 modelProductsFrame.addEventListener('load',()=>{
  productsResizeObserver?.disconnect();
@@ -1057,21 +1064,44 @@ modelProductsFrame.addEventListener('load',()=>{
 function showProductsView(native){
  $('nativeProducts').hidden=!native;
  modelProductsFrame.hidden=native;
- $('nativeProductsButton').setAttribute('aria-pressed',String(native));
  if(native)ecmwfInit();
- else if(!modelProductsFrame.hasAttribute('src'))modelProductsFrame.src='./modelos-lab.html?embedded=1&v=rodape';
+ else if(!modelProductsFrame.hasAttribute('src'))modelProductsFrame.src='./modelos-lab.html?embedded=1&v=cursor';
  updateProductsTimeline();
 }
-$('nativeProductsButton').onclick=()=>showProductsView(!nativeProductsVisible());
 $('ecmwfPrevious').onclick=()=>nativeProductsVisible()?ecmwfRender(ecmwfAt-1):modelProductsFrame.contentDocument?.getElementById('timeBack')?.click();
 $('ecmwfNext').onclick=()=>nativeProductsVisible()?ecmwfRender(ecmwfAt+1):modelProductsFrame.contentDocument?.getElementById('timeForward')?.click();
-productsSlider.oninput=()=>{
- if(nativeProductsVisible()){ecmwfRender(Number(productsSlider.value));return;}
+function setProductsTime(index,dragging=false){
+ if(nativeProductsVisible()){ecmwfRender(index);return;}
  const slider=modelProductsFrame.contentDocument?.getElementById('timeSlider');
  if(!slider)return;
- slider.value=productsSlider.value;
- slider.dispatchEvent(new Event('input',{bubbles:true}));
-};
+ slider.value=String(index);
+ slider.dispatchEvent(new Event(dragging?'input':'change',{bubbles:true}));
+}
+productsSlider.oninput=()=>setProductsTime(Number(productsSlider.value),true);
+function setProductsPlayback(playing){
+ if(Boolean(productsPlayback)===playing)return;
+ const label=playing?'Pausar animação':'Reproduzir animação';
+ productsPlay.title=label;
+ productsPlay.setAttribute('aria-label',label);
+ productsPlay.dataset.playing=String(playing);
+ if(!playing){
+  clearInterval(productsPlayback);
+  productsPlayback=0;
+  return;
+ }
+ productsPlayback=setInterval(()=>{
+  const cards=nativeProductsVisible()?$('ecmwfViewer'):modelProductsFrame.contentDocument?.getElementById('cards');
+  if(cards?.getAttribute('aria-busy')==='true')return;
+  setProductsTime((Number(productsSlider.value)+1)%(Number(productsSlider.max)+1));
+ },800);
+}
+productsPlay.onclick=()=>setProductsPlayback(!productsPlayback);
+new MutationObserver(()=>{
+ if(!productsSection.classList.contains('active'))setProductsPlayback(false);
+}).observe(productsSection,{attributes:true,attributeFilter:['class']});
+document.addEventListener('visibilitychange',()=>{
+ if(document.hidden)setProductsPlayback(false);
+});
 
 /* O mesmo prazo é aplicado às cartas ECMWF da Área B. */
 const ECMWF_STEPS=Array.from({length:16},(_,i)=>(i+3)*3);
@@ -1118,8 +1148,10 @@ async function ecmwfRender(i){
  const request=++ecmwfRequest;
  const hours=ECMWF_STEPS[ecmwfAt];
  const cycle=ecmwfCycleUTC;
+ viewer.setAttribute('aria-busy','true');
  const charts=await productMaps.prepare(cycle,hours);
  if(request!==ecmwfRequest)return;
+ viewer.removeAttribute('aria-busy');
  if(ecmwfHasDisplayed&&charts.some(chart=>!chart)){
   $('ecmwfMessage').hidden=false;
   $('ecmwfMessage').textContent='Prazo indisponível. Mantêm-se as últimas cartas carregadas.';
