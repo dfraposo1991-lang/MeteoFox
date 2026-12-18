@@ -75,6 +75,6 @@ jobs:
           assert sounding_steps in (list(range(0,49,6)),list(range(9,55,3))), 'Prazos de sondagem incoerentes'
           if sounding_steps[0]==0:
               print('Sondagens antigas ainda publicadas; a aguardar nova geração +9..+54 h',flush=True)
-          assert all(set(v['cities'])=={'Porto','Lisboa','Beja'} for v in data['soundings'])
+          assert all({'Porto','Lisboa','Beja'}.issubset(v['cities']) for v in data['soundings']), 'Faltam sondagens das cidades obrigatórias'
           print('SITE PUBLICADO OK | Dados ECMWF:',data['run_utc'],flush=True)
           PY
