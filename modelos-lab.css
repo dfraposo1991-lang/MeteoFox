@@ -15,16 +15,21 @@
 .cards>.empty{grid-column:1/-1}
 .wx-body .published-chart{height:auto;max-width:540px;margin:auto}
 @media(max-width:800px){.cards{grid-template-columns:1fr}}
-#windCombined{font-weight:600}
-#windCombined[aria-pressed="true"]{border-color:#7bb3d0;background:var(--blue2)}
-#windCombined:disabled{opacity:.55;cursor:default}
 
 .toolbar{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:14px}
 .product-options{display:flex;align-items:center;flex-wrap:wrap;gap:10px;margin-top:12px}
 .product-options label{font-size:12px;font-weight:600}
-.product-info{margin:10px 0;color:var(--muted);font-size:12px;line-height:1.45}
 #timeLabel{font:12px 'DM Mono',monospace;font-variant-numeric:tabular-nums}
 
 .embedded .header{display:none}
 .embedded .wrap{max-width:none;padding:0 0 12px}
 #chartStatus{margin:0;color:var(--ink);font-size:12px}
+.embedded .time-control{display:none}
+html:not(.embedded) .time-control{position:fixed;inset:auto 0 0;z-index:5;background:var(--white);border-top:1px solid var(--line);padding:8px 14px calc(8px + env(safe-area-inset-bottom))}
+html:not(.embedded) .wrap{padding-bottom:115px}
+.wx-card{background:transparent;border:0;border-radius:0}
+.wx-head{display:grid;justify-content:center;text-align:center;border:0;padding:8px 0 4px;gap:4px}
+.wx-title{font-size:clamp(14px,2vw,20px)}
+.wx-meta{text-align:center}
+.wx-body{padding:0}
+.wx-body .published-chart{max-width:none;border:0;border-radius:0}

@@ -210,3 +210,18 @@
 @media (prefers-reduced-motion: reduce) {
   .visual-masthead, .visual-hero::after { transition: none; }
 }
+
+.visual-trial .footer{display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:12px}
+.visual-trial .footer .action{flex:none}
+.visual-trial .footer .action[hidden]{display:none}
+.visual-trial:has(#precipGust.active) .wrap{padding-bottom:calc(120px + env(safe-area-inset-bottom))}
+.products-timeline{position:fixed;z-index:950;inset:auto 0 0;display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:4px 10px;padding:6px max(14px,env(safe-area-inset-right)) calc(6px + env(safe-area-inset-bottom)) max(14px,env(safe-area-inset-left));background:var(--panel);border-top:1px solid var(--line)}
+.products-timeline output{grid-column:1/-1;text-align:center;font-size:12px}
+.products-timeline input{width:100%;margin:0;accent-color:#176b9b}
+.products-timeline .action{min-width:40px}
+.forecast-caption{text-align:center;padding:6px 0;display:grid;gap:3px}
+.forecast-caption time{font-size:12px}
+#ecmwfViewer .ecmwf-fields{grid-area:2/1/3/-1}
+#ecmwfViewer .ecmwf-field :is(.mf-image-wrap,.ecmwf-extra-map){display:flex;flex-direction:column;align-items:stretch;background:transparent}
+#ecmwfPanorama #ecmwfViewer{height:calc(100% - 80px - env(safe-area-inset-bottom))}
+#ecmwfPanorama .ecmwf-field canvas{min-height:0;flex:1}

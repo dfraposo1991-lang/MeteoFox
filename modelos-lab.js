@@ -1,34 +1,25 @@
 import {csvRows, ifsField, loadModels} from "./meteofox_model_sources.js?v=produtos";
 
-const MODELS=[["ifs","IFS 0.1°"],["aifs_single","AIFS Single"],["gfs","GFS 0.25°"],["icon_global","ICON Global"]];
+const MODELS=[["ifs","IFS 0,1°"],["aifs_single","AIFS Single"],["gfs","GFS 0,25°"],["icon_global","ICON Global"]];
 const combinedWind="wind_gust_combined";
-const PRODUCTS=[[combinedWind,"Vento + rajadas"],["precipitation_total","Precipitação"],["ceiling","Teto de nuvens (Ceiling)"],["visibility","Visibilidade"],["cloud_low","Nuvens baixas"],["cloud_medium","Nuvens médias"],["cloud_high","Nuvens altas"],["cloud_total","Nebulosidade total"]];
+const PRODUCTS=[[combinedWind,"Vento + rajadas"],["precipitation_total","Precipitação"],["ceiling","Ceiling"],["visibility","Visibilidade"],["cloud_low","Nuvens baixas"],["cloud_medium","Nuvens médias"],["cloud_high","Nuvens altas"],["cloud_total","Nebulosidade total"]];
 const $=id=>document.getElementById(id);
 let models={}, validTimes=[], renderVersion=0, timeRenderTimer;
 const unavailable=reason=>({status:"unavailable",reason});
 const state={models:new Set(MODELS.map(x=>x[0])),products:new Set([combinedWind,"precipitation_total"]),validTime:null};
 function makeChoices(){
  $("modelChoices").innerHTML=MODELS.map(([id,label])=>`<label class="check"><input type="checkbox" data-model="${id}" checked><span>${label}</span></label>`).join("");
- $("productChoices").innerHTML=PRODUCTS.map(([id,label])=>id===combinedWind
-  ?`<button class="check" id="windCombined" type="button" aria-pressed="true">${label}</button>`
-  :`<label class="check"><input type="checkbox" data-product="${id}" ${state.products.has(id)?"checked":""}><span>${label}</span></label>`).join("");
- $("modelChoices").addEventListener("change",e=>{const x=e.target;if(!x.dataset.model)return;x.checked?state.models.add(x.dataset.model):state.models.delete(x.dataset.model);count()});
- $("productChoices").addEventListener("change",e=>{const x=e.target;if(!x.dataset.product)return;x.checked?state.products.add(x.dataset.product):state.products.delete(x.dataset.product);count()});
+ $("productChoices").innerHTML=PRODUCTS.map(([id,label])=>
+  `<label class="check"><input type="checkbox" data-product="${id}" ${state.products.has(id)?"checked":""}><span>${label}</span></label>`
+ ).join("");
+ $("modelChoices").addEventListener("change",e=>{const x=e.target;if(!x.dataset.model)return;x.checked?state.models.add(x.dataset.model):state.models.delete(x.dataset.model)});
+ $("productChoices").addEventListener("change",e=>{const x=e.target;if(!x.dataset.product)return;x.checked?state.products.add(x.dataset.product):state.products.delete(x.dataset.product)});
  $("modelsAll").onclick=()=>toggleAll("model");$("productsAll").onclick=()=>toggleAll("product");
  $("apply").onclick=render;
- $("windCombined").onclick=()=>{
-  if(!state.products.delete(combinedWind))state.products.add(combinedWind);
-  count();
-  render();
- };
- count();
 }
-function toggleAll(kind){const isModel=kind==="model",set=isModel?state.models:state.products,all=isModel?MODELS:PRODUCTS; if(set.size===all.length)set.clear();else all.forEach(x=>set.add(x[0]));document.querySelectorAll(isModel?"[data-model]":"[data-product]").forEach(x=>x.checked=set.has(x.dataset[isModel?"model":"product"]));count()}
+function toggleAll(kind){const isModel=kind==="model",set=isModel?state.models:state.products,all=isModel?MODELS:PRODUCTS; if(set.size===all.length)set.clear();else all.forEach(x=>set.add(x[0]));document.querySelectorAll(isModel?"[data-model]":"[data-product]").forEach(x=>x.checked=set.has(x.dataset[isModel?"model":"product"]))}
 const supplementaryProducts=new Set(["ceiling","visibility"]);
 
-function count(){
- $("windCombined").setAttribute("aria-pressed",String(state.products.has(combinedWind)));
-}
 const formatTime=time=>time.replace("T"," · ").replace("Z"," UTC");
 function showChartStatus(message){
  const status=$("chartStatus");
@@ -45,6 +36,7 @@ function syncTimeControls(){
  $("timeSlider").setAttribute("aria-valuetext",label);
  $("timeBack").disabled=index<=0;
  $("timeForward").disabled=index<0||index>=validTimes.length-1;
+ window.dispatchEvent(new Event("meteofox-time"));
 }
 function setTime(index,dragging=false){
  const time=validTimes[index];
@@ -326,12 +318,11 @@ function drawWind(ctx,rows,{x,y,width,height,pixelRatio}){
 function drawChart(canvas,rows,windRows,product,model){
  const wind=product==="wind_speed_10m_derived";
  const combined=product===combinedWind;
- const gustTitle=model==="icon_global"?"Vento máximo 10 m":"Rajadas 10 m";
- const style=wind?{title:"Vento médio 10 m [kt]"}:productScale(product);
+ const style=wind?{}:productScale(product);
  productMaps.renderGrid(canvas,(ctx,geometry)=>{
   if(!wind)drawField(ctx,rows,product,model,geometry);
   if(wind||combined)drawWind(ctx,windRows??rows,geometry);
- },combined?{...style,title:gustTitle+" e vento médio [kt]"}:style);
+ },style);
 }
 function productLabel(product,model){
  if(product==="precipitation_total")return "Precipitação · "+precipitationHours(model)+" h";
@@ -341,7 +332,7 @@ function productLabel(product,model){
 function card(item,validTime){
  const {model,source,chart}=item;
  const label=MODELS.find(([id])=>id===model)[1];
- const title=`${label} · ${item.label}`;
+ const title=`${item.label==="Visibilidade"?"ECMWF ENS":label} - ${item.label}`;
  const article=document.createElement("article");
  article.className="wx-card";
  article.dataset.validTime=validTime;
@@ -354,8 +345,11 @@ function card(item,validTime){
  detail.className="wx-meta";
  const body=document.createElement("div");
  if(chart){
-  const {cycle,interval_label,lead_hours}=source.meta;
-  detail.textContent=`${cycle.replace("T"," ")} · ${interval_label||`+${lead_hours} h`}`;
+  const hour=new Date(source.meta.cycle.replace(/T(\d{2})Z$/,'T$1:00:00Z'));
+  const valid=new Date(validTime.replace(/T(\d{2})Z$/,'T$1:00:00Z'));
+  const runText=new Intl.DateTimeFormat('pt-PT',{timeZone:'UTC',hour:'2-digit',minute:'2-digit'}).format(hour);
+  const validText=new Intl.DateTimeFormat('pt-PT',{timeZone:'UTC',weekday:'long',day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}).format(valid);
+  detail.textContent=`Run ${runText} UTC · Válido ${validText} UTC`;
   body.className="wx-body";
   chart.className="mapcanvas published-chart";
   chart.setAttribute("role","img");

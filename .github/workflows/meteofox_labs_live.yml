@@ -21,21 +21,28 @@ jobs:
           from urllib.request import Request,urlopen
           from urllib.error import URLError
           base = 'https://dfraposo1991-lang.github.io/MeteoFox/'
-          # Verificar os mapas efetivamente publicados, sem presumir que a
-          # migração dos prazos +9..+54 já terminou.
           from urllib.error import HTTPError
-          manifest_req=Request(base+'meteofox_ecmwf_manifest.json',
-                               headers={'Cache-Control':'no-cache'})
-          with urlopen(manifest_req,timeout=25) as response:
+          with urlopen(Request(base+'produtos_area_b/manifest.json',
+                               headers={'Cache-Control':'no-cache'}),timeout=25) as response:
               manifest=json.load(response)
-          images=set(manifest.get('images',{}))
-          steps=list(range(9,55,3)) if 'rajadas_054.png' in images else list(range(3,49,3))
+          steps=list(range(9,55,3))
+          assert manifest.get('schema')==2 and manifest.get('complete_products') is True
+          assert manifest.get('steps')==steps
+          root=f"produtos_area_b/{manifest['directory']}/"
           files = [
               'index.html', 'laboratorio.html',
               'produtos_experimentais/previsao_ecmwf.json',
               'mapa.html', 'meteofox_satelite.js',
-              f'chuva_{steps[0]:03d}.png', f'rajadas_{steps[-1]:03d}.png',
+              root+f'forecast_B_rain_{steps[0]:03d}.json',
+              root+f'forecast_B_gust_{steps[-1]:03d}.json',
           ]
+          for name in ('chuva_009.png','rajadas_054.png'):
+              for path in (name,root+name):
+                  try:
+                      with urlopen(Request(base+path,headers={'Cache-Control':'no-cache'}),timeout=25):
+                          raise AssertionError(f'PNG antigo ainda publicado: {path}')
+                  except HTTPError as exc:
+                      if exc.code not in (404,410): raise
           print('Prazos publicados:', steps[0], 'a', steps[-1],flush=True)
           result={}
           for name in files:

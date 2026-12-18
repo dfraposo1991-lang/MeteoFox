@@ -62,24 +62,30 @@
     showDashboard();
   });
 
-  function addReturn(section) {
-    const footer = document.createElement("footer");
-    footer.className = "visual-return";
-    const button = document.createElement("button");
-    button.type = "button";
-    button.className = "action";
-    button.textContent = "Voltar à síntese";
-    footer.append(button);
-    section.append(footer);
-    button.addEventListener("click", () => {
-      if (section instanceof HTMLDialogElement) section.close();
-      selectTab("overview", true);
-      summary.focus({preventScroll: true});
-      showDashboard("instant");
-    });
+  function backToOverview() {
+    selectTab("overview", true);
+    summary.focus({preventScroll: true});
+    showDashboard("instant");
   }
 
-  for (const section of document.querySelectorAll(
-   "#precipGust, #models, #aerodromes, #synop, #spaceWeather, #mfWarningPreview"
-  )) addReturn(section);
+  const footer = document.querySelector(".footer");
+  const back = document.getElementById("portalReturn");
+  back.addEventListener("click", backToOverview);
+  function syncFooter() {
+    back.hidden = summary.classList.contains("active");
+  }
+  new MutationObserver(syncFooter).observe(summary, {attributes:true, attributeFilter:["class"]});
+  syncFooter();
+
+  const warning = document.getElementById("mfWarningPreview");
+  const warningFooter = footer.cloneNode(true);
+  warningFooter.className = "footer visual-return";
+  const warningBack = warningFooter.querySelector("button");
+  warningBack.removeAttribute("id");
+  warningBack.hidden = false;
+  warningBack.addEventListener("click", () => {
+    warning.close();
+    backToOverview();
+  });
+  warning.append(warningFooter);
 })();

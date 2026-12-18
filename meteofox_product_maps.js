@@ -171,15 +171,14 @@ const productMaps = (() => {
   ctx.drawImage(image,x(west),y(north),x(east)-x(west),y(south)-y(north),0,0,width,height);
  }
  // Match the projected plot and colour-bar rectangles used by both PNG renderers.
- function frameChart(canvas,map,{title,units,colors=[],labels=[]}){
+ function frameChart(canvas,map,{units,colors=[],labels=[]}){
   canvas.width=1037;canvas.height=1650;
   const ctx=canvas.getContext('2d'), w=canvas.width, h=canvas.height;
-  const left=.08*w, top=.095*h, plotW=.8*w, plotH=.865*h;
+  const left=.08*w, top=.045*h, plotW=.8*w, plotH=.915*h;
   ctx.fillStyle='white';ctx.fillRect(0,0,w,h);
   ctx.imageSmoothingEnabled=false;
   ctx.drawImage(map,left,top,plotW,plotH);
-  ctx.fillStyle='#222';ctx.textAlign='center';ctx.font='34px sans-serif';
-  ctx.fillText(title,w*.47,h*.048);
+  ctx.fillStyle='#222';ctx.textAlign='center';
   ctx.font='20px sans-serif';
   function gridLine(x1,y1,x2,y2){
    ctx.beginPath();ctx.setLineDash([2,4]);ctx.strokeStyle='#7776';
@@ -238,10 +237,10 @@ const productMaps = (() => {
  }
  const gustLabels=new Set([0,5,10,15,20,25,30,40,50,60,80,100]);
  const products=[
-  ['ecmwfRain',drawRain,{title:'Precipitação acumulada em 3 h | ECMWF IFS',units:'mm',colors:RAIN_COLORS,labels:RAIN_LIMITS}],
-  ['ecmwfGust',drawGust,{title:'Rajadas máximas e vento médio a 10 m | ECMWF IFS',units:'kt',colors:GUST_COLORS,labels:GUST_LIMITS.map(n=>gustLabels.has(n)?n:'')}],
-  ['ecmwfCeiling',drawCeiling,{title:'Ceiling [ft AGL] | ECMWF IFS',units:'ft AGL',colors:ceilingColors,labels:[...ceilingLimits,'∞']}],
-  ['ecmwfVisibility',drawVisibility,{title:'Visibilidade [m] | ECMWF',units:'m',colors:['#FF0000','#FF8000','#FFFF00','#00FF00','#6666F3','#999999'],labels:[0,100,500,1000,5000,10000,20000]}]
+  ['ecmwfRain',drawRain,{units:'mm',colors:RAIN_COLORS,labels:RAIN_LIMITS}],
+  ['ecmwfGust',drawGust,{units:'kt',colors:GUST_COLORS,labels:GUST_LIMITS.map(n=>gustLabels.has(n)?n:'')}],
+  ['ecmwfCeiling',drawCeiling,{units:'ft AGL',colors:ceilingColors,labels:[...ceilingLimits,'∞']}],
+  ['ecmwfVisibility',drawVisibility,{units:'m',colors:['#FF0000','#FF8000','#FFFF00','#00FF00','#6666F3','#999999'],labels:[0,100,500,1000,5000,10000,20000]}]
  ];
  return {
   async chart(product,run,step){
