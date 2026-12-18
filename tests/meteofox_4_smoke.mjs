@@ -115,7 +115,7 @@ try{
  assert.equal(await page.locator('.mf-language-switch').isVisible(),false,'Idiomas fora dos restantes separadores');
  const productBounds=await page.locator('#precipGust').boundingBox();
  assert.ok(productBounds.width>=page.viewportSize().width-40,'Produtos aproveita a largura do ecrã');
- assert.equal(await page.locator('#modelProductsFrame').getAttribute('src'),'./modelos-lab.html?embedded=1');
+ assert.equal(await page.locator('#modelProductsFrame').getAttribute('src'),'./modelos-lab.html?embedded=1&v=rodape');
  await page.getByRole('button',{name:'Cartas ECMWF',exact:true}).click();
  await page.locator('#ecmwfRain:visible').waitFor();
  await page.locator('#ecmwfGust:visible').waitFor();

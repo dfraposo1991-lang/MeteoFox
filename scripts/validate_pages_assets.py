@@ -297,6 +297,10 @@ def preserve_area_b_cards(public):
 def main():
     public = Path(sys.argv[1] if len(sys.argv) > 1 else "public")
     public.mkdir(parents=True, exist_ok=True)
+    for product in ("chuva", "rajadas"):
+        legacy_chart = next(public.rglob(f"{product}_[0-9][0-9][0-9].png"), None)
+        if legacy_chart is not None:
+            raise RuntimeError(f"PNG IFS antigo no pacote Pages: {legacy_chart}")
     import json
     import shutil
     # Preserve the isolated OPERA preview in every Pages deployment.
