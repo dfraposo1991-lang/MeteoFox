@@ -5,22 +5,14 @@
 <title>MeteoFox | Laboratório de Modelos</title>
 <link rel="icon" href="./meteofox-favicon-32.png" type="image/png">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="./modelos-lab.css?v=zoom-imagens">
+<link rel="stylesheet" href="./modelos-lab.css?v=gestos-contextuais">
 <script>const labQuery=new URLSearchParams(location.search);
 if(labQuery.get('embedded')==='1')document.documentElement.classList.add('embedded');
 if(labQuery.get('vista')==='mapa')document.documentElement.classList.add('products-map');</script>
 </head>
 <body>
 <div class="map-only" id="productsBackdrop" role="region" aria-label="Mapa de satélite"></div>
-<button class="map-only map-toggle" id="mapLayoutToggle" type="button" aria-controls="mapLayout" aria-expanded="false" aria-label="Disposição das cartas"></button>
-<aside class="map-only map-layout" id="mapLayout" aria-label="Disposição das cartas" hidden>
-  <div class="map-zoom-controls" role="group" aria-label="Zoom do fundo do mapa">
-    <span>Zoom do mapa</span>
-    <button id="mapZoomOut" type="button" aria-label="Reduzir zoom do mapa" disabled>−</button>
-    <button id="mapZoomIn" type="button" aria-label="Aumentar zoom do mapa" disabled>+</button>
-  </div>
-  <a href="./index.html#visual-dados">Voltar à síntese</a>
-</aside>
+<a class="map-only map-brand" href="./mapa.html?v=relevo-dinamico" aria-label="MeteoFox · Abrir mapa interativo principal" title="Abrir mapa interativo principal"><img src="./MeteoFox_icon_v1_solid.svg" width="42" height="42" alt="MeteoFox"></a>
 <span class="map-only map-attribution">Mapa © Esri e fornecedores</span>
 <header class="header">
   <a class="brand" href="./index.html"><img src="./MeteoFox_icon_v1_solid.svg" width="38" height="38" alt=""><b>MeteoFox</b></a>
@@ -47,7 +39,8 @@ if(labQuery.get('vista')==='mapa')document.documentElement.classList.add('produc
             <option value="6">6 h</option>
           </select>
         </div>
-        <div class="control-footer"><button class="primary" id="apply" type="button">Atualizar visualização</button></div>
+        <div class="control-footer"><button class="primary" id="apply" type="button">Concluir</button></div>
+        <a class="summary-link" href="./index.html#visual-dados">Voltar à síntese</a>
       </section>
     </div>
     <div class="time-control" role="group" aria-label="Cursor temporal">
@@ -84,5 +77,5 @@ if(labQuery.get('vista')==='mapa')document.documentElement.classList.add('produc
   <p class="footnote">Fontes: ECMWF (IFS, AIFS Single, CC BY 4.0), NOAA (GFS) e DWD (ICON Global). O ICON conserva a grelha nativa.</p>
 </main>
 <script src="./meteofox_product_maps.js?v=mapa-fixo"></script>
-<script type="module" src="./modelos-lab.js?v=zoom-imagens"></script>
+<script type="module" src="./modelos-lab.js?v=gestos-contextuais"></script>
 </body></html>
