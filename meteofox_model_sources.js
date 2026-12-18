@@ -116,7 +116,7 @@ export function ifsField(ifs, product, valid, rainHours = 3) {
     rows: async () => {
       const [frame, earlier] = await Promise.all([
         readFrame(ifs, dataset, lead),
-        rain ? readFrame(ifs, dataset, lead - 3) : null
+        needsEarlier ? readFrame(ifs, dataset, lead - 3) : null
       ]);
       if (earlier && (
         frame.x.length !== earlier.x.length || frame.y.length !== earlier.y.length ||

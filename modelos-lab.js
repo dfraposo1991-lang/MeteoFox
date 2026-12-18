@@ -84,10 +84,6 @@ function fieldFile(model,product){
  if(model==="ifs"){
   const source=ifsField(entry,product,state.validTime,interval);
   if(!source)return unavailable(product==="cloud_total"?"A Área B do IFS não publica nebulosidade total.":"Produto IFS indisponível nesta hora.");
-  if(rain&&interval===3||product===combinedWind){
-   const run=new Date(entry.run).toISOString();
-   source.published=()=>productMaps.publishedChart(rain?"rain":"gust",run,step.lead_hours);
-  }
   return source;
  }
  if(!entry?.cycle)return unavailable("Ainda não há um ciclo validado para este modelo.");
@@ -362,16 +358,13 @@ async function render(){
   try{
    if(source.chart)chart=await source.chart();
    else {
-    chart=await source.published?.().catch(()=>null);
-    if(!chart){
-     const [rows,windRows]=await Promise.all([source.rows(),source.windRows?.()]);
-     if(product===combinedWind&&(!rows.some(row=>Number.isFinite(row.value))||
-       !(windRows??rows).some(row=>Number.isFinite(row.u10_ms)&&Number.isFinite(row.v10_ms))))
-      throw new Error("Sem vento e rajadas válidos nesta hora.");
-     if(version!==renderVersion)return;
-     chart=document.createElement("canvas");
-     drawChart(chart,rows,windRows,product,model);
-    }
+    const [rows,windRows]=await Promise.all([source.rows(),source.windRows?.()]);
+    if(product===combinedWind&&(!rows.some(row=>Number.isFinite(row.value))||
+      !(windRows??rows).some(row=>Number.isFinite(row.u10_ms)&&Number.isFinite(row.v10_ms))))
+     throw new Error("Sem vento e rajadas válidos nesta hora.");
+    if(version!==renderVersion)return;
+    chart=document.createElement("canvas");
+    drawChart(chart,rows,windRows,product,model);
    }
   }catch{chart=null;}
   if(version!==renderVersion)return;

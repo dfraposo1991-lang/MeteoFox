@@ -181,19 +181,6 @@ const productMaps = (() => {
    ctx.restore();
    frameChart(canvas,buffer,style);
   },
-  async publishedChart(product,run,step){
-   const root=productsRoot(run);
-   const index=await cached('area-b/'+run,()=>json('./produtos_area_b/manifest.json'));
-   const directory=root.split('/').at(-2);
-   const file=(product==='rain'?'chuva_':'rajadas_')+String(step).padStart(3,'0')+'.png';
-   const hash=index.images?.[file];
-   if(Date.parse(index.cycle_utc)!==Date.parse(run)||index.directory!==directory||
-      index.complete_products!==true||!/^[\da-f]{64}$/i.test(hash||''))return null;
-   const image=new Image();
-   image.src=root+file+'?v='+encodeURIComponent(hash);
-   await image.decode();
-   return image;
-  },
   prepare(run,step){
    return Promise.all(products.map(([id,draw])=>prepareOne(id,draw,run,step)));
   },
