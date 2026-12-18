@@ -133,3 +133,22 @@ html:not(.embedded) .wrap{padding-bottom:115px}
 .products-map #modelSettings .product-options select{padding:3px 6px}
 .products-map #modelSettings .control-footer{margin-top:6px}
 .products-map #modelSettings .primary{padding:5px 9px;border-radius:6px;font-size:11px}
+
+/* Os tempos começam e terminam nas margens da área cartográfica da tela. */
+.products-map .wx-meta{padding-inline:8% 12%;gap:3px}
+.products-map .wx-meta time{font-size:clamp(4.5px,3cqi,9px)}
+.products-map #chartBoard{padding:10px;max-width:calc(100dvw - 12px)}
+.products-map #chartBoard.height-resized{max-height:calc(100dvh - 74px)}
+.products-map #chartBoard.height-resized .cards-scroll{flex:1}
+.products-map .grid-drag-handle{min-width:30px;font-size:16px;line-height:1;padding:5px}
+.products-map .grid-resize{pointer-events:auto;position:absolute;z-index:3;touch-action:none;border:0;padding:0;background:transparent;color:#d9ecf7}
+.products-map .grid-resize::before{content:"";position:absolute;inset:auto;top:50%;left:50%;transform:translate(-50%,-50%);background:currentColor;border-radius:4px;box-shadow:0 0 2px #082c3e}
+.products-map .grid-resize[data-edge="left"],.products-map .grid-resize[data-edge="right"]{inset-block:16px;width:13px;cursor:ew-resize}
+.products-map .grid-resize[data-edge="left"]{left:0}
+.products-map .grid-resize[data-edge="right"]{right:0}
+.products-map .grid-resize[data-edge="left"]::before,.products-map .grid-resize[data-edge="right"]::before{height:23px;width:3px}
+.products-map .grid-resize[data-edge="top"],.products-map .grid-resize[data-edge="bottom"]{inset-inline:16px;height:13px;cursor:ns-resize}
+.products-map .grid-resize[data-edge="top"]{top:0}
+.products-map .grid-resize[data-edge="bottom"]{bottom:0}
+.products-map .grid-resize[data-edge="top"]::before,.products-map .grid-resize[data-edge="bottom"]::before{width:23px;height:3px}
+.products-map .grid-resize:focus-visible{outline:2px solid #fff;outline-offset:-2px}

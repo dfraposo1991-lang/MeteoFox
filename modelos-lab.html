@@ -5,7 +5,7 @@
 <title>MeteoFox | Laboratório de Modelos</title>
 <link rel="icon" href="./meteofox-favicon-32.png" type="image/png">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="./modelos-lab.css?v=mapa-navegavel">
+<link rel="stylesheet" href="./modelos-lab.css?v=grelha-redimensionavel">
 <script>const labQuery=new URLSearchParams(location.search);
 if(labQuery.get('embedded')==='1')document.documentElement.classList.add('embedded');
 if(labQuery.get('vista')==='mapa')document.documentElement.classList.add('products-map');</script>
@@ -20,7 +20,6 @@ if(labQuery.get('vista')==='mapa')document.documentElement.classList.add('produc
     <button id="mapZoomIn" type="button" aria-label="Aumentar zoom do mapa" disabled>+</button>
   </div>
   <a href="./index.html#visual-dados">Voltar à síntese</a>
-  <a href="./laboratorio.html?embedded=1">Skew-T + Hodógrafo</a>
 </aside>
 <span class="map-only map-attribution">Mapa © Esri e fornecedores</span>
 <header class="header">
@@ -63,8 +62,12 @@ if(labQuery.get('vista')==='mapa')document.documentElement.classList.add('produc
     </div>
   </section>
   <section id="chartBoard">
+  <button type="button" class="map-only grid-resize" data-edge="left" aria-label="Redimensionar pela esquerda" title="Redimensionar pela esquerda"></button>
+  <button type="button" class="map-only grid-resize" data-edge="right" aria-label="Redimensionar pela direita" title="Redimensionar pela direita"></button>
+  <button type="button" class="map-only grid-resize" data-edge="top" aria-label="Redimensionar pelo topo" title="Redimensionar pelo topo"></button>
+  <button type="button" class="map-only grid-resize" data-edge="bottom" aria-label="Redimensionar pela base" title="Redimensionar pela base"></button>
   <div class="map-only chart-board-tools">
-    <button type="button" class="grid-drag-handle" id="gridDragHandle" aria-label="Mover grelha de cartas">⠿ Mover grelha</button>
+    <button type="button" class="grid-drag-handle" id="gridDragHandle" aria-label="Mover grelha de cartas" title="Mover grelha">⠿</button>
     <div class="map-zoom-controls" role="group" aria-label="Zoom das cartas">
       <button id="chartZoomOut" type="button" aria-label="Reduzir zoom das cartas">−</button>
       <output id="chartZoomLevel">100%</output>
@@ -93,5 +96,5 @@ if(labQuery.get('vista')==='mapa')document.documentElement.classList.add('produc
   <p class="footnote">Fontes: ECMWF (IFS, AIFS Single, CC BY 4.0), NOAA (GFS) e DWD (ICON Global). O ICON conserva a grelha nativa.</p>
 </main>
 <script src="./meteofox_product_maps.js?v=mapa-fixo"></script>
-<script type="module" src="./modelos-lab.js?v=mapa-navegavel"></script>
+<script type="module" src="./modelos-lab.js?v=grelha-redimensionavel"></script>
 </body></html>

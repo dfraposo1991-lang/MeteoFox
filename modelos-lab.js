@@ -576,36 +576,65 @@ function setupMapView(){
  zoomOut.onclick=()=>setChartZoom(chartZoom-25);
  zoomIn.onclick=()=>setChartZoom(chartZoom+25);
  const handle=$("gridDragHandle");
- let x=0,y=0,drag;
+ const margin=6, timelineSpace=68;
+ const clamp=(value,min,max)=>Math.min(Math.max(value,min),Math.max(min,max));
+ const rightLimit=()=>window.innerWidth-margin;
+ const bottomLimit=()=>window.innerHeight-timelineSpace;
+ let x=0,y=0,adjustment;
  function move(left,top){
-  const maxX=Math.max(0,window.innerWidth-board.offsetWidth-12);
-  const maxY=Math.max(0,window.innerHeight-board.offsetHeight-68);
-  x=Math.max(0,Math.min(left,maxX));
-  y=Math.max(0,Math.min(top,maxY));
+  x=clamp(left,margin,rightLimit()-board.offsetWidth);
+  y=clamp(top,margin,bottomLimit()-board.offsetHeight);
   board.style.left=x+"px";
   board.style.top=y+"px";
  }
+ function resize(edge,frame,dx,dy){
+  let {left,right,top,bottom}=frame;
+  const minWidth=Math.min(180,rightLimit()-margin);
+  const minHeight=Math.min(110,bottomLimit()-margin);
+  if(edge==="left")left=clamp(left+dx,margin,right-minWidth);
+  if(edge==="right")right=clamp(right+dx,left+minWidth,rightLimit());
+  if(edge==="top")top=clamp(top+dy,margin,bottom-minHeight);
+  if(edge==="bottom")bottom=clamp(bottom+dy,top+minHeight,bottomLimit());
+  if(edge==="left"||edge==="right"){
+   board.style.width=(right-left)+"px";
+  }else{
+   board.classList.add("height-resized");
+   board.style.height=(bottom-top)+"px";
+  }
+  move(left,top);
+ }
+ function bindAdjustment(button,apply,direction){
+  button.onpointerdown=event=>{
+   if(event.button!==0||adjustment)return;
+   adjustment={id:event.pointerId,clientX:event.clientX,clientY:event.clientY,frame:board.getBoundingClientRect()};
+   button.setPointerCapture(event.pointerId);
+  };
+  button.onpointermove=event=>{
+   if(adjustment?.id!==event.pointerId)return;
+   apply(adjustment.frame,event.clientX-adjustment.clientX,event.clientY-adjustment.clientY);
+  };
+  button.onlostpointercapture=event=>{
+   if(adjustment?.id===event.pointerId)adjustment=undefined;
+  };
+  button.onkeydown=event=>{
+   const delta={ArrowLeft:[-16,0],ArrowRight:[16,0],ArrowUp:[0,-16],ArrowDown:[0,16]}[event.key];
+   if(!delta||(direction!==undefined&&!delta[direction]))return;
+   event.preventDefault();
+   apply(board.getBoundingClientRect(),...delta);
+  };
+ }
  function reposition(){
-  if(!drag)move(x,y);
+  if(!adjustment)move(x,y);
  }
  move((window.innerWidth-board.offsetWidth)/2,64);
  new ResizeObserver(reposition).observe(board);
  window.addEventListener("resize",reposition);
- handle.onpointerdown=event=>{
-  if(event.button!==0)return;
-  drag={id:event.pointerId,offsetX:event.clientX-x,offsetY:event.clientY-y};
-  handle.setPointerCapture(event.pointerId);
- };
- handle.onpointermove=event=>{
-  if(drag?.id===event.pointerId)move(event.clientX-drag.offsetX,event.clientY-drag.offsetY);
- };
- handle.onlostpointercapture=()=>{drag=undefined};
- handle.onkeydown=event=>{
-  const delta={ArrowLeft:[-16,0],ArrowRight:[16,0],ArrowUp:[0,-16],ArrowDown:[0,16]}[event.key];
-  if(!delta)return;
-  event.preventDefault();
-  move(x+delta[0],y+delta[1]);
- };
+ bindAdjustment(handle,(frame,dx,dy)=>move(frame.left+dx,frame.top+dy));
+ for(const grip of board.querySelectorAll(".grid-resize")){
+  const edge=grip.dataset.edge;
+  bindAdjustment(grip,(frame,dx,dy)=>resize(edge,frame,dx,dy),
+   edge==="top"||edge==="bottom"?1:0);
+ }
 }
 makeChoices();
 makeGridSettings();
