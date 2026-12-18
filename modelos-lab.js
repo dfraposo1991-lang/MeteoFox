@@ -65,6 +65,7 @@ function syncTimeControls(){
  $("timeLabel").value=label;
  $("timeSlider").max=String(Math.max(0,validTimes.length-1));
  $("timeSlider").value=String(Math.max(0,index));
+ $("timeSlider").style.setProperty("--mf-time-progress",(validTimes.length>1?100*index/(validTimes.length-1):0)+"%");
  $("timeSlider").disabled=validTimes.length<2;
  $("timeSlider").setAttribute("aria-valuetext",label);
  $("timeBack").disabled=index<=0;
@@ -526,10 +527,10 @@ function setupMapView(){
 
  const board=$("chartBoard");
  const handle=$("gridDragHandle");
- const margin=6, timelineSpace=68;
+ const margin=6;
  const clamp=(value,min,max)=>Math.min(Math.max(value,min),Math.max(min,max));
  const rightLimit=()=>window.innerWidth-margin;
- const bottomLimit=()=>window.innerHeight-timelineSpace;
+ const bottomLimit=()=>window.innerHeight-(matchMedia("(max-width:800px),(pointer:coarse)").matches?104:68);
  let x=0,y=0,adjustment;
  function move(left,top){
   x=clamp(left,margin,rightLimit()-board.offsetWidth);
