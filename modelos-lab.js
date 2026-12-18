@@ -527,6 +527,22 @@ function setupMapView(){
 
  const board=$("chartBoard");
  const handle=$("gridDragHandle");
+ const zoomOut=$("imageZoomOut"),zoomIn=$("imageZoomIn"),zoomLabel=$("imageZoomLevel");
+ const mobileCards=matchMedia("(max-width:800px),(pointer:coarse)");
+ let imageZoom=100;
+ const baseCardWidth=()=>mobileCards.matches?260:280;
+ function setImageZoom(value){
+  imageZoom=clamp(value,60,180);
+  board.style.setProperty("--chart-image-width",Math.round(baseCardWidth()*imageZoom/100)+"px");
+  zoomLabel.value=imageZoom+"%";
+  zoomLabel.textContent=imageZoom+"%";
+  zoomOut.disabled=imageZoom<=60;
+  zoomIn.disabled=imageZoom>=180;
+ }
+ zoomOut.onclick=()=>setImageZoom(imageZoom-10);
+ zoomIn.onclick=()=>setImageZoom(imageZoom+10);
+ setImageZoom(100);
+ mobileCards.addEventListener("change",()=>setImageZoom(imageZoom));
  const margin=6;
  const clamp=(value,min,max)=>Math.min(Math.max(value,min),Math.max(min,max));
  const rightLimit=()=>window.innerWidth-margin;
