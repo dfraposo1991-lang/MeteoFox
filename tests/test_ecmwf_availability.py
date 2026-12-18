@@ -5,7 +5,7 @@ from pathlib import Path
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from scripts.ecmwf_watchdog import STEPS, WIND_RAIN, complete
+from scripts.ecmwf_watchdog import WIND_RAIN, complete
 from verificar_ecmwf_48h import expected_cycle, select_cycle
 
 UTC = timezone.utc
@@ -35,8 +35,12 @@ class ECMWFPreflightTests(unittest.TestCase):
             return WIND_RAIN if step <= 90 else (WIND_RAIN - {"10fg"}) | {"10fg3"}
 
         self.assertTrue(complete(cycle, "0p25", index))
-        self.assertEqual(checked, dict.fromkeys(STEPS, (cycle, "0p25")))
+        self.assertEqual(checked, dict.fromkeys(range(6, 94, 3), (cycle, "0p25")))
         self.assertFalse(complete(cycle, "0p25", lambda *_: WIND_RAIN))
+        def without_initial_step(run, step, grid):
+            return set() if step == 6 else index(run, step, grid)
+
+        self.assertFalse(complete(cycle, "0p25", without_initial_step))
 
     def test_source_can_advance_before_the_scheduled_window(self):
         now = normalize_date_for_test("2026-12-18T08:42:00Z")
