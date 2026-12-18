@@ -160,9 +160,12 @@ html:not(.embedded) .wrap{padding-bottom:115px}
 @media(max-width:800px),(pointer:coarse){
  .products-map #chartBoard{width:calc(100vw - 24px);height:min(62dvh,620px);max-height:calc(100dvh - 118px)}
  .products-map .cards{grid-template-columns:repeat(auto-fill,minmax(min(100%,260px),260px))}
- .products-map .time-control{display:flex;flex-wrap:wrap;gap:5px 8px;align-items:center;justify-content:stretch;width:100%;padding:6px max(8px,env(safe-area-inset-right)) calc(6px + env(safe-area-inset-bottom)) max(8px,env(safe-area-inset-left))}
- .products-map .time-navigation{display:flex;flex:0 0 auto;gap:5px}
+ .products-map .time-control{display:grid;grid-template-columns:40px 40px minmax(0,1fr) 40px;grid-template-rows:auto 40px;gap:4px 5px;align-items:center;justify-content:stretch;width:100%;padding:6px max(8px,env(safe-area-inset-right)) calc(6px + env(safe-area-inset-bottom)) max(8px,env(safe-area-inset-left))}
+ .products-map .time-navigation{display:contents}
  .products-map .time-navigation button{width:40px;height:40px;min-width:40px;min-height:40px}
- .products-map #timeSlider{display:block;flex:1 1 120px;width:auto;min-width:0;height:28px}
- .products-map #timeLabel{display:block;flex:0 0 100%;text-align:center;order:3;font-size:11px}
+ .products-map #timePlay{grid-column:1;grid-row:2}
+ .products-map #timeBack{grid-column:2;grid-row:2}
+ .products-map #timeSlider{grid-column:3;grid-row:2;display:block;width:100%;min-width:0;height:28px}
+ .products-map #timeForward{grid-column:4;grid-row:2}
+ .products-map #timeLabel{grid-column:1/-1;grid-row:1;display:block;text-align:center;font-size:11px}
 }
