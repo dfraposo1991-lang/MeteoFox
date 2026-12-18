@@ -125,7 +125,18 @@ try{
  assert.equal(await page.locator('.grid-resize').count(),4,'A grelha tem quatro pegas de redimensionamento');
  assert.equal(await page.locator('#imageZoomIn').count(),1,'O zoom independente das imagens está disponível');
  assert.equal(await page.evaluate(()=>typeof window.meteofoxProductsMap?.getZoom),'function','O mapa tem controlos Leaflet ativos');
+ assert.equal(await page.evaluate(()=>window.meteofoxProductsMap.keyboard.enabled()),true,'Os atalhos de teclado do mapa estão ativos');
  const mapBefore=await page.evaluate(()=>window.meteofoxProductsMap.getZoom());
+ const wheelOnImage=await page.evaluate(()=>{
+  const canvas=document.createElement('canvas');canvas.className='published-chart';canvas.width=20;canvas.height=20;
+  document.querySelector('#cards').append(canvas);
+  const event=new WheelEvent('wheel',{deltaY:-120,bubbles:true,cancelable:true});
+  canvas.dispatchEvent(event);
+  return {prevented:event.defaultPrevented,width:getComputedStyle(document.querySelector('#chartBoard')).getPropertyValue('--chart-image-width'),zoom:window.meteofoxProductsMap.getZoom()};
+ });
+ assert.equal(wheelOnImage.zoom,mapBefore,'A roda sobre uma carta não altera o zoom geográfico');
+ assert.equal(wheelOnImage.prevented,true,'A roda sobre uma carta é capturada pelo zoom da imagem');
+ assert.notEqual(wheelOnImage.width,initialImageWidth,'A roda sobre uma carta amplia a imagem');
  await page.locator('#productsBackdrop').evaluate(el=>el.dispatchEvent(new WheelEvent('wheel',{deltaY:-120,bubbles:true,cancelable:true,clientX:700,clientY:450})));
  await page.waitForTimeout(500);
  const mapAfter=await page.evaluate(()=>window.meteofoxProductsMap.getZoom());
