@@ -171,7 +171,7 @@ const productMaps = (() => {
   ctx.drawImage(image,x(west),y(north),x(east)-x(west),y(south)-y(north),0,0,width,height);
  }
  // Match the projected plot and colour-bar rectangles used by both PNG renderers.
- function frameChart(canvas,map,{title,units,colors,labels}){
+ function frameChart(canvas,map,{title,units,colors=[],labels=[]}){
   canvas.width=1037;canvas.height=1650;
   const ctx=canvas.getContext('2d'), w=canvas.width, h=canvas.height;
   const left=.08*w, top=.095*h, plotW=.8*w, plotH=.865*h;
@@ -197,6 +197,7 @@ const productMaps = (() => {
    ctx.fillText(lat.toFixed(1)+'°N',left-8,y+7);
   }
   ctx.strokeStyle='#222';ctx.lineWidth=2;ctx.strokeRect(left,top,plotW,plotH);
+  if(!colors.length)return;
   const x=.912*w,y=.17*h,barW=.026*w,barH=.70*h,band=barH/colors.length;
   ctx.textAlign='center';ctx.font='22px sans-serif';
   ctx.fillText(units,x+barW/2,y-14);

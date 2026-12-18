@@ -5,7 +5,7 @@ const browser=await chromium.launch({headless:true,args:['--no-sandbox']});
 const page=await browser.newPage({viewport:{width:1440,height:900}});
 const errors=[];
 page.on('pageerror',e=>errors.push(String(e)));
-const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/lQAAAABJRU5ErkJggg==','base64');
+const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGNwaPgPAALDAcBv0mA2AAAAAElFTkSuQmCC','base64');
 const respondPNG=r=>r.fulfill({status:200,contentType:'image/png',body:png,headers:{'access-control-allow-origin':'*'}});
 let mockCycleUTC='2026-11-20T06:00:00Z';
 const mockDirectory=()=>mockCycleUTC.slice(0,13).replace(/\D/g,'');
@@ -32,6 +32,12 @@ await page.route(/\/produtos_area_b\/\d{10}\/forecast_B_(rain|gust|ceiling)_(ind
  return route.fulfill({json:{run_utc:mockCycleUTC,frame:{...meta(step),resolution:.1,x:[-10,-6],y:[36.9,42.2],
   [kind]:grid,u:[[2,3],[4,5]],v:[[2,3],[4,5]]}}});
 });
+await page.route('**/produtos_area_b/*/visibility/manifest.json',route=>route.fulfill({json:{
+ run_utc:mockCycleUTC,product:'medium-visibility',projection:'EPSG:3857',bounds:[[22.5,-49],[50.5,19]],
+ directory:mockDirectory()+'00-v7',frames:productSteps.map(step=>({step,
+ valid_utc:new Date(Date.parse(mockCycleUTC)+step*3600000).toISOString(),file:`VIS_${String(step).padStart(3,'0')}.png`,sha256:'ok'}))
+}}));
+await page.route(/\/visibility\/.*\/VIS_\d{3}\.png(?:\?.*)?$/,respondPNG);
 await page.route('**/api.rainviewer.com/**',r=>r.fulfill({status:200,contentType:'application/json',headers:{'access-control-allow-origin':'*'},body:JSON.stringify({host:'https://tilecache.rainviewer.com',radar:{past:frames.map((t,i)=>({time:Math.floor(t/1000),path:'/mock'+i}))}})}));
 await page.route('**/raw.githubusercontent.com/**/data/satellite_fog_status.json*',r=>r.fulfill({status:200,contentType:'application/json',headers:{'access-control-allow-origin':'*'},body:JSON.stringify({ready:true,checked_utc:new Date().toISOString(),geo_layer:'mtg_fd:rgb_geocolour',fog_layer:'mtg_fd:rgb_fog',matching_time_utc:new Date().toISOString()})}));
 await page.route('**/raw.githubusercontent.com/**/data/satellite_times.json*',r=>r.fulfill({status:200,contentType:'application/json',headers:{'access-control-allow-origin':'*'},body:JSON.stringify({layer:'mtg_fd:rgb_geocolour',checked_utc:new Date().toISOString(),times_utc:frames.map(t=>new Date(t).toISOString()),fog_times_utc:frames.map(t=>new Date(t).toISOString())})}));
@@ -109,6 +115,8 @@ try{
  assert.equal(await page.locator('.mf-language-switch').isVisible(),false,'Idiomas fora dos restantes separadores');
  const productBounds=await page.locator('#precipGust').boundingBox();
  assert.ok(productBounds.width>=page.viewportSize().width-40,'Produtos aproveita a largura do ecrã');
+ assert.equal(await page.locator('#modelProductsFrame').getAttribute('src'),'./modelos-lab.html?embedded=1');
+ await page.getByRole('button',{name:'Cartas ECMWF',exact:true}).click();
  await page.locator('#ecmwfRain:visible').waitFor();
  await page.locator('#ecmwfGust:visible').waitFor();
  assert.equal(await page.locator('#visSimSlider').count(),0,'SW Europe retirado dos Produtos');

@@ -5,7 +5,8 @@
 <title>MeteoFox | Laboratório de Modelos</title>
 <link rel="icon" href="./meteofox-favicon-32.png" type="image/png">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="./modelos-lab.css">
+<link rel="stylesheet" href="./modelos-lab.css?v=produtos">
+<script>if(new URLSearchParams(location.search).get('embedded')==='1')document.documentElement.classList.add('embedded');</script>
 </head>
 <body>
 <header class="header">
@@ -48,10 +49,10 @@
       </div>
     </div>
   </section>
-  <section class="results-head"><h2>Cartas meteorológicas</h2></section>
+  <section class="results-head"><h2>Cartas meteorológicas</h2><p id="chartStatus" role="status" hidden></p></section>
   <section class="cards" id="cards"><div class="empty">A carregar o relatório dos modelos…</div></section>
   <p class="footnote">Fontes: ECMWF (IFS, AIFS Single, CC BY 4.0), NOAA (GFS) e DWD (ICON Global). O ICON conserva a grelha nativa.</p>
 </main>
-<script src="./meteofox_product_maps.js?v=modelos-lab-hd"></script>
-<script type="module" src="./modelos-lab.js"></script>
+<script src="./meteofox_product_maps.js?v=produtos"></script>
+<script type="module" src="./modelos-lab.js?v=produtos"></script>
 </body></html>

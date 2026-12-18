@@ -38,7 +38,10 @@ async function loadSnapshot(model, refs) {
 }
 
 async function loadIFS() {
-  const results = await Promise.allSettled(IFS_PRODUCTS.map(name => read(`./forecast_B_${name}_index.json`)));
+  const [results, regional] = await Promise.all([
+    Promise.allSettled(IFS_PRODUCTS.map(name => read(`./forecast_B_${name}_index.json`))),
+    read("./produtos_area_b/manifest.json").catch(() => null)
+  ]);
   const cycles = results.map(result => Date.parse(result.value?.run_utc)).filter(Number.isFinite);
   if (!cycles.length) return null;
   const run = Math.max(...cycles);
@@ -57,7 +60,9 @@ async function loadIFS() {
       steps[cycleKey(item.valid_utc)] = {cycle, lead_hours: item.step};
     }
   }
-  return {cycle, run, indexes, steps};
+  const regionalSteps = Date.parse(regional?.cycle_utc) === run && regional.complete_products === true
+    ? new Set(regional.steps) : new Set();
+  return {cycle, run, indexes, steps, regionalSteps};
 }
 
 export async function loadModels(previous = {}) {

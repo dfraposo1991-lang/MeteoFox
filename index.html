@@ -47,7 +47,11 @@ if (location.hash === "#visual-dados") {
 .obs-notice{color:var(--muted);font-size:11px;line-height:1.5}
 @media(max-width:650px){.obs-map{height:390px}}
 
-/* MeteoFox 4: cartas ECMWF sem iframe, integradas na página. */
+/* Produtos */
+.products-views{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}
+.products-views button[aria-pressed="true"]{background:#176b9b;color:#fff}
+#modelProductsFrame{display:block;width:100%;height:520px;border:0}
+#modelProductsFrame[hidden]{display:none}
 .ecmwf-native{width:100%;min-width:0}.ecmwf-controls{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:0 0 15px}
 .ecmwf-controls input[type=range]{flex:1 1 220px;min-width:140px;accent-color:var(--cyan)}
 .ecmwf-controls strong{min-width:112px;font:700 12px 'DM Mono',monospace;color:var(--txt)}
@@ -333,6 +337,12 @@ if(navigator.userAgentData?.platform==='Android'||/\bAndroid\b/i.test(navigator.
  
 </section>
 <section id="precipGust" class="section">
+ <div class="products-views" role="group" aria-label="Vista dos produtos">
+  <button class="action" type="button" id="modelProductsButton" aria-controls="modelProductsFrame" aria-pressed="true">Laboratório de Modelos</button>
+  <button class="action" type="button" id="nativeProductsButton" aria-controls="nativeProducts" aria-pressed="false">Cartas ECMWF</button>
+ </div>
+ <iframe id="modelProductsFrame" title="Laboratório de Modelos"></iframe>
+ <div id="nativeProducts" hidden>
  <div class="card">
   <dialog id="ecmwfPanorama" aria-label="Panorâmica das cartas ECMWF"></dialog>
   <div class="ecmwf-native" id="ecmwfViewer" aria-label="Cartas ECMWF da Área B">
@@ -354,13 +364,13 @@ if(navigator.userAgentData?.platform==='Android'||/\bAndroid\b/i.test(navigator.
  <div class="maptools" style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:14px">
   <a class="action" href="./laboratorio.html?embedded=1&v=20261121-thermo-audit11" id="openSkewT" role="button" aria-haspopup="dialog" style="text-decoration:none;display:inline-flex;align-items:center;justify-content:center" title="Ampliar sondagens previstas ECMWF e hodógrafo para Porto, Lisboa e Beja">Skew-T + Hodógrafo</a>
  </div>
+ </div>
 </section>
 <section id="models" class="section">
  <div class="heading"><h2>Comparação de modelos numéricos</h2><span id="modelStatus" hidden></span></div>
  <div class="maptools visual-comparator-tools">
   <div id="foxVerifiedActions"></div>
   <a class="action fox-trigger" href="./fox-verified-skewt.html" id="openSkewVerified" role="button" aria-haspopup="dialog" title="Comparar Skew-T ECMWF das 12Z com radiossondagem real de Lisboa às mesmas 12Z">✓ Verificar Skew-T</a>
-  <a class="action" href="./modelos-lab.html">Laboratório de Modelos · cartas da Área B</a>
  </div>
  <div class="grid two" style="margin-top:13px"><div class="card"><h3>Temperatura a 2 m · °C</h3><div class="chartbox tall"><canvas id="modelTemp"></canvas></div></div><div class="card"><h3>Precipitação horária · mm</h3><div class="chartbox tall"><canvas id="modelRain"></canvas></div></div></div>
  <div class="grid two" style="margin-top:13px"><div class="card"><h3>Vento a 10 m · kt</h3><div class="chartbox"><canvas id="modelWind"></canvas></div></div><div class="card"><h3>Pressão MSL · hPa</h3><div class="chartbox"><canvas id="modelPressure"></canvas></div></div></div>
@@ -524,7 +534,7 @@ document.addEventListener('keydown',event=>{if(!dialog.hidden&&event.key==='Esca
 window.addEventListener('message',event=>{if(event.origin===location.origin&&event.source===frame.contentWindow&&event.data?.type==='meteofox-skew-close')closeSkew()});
 })();
 </script>
-<script src="./meteofox_product_maps.js?v=grelhas-area-b"></script><script src="./meteofox_keyboard.js"></script>
+<script src="./meteofox_product_maps.js?v=produtos"></script><script src="./meteofox_keyboard.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script><script src="./meteofox_popup_layout.js?v=20261209-language"></script>
 <script>
@@ -974,7 +984,7 @@ function initMap(){if(!window.L)return;map=L.map('radarMap',{zoomControl:false,s
  })(map);L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{attribution:'© OpenStreetMap contributors',maxZoom:18}).addTo(map);map.setView(current,6);loadRadar()}
 async function loadRadar(){try{const r=await fetch('https://api.rainviewer.com/public/weather-maps.json');if(!r.ok)throw Error('RainViewer indisponível');const j=await r.json();const past=j.radar?.past||[],now=j.radar?.nowcast||[];radarFrames=[...past,...now];if(!radarFrames.length)throw Error('Sem imagens disponíveis');$('radarStatus').textContent=`${past.length} imagens anteriores · ${now.length} previsão`;showRadar(radarFrames.length-1)}catch(e){$('radarStatus').innerHTML='<span class="error">Radar indisponível: '+e.message+'</span>'}}
 function showRadar(i){if(!radarFrames.length||!map)return;radarIndex=Math.max(0,Math.min(i,radarFrames.length-1));if(radarLayer)map.removeLayer(radarLayer);let frame=radarFrames[radarIndex];radarLayer=L.tileLayer(`https://tilecache.rainviewer.com${frame.path}/256/{z}/{x}/{y}/2/1_1.png`,{opacity:.72,zIndex:10,attribution:'Radar © RainViewer'});if(radarOn)radarLayer.addTo(map);let d=new Date(frame.time*1000);$('radarTime').textContent=d.toLocaleString(document.documentElement.lang,{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'});}
-function selectTab(id,writeURL=false){$('mfPlaceBar').style.display=['overview','models'].includes(id)?'flex':'none';if(writeURL){const url=new URL(location.href);if(id==='overview')url.searchParams.delete('tab');else url.searchParams.set('tab',id);history.replaceState(history.state,'',url.pathname+url.search+url.hash);}document.querySelectorAll('.tab').forEach(b=>b.classList.toggle('active',b.dataset.tab===id));document.querySelectorAll('.section').forEach(s=>s.classList.toggle('active',s.id===id));if(id==='satRadar'&&map&&$('radarPane').style.display!=='none')setTimeout(()=>map.invalidateSize(),100);if(id==='precipGust'){ecmwfInit();}if(id==='models'&&!modelData.loaded)loadModels();if(id==='aerodromes'){loadAerodromes();setTimeout(renderAviationMap,120)}if(id==='synop'){loadSynop();setTimeout(renderSynopMap,120)}}
+function selectTab(id,writeURL=false){$('mfPlaceBar').style.display=['overview','models'].includes(id)?'flex':'none';if(writeURL){const url=new URL(location.href);if(id==='overview')url.searchParams.delete('tab');else url.searchParams.set('tab',id);history.replaceState(history.state,'',url.pathname+url.search+url.hash);}document.querySelectorAll('.tab').forEach(b=>b.classList.toggle('active',b.dataset.tab===id));document.querySelectorAll('.section').forEach(s=>s.classList.toggle('active',s.id===id));if(id==='satRadar'&&map&&$('radarPane').style.display!=='none')setTimeout(()=>map.invalidateSize(),100);if(id==='precipGust'){showProductsView(!$('nativeProducts').hidden);}if(id==='models'&&!modelData.loaded)loadModels();if(id==='aerodromes'){loadAerodromes();setTimeout(renderAviationMap,120)}if(id==='synop'){loadSynop();setTimeout(renderSynopMap,120)}}
 document.querySelectorAll('.tab[data-tab]').forEach(b=>b.addEventListener('click',()=>selectTab(b.dataset.tab,true)));
 window.addEventListener('message',event=>{
  if(event.origin!==location.origin||event.source!==$('spaceWeatherFrame')?.contentWindow)return;
@@ -1009,9 +1019,32 @@ $('radarPlay').onclick=()=>{if(radarTimer){clearInterval(radarTimer);radarTimer=
 (async()=>{await loadOverview();initMap()})();
 
 
-/* Os 16 passos das duas cartas usam o mesmo índice; radar/Meteosat não é alterado. */
+const modelProductsFrame=$('modelProductsFrame');
+let productsResizeObserver;
+modelProductsFrame.addEventListener('load',()=>{
+ productsResizeObserver?.disconnect();
+ const content=modelProductsFrame.contentDocument?.querySelector('main');
+ if(!content)return;
+ productsResizeObserver=new ResizeObserver(()=>{
+  const height=Math.ceil(content.getBoundingClientRect().height);
+  if(height>0)modelProductsFrame.style.height=height+'px';
+ });
+ productsResizeObserver.observe(content);
+});
+function showProductsView(native){
+ $('nativeProducts').hidden=!native;
+ modelProductsFrame.hidden=native;
+ $('modelProductsButton').setAttribute('aria-pressed',String(!native));
+ $('nativeProductsButton').setAttribute('aria-pressed',String(native));
+ if(native)ecmwfInit();
+ else if(!modelProductsFrame.hasAttribute('src'))modelProductsFrame.src='./modelos-lab.html?embedded=1';
+}
+$('nativeProductsButton').onclick=()=>showProductsView(true);
+$('modelProductsButton').onclick=()=>showProductsView(false);
+
+/* O mesmo prazo é aplicado às cartas ECMWF da Área B. */
 const ECMWF_STEPS=Array.from({length:16},(_,i)=>(i+3)*3);
-let ecmwfCycleUTC=null,ecmwfChartsReady=false;
+let ecmwfCycleUTC=null,ecmwfChartsReady=false,ecmwfHasDisplayed=false;
 function mfDateUTC(value){
  const date=new Date(value);
  if(!Number.isFinite(date.getTime()))return '—';
@@ -1041,7 +1074,7 @@ async function ecmwfLoadCycle(){
   ecmwfChartsReady=false;
   $('ecmwfMessage').hidden=false;$('ecmwfMessage').textContent='A aguardar as cartas ECMWF: '+err.message;
   for(const id of ['ecmwfPrevious','ecmwfNext'])$(id).disabled=true;
-  productMaps.display([]);
+  if(!ecmwfHasDisplayed)productMaps.display([]);
  }
 }
 let ecmwfAt=0,ecmwfReady=false;
@@ -1052,12 +1085,19 @@ async function ecmwfRender(i){
  ecmwfAt=(i+ECMWF_STEPS.length)%ECMWF_STEPS.length;
  const request=++ecmwfRequest;
  const hours=ECMWF_STEPS[ecmwfAt];
- const charts=await productMaps.prepare(ecmwfCycleUTC,hours);
+ const cycle=ecmwfCycleUTC;
+ const charts=await productMaps.prepare(cycle,hours);
  if(request!==ecmwfRequest)return;
+ if(ecmwfHasDisplayed&&charts.some(chart=>!chart)){
+  $('ecmwfMessage').hidden=false;
+  $('ecmwfMessage').textContent='Prazo indisponível. Mantêm-se as últimas cartas carregadas.';
+  return;
+ }
  productMaps.display(charts);
- $('ecmwfTimeRun').textContent='Run '+new Date(ecmwfCycleUTC).toLocaleTimeString('pt-PT',{timeZone:'UTC',hour:'2-digit',minute:'2-digit'})+' UTC';
+ ecmwfHasDisplayed=charts.some(Boolean);
+ $('ecmwfTimeRun').textContent='Run '+new Date(cycle).toLocaleTimeString('pt-PT',{timeZone:'UTC',hour:'2-digit',minute:'2-digit'})+' UTC';
  $('ecmwfTimeStep').textContent='+'+ECMWF_STEPS[ecmwfAt]+' h';
- $('ecmwfTimeValid').textContent='Válido '+ecmwfValidUTC(ecmwfCycleUTC,ECMWF_STEPS[ecmwfAt]);
+ $('ecmwfTimeValid').textContent='Válido '+ecmwfValidUTC(cycle,hours);
 
 }
 const panorama=$('ecmwfPanorama'),viewer=$('ecmwfViewer'),expand=$('ecmwfExpand');

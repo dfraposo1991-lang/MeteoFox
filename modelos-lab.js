@@ -1,4 +1,4 @@
-import {csvRows, ifsField, loadModels} from "./meteofox_model_sources.js";
+import {csvRows, ifsField, loadModels} from "./meteofox_model_sources.js?v=produtos";
 
 const MODELS=[["ifs","IFS 0.1°"],["aifs_single","AIFS Single"],["gfs","GFS 0.25°"],["icon_global","ICON Global"]];
 const combinedWind="wind_gust_combined";
@@ -29,9 +29,15 @@ const supplementaryProducts=new Set(["ceiling","visibility"]);
 function count(){
  $("windCombined").setAttribute("aria-pressed",String(state.products.has(combinedWind)));
 }
+const formatTime=time=>time.replace("T"," · ").replace("Z"," UTC");
+function showChartStatus(message){
+ const status=$("chartStatus");
+ status.textContent=message;
+ status.hidden=!message;
+}
 function syncTimeControls(){
  const index=validTimes.indexOf(state.validTime);
- const label=state.validTime?state.validTime.replace("T"," · ").replace("Z"," UTC"):"Sem horas disponíveis";
+ const label=state.validTime?formatTime(state.validTime):"Sem horas disponíveis";
  $("timeLabel").value=label;
  $("timeSlider").max=String(Math.max(0,validTimes.length-1));
  $("timeSlider").value=String(Math.max(0,index));
@@ -48,9 +54,7 @@ function setTime(index,dragging=false){
  clearTimeout(timeRenderTimer);
  if(dragging){
   renderVersion++;
-  if(!$("cards").firstElementChild?.matches(".time-loading")){
-   $("cards").innerHTML='<div class="empty time-loading">A atualizar cartas…</div>';
-  }
+  showChartStatus(`A carregar ${formatTime(time)}…`);
   timeRenderTimer=setTimeout(render,100);
  }else render();
 }
@@ -76,7 +80,7 @@ function fieldFile(model,product){
  const entry=models[model],step=entry?.steps?.[state.validTime];
  if(supplementaryProducts.has(product)){
   if(model!=="ifs")return unavailable("Carta publicada para o IFS 0,1° na Área B.");
-  if(!step)return unavailable("Carta IFS indisponível nesta hora.");
+  if(!step||!entry.regionalSteps?.has(step.lead_hours))return unavailable("Carta IFS indisponível nesta hora.");
   return {status:"success",meta:step,chart:()=>productMaps.chart(product,new Date(entry.run).toISOString(),step.lead_hours)};
  }
  const rain=product==="precipitation_total";
@@ -334,51 +338,87 @@ function productLabel(product,model){
  if(product==="wind_speed_10m_derived")return "Vento médio 10 m";
  return PRODUCTS.find(([id])=>id===product)?.[1]||product;
 }
-function card(model,product,source,index){
- const label=MODELS.find(x=>x[0]===model)?.[1]||model;const id="map-"+index;
- const time=`data-valid-time="${escapeHtml(state.validTime)}"`;
- if(source.status!=="success")return `<article class="wx-card" ${time}><div class="wx-head"><span class="wx-title">${label} · ${productLabel(product,model)}</span><span class="wx-meta">INDISPONÍVEL</span></div><div class="availability warn">${escapeHtml(source.reason)}</div></article>`;
- const meta=source.meta;
- const cycle=meta.cycle||"";
- const lead=meta.interval_label||"+"+meta.lead_hours+" h";
- return `<article class="wx-card" ${time}><div class="wx-head"><span class="wx-title">${label} · ${productLabel(product,model)}</span><span class="wx-meta">${escapeHtml(cycle.replace("T"," "))} · ${escapeHtml(lead)}</span></div><div class="wx-body" id="${id}">A carregar…</div></article>`;
-}
-async function render(){
- const version=++renderVersion;
- if(!state.validTime){$("cards").innerHTML='<div class="empty">Sem previsões disponíveis para a Área B.</div>';return}
- const items=[...state.products].flatMap(selection=>[...state.models].map(model=>{
-  const product=selection===combinedWind&&model==="aifs_single"?"wind_speed_10m_derived":selection;
-  return {model,product,source:fieldFile(model,product)};
- }));
- if(!items.length){$("cards").innerHTML='<div class="empty">Seleciona pelo menos um modelo e um produto.</div>';return}
- $("cards").innerHTML=items.map(({model,product,source},i)=>card(model,product,source,i)).join("");
- await Promise.all(items.map(async({model,product,source},i)=>{
-  if(source.status!=="success")return;
-  let chart;
-  try{
-   if(source.chart)chart=await source.chart();
-   else {
-    const [rows,windRows]=await Promise.all([source.rows(),source.windRows?.()]);
-    if(product===combinedWind&&(!rows.some(row=>Number.isFinite(row.value))||
-      !(windRows??rows).some(row=>Number.isFinite(row.u10_ms)&&Number.isFinite(row.v10_ms))))
-     throw new Error("Sem vento e rajadas válidos nesta hora.");
-    if(version!==renderVersion)return;
-    chart=document.createElement("canvas");
-    drawChart(chart,rows,windRows,product,model);
-   }
-  }catch{chart=null;}
-  if(version!==renderVersion)return;
-  const target=document.getElementById("map-"+i);
-  if(!chart){
-   target.className="availability warn";
-   target.textContent="Carta indisponível para este ciclo e hora válida.";
-   return;
-  }
+function card(item,validTime){
+ const {model,source,chart}=item;
+ const label=MODELS.find(([id])=>id===model)[1];
+ const title=`${label} · ${item.label}`;
+ const article=document.createElement("article");
+ article.className="wx-card";
+ article.dataset.validTime=validTime;
+ const head=document.createElement("div");
+ head.className="wx-head";
+ const name=document.createElement("span");
+ name.className="wx-title";
+ name.textContent=title;
+ const detail=document.createElement("span");
+ detail.className="wx-meta";
+ const body=document.createElement("div");
+ if(chart){
+  const {cycle,interval_label,lead_hours}=source.meta;
+  detail.textContent=`${cycle.replace("T"," ")} · ${interval_label||`+${lead_hours} h`}`;
+  body.className="wx-body";
   chart.className="mapcanvas published-chart";
   chart.setAttribute("role","img");
-  chart.setAttribute("aria-label",productLabel(product,model)+" · Área B");
-  target.replaceChildren(chart);
+  chart.setAttribute("aria-label",item.label+" · Área B");
+  body.append(chart);
+ }else{
+  detail.textContent="INDISPONÍVEL";
+  body.className="availability warn";
+  body.textContent=source.reason||"Carta indisponível para este ciclo e hora válida.";
+ }
+ head.append(name,detail);
+ article.append(head,body);
+ return article;
+}
+async function render(){
+ clearTimeout(timeRenderTimer);
+ const version=++renderVersion;
+ const validTime=state.validTime;
+ const cards=$("cards");
+ const items=validTime?[...state.products].flatMap(selection=>[...state.models].map(model=>{
+  const product=selection===combinedWind&&model==="aifs_single"?"wind_speed_10m_derived":selection;
+  return {model,product,label:productLabel(product,model),source:fieldFile(model,product)};
+ })):[];
+ if(!items.length){
+  const empty=document.createElement("div");
+  empty.className="empty";
+  empty.textContent=validTime?"Seleciona pelo menos um modelo e um produto.":"Sem previsões disponíveis para a Área B.";
+  cards.replaceChildren(empty);
+  delete cards.dataset.validTime;
+  showChartStatus("");
+  return;
+ }
+ const previous=cards.dataset.validTime;
+ showChartStatus(previous&&previous!==validTime
+  ?`A carregar ${formatTime(validTime)} · em exibição ${formatTime(previous)}.`
+  :`A carregar ${formatTime(validTime)}…`);
+ await Promise.all(items.map(async item=>{
+  const {model,product,source}=item;
+  if(source.status!=="success")return;
+  try{
+   if(source.chart){
+    item.chart=await source.chart();
+   }else{
+    const [rows,windRows]=await Promise.all([source.rows(),source.windRows?.()]);
+    if(version!==renderVersion)return;
+    if(product===combinedWind&&(!rows.some(row=>Number.isFinite(row.value))||
+      !(windRows??rows).some(row=>Number.isFinite(row.u10_ms)&&Number.isFinite(row.v10_ms))))return;
+    const chart=document.createElement("canvas");
+    drawChart(chart,rows,windRows,product,model);
+    item.chart=chart;
+   }
+  }catch{
+   // Keep the displayed batch if any requested chart failed to load.
+  }
  }));
+ if(version!==renderVersion)return;
+ if(previous&&cards.querySelector("canvas")&&items.some(({source,chart})=>source.status==="success"&&!chart)){
+  showChartStatus(`Sem cartas completas para ${formatTime(validTime)} · em exibição ${formatTime(previous)}.`);
+  return;
+ }
+ cards.replaceChildren(...items.map(item=>card(item,validTime)));
+ cards.dataset.validTime=validTime;
+ showChartStatus("");
 }
 makeChoices();
 $("toggleModels").onclick=()=>{
