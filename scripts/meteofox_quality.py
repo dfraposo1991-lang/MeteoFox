@@ -88,10 +88,14 @@ def audit(maps, vis, lab, now=None):
     try:
         cycle = utc(maps["cycle_utc"])
         cycles["cartas"] = cycle.isoformat()
-        files = set(maps["images"])
-        expected = {f"{kind}_{step:03d}.png" for kind in ("chuva", "rajadas") for step in STEPS}
-        if files != expected:
-            errors.append(f"Cartas: {len(files & expected)}/32 ficheiros esperados; faltam {sorted(expected-files)}; extra {sorted(files-expected)}")
+        if maps.get("schema") == 2:
+            if maps.get("steps") != list(STEPS) or maps.get("complete_products") is not True:
+                errors.append("Cartas: grelhas incompletas para os 16 prazos da Área B")
+        else:
+            files = set(maps["images"])
+            expected = {f"{kind}_{step:03d}.png" for kind in ("chuva", "rajadas") for step in STEPS}
+            if files != expected:
+                errors.append(f"Cartas: {len(files & expected)}/32 ficheiros esperados; faltam {sorted(expected-files)}; extra {sorted(files-expected)}")
     except (KeyError, TypeError, ValueError) as exc:
         errors.append(f"Manifesto cartas inválido: {exc}")
     # Satélite observado: manifesto EUMETSAT usado pelo mapa atual.

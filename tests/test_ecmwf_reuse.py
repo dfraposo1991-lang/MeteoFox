@@ -10,8 +10,7 @@ import unittest
 from unittest.mock import patch
 
 from scripts.reuse_ecmwf import restore
-from scripts.ecmwf_watchdog import missing_products, AREA_B_FIELDS
-from scripts.reuse_ecmwf import PRODUCTS
+from scripts.ecmwf_watchdog import AREA_B_STEPS, EPOCH, cycle_time, published_cycles
 from meteofox_domains import restored
 
 
@@ -36,19 +35,16 @@ class ReuseTests(unittest.TestCase):
                 del files[rows[-1]["file"]]
                 self.assertEqual(restore(out, cycle, files.get), [])
 
-    def test_monitor_all_regions_and_cards(self):
-        cycle = "2026-12-13T06:00:00+00:00"
-        report = {name: dict(cycle_utc=cycle, region_b_cycle_utc=cycle)
-                  for name in PRODUCTS["A"]}
-        cards = dict(cycle_utc=cycle, directory="2026121306", area="B", resolution=.1,
-                     images={f"{kind}_{step:03d}.png": "hash" for kind in ("chuva","rajadas")
-                             for step in range(9,55,3)})
-        self.assertEqual(missing_products(cycle, [], report, cards), [])
-        self.assertEqual(missing_products(cycle, [], report, {}), ["cartas Área B"])
-        del report["thetae"]
-        report["rain"]["region_b_cycle_utc"] = None
-        self.assertCountEqual(missing_products(cycle, [], report, cards,
-                                               lambda run, step: AREA_B_FIELDS["rain"]), ["rain","thetae"])
+    def test_monitor_accepts_a_complete_area_b_grid_bundle(self):
+        stamp = "2026-12-13T06:00:00+00:00"
+        cycle = cycle_time(stamp)
+        report = {name: dict(cycle_utc=stamp) for name in ("rain", "gust", "thetae")}
+        bundle = dict(schema=2, cycle_utc=stamp, directory="2026121306", area="B", resolution=.1,
+                      steps=list(AREA_B_STEPS), complete_products=True)
+        manifest = {"cycle_utc": stamp}
+        self.assertEqual(published_cycles(manifest, report, bundle), (cycle, cycle))
+        bundle["steps"].pop()
+        self.assertEqual(published_cycles(manifest, report, bundle), (cycle, EPOCH))
 
     def test_download_requests_only_missing_resolution(self):
         module = ModuleType("ecmwf.opendata")
@@ -70,12 +66,11 @@ class ReuseTests(unittest.TestCase):
             self.assertEqual([call.kwargs["step"] for call in module.Client.return_value.retrieve.call_args_list],
                              list(range(6,55,3)))
             module.Client.reset_mock()
-            os.environ["ECMWF_RESTORED"] += ",B_rain,B_gust,cards"
+            os.environ["ECMWF_RESTORED"] += ",B_rain,B_gust"
             download()
             module.Client.assert_not_called()
 
     def test_resolution_pairs(self):
-        with patch.dict(os.environ, {"ECMWF_RESTORED":"A_rain,A_gust,B_temperature,cards"}):
+        with patch.dict(os.environ, {"ECMWF_RESTORED":"A_rain,A_gust,B_temperature"}):
             self.assertTrue(restored("A_rain","A_gust"))
             self.assertFalse(restored("B_rain","B_gust"))
-            self.assertTrue(restored("cards"))

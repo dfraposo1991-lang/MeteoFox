@@ -52,9 +52,6 @@ jobs:
               shutil.copy2(source / name, out / name)
               for frame_file in source.glob(f"forecast_A_{product}_*.json"):
                   shutil.copy2(frame_file, out / frame_file.name)
-          regional_cards = source / "produtos_area_b"
-          if (regional_cards / "manifest.json").is_file():
-              shutil.copytree(regional_cards, out / regional_cards.name, dirs_exist_ok=True)
           for frame_file in source.glob("forecast_B_*.json"):
               shutil.copy2(frame_file, out / frame_file.name)
           main_site = Path("index.html")

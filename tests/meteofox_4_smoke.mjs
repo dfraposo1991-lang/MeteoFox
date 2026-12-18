@@ -9,11 +9,29 @@ const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42
 const respondPNG=r=>r.fulfill({status:200,contentType:'image/png',body:png,headers:{'access-control-allow-origin':'*'}});
 let mockCycleUTC='2026-11-20T06:00:00Z';
 const mockDirectory=()=>mockCycleUTC.slice(0,13).replace(/\D/g,'');
-const expectedUrl=(kind,step)=>'http://127.0.0.1:8765/produtos_area_b/'+mockDirectory()+'/'+kind+'_'+step+'.png?v=ok';
+const productSteps=Array.from({length:16},(_,i)=>9+i*3);
+const gridRequests=[];
+const obsoleteChartRequests=[];
+const gridURL=(kind,step)=>`/produtos_area_b/${mockDirectory()}/forecast_B_${kind}_${String(step).padStart(3,'0')}.json`;
 const current=Math.floor(Date.now()/600000)*600000;
 const frames=Array.from({length:5},(_,i)=>current-(4-i)*600000);
-await page.route(/\/(chuva|rajadas)_\d{3}\.png(?:\?.*)?$/,respondPNG);
-await page.route('**/produtos_area_b/manifest.json*',route=>route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({cycle_utc:mockCycleUTC,area:'B',resolution:.1,directory:mockDirectory(),images:Object.fromEntries(['chuva','rajadas'].flatMap(kind=>Array.from({length:16},(_,i)=>kind+'_'+String(9+i*3).padStart(3,'0')+'.png')).map(k=>[k,'ok']))})}));
+await page.route(/\/(chuva|rajadas)_\d{3}\.png(?:\?.*)?$/,route=>{
+ obsoleteChartRequests.push(route.request().url());
+ return route.abort();
+});
+await page.route('**/produtos_area_b/manifest.json*',route=>route.fulfill({json:{
+ schema:2,cycle_utc:mockCycleUTC,area:'B',resolution:.1,directory:mockDirectory(),complete_products:true,steps:productSteps
+}}));
+await page.route(/\/produtos_area_b\/\d{10}\/forecast_B_(rain|gust|ceiling)_(index|\d{3})\.json(?:\?.*)?$/,route=>{
+ const path=new URL(route.request().url()).pathname;
+ const [,kind,frame]=path.match(/forecast_B_(rain|gust|ceiling)_(index|\d{3})\.json$/);
+ const meta=step=>({step,valid_utc:new Date(Date.parse(mockCycleUTC)+step*3600000).toISOString(),file:gridURL(kind,step).split('/').pop()});
+ if(frame==='index')return route.fulfill({json:{run_utc:mockCycleUTC,frames:productSteps.map(meta)}});
+ gridRequests.push(path);
+ const step=Number(frame),grid=[[step,step+1],[step+2,step+3]];
+ return route.fulfill({json:{run_utc:mockCycleUTC,frame:{...meta(step),resolution:.1,x:[-10,-6],y:[36.9,42.2],
+  [kind]:grid,u:[[2,3],[4,5]],v:[[2,3],[4,5]]}}});
+});
 await page.route('**/api.rainviewer.com/**',r=>r.fulfill({status:200,contentType:'application/json',headers:{'access-control-allow-origin':'*'},body:JSON.stringify({host:'https://tilecache.rainviewer.com',radar:{past:frames.map((t,i)=>({time:Math.floor(t/1000),path:'/mock'+i}))}})}));
 await page.route('**/raw.githubusercontent.com/**/data/satellite_fog_status.json*',r=>r.fulfill({status:200,contentType:'application/json',headers:{'access-control-allow-origin':'*'},body:JSON.stringify({ready:true,checked_utc:new Date().toISOString(),geo_layer:'mtg_fd:rgb_geocolour',fog_layer:'mtg_fd:rgb_fog',matching_time_utc:new Date().toISOString()})}));
 await page.route('**/raw.githubusercontent.com/**/data/satellite_times.json*',r=>r.fulfill({status:200,contentType:'application/json',headers:{'access-control-allow-origin':'*'},body:JSON.stringify({layer:'mtg_fd:rgb_geocolour',checked_utc:new Date().toISOString(),times_utc:frames.map(t=>new Date(t).toISOString()),fog_times_utc:frames.map(t=>new Date(t).toISOString())})}));
@@ -91,31 +109,23 @@ try{
  assert.equal(await page.locator('.mf-language-switch').isVisible(),false,'Idiomas fora dos restantes separadores');
  const productBounds=await page.locator('#precipGust').boundingBox();
  assert.ok(productBounds.width>=page.viewportSize().width-40,'Produtos aproveita a largura do ecrã');
- await page.waitForFunction(()=>document.getElementById('ecmwfRain')?.getAttribute('src')?.includes('chuva_009.png'));
- const first=await page.locator('#ecmwfRain').getAttribute('src');
+ await page.locator('#ecmwfRain:visible').waitFor();
+ await page.locator('#ecmwfGust:visible').waitFor();
  assert.equal(await page.locator('#visSimSlider').count(),0,'SW Europe retirado dos Produtos');
- await page.locator('#ecmwfNext').click();
- await page.waitForFunction(()=>document.querySelector('#ecmwfTimeStep').textContent==='+12 h');
- const r=await page.locator('#ecmwfRain').getAttribute('src'),w=await page.locator('#ecmwfGust').getAttribute('src');
- assert.equal(first,expectedUrl('chuva','009'));assert.equal(r,expectedUrl('chuva','012'));assert.equal(w,expectedUrl('rajadas','012'));
- assert.equal(await page.locator('#visSimSlider').count(),0);
- // Testar os dezasseis prazos atuais (+9 a +54 h).
- await page.locator('#ecmwfPrevious').click();
- for(let i=0;i<16;i++){
-  if(i)await page.locator('#ecmwfNext').click();
-  await page.waitForFunction(h=>document.querySelector('#ecmwfTimeStep').textContent==='+'+h+' h',9+i*3);
-  const step=String(9+i*3).padStart(3,'0');
-  assert.equal(await page.locator('#ecmwfRain').getAttribute('src'),expectedUrl('chuva',step));
-  assert.equal(await page.locator('#ecmwfGust').getAttribute('src'),expectedUrl('rajadas',step));
+ const first=await page.locator('#ecmwfRain').evaluate(canvas=>canvas.toDataURL());
+ for(const step of productSteps.slice(1)){
+  await page.locator('#ecmwfNext').click();
+  await page.waitForFunction(h=>document.querySelector('#ecmwfTimeStep').textContent==='+'+h+' h',step);
+  assert.ok(gridRequests.includes(gridURL('rain',step)));
+  assert.ok(gridRequests.includes(gridURL('gust',step)));
  }
- assert.equal(await page.locator('#ecmwfRain').getAttribute('src'),expectedUrl('chuva','054'));
- assert.equal(await page.locator('#ecmwfGust').getAttribute('src'),expectedUrl('rajadas','054'));
- // Regressão de cache: a mesma carta de um novo run deve usar URL diferente.
- const priorURL=await page.locator('#ecmwfRain').getAttribute('src');
+ assert.notEqual(await page.locator('#ecmwfRain').evaluate(canvas=>canvas.toDataURL()),first);
  mockCycleUTC='2026-11-20T12:00:00Z';
  await page.evaluate(()=>ecmwfLoadCycle());
- assert.equal(await page.locator('#ecmwfRain').getAttribute('src'),expectedUrl('chuva','054'));
- assert.notEqual(await page.locator('#ecmwfRain').getAttribute('src'),priorURL,'Novo run não pode reutilizar URL anterior');
+ assert.ok(gridRequests.includes(gridURL('rain',54)),'Novo ciclo carrega a grelha da pasta correspondente');
+ assert.ok(gridRequests.includes(gridURL('gust',54)));
+ assert.deepEqual(obsoleteChartRequests,[]);
+
  }
  if(enabled('aerodromos')){
  await page.goto('http://127.0.0.1:8765/index.html',{waitUntil:'domcontentloaded',timeout:45000});
