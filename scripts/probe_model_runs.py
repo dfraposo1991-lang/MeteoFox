@@ -115,6 +115,44 @@ def area_b_probe(area_a):
     return {"state":"matching_cycle_complete","diagnosis":"ready","area_a_cycle":area_a,"area_b_cycle":run,
             "detail":"Area B validada para o mesmo ciclo IFS 0.25 da Area A."}
 
+def github_pipeline_probe():
+    import os
+    from urllib.request import Request, urlopen
+    token=os.environ.get("GH_TOKEN")
+    if not token:
+        return {"state":"unknown","diagnosis":"github_api_permission_missing",
+                "detail":"O monitor nao recebeu permissao de leitura Actions."}
+    url="https://api.github.com/repos/dfraposo1991-lang/MeteoFox/actions/runs?branch=main&per_page=100"
+    req=Request(url,headers={"Accept":"application/vnd.github+json","Authorization":"Bearer "+token,
+                             "X-GitHub-Api-Version":"2022-11-28","User-Agent":"MeteoFox-Run-Monitor/1.3"})
+    try:
+        with urlopen(req,timeout=15) as response:data=json.load(response)
+    except Exception as exc:
+        return {"state":"unknown","diagnosis":"github_api_unavailable","detail":str(exc)}
+    relevant=[]
+    for run in data.get("workflow_runs",[]):
+        path=run.get("path","")
+        if path in (".github/workflows/meteofox_ecmwf.yml",
+                    ".github/workflows/meteofox_labs_refresh.yml"):
+            relevant.append({"name":run.get("name"),"status":run.get("status"),
+                             "conclusion":run.get("conclusion"),"created_at":run.get("created_at"),
+                             "run_started_at":run.get("run_started_at"),"updated_at":run.get("updated_at"),
+                             "url":run.get("html_url"),"event":run.get("event")})
+    active=[r for r in relevant if r["status"] in ("queued","waiting","in_progress")]
+    failed=next((r for r in relevant if r["status"]=="completed" and r["conclusion"] not in ("success","skipped")),None)
+    if active:
+        queued=[r for r in active if r["status"] in ("queued","waiting")]
+        return {"state":"queued" if queued else "in_progress",
+                "diagnosis":"github_actions_delay" if queued else "meteofox_processing",
+                "detail":"Existe uma execucao de geracao ativa no GitHub Actions.",
+                "runs":active}
+    if failed:
+        return {"state":"workflow_failed","diagnosis":"meteofox_error",
+                "detail":"A ultima execucao relevante terminou sem sucesso.","run":failed}
+    return {"state":"no_active_generation","diagnosis":"no_recent_workflow",
+            "detail":"Nao foi encontrada execucao de geracao ativa nas ultimas 100 execucoes.",
+            "latest_runs":relevant[:5]}
+
 def main():
     probes={
       "ecmwf_ifs_025":lambda:ecmwf_probe("ifs","0p25"),
@@ -135,7 +173,7 @@ def main():
       "detail":"Nao e possivel validar a Area B sem identificar primeiro o RUN 0.25 da Area A."}
     report={"schema":3,"checked_at":datetime.now(UTC).isoformat().replace("+00:00","Z"),
             "mode":"read_only_probe","generation_triggered":False,
-            "models":models,
+            "models":models,\n            "github_pipeline":github_pipeline_probe(),
             "rule":"IFS Area B 0.1 is only matched to the exact IFS Area A 0.25 cycle."}
     with open("model_run_watch.json","w",encoding="utf-8") as file:json.dump(report,file,ensure_ascii=False,indent=2)
     print(json.dumps(report,ensure_ascii=False,indent=2))
