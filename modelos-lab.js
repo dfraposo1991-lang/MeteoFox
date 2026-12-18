@@ -179,15 +179,15 @@ const cloudScale=scale(CLOUD_LIMITS,CLOUD_COLORS,"%");
 function productScale(product){
  return product==="precipitation_total"?rainScale:product===combinedWind?gustScale:cloudScale;
 }
-function gridAxis(positions, project, size){
+function gridAxis(positions, project, size, edgeCells){
  const coordinates=positions.map(project);
  const spacing=Math.min(...positions.slice(1).map((value,index)=>Math.abs(value-positions[index])));
  const direction=Math.sign(coordinates.at(-1)-coordinates[0]);
+ const first=coordinates[0]*direction,last=coordinates.at(-1)*direction;
+ const before=Math.abs(project(positions[0]-spacing*edgeCells)-coordinates[0]);
+ const after=Math.abs(project(positions.at(-1)+spacing*edgeCells)-coordinates.at(-1));
  return Array.from({length:size},(_,pixel)=>{
   const center=(pixel+.5)*direction;
-  const first=coordinates[0]*direction,last=coordinates.at(-1)*direction;
-  const before=Math.abs(coordinates[1]-coordinates[0])/2;
-  const after=Math.abs(coordinates.at(-1)-coordinates.at(-2))/2;
   if(center<first-before||center>last+after)return null;
   if(center<=first)return [0,0,0];
   if(center>=last)return [positions.length-1,positions.length-1,0];
@@ -198,7 +198,7 @@ function gridAxis(positions, project, size){
  });
 }
 
-function regularSampler(rows,values,{x,y,width,height}){
+function regularSampler(rows,values,{x,y,width,height},edgeCells){
  const longitudes=[...new Set(rows.map(row=>row.longitude).filter(Number.isFinite))].sort((a,b)=>a-b);
  const latitudes=[...new Set(rows.map(row=>row.latitude).filter(Number.isFinite))].sort((a,b)=>a-b);
  if(longitudes.length<2||latitudes.length<2)return ()=>NaN;
@@ -209,8 +209,8 @@ function regularSampler(rows,values,{x,y,width,height}){
  rows.forEach((row,i)=>{
   grid[lines.get(row.latitude)*stride+columns.get(row.longitude)]=values[i];
  });
- const across=gridAxis(longitudes,x,width);
- const down=gridAxis(latitudes,y,height);
+ const across=gridAxis(longitudes,x,width,edgeCells);
+ const down=gridAxis(latitudes,y,height,edgeCells);
  const mix=(a,b,fraction)=>fraction===0?a:fraction===1?b:a+(b-a)*fraction;
  return (col,line)=>{
   const horizontal=across[col],vertical=down[line];
@@ -297,7 +297,9 @@ function drawField(ctx,rows,product,model,geometry){
  const colors=productScale(product);
  const factor=product===combinedWind?KNOTS_PER_MS:1;
  const values=rows.map(row=>valueOf(row,product)*factor);
- const sample=model==="icon_global"?iconSampler(rows,values,geometry):regularSampler(rows,values,geometry);
+ // Coarse CSVs are cut at Area B. Hold the last row/column for up to one grid interval at the cut.
+ const edgeCells=mapView&&(model==="aifs_single"||model==="gfs")?1:.5;
+ const sample=model==="icon_global"?iconSampler(rows,values,geometry):regularSampler(rows,values,geometry,edgeCells);
  const pixels=ctx.getImageData(0,0,width,height);
  const palette=colors.colors.map(color=>parseInt(color.slice(1),16));
  for(let line=0;line<height;line++)for(let col=0;col<width;col++){
@@ -387,6 +389,18 @@ function productLabel(product,model){
  if(product==="wind_speed_10m_derived")return "Vento médio 10 m";
  return PRODUCTS.find(([id])=>id===product)?.[1]||product;
 }
+const chartMonths=["JAN","FEV","MAR","ABR","MAI","JUN","JUL","AGO","SET","OUT","NOV","DEZ"];
+const chartWeekdays=["Dom","Seg","Ter","Qua","Qui","Sex","Sáb"];
+function chartTimestamp(date,run){
+ const pad=value=>String(value).padStart(2,"0");
+ const day=pad(date.getUTCDate());
+ const month=chartMonths[date.getUTCMonth()];
+ const clock=pad(date.getUTCHours())+":"+pad(date.getUTCMinutes())+"Z";
+ const time=document.createElement("time");
+ time.dateTime=date.toISOString();
+ time.textContent=`${run?"RUN":chartWeekdays[date.getUTCDay()]} ${day} ${month} ${clock}`;
+ return time;
+}
 function card(item,validTime){
  const {model,source,chart}=item;
  const label=MODELS.find(([id])=>id===model)[1];
@@ -405,9 +419,7 @@ function card(item,validTime){
  if(chart){
   const hour=new Date(source.meta.cycle.replace(/T(\d{2})Z$/,'T$1:00:00Z'));
   const valid=new Date(validTime.replace(/T(\d{2})Z$/,'T$1:00:00Z'));
-  const runText=new Intl.DateTimeFormat('pt-PT',{timeZone:'UTC',hour:'2-digit',minute:'2-digit'}).format(hour);
-  const validText=new Intl.DateTimeFormat('pt-PT',{timeZone:'UTC',weekday:'long',day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}).format(valid);
-  detail.textContent=`Run ${runText} UTC · Válido ${validText} UTC`;
+  detail.append(chartTimestamp(hour,true),chartTimestamp(valid,false));
   body.className="wx-body";
   chart.className="mapcanvas published-chart";
   chart.setAttribute("role","img");
@@ -497,10 +509,18 @@ function setupMapView(){
  script.src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js";
  script.onload=()=>{
   const map=L.map(backdrop,{
-   zoomControl:false,attributionControl:false,dragging:false,scrollWheelZoom:false,
-   touchZoom:false,doubleClickZoom:false,boxZoom:false,keyboard:false,tapHold:false
-  }).setView([34,-44],window.innerWidth>850?5:4);
-  L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",{maxZoom:18}).addTo(map);
+   zoomControl:false,attributionControl:false,tapHold:false
+  }).setView([16.8,-168],window.innerWidth>850?5:4);
+  L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",{minZoom:2,maxZoom:18}).addTo(map);
+  const out=$("mapZoomOut"), inButton=$("mapZoomIn");
+  function syncMapZoom(){
+   out.disabled=map.getZoom()<=map.getMinZoom();
+   inButton.disabled=map.getZoom()>=map.getMaxZoom();
+  }
+  out.onclick=()=>map.zoomOut();
+  inButton.onclick=()=>map.zoomIn();
+  map.on("zoomend",syncMapZoom);
+  syncMapZoom();
  };
  document.head.append(script);
 
@@ -543,6 +563,18 @@ function setupMapView(){
  });
 
  const board=$("chartBoard");
+ let chartZoom=100;
+ const zoomOut=$("chartZoomOut"),zoomIn=$("chartZoomIn");
+ function setChartZoom(level){
+  chartZoom=Math.max(50,Math.min(200,level));
+  board.style.setProperty("--chart-zoom",chartZoom+"%");
+  board.style.setProperty("--min-card-width",1.8*chartZoom+"px");
+  $("chartZoomLevel").value=chartZoom+"%";
+  zoomOut.disabled=chartZoom===50;
+  zoomIn.disabled=chartZoom===200;
+ }
+ zoomOut.onclick=()=>setChartZoom(chartZoom-25);
+ zoomIn.onclick=()=>setChartZoom(chartZoom+25);
  const handle=$("gridDragHandle");
  let x=0,y=0,drag;
  function move(left,top){

@@ -89,3 +89,47 @@ html:not(.embedded) .wrap{padding-bottom:115px}
 .products-map #timePlay{border:2px solid currentColor}
 .products-map #timePlay::before{content:"";display:block;width:0;height:0;margin:auto;border-block:7px solid transparent;border-left:11px solid currentColor;transform:translateX(1.5px)}
 .products-map #timePlay[data-playing="true"]::before{width:5px;height:14px;border:0;border-radius:2px;background:currentColor;box-shadow:8px 0 currentColor;transform:translateX(-4px)}
+
+.products-map .chart-board-tools:not([hidden]){display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.products-map .map-zoom-controls{display:flex;align-items:center;gap:6px;margin-block:4px}
+.products-map .map-zoom-controls button{min-width:32px;min-height:32px;padding:0 6px;border:1px solid #b9d1df99;border-radius:7px;background:#12394de8;color:#fff;font-size:18px}
+.products-map .map-zoom-controls button:disabled{opacity:.5}
+.products-map .map-zoom-controls output{min-width:3.5em;text-align:center}
+.products-map .cards{width:var(--chart-zoom,100%)}
+.products-map .cards.fixed-columns{grid-template-columns:repeat(var(--chart-columns),minmax(0,1fr));min-width:calc(var(--chart-columns)*var(--min-card-width,180px))}
+.wx-head{justify-content:stretch;grid-template-columns:minmax(0,1fr)}
+.wx-meta{display:flex;justify-content:space-between;align-items:end;gap:6px;text-align:left}
+.wx-meta time{white-space:nowrap;font-size:clamp(8px,1vw,11px)}
+.wx-meta time:last-child{text-align:right}
+.products-map .wx-head{grid-template-rows:2.6em auto}
+.products-map .wx-title{overflow:hidden}
+.products-map .wx-meta{gap:4px;container-type:inline-size}
+.products-map .wx-meta time{font-size:clamp(5px,3.8cqi,11px)}
+@supports (grid-template-rows:subgrid){
+ .products-map .wx-card{display:grid;grid-template-rows:subgrid;grid-row:span 3}
+ .products-map .wx-head{display:contents}
+ .products-map .wx-title{text-align:center;align-self:end}
+}
+
+.products-map #productsBackdrop{pointer-events:auto}
+.products-map #chartBoard{pointer-events:none}
+.products-map #chartBoard :is(.grid-drag-handle,.map-zoom-controls,.cards-scroll,.grid-pagination){pointer-events:auto}
+.products-map :is(.cards-scroll,#modelSettings,.map-layout){scrollbar-width:none}
+.products-map :is(.cards-scroll,#modelSettings,.map-layout)::-webkit-scrollbar{display:none}
+.products-map #modelSettings{
+ width:min(315px,calc(100vw - 20px));padding:8px;
+ font-size:11px;
+}
+.products-map #modelSettings .control-group{padding-bottom:7px;margin-bottom:7px}
+.products-map #modelSettings .control-group:last-child{padding-bottom:0;margin-bottom:0;border-bottom:0}
+.products-map #modelSettings .group-head{margin-bottom:5px}
+.products-map #modelSettings .group-head h2{font-size:12px}
+.products-map #modelSettings .checks{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px}
+.products-map #modelSettings .check{min-width:0;gap:4px;padding:4px 5px;border-radius:6px;font-size:11px;min-height:26px}
+.products-map #modelSettings .check input{width:12px;height:12px;flex:none}
+.products-map #modelSettings .link,.products-map #modelSettings .choice-order{font-size:10px}
+.products-map #modelSettings .product-options{margin-top:7px;gap:6px}
+.products-map #modelSettings .product-options label,.products-map #modelSettings .product-options select{font-size:11px}
+.products-map #modelSettings .product-options select{padding:3px 6px}
+.products-map #modelSettings .control-footer{margin-top:6px}
+.products-map #modelSettings .primary{padding:5px 9px;border-radius:6px;font-size:11px}

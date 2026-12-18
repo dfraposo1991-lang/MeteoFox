@@ -5,15 +5,20 @@
 <title>MeteoFox | Laboratório de Modelos</title>
 <link rel="icon" href="./meteofox-favicon-32.png" type="image/png">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="./modelos-lab.css?v=mapa-fixo">
+<link rel="stylesheet" href="./modelos-lab.css?v=mapa-navegavel">
 <script>const labQuery=new URLSearchParams(location.search);
 if(labQuery.get('embedded')==='1')document.documentElement.classList.add('embedded');
 if(labQuery.get('vista')==='mapa')document.documentElement.classList.add('products-map');</script>
 </head>
 <body>
-<div class="map-only" id="productsBackdrop" aria-hidden="true"></div>
+<div class="map-only" id="productsBackdrop" role="region" aria-label="Mapa de satélite"></div>
 <button class="map-only map-toggle" id="mapLayoutToggle" type="button" aria-controls="mapLayout" aria-expanded="false" aria-label="Disposição das cartas"></button>
 <aside class="map-only map-layout" id="mapLayout" aria-label="Disposição das cartas" hidden>
+  <div class="map-zoom-controls" role="group" aria-label="Zoom do fundo do mapa">
+    <span>Zoom do mapa</span>
+    <button id="mapZoomOut" type="button" aria-label="Reduzir zoom do mapa" disabled>−</button>
+    <button id="mapZoomIn" type="button" aria-label="Aumentar zoom do mapa" disabled>+</button>
+  </div>
   <a href="./index.html#visual-dados">Voltar à síntese</a>
   <a href="./laboratorio.html?embedded=1">Skew-T + Hodógrafo</a>
 </aside>
@@ -58,7 +63,14 @@ if(labQuery.get('vista')==='mapa')document.documentElement.classList.add('produc
     </div>
   </section>
   <section id="chartBoard">
-  <button type="button" class="map-only grid-drag-handle" id="gridDragHandle" aria-label="Mover grelha de cartas">⠿ Mover grelha</button>
+  <div class="map-only chart-board-tools">
+    <button type="button" class="grid-drag-handle" id="gridDragHandle" aria-label="Mover grelha de cartas">⠿ Mover grelha</button>
+    <div class="map-zoom-controls" role="group" aria-label="Zoom das cartas">
+      <button id="chartZoomOut" type="button" aria-label="Reduzir zoom das cartas">−</button>
+      <output id="chartZoomLevel">100%</output>
+      <button id="chartZoomIn" type="button" aria-label="Aumentar zoom das cartas">+</button>
+    </div>
+  </div>
   <section class="results-head">
     <h2>Cartas meteorológicas</h2>
     <div class="grid-settings">
@@ -81,5 +93,5 @@ if(labQuery.get('vista')==='mapa')document.documentElement.classList.add('produc
   <p class="footnote">Fontes: ECMWF (IFS, AIFS Single, CC BY 4.0), NOAA (GFS) e DWD (ICON Global). O ICON conserva a grelha nativa.</p>
 </main>
 <script src="./meteofox_product_maps.js?v=mapa-fixo"></script>
-<script type="module" src="./modelos-lab.js?v=mapa-fixo"></script>
+<script type="module" src="./modelos-lab.js?v=mapa-navegavel"></script>
 </body></html>
