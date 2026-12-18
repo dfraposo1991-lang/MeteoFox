@@ -4,25 +4,81 @@ const MODELS=[["ifs","IFS 0,1°"],["aifs_single","AIFS Single"],["gfs","GFS 0,25
 const combinedWind="wind_gust_combined";
 const PRODUCTS=[[combinedWind,"Vento + rajadas"],["precipitation_total","Precipitação"],["ceiling","Ceiling"],["visibility","Visibilidade"],["cloud_low","Nuvens baixas"],["cloud_medium","Nuvens médias"],["cloud_high","Nuvens altas"],["cloud_total","Nebulosidade total"]];
 const $=id=>document.getElementById(id);
+const mapView=document.documentElement.classList.contains("products-map");
 let models={}, validTimes=[], renderVersion=0, timeRenderTimer;
 const unavailable=reason=>({status:"unavailable",reason});
-const state={models:new Set(MODELS.map(x=>x[0])),products:new Set([combinedWind,"precipitation_total"]),validTime:null};
+const state={models:new Set(MODELS.map(x=>x[0])),products:new Set(mapView?[]:[combinedWind,"precipitation_total"]),validTime:null};
+const selection={models:new Set(state.models),products:new Set(state.products)};
+const narrowGrid=matchMedia("(max-width:800px)");
+let gridPage=0,gridPageCount=1;
+
+function updateProductOrder(){
+ const positions=new Map([...selection.products].map((id,index)=>[id,index+1]));
+ for(const input of $("productChoices").querySelectorAll("[data-product]")){
+  const position=positions.get(input.dataset.product);
+  const marker=input.parentElement.querySelector(".choice-order");
+  marker.hidden=!position;
+  marker.textContent=position||"";
+  if(position)input.setAttribute("aria-description",`Ordem ${position}`);
+  else input.removeAttribute("aria-description");
+ }
+}
+
+function applySelection(){
+ state.models=new Set(selection.models);
+ state.products=new Set(selection.products);
+ render(0);
+}
 function makeChoices(){
  $("modelChoices").innerHTML=MODELS.map(([id,label])=>`<label class="check"><input type="checkbox" data-model="${id}" checked><span>${label}</span></label>`).join("");
  $("productChoices").innerHTML=PRODUCTS.map(([id,label])=>
-  `<label class="check"><input type="checkbox" data-product="${id}" ${state.products.has(id)?"checked":""}><span>${label}</span></label>`
+  `<label class="check"><input type="checkbox" data-product="${id}" ${selection.products.has(id)?"checked":""}><span>${label}</span><span class="choice-order" aria-hidden="true" hidden></span></label>`
  ).join("");
- $("modelChoices").addEventListener("change",e=>{const x=e.target;if(!x.dataset.model)return;x.checked?state.models.add(x.dataset.model):state.models.delete(x.dataset.model)});
- $("productChoices").addEventListener("change",e=>{const x=e.target;if(!x.dataset.product)return;x.checked?state.products.add(x.dataset.product):state.products.delete(x.dataset.product)});
+ $("modelChoices").addEventListener("change",e=>{const x=e.target;if(!x.dataset.model)return;x.checked?selection.models.add(x.dataset.model):selection.models.delete(x.dataset.model);if(mapView)applySelection()});
+ $("productChoices").addEventListener("change",e=>{const x=e.target;if(!x.dataset.product)return;x.checked?selection.products.add(x.dataset.product):selection.products.delete(x.dataset.product);updateProductOrder();if(mapView)applySelection()});
  $("modelsAll").onclick=()=>toggleAll("model");$("productsAll").onclick=()=>toggleAll("product");
- $("apply").onclick=render;
+ $("apply").onclick=applySelection;
+ updateProductOrder();
 }
-function toggleAll(kind){const isModel=kind==="model",set=isModel?state.models:state.products,all=isModel?MODELS:PRODUCTS; if(set.size===all.length)set.clear();else all.forEach(x=>set.add(x[0]));document.querySelectorAll(isModel?"[data-model]":"[data-product]").forEach(x=>x.checked=set.has(x.dataset[isModel?"model":"product"]))}
+function toggleAll(kind){
+ const isModel=kind==="model";
+ const set=isModel?selection.models:selection.products;
+ const all=isModel?MODELS:PRODUCTS;
+ if(set.size===all.length)set.clear();
+ else all.forEach(([id])=>set.add(id));
+ for(const input of document.querySelectorAll(`[data-${kind}]`)){
+  input.checked=set.has(input.dataset[kind]);
+ }
+ if(!isModel)updateProductOrder();
+ if(mapView)applySelection();
+}
+function updatePagination(busy){
+ $("gridPagination").hidden=gridPageCount<2;
+ $("gridPageLabel").value=`Página ${gridPage+1} de ${gridPageCount}`;
+ $("gridPrevious").disabled=busy||gridPage===0;
+ $("gridNext").disabled=busy||gridPage===gridPageCount-1;
+}
+function makeGridSettings(){
+ const maxCards=MODELS.length*PRODUCTS.length;
+ for(let count=1;count<=maxCards;count++){
+  $("gridColumns").add(new Option(String(count),String(count)));
+  $("gridRows").add(new Option(String(count),String(count)));
+ }
+ const resetPage=()=>render(0);
+ $("gridColumns").onchange=resetPage;
+ $("gridRows").onchange=resetPage;
+ $("gridPrevious").onclick=()=>render(gridPage-1);
+ $("gridNext").onclick=()=>render(gridPage+1);
+ narrowGrid.addEventListener("change",()=>{
+  if($("gridColumns").value==="0"&&$("gridRows").value!=="0")resetPage();
+ });
+}
 const supplementaryProducts=new Set(["ceiling","visibility"]);
 
 const formatTime=time=>time.replace("T"," · ").replace("Z"," UTC");
 function showChartStatus(message,busy=false){
  $("cards").setAttribute("aria-busy",String(busy));
+ updatePagination(busy);
  const status=$("chartStatus");
  status.textContent=message;
  status.hidden=!message;
@@ -74,7 +130,7 @@ function fieldFile(model,product){
  if(supplementaryProducts.has(product)){
   if(model!=="ifs")return unavailable("Carta publicada para o IFS 0,1° na Área B.");
   if(!step||!entry.regionalSteps?.has(step.lead_hours))return unavailable("Carta IFS indisponível nesta hora.");
-  return {status:"success",meta:step,chart:()=>productMaps.chart(product,new Date(entry.run).toISOString(),step.lead_hours)};
+  return {status:"success",meta:step,chart:()=>productMaps.chart(product,new Date(entry.run).toISOString(),step.lead_hours,mapView)};
  }
  const rain=product==="precipitation_total";
  const interval=precipitationHours(model);
@@ -253,6 +309,7 @@ function drawField(ctx,rows,product,model,geometry){
   pixels.data[pixel]=rgb>>16;
   pixels.data[pixel+1]=(rgb>>8)&255;
   pixels.data[pixel+2]=rgb&255;
+  pixels.data[pixel+3]=255;
  }
  ctx.putImageData(pixels,0,0);
 }
@@ -323,7 +380,7 @@ function drawChart(canvas,rows,windRows,product,model){
  productMaps.renderGrid(canvas,(ctx,geometry)=>{
   if(!wind)drawField(ctx,rows,product,model,geometry);
   if(wind||combined)drawWind(ctx,windRows??rows,geometry);
- },style);
+ },style,mapView);
 }
 function productLabel(product,model){
  if(product==="precipitation_total")return "Precipitação · "+precipitationHours(model)+" h";
@@ -365,16 +422,26 @@ function card(item,validTime){
  article.append(head,body);
  return article;
 }
-async function render(){
+async function render(requestedPage=gridPage){
  clearTimeout(timeRenderTimer);
  const version=++renderVersion;
  const validTime=state.validTime;
  const cards=$("cards");
- const items=validTime?[...state.products].flatMap(selection=>[...state.models].map(model=>{
-  const product=selection===combinedWind&&model==="aifs_single"?"wind_speed_10m_derived":selection;
-  return {model,product,label:productLabel(product,model),source:fieldFile(model,product)};
- })):[];
+ const columns=Number($("gridColumns").value);
+ const rows=Number($("gridRows").value);
+ const pairs=validTime?[...state.products].flatMap(product=>
+  [...state.models].map(model=>({model,product:product===combinedWind&&model==="aifs_single"
+   ?"wind_speed_10m_derived":product}))
+ ):[];
+ const capacity=rows?(columns||(narrowGrid.matches?1:2))*rows:pairs.length||1;
+ const pageCount=Math.max(1,Math.ceil(pairs.length/capacity));
+ const page=Math.max(0,Math.min(requestedPage,pageCount-1));
+ const items=pairs.slice(page*capacity,(page+1)*capacity).map(({model,product})=>({
+  model,product,label:productLabel(product,model),source:fieldFile(model,product)
+ }));
  if(!items.length){
+  gridPage=0;
+  gridPageCount=1;
   const empty=document.createElement("div");
   empty.className="empty";
   empty.textContent=validTime?"Seleciona pelo menos um modelo e um produto.":"Sem previsões disponíveis para a Área B.";
@@ -411,11 +478,106 @@ async function render(){
   showChartStatus(`Sem cartas completas para ${formatTime(validTime)} · em exibição ${formatTime(previous)}.`);
   return;
  }
+ gridPage=page;
+ gridPageCount=pageCount;
+ cards.classList.toggle("fixed-columns",columns>0);
+ if(columns)cards.style.setProperty("--chart-columns",String(columns));
+ else cards.style.removeProperty("--chart-columns");
  cards.replaceChildren(...items.map(item=>card(item,validTime)));
  cards.dataset.validTime=validTime;
  showChartStatus("");
 }
+function setupMapView(){
+ const backdrop=$("productsBackdrop");
+ const css=document.createElement("link");
+ css.rel="stylesheet";
+ css.href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css";
+ document.head.append(css);
+ const script=document.createElement("script");
+ script.src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js";
+ script.onload=()=>{
+  const map=L.map(backdrop,{
+   zoomControl:false,attributionControl:false,dragging:false,scrollWheelZoom:false,
+   touchZoom:false,doubleClickZoom:false,boxZoom:false,keyboard:false,tapHold:false
+  }).setView([34,-44],window.innerWidth>850?5:4);
+  L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",{maxZoom:18}).addTo(map);
+ };
+ document.head.append(script);
+
+ const settings=$("modelSettings");
+ const left=$("toggleModels");
+ left.classList.add("map-toggle");
+ left.setAttribute("aria-label","Modelos e produtos");
+ $("mapLayout").prepend(document.querySelector(".grid-settings"));
+ const right=$("mapLayoutToggle");
+ right.onclick=()=>{
+  const panel=$("mapLayout");
+  panel.hidden=!panel.hidden;
+  right.setAttribute("aria-expanded",String(!panel.hidden));
+ };
+ $("apply").textContent="Concluir";
+ $("apply").addEventListener("click",()=>{
+  settings.hidden=true;
+  left.setAttribute("aria-expanded","false");
+ });
+
+ const play=$("timePlay");
+ $("timeSlider").before($("timeForward"));
+ let playback;
+ play.onclick=()=>{
+  if(playback){
+   clearInterval(playback);
+   playback=undefined;
+  }else if(validTimes.length>1){
+   playback=setInterval(()=>{
+    if($("cards").getAttribute("aria-busy")!=="true")
+     setTime((validTimes.indexOf(state.validTime)+1)%validTimes.length);
+   },800);
+  }
+  play.dataset.playing=String(Boolean(playback));
+  play.setAttribute("aria-label",playback?"Pausar animação":"Reproduzir animação");
+ };
+ window.addEventListener("meteofox-time",()=>{play.disabled=validTimes.length<2});
+ document.addEventListener("visibilitychange",()=>{
+  if(document.hidden&&playback)play.click();
+ });
+
+ const board=$("chartBoard");
+ const handle=$("gridDragHandle");
+ let x=0,y=0,drag;
+ function move(left,top){
+  const maxX=Math.max(0,window.innerWidth-board.offsetWidth-12);
+  const maxY=Math.max(0,window.innerHeight-board.offsetHeight-68);
+  x=Math.max(0,Math.min(left,maxX));
+  y=Math.max(0,Math.min(top,maxY));
+  board.style.left=x+"px";
+  board.style.top=y+"px";
+ }
+ function reposition(){
+  if(!drag)move(x,y);
+ }
+ move((window.innerWidth-board.offsetWidth)/2,64);
+ new ResizeObserver(reposition).observe(board);
+ window.addEventListener("resize",reposition);
+ handle.onpointerdown=event=>{
+  if(event.button!==0)return;
+  drag={id:event.pointerId,offsetX:event.clientX-x,offsetY:event.clientY-y};
+  handle.setPointerCapture(event.pointerId);
+ };
+ handle.onpointermove=event=>{
+  if(drag?.id===event.pointerId)move(event.clientX-drag.offsetX,event.clientY-drag.offsetY);
+ };
+ handle.onlostpointercapture=()=>{drag=undefined};
+ handle.onkeydown=event=>{
+  const delta={ArrowLeft:[-16,0],ArrowRight:[16,0],ArrowUp:[0,-16],ArrowDown:[0,16]}[event.key];
+  if(!delta)return;
+  event.preventDefault();
+  move(x+delta[0],y+delta[1]);
+ };
+}
 makeChoices();
+makeGridSettings();
+if(mapView)setupMapView();
 $("toggleModels").onclick=()=>{
  const settings=$("modelSettings");
  settings.hidden=!settings.hidden;
@@ -425,6 +587,6 @@ $("timeSlider").oninput=event=>setTime(Number(event.target.value),true);
 $("timeSlider").onchange=event=>setTime(Number(event.target.value));
 $("timeBack").onclick=()=>setTime(validTimes.indexOf(state.validTime)-1);
 $("timeForward").onclick=()=>setTime(validTimes.indexOf(state.validTime)+1);
-$("rainHours").onchange=render;
+$("rainHours").onchange=()=>render();
 $("refresh").onclick=load;
 load();

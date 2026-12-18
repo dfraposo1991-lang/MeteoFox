@@ -5,10 +5,19 @@
 <title>MeteoFox | Laboratório de Modelos</title>
 <link rel="icon" href="./meteofox-favicon-32.png" type="image/png">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="./modelos-lab.css?v=produtos-rodape">
-<script>if(new URLSearchParams(location.search).get('embedded')==='1')document.documentElement.classList.add('embedded');</script>
+<link rel="stylesheet" href="./modelos-lab.css?v=mapa-fixo">
+<script>const labQuery=new URLSearchParams(location.search);
+if(labQuery.get('embedded')==='1')document.documentElement.classList.add('embedded');
+if(labQuery.get('vista')==='mapa')document.documentElement.classList.add('products-map');</script>
 </head>
 <body>
+<div class="map-only" id="productsBackdrop" aria-hidden="true"></div>
+<button class="map-only map-toggle" id="mapLayoutToggle" type="button" aria-controls="mapLayout" aria-expanded="false" aria-label="Disposição das cartas"></button>
+<aside class="map-only map-layout" id="mapLayout" aria-label="Disposição das cartas" hidden>
+  <a href="./index.html#visual-dados">Voltar à síntese</a>
+  <a href="./laboratorio.html?embedded=1">Skew-T + Hodógrafo</a>
+</aside>
+<span class="map-only map-attribution">Mapa © Esri e fornecedores</span>
 <header class="header">
   <a class="brand" href="./index.html"><img src="./MeteoFox_icon_v1_solid.svg" width="38" height="38" alt=""><b>MeteoFox</b></a>
   <nav aria-label="Navegação"><a href="./mapa.html">Mapa meteorológico</a></nav>
@@ -41,16 +50,36 @@
       <label for="timeSlider">Hora válida</label>
       <output id="timeLabel" for="timeSlider" aria-live="off">A carregar…</output>
       <div class="time-navigation">
+        <button class="map-only" id="timePlay" type="button" aria-label="Reproduzir animação" disabled>▶</button>
         <button id="timeBack" type="button" aria-label="Prazo anterior" disabled>‹</button>
         <input id="timeSlider" type="range" min="0" max="0" value="0" step="1" disabled>
         <button id="timeForward" type="button" aria-label="Prazo seguinte" disabled>›</button>
       </div>
     </div>
   </section>
-  <section class="results-head"><h2>Cartas meteorológicas</h2><p id="chartStatus" role="status" hidden></p></section>
-  <section class="cards" id="cards"><div class="empty">A carregar o relatório dos modelos…</div></section>
+  <section id="chartBoard">
+  <button type="button" class="map-only grid-drag-handle" id="gridDragHandle" aria-label="Mover grelha de cartas">⠿ Mover grelha</button>
+  <section class="results-head">
+    <h2>Cartas meteorológicas</h2>
+    <div class="grid-settings">
+      <label for="gridColumns">Colunas</label>
+      <select id="gridColumns"><option value="0">Auto</option></select>
+      <label for="gridRows">Linhas por página</label>
+      <select id="gridRows"><option value="0">Todas</option></select>
+    </div>
+    <p id="chartStatus" role="status" hidden></p>
+  </section>
+  <div class="cards-scroll" role="region" aria-label="Grelha de cartas" tabindex="0">
+    <section class="cards" id="cards"><div class="empty">A carregar o relatório dos modelos…</div></section>
+  </div>
+  <nav class="grid-pagination" id="gridPagination" aria-label="Páginas das cartas" hidden>
+    <button class="link" id="gridPrevious" type="button">Página anterior</button>
+    <output id="gridPageLabel" aria-live="polite"></output>
+    <button class="link" id="gridNext" type="button">Página seguinte</button>
+  </nav>
+  </section>
   <p class="footnote">Fontes: ECMWF (IFS, AIFS Single, CC BY 4.0), NOAA (GFS) e DWD (ICON Global). O ICON conserva a grelha nativa.</p>
 </main>
-<script src="./meteofox_product_maps.js?v=produtos-rodape"></script>
-<script type="module" src="./modelos-lab.js?v=cursor-transparente"></script>
+<script src="./meteofox_product_maps.js?v=mapa-fixo"></script>
+<script type="module" src="./modelos-lab.js?v=mapa-fixo"></script>
 </body></html>

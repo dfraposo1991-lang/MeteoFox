@@ -111,14 +111,15 @@ try{
  assert.equal(await page.locator('#models #foxVerifiedButton').isVisible(),true,'Fox Verified está disponível no Comparador');
  assert.equal(await page.locator('#models #openSkewVerified').isVisible(),true,'Verificar Skew-T está disponível no Comparador');
  await page.locator('[data-tab="precipGust"]').click();
- assert.equal(await page.locator('#openSkewVerified').isVisible(),false,'Verificar Skew-T sai de vista em Produtos');
- assert.equal(await page.locator('.mf-language-switch').isVisible(),false,'Idiomas fora dos restantes separadores');
- const productBounds=await page.locator('#precipGust').boundingBox();
- assert.ok(productBounds.width>=page.viewportSize().width-40,'Produtos aproveita a largura do ecrã');
- assert.equal(await page.locator('#modelProductsFrame').getAttribute('src'),'./modelos-lab.html?embedded=1&v=cursor');
- assert.equal(await page.getByRole('button',{name:'Cartas ECMWF',exact:true}).count(),0);
- assert.equal(await page.locator('#productsTimeline').evaluate(el=>getComputedStyle(el).backgroundColor),'rgba(0, 0, 0, 0)');
- assert.ok(await page.locator('.products-time-controls').evaluate(el=>el.getBoundingClientRect().right<=document.querySelector('#productsTimeSlider').getBoundingClientRect().left));
+ await page.waitForURL(/modelos-lab\.html\?vista=mapa/);
+ await page.getByRole('button',{name:'Modelos e produtos'}).click();
+ assert.ok(await page.locator('#modelSettings').isVisible());
+ assert.equal(await page.locator('#cards canvas').count(),0);
+ await page.getByRole('button',{name:'Disposição das cartas'}).click();
+ await page.locator('#gridColumns').selectOption('5');
+ await page.locator('#gridRows').selectOption('2');
+ assert.equal(await page.locator('#gridColumns').inputValue(),'5');
+ assert.equal(await page.locator('#gridRows').inputValue(),'2');
  await page.goto('http://127.0.0.1:8765/index.html?tab=precipGust&vista=ecmwf',{waitUntil:'domcontentloaded'});
 
  await page.locator('#ecmwfRain:visible').waitFor();

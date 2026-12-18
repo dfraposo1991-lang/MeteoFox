@@ -77,6 +77,7 @@ const productMaps = (() => {
     if(rgb===undefined)continue;
     const k=4*(row*width+col);
     pixels.data[k]=rgb>>16;pixels.data[k+1]=(rgb>>8)&255;pixels.data[k+2]=rgb&255;
+    pixels.data[k+3]=255;
    }
   }
   ctx.putImageData(pixels,0,0);
@@ -171,14 +172,16 @@ const productMaps = (() => {
   ctx.drawImage(image,x(west),y(north),x(east)-x(west),y(south)-y(north),0,0,width,height);
  }
  // Match the projected plot and colour-bar rectangles used by both PNG renderers.
- function frameChart(canvas,map,{units,colors=[],labels=[]}){
+ function frameChart(canvas,map,{units,colors=[],labels=[]},transparent=false){
   canvas.width=1037;canvas.height=1650;
   const ctx=canvas.getContext('2d'), w=canvas.width, h=canvas.height;
   const left=.08*w, top=.045*h, plotW=.8*w, plotH=.915*h;
-  ctx.fillStyle='white';ctx.fillRect(0,0,w,h);
+  if(!transparent){ctx.fillStyle='white';ctx.fillRect(0,0,w,h);}
   ctx.imageSmoothingEnabled=false;
   ctx.drawImage(map,left,top,plotW,plotH);
-  ctx.fillStyle='#222';ctx.textAlign='center';
+  const ink=transparent?'#fff':'#222';
+  ctx.fillStyle=ink;ctx.textAlign='center';
+  if(transparent){ctx.shadowColor='#081f31';ctx.shadowBlur=6;}
   ctx.font='20px sans-serif';
   function gridLine(x1,y1,x2,y2){
    ctx.beginPath();ctx.setLineDash([2,4]);ctx.strokeStyle='#7776';
@@ -195,7 +198,7 @@ const productMaps = (() => {
    gridLine(left,y,left+plotW,y);
    ctx.fillText(lat.toFixed(1)+'°N',left-8,y+7);
   }
-  ctx.strokeStyle='#222';ctx.lineWidth=2;ctx.strokeRect(left,top,plotW,plotH);
+  ctx.strokeStyle=ink;ctx.lineWidth=2;ctx.strokeRect(left,top,plotW,plotH);
   if(!colors.length)return;
   const x=.912*w,y=.17*h,barW=.026*w,barH=.70*h,band=barH/colors.length;
   ctx.textAlign='center';ctx.font='22px sans-serif';
@@ -206,31 +209,37 @@ const productMaps = (() => {
    if(i<colors.length){
     ctx.fillStyle=colors[i];ctx.fillRect(x,edge-band,barW,band+1);
    }
-   ctx.fillStyle='#222';ctx.fillText(label,x+barW+4,edge+5);
+   ctx.fillStyle=ink;ctx.fillText(label,x+barW+4,edge+5);
   });
   ctx.strokeRect(x,y,barW,barH);
  }
- function mapBuffer(pixelRatio=1){
+ function mapBuffer(pixelRatio=1,transparent=false){
   const map=document.createElement('canvas');
   map.width=width*pixelRatio;
   map.height=height*pixelRatio;
-  const ctx=map.getContext('2d');
-  ctx.fillStyle='#fafafa';
-  ctx.fillRect(0,0,map.width,map.height);
+  if(!transparent){
+   const ctx=map.getContext('2d');
+   ctx.fillStyle='#fafafa';
+   ctx.fillRect(0,0,map.width,map.height);
+  }
   return map;
  }
- function drawOutlines(ctx){
+ function drawOutlines(ctx,transparent=false){
   ctx.strokeStyle='#384655';ctx.lineWidth=1.2;ctx.beginPath();
   for(const line of outlines)line.forEach(([lon,lat],i)=>{if(i)ctx.lineTo(px(lon),py(lat));else ctx.moveTo(px(lon),py(lat))});
+  if(transparent){
+   ctx.strokeStyle='#122b3e';ctx.lineWidth=2.6;ctx.stroke();
+   ctx.strokeStyle='#fff';ctx.lineWidth=1.35;
+  }
   ctx.stroke();
  }
- async function prepareOne(id,draw,run,step){
+ async function prepareOne(id,draw,run,step,transparent=false){
   try{
-   return await cached(id+'/'+run+'/'+step,async()=>{
-    const buffer=mapBuffer();
+   return await cached(id+'/'+run+'/'+step+'/'+transparent,async()=>{
+    const buffer=mapBuffer(1,transparent);
     const ctx=buffer.getContext('2d');
     await draw(ctx,run,step);
-    drawOutlines(ctx);
+    drawOutlines(ctx,transparent);
     return buffer;
    });
   }catch{return null}
@@ -243,28 +252,28 @@ const productMaps = (() => {
   ['ecmwfVisibility',drawVisibility,{units:'m',colors:['#FF0000','#FF8000','#FFFF00','#00FF00','#6666F3','#999999'],labels:[0,100,500,1000,5000,10000,20000]}]
  ];
  return {
-  async chart(product,run,step){
+  async chart(product,run,step,transparent=false){
    const idForProduct={ceiling:'ecmwfCeiling',visibility:'ecmwfVisibility'}[product];
    const entry=products.find(([id])=>id===idForProduct);
    if(!entry)return null;
    const [id,draw,style]=entry;
-   const map=await prepareOne(id,draw,run,step);
+   const map=await prepareOne(id,draw,run,step,transparent);
    if(!map)return null;
    const canvas=document.createElement('canvas');
-   frameChart(canvas,map,style);
+   frameChart(canvas,map,style,transparent);
    return canvas;
   },
-  renderGrid(canvas,draw,style){
+  renderGrid(canvas,draw,style,transparent=false){
    const pixelRatio=2;
-   const buffer=mapBuffer(pixelRatio);
+   const buffer=mapBuffer(pixelRatio,transparent);
    const ctx=buffer.getContext('2d');
    draw(ctx,{x:lon=>px(lon)*pixelRatio,y:lat=>py(lat)*pixelRatio,
     width:buffer.width,height:buffer.height,pixelRatio});
    ctx.save();
    ctx.scale(pixelRatio,pixelRatio);
-   drawOutlines(ctx);
+   drawOutlines(ctx,transparent);
    ctx.restore();
-   frameChart(canvas,buffer,style);
+   frameChart(canvas,buffer,style,transparent);
   },
   prepare(run,step){
    return Promise.all(products.map(([id,draw])=>prepareOne(id,draw,run,step)));
