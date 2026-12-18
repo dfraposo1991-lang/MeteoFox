@@ -1,6 +1,11 @@
 name: MeteoFox | Monitor de disponibilidade dos modelos (teste)
 
 on:
+  push:
+    branches: [test/model-run-monitor]
+    paths:
+      - 'scripts/probe_model_runs.py'
+      - '.github/workflows/meteofox_model_run_watch_test.yml'
   workflow_dispatch:
   schedule:
     - cron: '*/10 * * * *'
