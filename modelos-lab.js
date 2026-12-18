@@ -9,8 +9,6 @@ let models={}, validTimes=[], renderVersion=0, timeRenderTimer;
 const unavailable=reason=>({status:"unavailable",reason});
 const state={models:new Set(MODELS.map(x=>x[0])),products:new Set(mapView?[]:[combinedWind,"precipitation_total"]),validTime:null};
 const selection={models:new Set(state.models),products:new Set(state.products)};
-const narrowGrid=matchMedia("(max-width:800px)");
-let gridPage=0,gridPageCount=1;
 
 function updateProductOrder(){
  const positions=new Map([...selection.products].map((id,index)=>[id,index+1]));
@@ -52,33 +50,11 @@ function toggleAll(kind){
  if(!isModel)updateProductOrder();
  if(mapView)applySelection();
 }
-function updatePagination(busy){
- $("gridPagination").hidden=gridPageCount<2;
- $("gridPageLabel").value=`Página ${gridPage+1} de ${gridPageCount}`;
- $("gridPrevious").disabled=busy||gridPage===0;
- $("gridNext").disabled=busy||gridPage===gridPageCount-1;
-}
-function makeGridSettings(){
- const maxCards=MODELS.length*PRODUCTS.length;
- for(let count=1;count<=maxCards;count++){
-  $("gridColumns").add(new Option(String(count),String(count)));
-  $("gridRows").add(new Option(String(count),String(count)));
- }
- const resetPage=()=>render(0);
- $("gridColumns").onchange=resetPage;
- $("gridRows").onchange=resetPage;
- $("gridPrevious").onclick=()=>render(gridPage-1);
- $("gridNext").onclick=()=>render(gridPage+1);
- narrowGrid.addEventListener("change",()=>{
-  if($("gridColumns").value==="0"&&$("gridRows").value!=="0")resetPage();
- });
-}
 const supplementaryProducts=new Set(["ceiling","visibility"]);
 
 const formatTime=time=>time.replace("T"," · ").replace("Z"," UTC");
 function showChartStatus(message,busy=false){
  $("cards").setAttribute("aria-busy",String(busy));
- updatePagination(busy);
  const status=$("chartStatus");
  status.textContent=message;
  status.hidden=!message;
@@ -434,26 +410,19 @@ function card(item,validTime){
  article.append(head,body);
  return article;
 }
-async function render(requestedPage=gridPage){
+async function render(){
  clearTimeout(timeRenderTimer);
  const version=++renderVersion;
  const validTime=state.validTime;
  const cards=$("cards");
- const columns=Number($("gridColumns").value);
- const rows=Number($("gridRows").value);
  const pairs=validTime?[...state.products].flatMap(product=>
   [...state.models].map(model=>({model,product:product===combinedWind&&model==="aifs_single"
    ?"wind_speed_10m_derived":product}))
  ):[];
- const capacity=rows?(columns||(narrowGrid.matches?1:2))*rows:pairs.length||1;
- const pageCount=Math.max(1,Math.ceil(pairs.length/capacity));
- const page=Math.max(0,Math.min(requestedPage,pageCount-1));
- const items=pairs.slice(page*capacity,(page+1)*capacity).map(({model,product})=>({
+ const items=pairs.map(({model,product})=>({
   model,product,label:productLabel(product,model),source:fieldFile(model,product)
  }));
  if(!items.length){
-  gridPage=0;
-  gridPageCount=1;
   const empty=document.createElement("div");
   empty.className="empty";
   empty.textContent=validTime?"Seleciona pelo menos um modelo e um produto.":"Sem previsões disponíveis para a Área B.";
@@ -490,11 +459,6 @@ async function render(requestedPage=gridPage){
   showChartStatus(`Sem cartas completas para ${formatTime(validTime)} · em exibição ${formatTime(previous)}.`);
   return;
  }
- gridPage=page;
- gridPageCount=pageCount;
- cards.classList.toggle("fixed-columns",columns>0);
- if(columns)cards.style.setProperty("--chart-columns",String(columns));
- else cards.style.removeProperty("--chart-columns");
  cards.replaceChildren(...items.map(item=>card(item,validTime)));
  cards.dataset.validTime=validTime;
  showChartStatus("");
@@ -528,7 +492,6 @@ function setupMapView(){
  const left=$("toggleModels");
  left.classList.add("map-toggle");
  left.setAttribute("aria-label","Modelos e produtos");
- $("mapLayout").prepend(document.querySelector(".grid-settings"));
  const right=$("mapLayoutToggle");
  right.onclick=()=>{
   const panel=$("mapLayout");
@@ -542,7 +505,6 @@ function setupMapView(){
  });
 
  const play=$("timePlay");
- $("timeSlider").before($("timeForward"));
  let playback;
  play.onclick=()=>{
   if(playback){
@@ -563,18 +525,6 @@ function setupMapView(){
  });
 
  const board=$("chartBoard");
- let chartZoom=100;
- const zoomOut=$("chartZoomOut"),zoomIn=$("chartZoomIn");
- function setChartZoom(level){
-  chartZoom=Math.max(50,Math.min(200,level));
-  board.style.setProperty("--chart-zoom",chartZoom+"%");
-  board.style.setProperty("--min-card-width",1.8*chartZoom+"px");
-  $("chartZoomLevel").value=chartZoom+"%";
-  zoomOut.disabled=chartZoom===50;
-  zoomIn.disabled=chartZoom===200;
- }
- zoomOut.onclick=()=>setChartZoom(chartZoom-25);
- zoomIn.onclick=()=>setChartZoom(chartZoom+25);
  const handle=$("gridDragHandle");
  const margin=6, timelineSpace=68;
  const clamp=(value,min,max)=>Math.min(Math.max(value,min),Math.max(min,max));
@@ -637,7 +587,6 @@ function setupMapView(){
  }
 }
 makeChoices();
-makeGridSettings();
 if(mapView)setupMapView();
 $("toggleModels").onclick=()=>{
  const settings=$("modelSettings");
