@@ -464,6 +464,49 @@ async function render(){
  cards.dataset.validTime=validTime;
  showChartStatus("");
 }
+function installDoubleTapDrag(map){
+ const container=map.getContainer();
+ let first=null,start=null,gesture=null,suppressUntil=0,raf=0;
+ const point=t=>L.point(t.clientX,t.clientY);
+ const excluded=e=>e.target.closest&&e.target.closest(".leaflet-control,.leaflet-popup,.leaflet-marker-icon,button,input,label,select,#modelSettings,#gridDragHandle,.grid-resize,.image-zoom-controls,#timeSlider");
+ function finish(){
+  if(raf){cancelAnimationFrame(raf);raf=0;}
+  if(gesture){
+   if(gesture.active){map.setZoomAround(gesture.anchor,gesture.target,{animate:false});suppressUntil=performance.now()+400;}
+   if(gesture.dragging)map.dragging.enable();
+  }
+  gesture=null;start=null;
+ }
+ container.addEventListener("touchstart",event=>{
+  if(event.touches.length!==1||excluded(event)){finish();first=null;return;}
+  const p=point(event.touches[0]),now=performance.now();
+  start={p,now};
+  if(first&&now-first.now<=320&&p.distanceTo(first.p)<=30){
+   gesture={p,anchor:map.mouseEventToContainerPoint(event.touches[0]),zoom:map.getZoom(),target:map.getZoom(),active:false,dragging:map.dragging.enabled()};
+   first=null;
+   if(gesture.dragging)map.dragging.disable();
+  }else first=null;
+ },{capture:true,passive:true});
+ container.addEventListener("touchmove",event=>{
+  if(event.touches.length!==1){finish();first=null;return;}
+  const p=point(event.touches[0]);
+  if(!gesture){if(start&&p.distanceTo(start.p)>10)start=null;return;}
+  const dy=p.y-gesture.p.y;
+  if(!gesture.active&&Math.abs(dy)<8)return;
+  gesture.active=true;
+  if(event.cancelable)event.preventDefault();
+  event.stopPropagation();
+  gesture.target=Math.max(map.getMinZoom(),Math.min(map.getMaxZoom(),gesture.zoom+dy/100));
+  if(!raf)raf=requestAnimationFrame(()=>{raf=0;if(gesture&&gesture.active)map.setZoomAround(gesture.anchor,gesture.target,{animate:false});});
+ },{capture:true,passive:false});
+ container.addEventListener("touchend",event=>{
+  if(gesture){if(gesture.active){if(event.cancelable)event.preventDefault();event.stopPropagation();}finish();first=null;return;}
+  if(start&&event.touches.length===0&&performance.now()-start.now<250&&event.changedTouches.length&&point(event.changedTouches[0]).distanceTo(start.p)<=10)first={p:start.p,now:performance.now()};
+  start=null;
+ },{capture:true,passive:false});
+ container.addEventListener("touchcancel",()=>{finish();first=null;},{capture:true,passive:true});
+ container.addEventListener("dblclick",event=>{if(performance.now()<suppressUntil){event.preventDefault();event.stopImmediatePropagation();}},true);
+}
 function setupMapView(){
  const backdrop=$("productsBackdrop");
  const css=document.createElement("link");
@@ -474,18 +517,13 @@ function setupMapView(){
  script.src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js";
  script.onload=()=>{
   const map=L.map(backdrop,{
-   zoomControl:false,attributionControl:false,tapHold:false
+   zoomControl:false,attributionControl:false,tapHold:false,
+   scrollWheelZoom:true,doubleClickZoom:true,touchZoom:true,keyboard:true,zoomSnap:0
   }).setView([16.8,-168],window.innerWidth>850?5:4);
+  map.getContainer().setAttribute("tabindex","0");
+  window.meteofoxProductsMap=map;
   L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",{minZoom:2,maxZoom:18}).addTo(map);
-  const out=$("mapZoomOut"), inButton=$("mapZoomIn");
-  function syncMapZoom(){
-   out.disabled=map.getZoom()<=map.getMinZoom();
-   inButton.disabled=map.getZoom()>=map.getMaxZoom();
-  }
-  out.onclick=()=>map.zoomOut();
-  inButton.onclick=()=>map.zoomIn();
-  map.on("zoomend",syncMapZoom);
-  syncMapZoom();
+  installDoubleTapDrag(map);
  };
  document.head.append(script);
 
@@ -493,12 +531,6 @@ function setupMapView(){
  const left=$("toggleModels");
  left.classList.add("map-toggle");
  left.setAttribute("aria-label","Modelos e produtos");
- const right=$("mapLayoutToggle");
- right.onclick=()=>{
-  const panel=$("mapLayout");
-  panel.hidden=!panel.hidden;
-  right.setAttribute("aria-expanded",String(!panel.hidden));
- };
  $("apply").textContent="Concluir";
  $("apply").addEventListener("click",()=>{
   settings.hidden=true;
@@ -543,6 +575,37 @@ function setupMapView(){
  zoomIn.onclick=()=>setImageZoom(imageZoom+10);
  setImageZoom(100);
  mobileCards.addEventListener("change",()=>setImageZoom(imageZoom));
+ const cards=$("cards");
+ cards.addEventListener("wheel",event=>{
+  if(!event.target.closest(".published-chart"))return;
+  event.preventDefault();
+  event.stopPropagation();
+  if(Math.abs(event.deltaY)<1)return;
+  setImageZoom(imageZoom+(event.deltaY<0?5:-5));
+ },{passive:false});
+ let pinch=null;
+ const touchDistance=touches=>Math.hypot(touches[0].clientX-touches[1].clientX,touches[0].clientY-touches[1].clientY);
+ const bothTouchesOnChart=touches=>[...touches].every(t=>{
+  const target=document.elementFromPoint(t.clientX,t.clientY);
+  return !!target?.closest(".published-chart");
+ });
+ cards.addEventListener("touchstart",event=>{
+  if(event.touches.length===2&&bothTouchesOnChart(event.touches)){
+   pinch={distance:touchDistance(event.touches),zoom:imageZoom};
+   event.preventDefault();
+   event.stopPropagation();
+  }
+ },{capture:true,passive:false});
+ cards.addEventListener("touchmove",event=>{
+  if(!pinch||event.touches.length!==2)return;
+  event.preventDefault();
+  event.stopPropagation();
+  const distance=touchDistance(event.touches);
+  setImageZoom(pinch.zoom+(distance-pinch.distance)*0.22);
+ },{capture:true,passive:false});
+ const finishPinch=event=>{if(pinch&&event.touches.length<2)pinch=null;};
+ cards.addEventListener("touchend",finishPinch,{capture:true,passive:true});
+ cards.addEventListener("touchcancel",()=>{pinch=null;},{capture:true,passive:true});
  const margin=6;
  const clamp=(value,min,max)=>Math.min(Math.max(value,min),Math.max(min,max));
  const rightLimit=()=>window.innerWidth-margin;
