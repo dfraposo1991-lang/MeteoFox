@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Read-only model-run probes. No forecast fields are downloaded or published."""
+"""Read-only run availability monitor; never generates or publishes products."""
 from __future__ import annotations
 import json, time
 from concurrent.futures import ThreadPoolExecutor, as_completed
@@ -8,109 +8,136 @@ from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
 UTC=timezone.utc
-NOW=datetime.now(UTC).replace(minute=0,second=0,microsecond=0)
 RETRIES=2
+ROOT="https://data.ecmwf.int/forecasts"
+PAGES="https://dfraposo1991-lang.github.io/MeteoFox"
 
-def cycles():
-    for age in range(0,19,6):
-        yield NOW-timedelta(hours=age)
+def candidate_cycles():
+    now=datetime.now(UTC)
+    latest=now.replace(minute=0,second=0,microsecond=0)
+    latest=latest.replace(hour=(latest.hour//6)*6)
+    if latest>now: latest-=timedelta(hours=6)
+    for age in range(0,25,6):
+        yield latest-timedelta(hours=age)
 
-def request(url, method="HEAD"):
+def fetch(url, method="GET", limit=200000):
     last=None
     for attempt in range(RETRIES+1):
-        req=Request(url,method=method,headers={"User-Agent":"MeteoFox-Run-Monitor/1.1","Cache-Control":"no-cache"})
+        req=Request(url,method=method,headers={"User-Agent":"MeteoFox-Run-Monitor/1.2","Cache-Control":"no-cache"})
         try:
-            with urlopen(req,timeout=15) as response:
-                body=response.read(65536).decode("utf-8","replace") if method=="GET" else None
-                return {"http_status":response.status,"body":body,"error":None}
+            with urlopen(req,timeout=18) as response:
+                body=response.read(limit).decode("utf-8","replace") if method=="GET" else ""
+                return {"status":response.status,"body":body,"error":None}
         except HTTPError as exc:
-            last={"http_status":exc.code,"body":None,"error":f"HTTP {exc.code}"}
-            if exc.code not in (403,405,429,500,502,503,504) or attempt==RETRIES:
-                return last
+            last={"status":exc.code,"body":"","error":f"HTTP {exc.code}"}
+            if exc.code not in (403,405,429,500,502,503,504) or attempt==RETRIES:return last
         except (URLError,TimeoutError,OSError) as exc:
-            last={"http_status":None,"body":None,"error":str(exc)}
+            last={"status":None,"body":"","error":str(exc)}
             if attempt==RETRIES:return last
         time.sleep(2**attempt)
     return last
 
-def classify_not_found(last):
-    if last and last["http_status"] in (404,410):
-        return "source_not_published", "A fonte respondeu, mas o recurso do ciclo candidato ainda não existe."
-    if last and last["http_status"] in (401,403,429):
-        return "source_access_limited", "A fonte limitou ou recusou a consulta; não é possível concluir que o RUN não existe."
-    return "source_unreachable", "Não foi possível confirmar a disponibilidade na fonte."
-
 def ecmwf_probe(model,resolution):
     last=None
-    for cycle in cycles():
-        stamp=cycle.strftime("%Y%m%d/%H")
-        url=f"https://data.ecmwf.int/forecasts/{stamp}z/{model}/{resolution}/oper/"
-        result=request(url,"GET")
-        if result["http_status"]==200:
-            return {"expected_cycle_utc":cycle.isoformat().replace("+00:00","Z"),
-                    "state":"source_directory_available","diagnosis":"run_completeness_unverified",
-                    "detail":"O índice da origem respondeu. É necessário validar os ficheiros e prazos exigidos antes de considerar o RUN completo.",
-                    "http_status":200,"source_url":url}
+    for cycle in candidate_cycles():
+        date=cycle.strftime("%Y%m%d")
+        hour=cycle.strftime("%H")
+        stamp=cycle.strftime("%Y%m%d%H")+"0000"
+        url=f"{ROOT}/{date}/{hour}z/{model}/{resolution}/oper/{stamp}-0h-oper-fc.index"
+        result=fetch(url)
+        if result["status"]==200:
+            return {"cycle_utc":cycle.isoformat().replace("+00:00","Z"),"state":"run_index_available",
+                    "source_http":200,"source_url":url,"diagnosis":"source_started",
+                    "detail":"O indice do prazo zero existe; ainda falta validar todos os ficheiros e prazos exigidos."}
         last=result
-    state,detail=classify_not_found(last)
-    return {"expected_cycle_utc":None,"state":state,"diagnosis":state,"detail":detail,
-            "http_status":last["http_status"] if last else None,"source_url":None,"technical_error":last["error"] if last else None}
+    code=last["status"] if last else None
+    if code in (404,410):state,diag,detail="source_not_published","awaiting_source","O indice do ciclo candidato ainda nao esta publicado."
+    elif code in (403,429):state,diag,detail="source_access_limited","unknown","A origem limitou o acesso; nao se pode concluir que o RUN nao existe."
+    else:state,diag,detail="source_unreachable","unknown","Nao foi possivel confirmar a origem."
+    return {"cycle_utc":None,"state":state,"diagnosis":diag,"detail":detail,"source_http":code,"technical_error":last["error"] if last else None}
 
 def gfs_probe():
     last=None
-    for cycle in cycles():
-        day,hour=cycle.strftime("%Y%m%d"),cycle.strftime("%H")
-        url=f"https://nomads.ncep.noaa.gov/pub/data/nccf/com/gfs/prod/gfs.{day}/{hour}/atmos/gfs.t{hour}z.pgrb2.0p25.f000"
-        result=request(url)
-        if result["http_status"]==200:
-            return {"expected_cycle_utc":cycle.isoformat().replace("+00:00","Z"),
-                    "state":"first_forecast_file_available","diagnosis":"run_completeness_unverified",
-                    "detail":"O ficheiro f000 existe. Isto prova início de disponibilização, não a presença de todos os prazos necessários.",
-                    "http_status":200,"source_url":url}
+    for cycle in candidate_cycles():
+        date=cycle.strftime("%Y%m%d")
+        hour=cycle.strftime("%H")
+        url=f"https://noaa-gfs-bdp-pds.s3.amazonaws.com/gfs.{date}/{hour}/atmos/gfs.t{hour}z.pgrb2.0p25.f000"
+        result=fetch(url,"HEAD")
+        if result["status"]==200:
+            return {"cycle_utc":cycle.isoformat().replace("+00:00","Z"),"state":"first_forecast_file_available",
+                    "diagnosis":"run_started_not_complete","source_http":200,"source_url":url,
+                    "detail":"O ficheiro f000 existe; a completude dos restantes prazos ainda nao foi verificada."}
         last=result
-    state,detail=classify_not_found(last)
-    return {"expected_cycle_utc":None,"state":state,"diagnosis":state,"detail":detail,
-            "http_status":last["http_status"] if last else None,"source_url":None,"technical_error":last["error"] if last else None}
+    code=last["status"] if last else None
+    if code in (404,410):state,diag,detail="source_not_published","awaiting_source","O primeiro ficheiro do ciclo ainda nao existe."
+    elif code in (403,429):state,diag,detail="source_access_limited","unknown","A origem limitou o acesso; disponibilidade desconhecida."
+    else:state,diag,detail="source_unreachable","unknown","Nao foi possivel confirmar a origem."
+    return {"cycle_utc":None,"state":state,"diagnosis":diag,"detail":detail,"source_http":code,"technical_error":last["error"] if last else None}
 
 def icon_probe():
     last=None
-    for cycle in cycles():
+    for cycle in candidate_cycles():
         hour=cycle.strftime("%H")
         url=f"https://opendata.dwd.de/weather/nwp/icon/grib/{hour}/"
-        result=request(url,"GET")
-        if result["http_status"]==200:
-            listing=result["body"] or ""
-            date_token=cycle.strftime("%Y%m%d")
-            matched=date_token in listing
-            return {"expected_cycle_utc":cycle.isoformat().replace("+00:00","Z") if matched else None,
-                    "state":"run_date_seen_in_listing" if matched else "directory_available_only",
-                    "diagnosis":"run_completeness_unverified" if matched else "unknown",
-                    "detail":"A listagem contém a data candidata; falta validar o inventário completo." if matched else "A pasta horária existe, mas não prova que corresponda à data candidata.",
-                    "http_status":200,"source_url":url}
+        result=fetch(url,"GET",300000)
+        if result["status"]==200:
+            date=cycle.strftime("%Y%m%d")
+            matched=date in result["body"]
+            return {"cycle_utc":cycle.isoformat().replace("+00:00","Z") if matched else None,
+                    "state":"run_date_seen" if matched else "hour_directory_only",
+                    "diagnosis":"run_started_not_complete" if matched else "unknown",
+                    "source_http":200,"source_url":url,
+                    "detail":"A listagem contem a data candidata; falta validar o inventario completo." if matched else "A pasta horaria respondeu, mas nao confirma a data do RUN."}
         last=result
-    state,detail=classify_not_found(last)
-    return {"expected_cycle_utc":None,"state":state,"diagnosis":state,"detail":detail,
-            "http_status":last["http_status"] if last else None,"source_url":None,"technical_error":last["error"] if last else None}
+    code=last["status"] if last else None
+    if code in (404,410):state,diag,detail="source_not_published","awaiting_source","A pasta do ciclo ainda nao esta publicada."
+    elif code in (403,429):state,diag,detail="source_access_limited","unknown","A origem limitou o acesso."
+    else:state,diag,detail="source_unreachable","unknown","Nao foi possivel consultar a origem."
+    return {"cycle_utc":None,"state":state,"diagnosis":diag,"detail":detail,"source_http":code}
+
+def area_b_probe(area_a):
+    url=PAGES+"/produtos_area_b/manifest.json"
+    result=fetch(url)
+    if result["status"]!=200:
+        return {"state":"manifest_unavailable","diagnosis":"metefox_error","detail":"Manifesto da Area B indisponivel no portal.","source_http":result["status"]}
+    try:data=json.loads(result["body"])
+    except Exception:
+        return {"state":"manifest_invalid","diagnosis":"metefox_error","detail":"Manifesto da Area B invalido."}
+    run=data.get("cycle_utc")
+    if not run:
+        return {"state":"manifest_missing_cycle","diagnosis":"unknown","detail":"Manifesto sem ciclo identificavel."}
+    if run!=area_a:
+        return {"state":"run_mismatch","diagnosis":"waiting_for_matching_area_b","area_a_cycle":area_a,"area_b_cycle":run,
+                "detail":"Area B nao corresponde ao ciclo IFS 0.25 da Area A; nao deve ser associada."}
+    if data.get("complete_products") is not True:
+        return {"state":"matching_cycle_incomplete","diagnosis":"area_b_still_generating","area_a_cycle":area_a,"area_b_cycle":run,
+                "detail":"Ciclo coincide, mas o manifesto nao certifica os produtos completos."}
+    return {"state":"matching_cycle_complete","diagnosis":"ready","area_a_cycle":area_a,"area_b_cycle":run,
+            "detail":"Area B validada para o mesmo ciclo IFS 0.25 da Area A."}
 
 def main():
-    probes={"ecmwf_ifs_025":lambda:ecmwf_probe("ifs","0p25"),
-            "ecmwf_ifs_010":lambda:ecmwf_probe("ifs","0p1"),
-            "ecmwf_aifs":lambda:ecmwf_probe("aifs","0p25"),
-            "noaa_gfs":gfs_probe,"dwd_icon":icon_probe}
-    results={}
-    with ThreadPoolExecutor(max_workers=5) as pool:
-        futures={pool.submit(fn):name for name,fn in probes.items()}
+    probes={
+      "ecmwf_ifs_025":lambda:ecmwf_probe("ifs","0p25"),
+      "ecmwf_aifs":lambda:ecmwf_probe("aifs","0p25"),
+      "noaa_gfs":gfs_probe,
+      "dwd_icon":icon_probe,
+    }
+    models={}
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        futures={pool.submit(fn):key for key,fn in probes.items()}
         for future in as_completed(futures):
-            name=futures[future]
-            try:results[name]=future.result()
-            except Exception as exc:
-                results[name]={"expected_cycle_utc":None,"state":"probe_error","diagnosis":"monitor_error","detail":str(exc)}
-    report={"schema":2,"checked_at":datetime.now(UTC).isoformat().replace("+00:00","Z"),
+            key=futures[future]
+            try:models[key]=future.result()
+            except Exception as exc:models[key]={"state":"probe_error","diagnosis":"monitor_error","detail":str(exc)}
+    area_a=models.get("ecmwf_ifs_025",{}).get("cycle_utc")
+    models["ecmwf_ifs_010"]=area_b_probe(area_a) if area_a else {
+      "state":"area_a_cycle_unknown","diagnosis":"unknown",
+      "detail":"Nao e possivel validar a Area B sem identificar primeiro o RUN 0.25 da Area A."}
+    report={"schema":3,"checked_at":datetime.now(UTC).isoformat().replace("+00:00","Z"),
             "mode":"read_only_probe","generation_triggered":False,
-            "global_note":"Uma resposta positiva preliminar não certifica RUN completo.",
-            "models":results}
-    with open("model_run_watch.json","w",encoding="utf-8") as file:
-        json.dump(report,file,ensure_ascii=False,indent=2)
+            "models":models,
+            "rule":"IFS Area B 0.1 is only matched to the exact IFS Area A 0.25 cycle."}
+    with open("model_run_watch.json","w",encoding="utf-8") as file:json.dump(report,file,ensure_ascii=False,indent=2)
     print(json.dumps(report,ensure_ascii=False,indent=2))
 
 if __name__=="__main__":main()
