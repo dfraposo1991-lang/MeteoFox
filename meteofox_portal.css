@@ -18,7 +18,7 @@
   min-height: 100vh;
   min-height: 100dvh;
   color: #fff;
-  background: #12282f url("./meteofox_satelite_fundo.jpg") center 48% / cover no-repeat;
+  background: #12282f url("./meteofox_satelite_fundo.jpg?v=20261218-1031") center 48% / cover no-repeat;
   overflow: clip;
 }
 
@@ -35,6 +35,14 @@
   z-index: -2;
   object-fit: cover;
   object-position: center 48%;
+}
+.mf-android .visual-hero {
+  background-position: center;
+  background-size: contain;
+}
+.mf-android .visual-video {
+  object-fit: contain;
+  object-position: center;
 }
 
 .visual-hero::before {
