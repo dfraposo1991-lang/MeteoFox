@@ -150,11 +150,26 @@ export function ifsField(ifs, product, valid, rainHours = 3) {
   };
 }
 
+const csvCache = new Map();
 export async function csvRows(url) {
-  const lines = (await read(url, "text")).trim().split(/\r?\n/);
-  const headers = lines.shift().split(",");
-  return lines.map(line => {
-    const cells = line.split(",");
-    return Object.fromEntries(headers.map((name, i) => [name, cells[i]?.trim() ? Number(cells[i]) : NaN]));
+  if (csvCache.has(url)) {
+    const cached = csvCache.get(url);
+    csvCache.delete(url);
+    csvCache.set(url, cached);
+    return cached;
+  }
+  const request = (async () => {
+    const lines = (await read(url, "text")).trim().split(/\r?\n/);
+    const headers = lines.shift().split(",");
+    return lines.map(line => {
+      const cells = line.split(",");
+      return Object.fromEntries(headers.map((name, i) => [name, cells[i]?.trim() ? Number(cells[i]) : NaN]));
+    });
+  })().catch(error => {
+    csvCache.delete(url);
+    throw error;
   });
+  csvCache.set(url, request);
+  while (csvCache.size > 256) csvCache.delete(csvCache.keys().next().value);
+  return request;
 }
