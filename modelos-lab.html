@@ -5,10 +5,15 @@
 <title>MeteoFox | Laboratório de Modelos</title>
 <link rel="icon" href="./meteofox-favicon-32.png" type="image/png">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="./modelos-lab.css?v=produtos-rodape">
-<script>if(new URLSearchParams(location.search).get('embedded')==='1')document.documentElement.classList.add('embedded');</script>
+<link rel="stylesheet" href="./modelos-lab.css?v=gestos-contextuais">
+<script>const labQuery=new URLSearchParams(location.search);
+if(labQuery.get('embedded')==='1')document.documentElement.classList.add('embedded');
+if(labQuery.get('vista')==='mapa')document.documentElement.classList.add('products-map');</script>
 </head>
 <body>
+<div class="map-only" id="productsBackdrop" role="region" aria-label="Mapa de satélite"></div>
+<a class="map-only map-brand" href="./mapa.html?v=relevo-dinamico" aria-label="MeteoFox · Abrir mapa interativo principal" title="Abrir mapa interativo principal"><img src="./MeteoFox_icon_v1_solid.svg" width="42" height="42" alt="MeteoFox"></a>
+<span class="map-only map-attribution">Mapa © Esri e fornecedores</span>
 <header class="header">
   <a class="brand" href="./index.html"><img src="./MeteoFox_icon_v1_solid.svg" width="38" height="38" alt=""><b>MeteoFox</b></a>
   <nav aria-label="Navegação"><a href="./mapa.html">Mapa meteorológico</a></nav>
@@ -34,23 +39,43 @@
             <option value="6">6 h</option>
           </select>
         </div>
-        <div class="control-footer"><button class="primary" id="apply" type="button">Atualizar visualização</button></div>
+        <div class="control-footer"><button class="primary" id="apply" type="button">Concluir</button></div>
+        <a class="summary-link" href="./index.html#visual-dados">Voltar à síntese</a>
       </section>
     </div>
-    <div class="time-control">
-      <label for="timeSlider">Hora válida</label>
-      <output id="timeLabel" for="timeSlider" aria-live="off">A carregar…</output>
-      <div class="time-navigation">
-        <button id="timeBack" type="button" aria-label="Prazo anterior" disabled>‹</button>
-        <input id="timeSlider" type="range" min="0" max="0" value="0" step="1" disabled>
-        <button id="timeForward" type="button" aria-label="Prazo seguinte" disabled>›</button>
+    <div class="time-control" role="group" aria-label="Cursor temporal">
+      <div class="time-navigation products-time-controls">
+        <button class="map-only" id="timePlay" type="button" aria-label="Reproduzir animação" disabled>▶</button>
+        <button class="products-time-step" id="timeBack" type="button" aria-label="Prazo anterior" disabled>‹</button>
+        <button class="products-time-step" id="timeForward" type="button" aria-label="Prazo seguinte" disabled>›</button>
       </div>
+      <input id="timeSlider" type="range" min="0" max="0" value="0" step="1" aria-label="Hora válida" disabled>
+      <output id="timeLabel" for="timeSlider" aria-live="off">A carregar…</output>
     </div>
   </section>
-  <section class="results-head"><h2>Cartas meteorológicas</h2><p id="chartStatus" role="status" hidden></p></section>
-  <section class="cards" id="cards"><div class="empty">A carregar o relatório dos modelos…</div></section>
+  <section id="chartBoard">
+  <button type="button" class="map-only grid-resize" data-edge="left" aria-label="Redimensionar pela esquerda" title="Redimensionar pela esquerda"></button>
+  <button type="button" class="map-only grid-resize" data-edge="right" aria-label="Redimensionar pela direita" title="Redimensionar pela direita"></button>
+  <button type="button" class="map-only grid-resize" data-edge="top" aria-label="Redimensionar pelo topo" title="Redimensionar pelo topo"></button>
+  <button type="button" class="map-only grid-resize" data-edge="bottom" aria-label="Redimensionar pela base" title="Redimensionar pela base"></button>
+  <div class="map-only chart-board-tools">
+    <button type="button" class="grid-drag-handle" id="gridDragHandle" aria-label="Mover grelha de cartas" title="Mover grelha">⠿</button>
+    <div class="image-zoom-controls" role="group" aria-label="Zoom das imagens">
+      <button id="imageZoomOut" type="button" aria-label="Reduzir zoom das imagens" title="Reduzir zoom das imagens" disabled>−</button>
+      <output id="imageZoomLevel" aria-live="polite">100%</output>
+      <button id="imageZoomIn" type="button" aria-label="Aumentar zoom das imagens" title="Aumentar zoom das imagens">+</button>
+    </div>
+  </div>
+  <section class="results-head">
+    <h2>Cartas meteorológicas</h2>
+    <p id="chartStatus" role="status" hidden></p>
+  </section>
+  <div class="cards-scroll" role="region" aria-label="Grelha de cartas" tabindex="0">
+    <section class="cards" id="cards"><div class="empty">A carregar o relatório dos modelos…</div></section>
+  </div>
+  </section>
   <p class="footnote">Fontes: ECMWF (IFS, AIFS Single, CC BY 4.0), NOAA (GFS) e DWD (ICON Global). O ICON conserva a grelha nativa.</p>
 </main>
-<script src="./meteofox_product_maps.js?v=produtos-rodape"></script>
-<script type="module" src="./modelos-lab.js?v=cursor-transparente"></script>
+<script src="./meteofox_product_maps.js?v=mapa-fixo"></script>
+<script type="module" src="./modelos-lab.js?v=gestos-contextuais"></script>
 </body></html>

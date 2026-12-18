@@ -4,20 +4,52 @@ const MODELS=[["ifs","IFS 0,1°"],["aifs_single","AIFS Single"],["gfs","GFS 0,25
 const combinedWind="wind_gust_combined";
 const PRODUCTS=[[combinedWind,"Vento + rajadas"],["precipitation_total","Precipitação"],["ceiling","Ceiling"],["visibility","Visibilidade"],["cloud_low","Nuvens baixas"],["cloud_medium","Nuvens médias"],["cloud_high","Nuvens altas"],["cloud_total","Nebulosidade total"]];
 const $=id=>document.getElementById(id);
+const mapView=document.documentElement.classList.contains("products-map");
 let models={}, validTimes=[], renderVersion=0, timeRenderTimer;
 const unavailable=reason=>({status:"unavailable",reason});
-const state={models:new Set(MODELS.map(x=>x[0])),products:new Set([combinedWind,"precipitation_total"]),validTime:null};
+const state={models:new Set(MODELS.map(x=>x[0])),products:new Set(mapView?[]:[combinedWind,"precipitation_total"]),validTime:null};
+const selection={models:new Set(state.models),products:new Set(state.products)};
+
+function updateProductOrder(){
+ const positions=new Map([...selection.products].map((id,index)=>[id,index+1]));
+ for(const input of $("productChoices").querySelectorAll("[data-product]")){
+  const position=positions.get(input.dataset.product);
+  const marker=input.parentElement.querySelector(".choice-order");
+  marker.hidden=!position;
+  marker.textContent=position||"";
+  if(position)input.setAttribute("aria-description",`Ordem ${position}`);
+  else input.removeAttribute("aria-description");
+ }
+}
+
+function applySelection(){
+ state.models=new Set(selection.models);
+ state.products=new Set(selection.products);
+ render(0);
+}
 function makeChoices(){
  $("modelChoices").innerHTML=MODELS.map(([id,label])=>`<label class="check"><input type="checkbox" data-model="${id}" checked><span>${label}</span></label>`).join("");
  $("productChoices").innerHTML=PRODUCTS.map(([id,label])=>
-  `<label class="check"><input type="checkbox" data-product="${id}" ${state.products.has(id)?"checked":""}><span>${label}</span></label>`
+  `<label class="check"><input type="checkbox" data-product="${id}" ${selection.products.has(id)?"checked":""}><span>${label}</span><span class="choice-order" aria-hidden="true" hidden></span></label>`
  ).join("");
- $("modelChoices").addEventListener("change",e=>{const x=e.target;if(!x.dataset.model)return;x.checked?state.models.add(x.dataset.model):state.models.delete(x.dataset.model)});
- $("productChoices").addEventListener("change",e=>{const x=e.target;if(!x.dataset.product)return;x.checked?state.products.add(x.dataset.product):state.products.delete(x.dataset.product)});
+ $("modelChoices").addEventListener("change",e=>{const x=e.target;if(!x.dataset.model)return;x.checked?selection.models.add(x.dataset.model):selection.models.delete(x.dataset.model);if(mapView)applySelection()});
+ $("productChoices").addEventListener("change",e=>{const x=e.target;if(!x.dataset.product)return;x.checked?selection.products.add(x.dataset.product):selection.products.delete(x.dataset.product);updateProductOrder();if(mapView)applySelection()});
  $("modelsAll").onclick=()=>toggleAll("model");$("productsAll").onclick=()=>toggleAll("product");
- $("apply").onclick=render;
+ $("apply").onclick=applySelection;
+ updateProductOrder();
 }
-function toggleAll(kind){const isModel=kind==="model",set=isModel?state.models:state.products,all=isModel?MODELS:PRODUCTS; if(set.size===all.length)set.clear();else all.forEach(x=>set.add(x[0]));document.querySelectorAll(isModel?"[data-model]":"[data-product]").forEach(x=>x.checked=set.has(x.dataset[isModel?"model":"product"]))}
+function toggleAll(kind){
+ const isModel=kind==="model";
+ const set=isModel?selection.models:selection.products;
+ const all=isModel?MODELS:PRODUCTS;
+ if(set.size===all.length)set.clear();
+ else all.forEach(([id])=>set.add(id));
+ for(const input of document.querySelectorAll(`[data-${kind}]`)){
+  input.checked=set.has(input.dataset[kind]);
+ }
+ if(!isModel)updateProductOrder();
+ if(mapView)applySelection();
+}
 const supplementaryProducts=new Set(["ceiling","visibility"]);
 
 const formatTime=time=>time.replace("T"," · ").replace("Z"," UTC");
@@ -33,6 +65,7 @@ function syncTimeControls(){
  $("timeLabel").value=label;
  $("timeSlider").max=String(Math.max(0,validTimes.length-1));
  $("timeSlider").value=String(Math.max(0,index));
+ $("timeSlider").style.setProperty("--mf-time-progress",(validTimes.length>1?100*index/(validTimes.length-1):0)+"%");
  $("timeSlider").disabled=validTimes.length<2;
  $("timeSlider").setAttribute("aria-valuetext",label);
  $("timeBack").disabled=index<=0;
@@ -74,7 +107,7 @@ function fieldFile(model,product){
  if(supplementaryProducts.has(product)){
   if(model!=="ifs")return unavailable("Carta publicada para o IFS 0,1° na Área B.");
   if(!step||!entry.regionalSteps?.has(step.lead_hours))return unavailable("Carta IFS indisponível nesta hora.");
-  return {status:"success",meta:step,chart:()=>productMaps.chart(product,new Date(entry.run).toISOString(),step.lead_hours)};
+  return {status:"success",meta:step,chart:()=>productMaps.chart(product,new Date(entry.run).toISOString(),step.lead_hours,mapView)};
  }
  const rain=product==="precipitation_total";
  const interval=precipitationHours(model);
@@ -123,15 +156,15 @@ const cloudScale=scale(CLOUD_LIMITS,CLOUD_COLORS,"%");
 function productScale(product){
  return product==="precipitation_total"?rainScale:product===combinedWind?gustScale:cloudScale;
 }
-function gridAxis(positions, project, size){
+function gridAxis(positions, project, size, edgeCells){
  const coordinates=positions.map(project);
  const spacing=Math.min(...positions.slice(1).map((value,index)=>Math.abs(value-positions[index])));
  const direction=Math.sign(coordinates.at(-1)-coordinates[0]);
+ const first=coordinates[0]*direction,last=coordinates.at(-1)*direction;
+ const before=Math.abs(project(positions[0]-spacing*edgeCells)-coordinates[0]);
+ const after=Math.abs(project(positions.at(-1)+spacing*edgeCells)-coordinates.at(-1));
  return Array.from({length:size},(_,pixel)=>{
   const center=(pixel+.5)*direction;
-  const first=coordinates[0]*direction,last=coordinates.at(-1)*direction;
-  const before=Math.abs(coordinates[1]-coordinates[0])/2;
-  const after=Math.abs(coordinates.at(-1)-coordinates.at(-2))/2;
   if(center<first-before||center>last+after)return null;
   if(center<=first)return [0,0,0];
   if(center>=last)return [positions.length-1,positions.length-1,0];
@@ -142,7 +175,7 @@ function gridAxis(positions, project, size){
  });
 }
 
-function regularSampler(rows,values,{x,y,width,height}){
+function regularSampler(rows,values,{x,y,width,height},edgeCells){
  const longitudes=[...new Set(rows.map(row=>row.longitude).filter(Number.isFinite))].sort((a,b)=>a-b);
  const latitudes=[...new Set(rows.map(row=>row.latitude).filter(Number.isFinite))].sort((a,b)=>a-b);
  if(longitudes.length<2||latitudes.length<2)return ()=>NaN;
@@ -153,8 +186,8 @@ function regularSampler(rows,values,{x,y,width,height}){
  rows.forEach((row,i)=>{
   grid[lines.get(row.latitude)*stride+columns.get(row.longitude)]=values[i];
  });
- const across=gridAxis(longitudes,x,width);
- const down=gridAxis(latitudes,y,height);
+ const across=gridAxis(longitudes,x,width,edgeCells);
+ const down=gridAxis(latitudes,y,height,edgeCells);
  const mix=(a,b,fraction)=>fraction===0?a:fraction===1?b:a+(b-a)*fraction;
  return (col,line)=>{
   const horizontal=across[col],vertical=down[line];
@@ -241,7 +274,9 @@ function drawField(ctx,rows,product,model,geometry){
  const colors=productScale(product);
  const factor=product===combinedWind?KNOTS_PER_MS:1;
  const values=rows.map(row=>valueOf(row,product)*factor);
- const sample=model==="icon_global"?iconSampler(rows,values,geometry):regularSampler(rows,values,geometry);
+ // Coarse CSVs are cut at Area B. Hold the last row/column for up to one grid interval at the cut.
+ const edgeCells=mapView&&(model==="aifs_single"||model==="gfs")?1:.5;
+ const sample=model==="icon_global"?iconSampler(rows,values,geometry):regularSampler(rows,values,geometry,edgeCells);
  const pixels=ctx.getImageData(0,0,width,height);
  const palette=colors.colors.map(color=>parseInt(color.slice(1),16));
  for(let line=0;line<height;line++)for(let col=0;col<width;col++){
@@ -253,6 +288,7 @@ function drawField(ctx,rows,product,model,geometry){
   pixels.data[pixel]=rgb>>16;
   pixels.data[pixel+1]=(rgb>>8)&255;
   pixels.data[pixel+2]=rgb&255;
+  pixels.data[pixel+3]=255;
  }
  ctx.putImageData(pixels,0,0);
 }
@@ -323,12 +359,24 @@ function drawChart(canvas,rows,windRows,product,model){
  productMaps.renderGrid(canvas,(ctx,geometry)=>{
   if(!wind)drawField(ctx,rows,product,model,geometry);
   if(wind||combined)drawWind(ctx,windRows??rows,geometry);
- },style);
+ },style,mapView);
 }
 function productLabel(product,model){
  if(product==="precipitation_total")return "Precipitação · "+precipitationHours(model)+" h";
  if(product==="wind_speed_10m_derived")return "Vento médio 10 m";
  return PRODUCTS.find(([id])=>id===product)?.[1]||product;
+}
+const chartMonths=["JAN","FEV","MAR","ABR","MAI","JUN","JUL","AGO","SET","OUT","NOV","DEZ"];
+const chartWeekdays=["Dom","Seg","Ter","Qua","Qui","Sex","Sáb"];
+function chartTimestamp(date,run){
+ const pad=value=>String(value).padStart(2,"0");
+ const day=pad(date.getUTCDate());
+ const month=chartMonths[date.getUTCMonth()];
+ const clock=pad(date.getUTCHours())+":"+pad(date.getUTCMinutes())+"Z";
+ const time=document.createElement("time");
+ time.dateTime=date.toISOString();
+ time.textContent=`${run?"RUN":chartWeekdays[date.getUTCDay()]} ${day} ${month} ${clock}`;
+ return time;
 }
 function card(item,validTime){
  const {model,source,chart}=item;
@@ -348,9 +396,7 @@ function card(item,validTime){
  if(chart){
   const hour=new Date(source.meta.cycle.replace(/T(\d{2})Z$/,'T$1:00:00Z'));
   const valid=new Date(validTime.replace(/T(\d{2})Z$/,'T$1:00:00Z'));
-  const runText=new Intl.DateTimeFormat('pt-PT',{timeZone:'UTC',hour:'2-digit',minute:'2-digit'}).format(hour);
-  const validText=new Intl.DateTimeFormat('pt-PT',{timeZone:'UTC',weekday:'long',day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}).format(valid);
-  detail.textContent=`Run ${runText} UTC · Válido ${validText} UTC`;
+  detail.append(chartTimestamp(hour,true),chartTimestamp(valid,false));
   body.className="wx-body";
   chart.className="mapcanvas published-chart";
   chart.setAttribute("role","img");
@@ -370,10 +416,13 @@ async function render(){
  const version=++renderVersion;
  const validTime=state.validTime;
  const cards=$("cards");
- const items=validTime?[...state.products].flatMap(selection=>[...state.models].map(model=>{
-  const product=selection===combinedWind&&model==="aifs_single"?"wind_speed_10m_derived":selection;
-  return {model,product,label:productLabel(product,model),source:fieldFile(model,product)};
- })):[];
+ const pairs=validTime?[...state.products].flatMap(product=>
+  [...state.models].map(model=>({model,product:product===combinedWind&&model==="aifs_single"
+   ?"wind_speed_10m_derived":product}))
+ ):[];
+ const items=pairs.map(({model,product})=>({
+  model,product,label:productLabel(product,model),source:fieldFile(model,product)
+ }));
  if(!items.length){
   const empty=document.createElement("div");
   empty.className="empty";
@@ -415,7 +464,210 @@ async function render(){
  cards.dataset.validTime=validTime;
  showChartStatus("");
 }
+function installDoubleTapDrag(map){
+ const container=map.getContainer();
+ let first=null,start=null,gesture=null,suppressUntil=0,raf=0;
+ const point=t=>L.point(t.clientX,t.clientY);
+ const excluded=e=>e.target.closest&&e.target.closest(".leaflet-control,.leaflet-popup,.leaflet-marker-icon,button,input,label,select,#modelSettings,#gridDragHandle,.grid-resize,.image-zoom-controls,#timeSlider");
+ function finish(){
+  if(raf){cancelAnimationFrame(raf);raf=0;}
+  if(gesture){
+   if(gesture.active){map.setZoomAround(gesture.anchor,gesture.target,{animate:false});suppressUntil=performance.now()+400;}
+   if(gesture.dragging)map.dragging.enable();
+  }
+  gesture=null;start=null;
+ }
+ container.addEventListener("touchstart",event=>{
+  if(event.touches.length!==1||excluded(event)){finish();first=null;return;}
+  const p=point(event.touches[0]),now=performance.now();
+  start={p,now};
+  if(first&&now-first.now<=320&&p.distanceTo(first.p)<=30){
+   gesture={p,anchor:map.mouseEventToContainerPoint(event.touches[0]),zoom:map.getZoom(),target:map.getZoom(),active:false,dragging:map.dragging.enabled()};
+   first=null;
+   if(gesture.dragging)map.dragging.disable();
+  }else first=null;
+ },{capture:true,passive:true});
+ container.addEventListener("touchmove",event=>{
+  if(event.touches.length!==1){finish();first=null;return;}
+  const p=point(event.touches[0]);
+  if(!gesture){if(start&&p.distanceTo(start.p)>10)start=null;return;}
+  const dy=p.y-gesture.p.y;
+  if(!gesture.active&&Math.abs(dy)<8)return;
+  gesture.active=true;
+  if(event.cancelable)event.preventDefault();
+  event.stopPropagation();
+  gesture.target=Math.max(map.getMinZoom(),Math.min(map.getMaxZoom(),gesture.zoom+dy/100));
+  if(!raf)raf=requestAnimationFrame(()=>{raf=0;if(gesture&&gesture.active)map.setZoomAround(gesture.anchor,gesture.target,{animate:false});});
+ },{capture:true,passive:false});
+ container.addEventListener("touchend",event=>{
+  if(gesture){if(gesture.active){if(event.cancelable)event.preventDefault();event.stopPropagation();}finish();first=null;return;}
+  if(start&&event.touches.length===0&&performance.now()-start.now<250&&event.changedTouches.length&&point(event.changedTouches[0]).distanceTo(start.p)<=10)first={p:start.p,now:performance.now()};
+  start=null;
+ },{capture:true,passive:false});
+ container.addEventListener("touchcancel",()=>{finish();first=null;},{capture:true,passive:true});
+ container.addEventListener("dblclick",event=>{if(performance.now()<suppressUntil){event.preventDefault();event.stopImmediatePropagation();}},true);
+}
+function setupMapView(){
+ const backdrop=$("productsBackdrop");
+ const css=document.createElement("link");
+ css.rel="stylesheet";
+ css.href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css";
+ document.head.append(css);
+ const script=document.createElement("script");
+ script.src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js";
+ script.onload=()=>{
+  const map=L.map(backdrop,{
+   zoomControl:false,attributionControl:false,tapHold:false,
+   scrollWheelZoom:true,doubleClickZoom:true,touchZoom:true,keyboard:true,zoomSnap:0
+  }).setView([16.8,-168],window.innerWidth>850?5:4);
+  map.getContainer().setAttribute("tabindex","0");
+  window.meteofoxProductsMap=map;
+  L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",{minZoom:2,maxZoom:18}).addTo(map);
+  installDoubleTapDrag(map);
+ };
+ document.head.append(script);
+
+ const settings=$("modelSettings");
+ const left=$("toggleModels");
+ left.classList.add("map-toggle");
+ left.setAttribute("aria-label","Modelos e produtos");
+ $("apply").textContent="Concluir";
+ $("apply").addEventListener("click",()=>{
+  settings.hidden=true;
+  left.setAttribute("aria-expanded","false");
+ });
+
+ const play=$("timePlay");
+ let playback;
+ play.onclick=()=>{
+  if(playback){
+   clearInterval(playback);
+   playback=undefined;
+  }else if(validTimes.length>1){
+   playback=setInterval(()=>{
+    if($("cards").getAttribute("aria-busy")!=="true")
+     setTime((validTimes.indexOf(state.validTime)+1)%validTimes.length);
+   },800);
+  }
+  play.dataset.playing=String(Boolean(playback));
+  play.setAttribute("aria-label",playback?"Pausar animação":"Reproduzir animação");
+ };
+ window.addEventListener("meteofox-time",()=>{play.disabled=validTimes.length<2});
+ document.addEventListener("visibilitychange",()=>{
+  if(document.hidden&&playback)play.click();
+ });
+
+ const board=$("chartBoard");
+ const handle=$("gridDragHandle");
+ const zoomOut=$("imageZoomOut"),zoomIn=$("imageZoomIn"),zoomLabel=$("imageZoomLevel");
+ const mobileCards=matchMedia("(max-width:800px),(pointer:coarse)");
+ let imageZoom=100;
+ const baseCardWidth=()=>mobileCards.matches?260:280;
+ function setImageZoom(value){
+  imageZoom=Math.min(180,Math.max(60,value));
+  board.style.setProperty("--chart-image-width",Math.round(baseCardWidth()*imageZoom/100)+"px");
+  zoomLabel.value=imageZoom+"%";
+  zoomLabel.textContent=imageZoom+"%";
+  zoomOut.disabled=imageZoom<=60;
+  zoomIn.disabled=imageZoom>=180;
+ }
+ zoomOut.onclick=()=>setImageZoom(imageZoom-10);
+ zoomIn.onclick=()=>setImageZoom(imageZoom+10);
+ setImageZoom(100);
+ mobileCards.addEventListener("change",()=>setImageZoom(imageZoom));
+ const cards=$("cards");
+ cards.addEventListener("wheel",event=>{
+  if(!event.target.closest(".published-chart"))return;
+  event.preventDefault();
+  event.stopPropagation();
+  if(Math.abs(event.deltaY)<1)return;
+  setImageZoom(imageZoom+(event.deltaY<0?5:-5));
+ },{passive:false});
+ let pinch=null;
+ const touchDistance=touches=>Math.hypot(touches[0].clientX-touches[1].clientX,touches[0].clientY-touches[1].clientY);
+ const bothTouchesOnChart=touches=>[...touches].every(t=>{
+  const target=document.elementFromPoint(t.clientX,t.clientY);
+  return !!target?.closest(".published-chart");
+ });
+ cards.addEventListener("touchstart",event=>{
+  if(event.touches.length===2&&bothTouchesOnChart(event.touches)){
+   pinch={distance:touchDistance(event.touches),zoom:imageZoom};
+   event.preventDefault();
+   event.stopPropagation();
+  }
+ },{capture:true,passive:false});
+ cards.addEventListener("touchmove",event=>{
+  if(!pinch||event.touches.length!==2)return;
+  event.preventDefault();
+  event.stopPropagation();
+  const distance=touchDistance(event.touches);
+  setImageZoom(pinch.zoom+(distance-pinch.distance)*0.22);
+ },{capture:true,passive:false});
+ const finishPinch=event=>{if(pinch&&event.touches.length<2)pinch=null;};
+ cards.addEventListener("touchend",finishPinch,{capture:true,passive:true});
+ cards.addEventListener("touchcancel",()=>{pinch=null;},{capture:true,passive:true});
+ const margin=6;
+ const clamp=(value,min,max)=>Math.min(Math.max(value,min),Math.max(min,max));
+ const rightLimit=()=>window.innerWidth-margin;
+ const bottomLimit=()=>window.innerHeight-(matchMedia("(max-width:800px),(pointer:coarse)").matches?104:68);
+ let x=0,y=0,adjustment;
+ function move(left,top){
+  x=clamp(left,margin,rightLimit()-board.offsetWidth);
+  y=clamp(top,margin,bottomLimit()-board.offsetHeight);
+  board.style.left=x+"px";
+  board.style.top=y+"px";
+ }
+ function resize(edge,frame,dx,dy){
+  let {left,right,top,bottom}=frame;
+  const minWidth=Math.min(180,rightLimit()-margin);
+  const minHeight=Math.min(110,bottomLimit()-margin);
+  if(edge==="left")left=clamp(left+dx,margin,right-minWidth);
+  if(edge==="right")right=clamp(right+dx,left+minWidth,rightLimit());
+  if(edge==="top")top=clamp(top+dy,margin,bottom-minHeight);
+  if(edge==="bottom")bottom=clamp(bottom+dy,top+minHeight,bottomLimit());
+  if(edge==="left"||edge==="right"){
+   board.style.width=(right-left)+"px";
+  }else{
+   board.classList.add("height-resized");
+   board.style.height=(bottom-top)+"px";
+  }
+  move(left,top);
+ }
+ function bindAdjustment(button,apply,direction){
+  button.onpointerdown=event=>{
+   if(event.button!==0||adjustment)return;
+   adjustment={id:event.pointerId,clientX:event.clientX,clientY:event.clientY,frame:board.getBoundingClientRect()};
+   button.setPointerCapture(event.pointerId);
+  };
+  button.onpointermove=event=>{
+   if(adjustment?.id!==event.pointerId)return;
+   apply(adjustment.frame,event.clientX-adjustment.clientX,event.clientY-adjustment.clientY);
+  };
+  button.onlostpointercapture=event=>{
+   if(adjustment?.id===event.pointerId)adjustment=undefined;
+  };
+  button.onkeydown=event=>{
+   const delta={ArrowLeft:[-16,0],ArrowRight:[16,0],ArrowUp:[0,-16],ArrowDown:[0,16]}[event.key];
+   if(!delta||(direction!==undefined&&!delta[direction]))return;
+   event.preventDefault();
+   apply(board.getBoundingClientRect(),...delta);
+  };
+ }
+ function reposition(){
+  if(!adjustment)move(x,y);
+ }
+ move((window.innerWidth-board.offsetWidth)/2,64);
+ new ResizeObserver(reposition).observe(board);
+ window.addEventListener("resize",reposition);
+ bindAdjustment(handle,(frame,dx,dy)=>move(frame.left+dx,frame.top+dy));
+ for(const grip of board.querySelectorAll(".grid-resize")){
+  const edge=grip.dataset.edge;
+  bindAdjustment(grip,(frame,dx,dy)=>resize(edge,frame,dx,dy),
+   edge==="top"||edge==="bottom"?1:0);
+ }
+}
 makeChoices();
+if(mapView)setupMapView();
 $("toggleModels").onclick=()=>{
  const settings=$("modelSettings");
  settings.hidden=!settings.hidden;
@@ -425,6 +677,6 @@ $("timeSlider").oninput=event=>setTime(Number(event.target.value),true);
 $("timeSlider").onchange=event=>setTime(Number(event.target.value));
 $("timeBack").onclick=()=>setTime(validTimes.indexOf(state.validTime)-1);
 $("timeForward").onclick=()=>setTime(validTimes.indexOf(state.validTime)+1);
-$("rainHours").onchange=render;
+$("rainHours").onchange=()=>render();
 $("refresh").onclick=load;
 load();

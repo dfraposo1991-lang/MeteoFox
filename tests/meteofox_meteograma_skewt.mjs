@@ -43,7 +43,9 @@ try{
  assert.equal(await page.locator('#meteoTimeSlider').inputValue(),'2');
  await page.keyboard.press('Escape');
  assert.equal(await page.locator('#meteoDialog').isVisible(),false);
- assert.equal(await page.locator('a#openSkewT').getAttribute('href'),'./laboratorio.html?embedded=1');
+ const skewURL=new URL(await page.locator('#models a#openSkewT').getAttribute('href'),page.url());
+ assert.match(skewURL.pathname,/\/laboratorio\.html$/);
+ assert.equal(skewURL.searchParams.get('embedded'),'1');
 
  assert.doesNotMatch(await page.locator('#summary').innerText(),/idx is not defined/);
  await page.locator('#place').selectOption('Porto');
@@ -60,8 +62,8 @@ try{
  assert.match(await page.locator('#meteoSmallSvg').textContent(),/16°/);
  await page.locator('#place').selectOption('Lisboa');
  await page.waitForFunction(()=>document.getElementById('meteoInfo')?.textContent.includes('Lisboa · ECMWF IFS'));
- await page.locator('[data-tab="precipGust"]').click();
- await page.locator('#openSkewT').click();
+ await page.locator('[data-tab="models"]').click();
+ await page.locator('#models #openSkewT').click();
  assert.equal(await page.locator('#skewDialog').isVisible(),true,'Skew-T abre no portal sem navegar');
  assert.match(page.url(),/index.html/);
  const embedded=page.frameLocator('#skewFrame');
