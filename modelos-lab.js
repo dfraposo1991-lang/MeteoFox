@@ -532,7 +532,7 @@ function setupMapView(){
  let imageZoom=100;
  const baseCardWidth=()=>mobileCards.matches?260:280;
  function setImageZoom(value){
-  imageZoom=clamp(value,60,180);
+  imageZoom=Math.min(180,Math.max(60,value));
   board.style.setProperty("--chart-image-width",Math.round(baseCardWidth()*imageZoom/100)+"px");
   zoomLabel.value=imageZoom+"%";
   zoomLabel.textContent=imageZoom+"%";
