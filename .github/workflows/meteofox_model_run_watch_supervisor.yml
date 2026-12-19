@@ -29,6 +29,9 @@ jobs:
           ref: test/model-run-monitor
           path: monitor-source
 
+      - name: Instalar cliente oficial ECMWF Open Data
+        run: python -m pip install --disable-pip-version-check 'ecmwf-opendata>=0.3,<1'
+
       - name: Executar sondagens independentes e diagnóstico
         working-directory: monitor-source
         env:
