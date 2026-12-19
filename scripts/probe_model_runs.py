@@ -173,7 +173,8 @@ def main():
       "detail":"Nao e possivel validar a Area B sem identificar primeiro o RUN 0.25 da Area A."}
     report={"schema":3,"checked_at":datetime.now(UTC).isoformat().replace("+00:00","Z"),
             "mode":"read_only_probe","generation_triggered":False,
-            "models":models,\n            "github_pipeline":github_pipeline_probe(),
+            "models":models,
+            "github_pipeline":github_pipeline_probe(),
             "rule":"IFS Area B 0.1 is only matched to the exact IFS Area A 0.25 cycle."}
     with open("model_run_watch.json","w",encoding="utf-8") as file:json.dump(report,file,ensure_ascii=False,indent=2)
     print(json.dumps(report,ensure_ascii=False,indent=2))
