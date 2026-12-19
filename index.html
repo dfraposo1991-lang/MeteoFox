@@ -608,6 +608,12 @@ async function loadOverview(){
   if(token===window.meteofoxOverviewToken)window.MeteoFoxMeteogram?.error(selected,error);
   return [];
  });
+ nativeForecast.then(rows=>{
+  if(token!==window.meteofoxOverviewToken||!rows.length)return;
+  const first=rows[0];
+  $('wind').textContent=fmt(first.wind_kt)+' kt';
+  $('gust').textContent='Rajada '+fmt(first.gust_kt)+' kt';
+ });
  try{
   const d=await getForecast(lat,lon,'ecmwf_ifs025',ru?'kmh':'kn');
   if(token!==window.meteofoxOverviewToken)return;
