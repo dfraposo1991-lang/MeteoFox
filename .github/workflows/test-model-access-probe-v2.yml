@@ -52,7 +52,7 @@ jobs:
 
   schedule_next:
     needs: [plan, bundle]
-    if: ${{ always() && !cancelled() && github.event_name == 'workflow_dispatch' && needs.bundle.outputs.pending != '' && needs.bundle.outputs.pending != '[]' }}
+    if: ${{ always() && !cancelled() && github.event_name == 'workflow_dispatch' }}
     name: Disparar o próximo quarto de hora UTC
     runs-on: ubuntu-24.04
     timeout-minutes: 20
@@ -100,8 +100,12 @@ jobs:
               echo "Disparo já aceite · $url"
               exit 0
             fi
-            if gh api --method POST "$workflow/dispatches" -f ref="$branch" \
-              -f "inputs[auto_tick]=$tick" -f "inputs[cycle]=$CYCLE" -f "inputs[models]=$PENDING"; then
+            if [[ "$PENDING" == "[]" || -z "$PENDING" ]]; then
+              dispatch_args=(-f ref="$branch" -f "inputs[auto_tick]=$tick")
+            else
+              dispatch_args=(-f ref="$branch" -f "inputs[auto_tick]=$tick" -f "inputs[cycle]=$CYCLE" -f "inputs[models]=$PENDING")
+            fi
+            if gh api --method POST "$workflow/dispatches" "${dispatch_args[@]}"; then
               echo "Disparo aceite pela API do GitHub · $tick"
               exit 0
             fi
