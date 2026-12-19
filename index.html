@@ -594,11 +594,25 @@ async function loadOverview(){
  const nativeForecast=nativeOverview(lat,lon,!island&&!ru,ru,{
   signal:overviewRequest.signal,
   onProgress(rows,pending){
-   if(token===window.meteofoxOverviewToken)window.MeteoFoxMeteogram?.setForecast(selected,rows,{pending});
+   if(token!==window.meteofoxOverviewToken)return;
+   window.MeteoFoxMeteogram?.setForecast(selected,rows,{pending});
+   // The summary wind card and meteogram use the same MeteoFox ECMWF grid/run.
+   // First available forecast lead is used consistently; wind and gust are already in kt.
+   const first=rows?.[0];
+   if(first){
+    $('wind').textContent=fmt(first.wind_kt)+' kt';
+    $('gust').textContent='Rajada '+fmt(first.gust_kt)+' kt';
+   }
   }
  }).catch(error=>{
   if(token===window.meteofoxOverviewToken)window.MeteoFoxMeteogram?.error(selected,error);
   return [];
+ });
+ nativeForecast.then(rows=>{
+  if(token!==window.meteofoxOverviewToken||!rows.length)return;
+  const first=rows[0];
+  $('wind').textContent=fmt(first.wind_kt)+' kt';
+  $('gust').textContent='Rajada '+fmt(first.gust_kt)+' kt';
  });
  try{
   const d=await getForecast(lat,lon,'ecmwf_ifs025',ru?'kmh':'kn');
