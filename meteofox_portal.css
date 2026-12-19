@@ -358,32 +358,6 @@
     border-radius: 0;
     box-shadow: none;
   }
-  .mf-android .visual-nav .tab {
-    display: grid !important;
-    place-items: center !important;
-    width: 44px !important;
-    height: 44px !important;
-    padding: 0 !important;
-    border: 0 !important;
-    border-radius: 0 !important;
-    color: #f7fafb !important;
-    background: transparent !important;
-    box-shadow: none !important;
-  }
-  .mf-android .visual-nav .tab svg {
-    width: 21px !important;
-    height: 21px !important;
-    fill: none !important;
-    stroke: currentColor !important;
-    stroke-width: 1.7 !important;
-    stroke-linecap: round;
-    stroke-linejoin: round;
-    filter: drop-shadow(0 1px 4px #06141b);
-  }
-  .mf-android .visual-nav .tab:is(.active,:hover,:focus-visible) {
-    color: #fff !important;
-    background: transparent !important;
-  }
   .mf-android body.visual-trial:not(:has(#overview.active)) #visual-dados {
     height: auto !important;
     min-height: 0 !important;
@@ -600,24 +574,5 @@
     margin: 0 !important;
     border-radius: 0 !important;
     box-shadow: none !important;
-  }
-  body.visual-trial .visual-nav .tab {
-    display: grid !important;
-    place-items: center !important;
-    width: 44px !important;
-    height: 44px !important;
-    padding: 0 !important;
-    border: 0 !important;
-    border-radius: 0 !important;
-    background: transparent !important;
-    box-shadow: none !important;
-    color: #f7fafb !important;
-  }
-  body.visual-trial .visual-nav .tab svg {
-    width: 21px !important;
-    height: 21px !important;
-    fill: none !important;
-    stroke: currentColor !important;
-    stroke-width: 1.7 !important;
   }
 }
