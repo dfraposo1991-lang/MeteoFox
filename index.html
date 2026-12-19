@@ -590,6 +590,8 @@ async function loadOverview(){
  const [lat,lon]=island?[island[activeIsland[name]||0].lat,island[activeIsland[name]||0].lon]:places[name];
  current=[lat,lon];const selected=ru?'Валенсия':island?island[activeIsland[name]||0].name:name;
  const token=++window.meteofoxOverviewToken;
+ const selectedIcao=island?island[activeIsland[name]||0].icao:({"Lisboa":"LPPT","Porto":"LPPR","Faro":"LPFR","Valência":"LEVC"}[name]||null);
+ if(selectedIcao)updateObservedWind(selectedIcao,token);
  overviewRequest?.abort();
  overviewRequest=new AbortController();
  window.MeteoFoxMeteogram?.loading(selected);
@@ -604,12 +606,7 @@ async function loadOverview(){
   if(token===window.meteofoxOverviewToken)window.MeteoFoxMeteogram?.error(selected,error);
   return [];
  });
- nativeForecast.then(rows=>{
-  if(token!==window.meteofoxOverviewToken||!rows.length)return;
-  const first=rows[0];
-  $('wind').textContent=fmt(first.wind_kt)+' kt';
-  $('gust').textContent='Rajada '+fmt(first.gust_kt)+' kt';
- });
+
  try{
   const d=await getForecast(lat,lon,'ecmwf_ifs025',ru?'kmh':'kn');
   if(token!==window.meteofoxOverviewToken)return;
@@ -1394,6 +1391,34 @@ function currentObservation(d,id){
  const m=d?.metar?.[id];
  return currentSpeci(m,d?.speci?.[id])||m;
 }
+function observedWindFromMetar(item){
+ const raw=String(item?.raw||'').trim();
+ const match=raw.match(/\\b(\\d{3}|VRB)(\\d{2,3})(?:G(\\d{2,3}))?KT\\b/);
+ const issued=Date.parse(item?.utc||'');
+ if(!match||!Number.isFinite(issued)||Date.now()-issued>90*60*1000||issued>Date.now()+5*60*1000)return null;
+ return {wind:Number(match[2]),gust:match[3]?Number(match[3]):null,utc:item.utc};
+}
+async function updateObservedWind(icao,token){
+ $('wind').textContent='—';
+ $('gust').textContent='Rajada —';
+ try{
+  const data=await fetchMeteoFoxData('aviation');
+  if(token!==window.meteofoxOverviewToken)return;
+  aviationData=data;
+  const observed=observedWindFromMetar(currentObservation(data,icao));
+  if(!observed)return;
+  $('wind').textContent=observed.wind+' kt';
+  $('gust').textContent='Rajada '+(observed.gust===null?'—':observed.gust+' kt');
+  $('wind').title='METAR '+icao+' · '+aviationDateUTC(observed.utc);
+  $('gust').title='METAR '+icao+' · '+aviationDateUTC(observed.utc);
+ }catch(error){
+  if(token===window.meteofoxOverviewToken){
+   $('wind').textContent='—';
+   $('gust').textContent='Rajada —';
+  }
+ }
+}
+
 function obsClasses(item){
  const p=obsMetarParsed(item);
  if(p?.manualUnknownVerticalVisibility){
