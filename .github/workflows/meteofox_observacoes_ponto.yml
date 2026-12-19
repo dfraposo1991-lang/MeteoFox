@@ -1,4 +1,5 @@
 name: MeteoFox | Dados da caixa Observação
+run-name: OPERA/LI | ${{ github.event_name }} | ${{ github.run_number }}
 on:
   workflow_dispatch:
     inputs:
@@ -11,8 +12,13 @@ on:
     paths:
       - '.github/workflows/meteofox_observacoes_ponto.yml'
       - 'scripts/observations/**'
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/meteofox_observacoes_ponto.yml'
+      - 'scripts/observations/**'
   schedule:
-    - cron: '4,14,24,34,44,54 * * * *'
+    - cron: '1,6,11,16,21,26,31,36,41,46,51,56 * * * *'
 
 permissions:
   contents: read
@@ -27,7 +33,7 @@ concurrency:
 jobs:
   recolher:
     runs-on: ubuntu-24.04
-    timeout-minutes: 12
+    timeout-minutes: 18
     outputs:
       previous: ${{ steps.previous.outputs.sha }}
     steps:
