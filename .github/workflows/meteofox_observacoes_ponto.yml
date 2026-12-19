@@ -8,12 +8,7 @@ on:
         type: boolean
         default: false
   push:
-    branches: [caixa-observacao]
-    paths:
-      - '.github/workflows/meteofox_observacoes_ponto.yml'
-      - 'scripts/observations/**'
-  push:
-    branches: [main]
+    branches: [main, caixa-observacao]
     paths:
       - '.github/workflows/meteofox_observacoes_ponto.yml'
       - 'scripts/observations/**'
