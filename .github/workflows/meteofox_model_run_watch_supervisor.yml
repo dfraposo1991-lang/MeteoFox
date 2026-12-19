@@ -51,7 +51,7 @@ jobs:
                   "| Modelo | RUN detetado | Estado | Diagnóstico |",
                   "|---|---|---|---|"]
           labels={"ecmwf_ifs_025":"IFS Área A 0,25°","ecmwf_ifs_010":"IFS Área B 0,1°",
-                  "ecmwf_aifs":"AIFS","noaa_gfs":"GFS","dwd_icon":"ICON"}
+                  "ecmwf_aifs":"AIFS","noaa_gfs":"GFS","dwd_icon":"ICON","ecmwf_ifs_pair_source":"IFS 0,25° / 0,1° na origem"}
           for key,item in data.get("models",{}).items():
               if key not in labels: continue
               out.append(f"| {labels[key]} | {item.get('cycle_utc') or item.get('area_b_cycle') or '—'} | {item.get('state','—')} | {item.get('diagnosis','—')} |")
@@ -67,7 +67,7 @@ jobs:
               for run in history[:10]:
                   out.append(f"| {run.get('created_at','—')} | {run.get('conclusion') or run.get('status','—')} | {run.get('queue_seconds') if run.get('queue_seconds') is not None else '—'} s |")
           with open(os.environ["GITHUB_STEP_SUMMARY"],"a",encoding="utf-8") as f:
-              f.write("\\n".join(out)+"\\n")
+              f.write(chr(10).join(out)+chr(10))
           PY
 
       - name: Guardar relatório de diagnóstico
