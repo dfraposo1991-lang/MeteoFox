@@ -295,6 +295,8 @@ body.mf-map-menus-hidden :is(.map-header,#toggleMapControls,#mapControlsPanel,#f
 .mf-point-forecast .mf-point-visibility-row td[data-severity="high"]{color:#7b3fa1!important;font-weight:800}
 .mf-point-forecast .mf-point-ceiling-row td[data-severity="moderate"],
 .mf-point-forecast .mf-point-visibility-row td[data-severity="moderate"]{color:#9b4e13!important;font-weight:750}
+.mf-point-forecast .mf-point-clouds-row td[data-severity="high"]{color:#7b3fa1!important;font-weight:800}
+.mf-point-forecast .mf-point-clouds-row td[data-severity="moderate"]{color:#9b4e13!important;font-weight:750}
 
 #pointMeteogramToggle{pointer-events:auto;display:inline-flex;align-items:center;justify-content:center;flex:none}
 #pointMeteogramToggle svg{display:block;width:19px;height:19px}
@@ -2135,12 +2137,13 @@ function renderPointMeteogram(samples,withScrollbar){
      cell.textContent=reading.text;
      cell.title=reading.description;
     }
-    const displayedCeilings=[sample.ceiling,sample.lowCloudBase,
-     ...(Array.isArray(sample.middleCloudBase)?[sample.middleCloudBase[0]]:[])].filter(Number.isFinite);
-    if(displayedCeilings.length){
-     const lowest=Math.min(...displayedCeilings);
-     if(lowest<500)cell.dataset.severity='high';
-     else if(lowest<1500)cell.dataset.severity='moderate';
+    // Txxxx é o teto (ceiling) apresentado na célula. BNxxxx é base,
+    // NM/NA são coberturas e nunca devem receber a classificação de teto.
+    const ceilingMatch=/^T(\\d+)/.exec(reading.text);
+    if(ceilingMatch){
+     const ceilingFeet=Number(ceilingMatch[1]);
+     if(ceilingFeet<500)cell.dataset.severity='high';
+     else if(ceilingFeet<1500)cell.dataset.severity='moderate';
     }
     continue;
    }
