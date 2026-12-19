@@ -13,7 +13,7 @@ from eccodes import codes_grib_new_from_file, codes_get, codes_get_array, codes_
 from meteofox_domains import AREA_A
 
 STEPS=(0,12,24,36,48,60,72,84)
-OUT=Path("public/data/fronts")
+OUT=Path(os.environ.get("METEOFOX_SYNOPTIC_OUT","public/data/fronts"))
 
 def read(path, names, level_type, level=None):
     found={}
