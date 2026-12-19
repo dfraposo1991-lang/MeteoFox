@@ -369,6 +369,44 @@ body.mf-map-menus-hidden :is(.map-header,#toggleMapControls,#mapControlsPanel,#f
 <button id="mainland" type="button">Continente</button><button id="islands" type="button">Açores</button><button id="madeira" type="button">Madeira</button><button id="showLegends" type="button" aria-expanded="false" aria-controls="mapLegends">Legendas</button>
 </nav></header>
 <main id="mapMain">
+<style>
+#routeTool{position:absolute;z-index:1090;right:calc(7px + env(safe-area-inset-right,0px));top:calc(50px + env(safe-area-inset-top,0px));color:#153653;font:14px/1.4 system-ui,sans-serif}
+.mf-map-menus-hidden #routeTool,#routeTool [hidden]{display:none!important}
+#routeTool button{background:none;box-shadow:none;border:0;color:inherit;font:inherit;cursor:pointer;padding:6px;border-radius:6px}
+#routeTool button:focus-visible{outline:2px solid #087bc1}
+#routeTool #routeLens{display:grid;place-items:center;margin-left:auto;width:44px;height:44px;opacity:.72;filter:drop-shadow(0 0 2px white) drop-shadow(0 0 1px white)}
+#routeTool #routeLens:hover,#routeLens[aria-expanded=true]{opacity:1}
+#routeBox{width:min(330px,94vw);box-sizing:border-box;padding:14px;background:#fffffff5;border-radius:14px;box-shadow:0 6px 26px #102f502e;max-height:calc(100dvh - 118px - env(safe-area-inset-top,0px));overflow:auto;overscroll-behavior:contain}
+#routeBox input{width:100%;box-sizing:border-box;border:1px solid #adc7db;border-radius:8px;padding:10px;font:16px system-ui;color:#123650;background:white;margin:9px 0 4px}
+#routeBox button:hover,#routeResults button:focus-visible{background:#e2f2fc}
+#routeResults button{display:block;width:100%;text-align:left;white-space:normal}
+#routeBox small{display:block;font-size:12px;color:#496983}
+#routeList{margin:8px 0;padding:0;list-style:none}
+#routeList li,#routeActions{display:flex;align-items:center;gap:4px;border-top:1px solid #dce7ef}
+#routeList span,#routeDistance{flex:1}
+#routeList button{width:32px;font-size:17px}
+#routeActions button{color:#07518b;font-size:13px;font-weight:600}
+#routeDistance{font-size:12px}
+#routeBox a{color:#506d81;font-size:11px}
+@keyframes routePulse{0%{stroke-width:1;stroke-opacity:.8}100%{stroke-width:17;stroke-opacity:0}}
+.route-pulse{animation:routePulse 2.2s ease-out infinite}
+@media(prefers-reduced-motion:reduce){.route-pulse{animation:none}}
+</style>
+<div id="routeTool">
+ <button id="routeLens" type="button" aria-controls="routeBox" aria-expanded="false" aria-label="Pesquisa e rotas" title="Pesquisa e rotas">
+  <svg width="25" height="25" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15.2 15.2 6 6"/></svg>
+ </button>
+ <section id="routeBox" hidden>
+  <strong>Pesquisa e rotas</strong>
+  <input type="search" id="routeQuery" aria-label="Adicionar local à rota" autocomplete="off" placeholder="Região, localidade ou ICAO">
+  <small id="routeStatus" role="status"></small>
+  <div id="routeResults"></div>
+  <ol id="routeList"></ol>
+  <div id="routeActions" hidden><span id="routeDistance"></span><button id="routeFit">Enquadrar</button><button id="routeClear">Limpar</button></div>
+  <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo · GeoNames</a>
+ </section>
+</div>
+
 <button id="mfMapMenusToggle" type="button" aria-expanded="true" aria-controls="toggleMapControls mapControlsPanel forecastPanel mapBasePanel mapLegends" aria-label="Ocultar menus do mapa" title="Ocultar menus do mapa">−</button>
 <div id="largeMap" aria-label="Mapa interativo de aeródromos e imagens de satélite"></div>
 <button id="toggleMapControls" type="button" aria-expanded="false" aria-controls="mapControlsPanel" aria-label="Expandir painel do mapa" title="Expandir painel do mapa">+</button>
@@ -648,9 +686,180 @@ async function refresh(){
  }catch(err){$('count').textContent='Sem dados novos · marcadores mantidos';$('source').textContent='Falha na consulta: '+err.message;}
  finally{aviationRefreshPending=false;}
 }
+function installRouteSearch(map){
+ const tool=$('routeTool'), lens=$('routeLens'), box=$('routeBox'), query=$('routeQuery');
+ const results=$('routeResults'), status=$('routeStatus'), list=$('routeList');
+ const points=[];
+ const pane=map.createPane('routeOverlay');
+ pane.style.zIndex='850';
+ pane.style.pointerEvents='none';
+ const renderer=L.svg({pane:'routeOverlay',padding:.5}).addTo(map);
+ const layer=L.layerGroup().addTo(map);
+ const style={renderer,pane:'routeOverlay',interactive:false};
+ const en=()=>document.documentElement.lang.startsWith('en');
+ const tr=(pt,english)=>en()?english:pt;
+ const norm=s=>s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim();
+ const locations=[];
+ function place(name,lat,lon,zoom=11,detail='Portugal'){
+   locations.push({name,lat,lon,zoom,detail});
+ }
+ // Centros e enquadramentos de referência para regiões e arquipélagos.
+ for(const [name,s,w,n,e] of [
+  // Extremos dos distritos continentais, Code for America / Click That 'Hood, portugal.geojson.
+  ['Distrito de Aveiro',40.279,-8.784,41.080,-8.089],
+  ['Distrito de Beja',37.319,-8.819,38.331,-6.931],
+  ['Distrito de Braga',41.319,-8.812,41.821,-7.811],
+  ['Distrito de Castelo Branco',39.537,-8.293,40.416,-6.864],
+  ['Distrito de Coimbra',39.924,-8.909,40.520,-7.732],
+  ['Distrito de Guarda',40.230,-7.849,41.179,-6.781],
+  ['Distrito de Leiria',39.212,-9.550,40.090,-8.108],
+  ['Distrito de Lisboa',38.673,-9.501,39.318,-8.782],
+  ['Distrito de Portalegre',38.751,-8.344,39.664,-6.951],
+  ['Distrito de Porto',41.001,-8.788,41.472,-7.876],
+  ['Distrito de Viana do Castelo',41.606,-8.881,42.154,-8.083],
+  ['Distrito de Vila Real',41.119,-8.119,41.927,-7.171],
+  ['Distrito de Viseu',40.323,-8.359,41.215,-7.305],
+  ['Distrito de Bragança',41.025,-7.432,41.993,-6.189],
+  ['Distrito de Évora',38.155,-8.658,39.027,-7.107],
+  ['Distrito de Santarém',38.731,-9.002,39.839,-7.809],
+  ['Distrito de Setúbal',37.749,-9.264,38.845,-8.130],
+  ['Distrito de Faro',36.960,-8.997,37.529,-7.393],
+  ['Alentejo',37.31,-8.98,39.65,-6.92],['Algarve',36.94,-9.01,37.53,-7.39],
+  ['Açores',36.86,-31.32,39.77,-24.72],['Madeira',32.59,-17.29,32.89,-16.63],
+  ['Portugal Continental',36.95,-9.51,42.16,-6.18],['Serra da Estrela',40.18,-7.77,40.58,-7.31],
+  ['Minho',41.27,-8.91,42.16,-7.87],['Trás-os-Montes',41.05,-7.86,42.16,-6.18],
+  ['Ribatejo',38.68,-9.01,39.78,-7.85],['São Miguel',37.69,-25.87,37.92,-25.13]
+ ]) locations.push({name,lat:(s+n)/2,lon:(w+e)/2,bounds:[[s,w],[n,e]],detail:'Portugal'});
+ for(const [name,lat,lon] of [
+  ['Lisboa',38.722,-9.139],['Porto',41.15,-8.61],['Coimbra',40.21,-8.43],['Bragança',41.806,-6.757],
+  ['Aveiro',40.64,-8.65],['Beja',38.015,-7.86],['Braga',41.55,-8.43],['Castelo Branco',39.82,-7.49],
+  ['Évora',38.57,-7.91],['Faro',37.02,-7.93],['Guarda',40.54,-7.27],['Leiria',39.74,-8.81],
+  ['Portalegre',39.29,-7.43],['Santarém',39.24,-8.69],['Setúbal',38.52,-8.89],
+  ['Viana do Castelo',41.69,-8.83],['Vila Real',41.3,-7.74],['Viseu',40.66,-7.91],
+  ['Funchal',32.65,-16.91],['Ponta Delgada',37.74,-25.67]
+ ]) place(name,lat,lon);
+ for(const {id,name} of AVIATION_AIRPORTS){
+   if(OBS_AIRPORT_POS[id])place(id+' · '+name,...OBS_AIRPORT_POS[id],12,'ICAO');
+ }
+ place('LPCO · Coimbra',40.157,-8.47,12,'ICAO');
+ place('LPBG · Bragança',41.858,-6.707,12,'ICAO');
+
+ function fit(){
+   if(!points.length)return;
+   const bounds=L.latLngBounds([]);
+   for(const p of points)bounds.extend(p.bounds?L.latLngBounds(p.bounds):L.latLng(p.lat,p.lon));
+   map.stop().fitBounds(bounds,{paddingTopLeft:[32,Math.min(110,map.getSize().y*.25)],
+    paddingBottomRight:[48,Math.min(105,map.getSize().y*.25)],maxZoom:points.length===1?(points[0].zoom||12):14,animate:false});
+ }
+ function button(text,label,action){
+   const b=document.createElement('button');
+   b.type='button'; b.textContent=text; b.setAttribute('aria-label',label); b.onclick=action;
+   return b;
+ }
+ function draw(){
+   layer.clearLayers();
+   list.replaceChildren();
+   const coords=points.map(p=>L.latLng(p.lat,p.lon));
+   if(coords.length>1){
+     L.polyline(coords,{...style,color:'#08233e',weight:4,opacity:.8}).addTo(layer);
+     L.polyline(coords,{...style,color:'#fff',weight:1.8,opacity:.97}).addTo(layer);
+   }
+   let km=0;
+   points.forEach((p,i)=>{
+     if(i)km+=coords[i].distanceTo(coords[i-1])/1000;
+     L.circleMarker(coords[i],{...style,radius:5,color:'#00cbe6',fill:false,className:'route-pulse'}).addTo(layer);
+     L.circleMarker(coords[i],{...style,radius:5,color:'#08233e',weight:2,fillColor:'white',fillOpacity:1}).addTo(layer);
+     L.circleMarker(coords[i],{...style,radius:2.6,stroke:false,fillColor:'#008cac',fillOpacity:1}).addTo(layer);
+     const row=document.createElement('li'), name=document.createElement('span');
+     name.textContent=(i+1)+'. '+p.name;
+     row.append(name);
+     for(const delta of [-1,1]){
+       if(!points[i+delta])continue;
+       row.append(button(delta<0?'↑':'↓',(delta<0?tr('Subir','Move up'):tr('Descer','Move down'))+' '+p.name,()=>{
+         points.splice(i+delta,0,points.splice(i,1)[0]); draw();
+       }));
+     }
+     row.append(button('×',tr('Remover ','Remove ')+p.name,()=>{points.splice(i,1);draw();fit();}));
+     list.append(row);
+   });
+   $('routeActions').hidden=!points.length;
+   $('routeDistance').textContent=points.length>1?km.toFixed(1)+' km · '+(km/1.852).toFixed(1)+' NM':'';
+ }
+ let timer,request;
+ function cancel(){clearTimeout(timer);request?.abort();}
+ function toggle(open){
+   box.hidden=!open;
+   lens.setAttribute('aria-expanded',String(open));
+   if(open){search();query.focus();}else{cancel();query.blur();}
+ }
+ function choose(p){
+   if(points.some(q=>q.lat===p.lat&&q.lon===p.lon)){
+     status.textContent=tr('Já faz parte da rota.','Already on the route.');return;
+   }
+   points.push(p);query.value='';toggle(false);draw();fit();
+ }
+ function suggest(items){
+   results.replaceChildren();
+   for(const p of items.slice(0,6)){
+     const b=button(p.name,p.name+' '+p.detail,()=>choose(p));
+     const detail=document.createElement('small');detail.textContent=p.detail;
+     b.append(detail);results.append(b);
+   }
+   status.textContent=items.length?'':tr('Sem resultados.','No results.');
+ }
+ function search(){
+   cancel();
+   const value=query.value.trim(), key=norm(value);
+   results.replaceChildren();
+   if(key.length<2){status.textContent=tr('Adiciona locais ou coordenadas (38.72, -9.14).','Add places or coordinates (38.72, -9.14).');return;}
+   const pair=value.match(/^([+-]?\d+(?:\.\d+)?)\s*[,; ]\s*([+-]?\d+(?:\.\d+)?)$/);
+   if(pair){
+     const lat=Number(pair[1]),lon=Number(pair[2]);
+     suggest(Math.abs(lat)<=85.0511&&Math.abs(lon)<=180?[{name:value,lat,lon,detail:'WGS 84'}]:[]);
+     return;
+   }
+   const rank=p=>norm(p.name)===key?0:norm(p.name).startsWith(key)?1:2;
+   const local=locations.filter(p=>norm(p.name).includes(key)).sort((a,b)=>rank(a)-rank(b));
+   suggest(local);
+   if(!local.length)status.textContent=tr('A pesquisar…','Searching…');
+   const controller=request=new AbortController();
+   timer=setTimeout(async()=>{
+     try{
+       const params=new URLSearchParams({name:value,count:12,language:en()?'en':'pt'});
+       const response=await fetch('https://geocoding-api.open-meteo.com/v1/search?'+params,{signal:controller.signal});
+       if(!response.ok)throw Error();
+       const data=await response.json();
+       if(controller.signal.aborted)return;
+       const remote=(data.results||[]).sort((a,b)=>Number(b.country_code==='PT')-Number(a.country_code==='PT'))
+        .map(r=>({name:r.name,lat:r.latitude,lon:r.longitude,zoom:({ADM1:8,ADM2:10,PCLI:5})[r.feature_code]||11,
+          detail:[r.admin2,r.admin1,r.country].filter(s=>s&&s!==r.name).join(' · ')}))
+        .filter(p=>!local.some(q=>norm(q.name)===norm(p.name)&&Math.abs(q.lat-p.lat)<.1&&Math.abs(q.lon-p.lon)<.1));
+       suggest([...local,...remote]);
+     }catch(e){
+       if(!controller.signal.aborted&&!local.length)status.textContent=tr('Pesquisa online indisponível. Tenta coordenadas.','Search unavailable. Try coordinates.');
+     }
+   },350);
+ }
+ query.oninput=search;
+ box.onkeydown=e=>{
+   e.stopPropagation();
+   if(e.key==='Escape'){toggle(false);lens.focus();}
+   if(e.target===query&&e.key==='Enter'){e.preventDefault();results.firstElementChild?.click();}
+   if(e.key==='ArrowDown'||e.key==='ArrowUp'){
+     const target=e.target===query?results.firstElementChild:e.key==='ArrowDown'?e.target.nextElementSibling:e.target.previousElementSibling||query;
+     if(e.target===query||results.contains(e.target)){e.preventDefault();target?.focus();}
+   }
+ };
+ lens.onclick=()=>toggle(box.hidden);
+ $('routeClear').onclick=()=>{points.length=0;draw();query.value='';search();query.focus();};
+ $('routeFit').onclick=()=>{toggle(false);fit();};
+ document.addEventListener('pointerdown',e=>{if(!box.hidden&&!tool.contains(e.target))toggle(false);});
+}
+
 function initialize(){
  if(!window.L){$('count').textContent='Biblioteca cartográfica indisponível';return;}
  appMap=L.map('largeMap',{preferCanvas:true,scrollWheelZoom:true,zoomControl:false,zoomSnap:0}).setView([37.6,-14.9],5);
+ installRouteSearch(appMap);
  // One-finger double-tap drag zoom; ordinary taps and pinch remain native Leaflet.
  (function installDoubleTapDrag(map){
    const container=map.getContainer();
