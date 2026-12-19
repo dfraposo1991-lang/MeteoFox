@@ -57,7 +57,10 @@
   }
 
   masthead.addEventListener("click", event => {
-    if (!event.target.closest("[data-tab]")) return;
+    const tab = event.target.closest("[data-tab]");
+    if (!tab) return;
+    // Produtos abre o mapa noutra página, sem deslocar o portal para a Síntese.
+    if (tab.dataset.tab === "precipGust" && new URLSearchParams(location.search).get("vista") !== "ecmwf") return;
     if (window.scrollY <= 2) reachedDashboard = false;
     showDashboard();
   });
