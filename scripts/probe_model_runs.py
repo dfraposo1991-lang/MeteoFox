@@ -95,41 +95,72 @@ def icon_probe():
     else:state,diag,detail="source_unreachable","unknown","Nao foi possivel consultar a origem."
     return {"cycle_utc":None,"state":state,"diagnosis":diag,"detail":detail,"source_http":code}
 
+def fast_source_probe(model,resolution,timeout=8):
+    """Bounded HTTP index probe; never enter the ECMWF client retry loop."""
+    last=None
+    for cycle in candidate_cycles():
+        date=cycle.strftime("%Y%m%d")
+        hour=cycle.strftime("%H")
+        stamp=cycle.strftime("%Y%m%d%H")+"0000"
+        url=f"{ROOT}/{date}/{hour}z/{model}/{resolution}/oper/{stamp}-0h-oper-fc.index"
+        req=Request(url,headers={"User-Agent":"MeteoFox-Run-Monitor/1.3","Cache-Control":"no-cache"})
+        try:
+            with urlopen(req,timeout=timeout) as response:
+                if response.status==200:
+                    return {"cycle_utc":cycle.isoformat().replace("+00:00","Z"),
+                            "state":"run_index_available","diagnosis":"source_started",
+                            "source_http":200,"source_url":url,
+                            "detail":"Indice de prazo zero disponivel; a completude dos restantes prazos ainda nao foi verificada."}
+                last={"status":response.status,"error":None}
+        except HTTPError as exc:
+            last={"status":exc.code,"error":str(exc)}
+            if exc.code not in (403,404,410,429,500,502,503,504): break
+        except (URLError,TimeoutError,OSError) as exc:
+            last={"status":None,"error":str(exc)}
+    code=last["status"] if last else None
+    if code in (404,410): state,diag,detail="source_not_published","awaiting_source","Indice do ciclo candidato ainda nao publicado."
+    elif code in (403,429): state,diag,detail="source_access_limited","unknown","A origem limitou o acesso; nao se pode concluir que o RUN nao existe."
+    else: state,diag,detail="source_unreachable","unknown","Nao foi possivel confirmar a origem dentro do limite de tempo."
+    return {"cycle_utc":None,"state":state,"diagnosis":diag,"detail":detail,
+            "source_http":code,"technical_error":last["error"] if last else None}
+
 def aifs_client_probe():
-    try:
-        from ecmwf.opendata import Client
-        client=Client(source="ecmwf",model="aifs-single",resol="0p25")
-        cycle=client.latest(stream="oper",type="fc",levtype="sfc",step=90,param=["2t"])
-        value=cycle.astimezone(UTC).isoformat().replace("+00:00","Z")
-        return {"cycle_utc":value,"state":"source_cycle_available",
-                "diagnosis":"run_started_not_complete",
-                "detail":"ECMWF Open Data identificou o ciclo AIFS; falta validar o conjunto de prazos usado pelo MeteoFox."}
-    except Exception as exc:
-        return {"cycle_utc":None,"state":"source_query_error","diagnosis":"unknown",
-                "detail":"Consulta AIFS via ECMWF Open Data falhou: "+str(exc)}
+    return fast_source_probe("aifs-single","0p25")
 
 def ecmwf_ifs_resolution_pair():
-    """Use the same ECMWF Open Data availability query as the production labs workflow."""
-    try:
-        from ecmwf.opendata import Client
-        SURFACE_PARAMS=("2t","2d","msl","tcc","tp","10u","10v","10fg")
-        PRESSURE_PARAMS=("t","r","u","v")
-        surface_client=Client(source="ecmwf",model="ifs",resol="0p25")
-        pressure_client=Client(source="ecmwf",model="ifs",resol="0p1")
-        surface=surface_client.latest(stream="oper",type="fc",levtype="sfc",step=90,param=list(SURFACE_PARAMS))
-        pressure=pressure_client.latest(stream="oper",type="fc",levtype="pl",step=54,param=list(PRESSURE_PARAMS))
-        a=surface.astimezone(UTC).isoformat().replace("+00:00","Z")
-        b=pressure.astimezone(UTC).isoformat().replace("+00:00","Z")
-        if a==b:
+    """Compare IFS 0.25 and 0.1 indexes using bounded HTTP requests only."""
+    from concurrent.futures import ThreadPoolExecutor
+    last_a=last_b=None
+    for cycle in candidate_cycles():
+        date=cycle.strftime("%Y%m%d"); hour=cycle.strftime("%H")
+        stamp=cycle.strftime("%Y%m%d%H")+"0000"
+        urls={
+          "a":f"{ROOT}/{date}/{hour}z/ifs/0p25/oper/{stamp}-0h-oper-fc.index",
+          "b":f"{ROOT}/{date}/{hour}z/ifs/0p1/oper/{stamp}-0h-oper-fc.index"
+        }
+        def head(url):
+            req=Request(url,method="HEAD",headers={"User-Agent":"MeteoFox-Run-Monitor/1.3","Cache-Control":"no-cache"})
+            try:
+                with urlopen(req,timeout=8) as response:return response.status
+            except HTTPError as exc:return exc.code
+            except (URLError,TimeoutError,OSError):return None
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            fa=pool.submit(head,urls["a"]); fb=pool.submit(head,urls["b"])
+            ca,cb=fa.result(),fb.result()
+        last_a,last_b=ca,cb
+        if ca==200 and cb==200:
+            value=cycle.isoformat().replace("+00:00","Z")
             return {"state":"same_cycle_available","diagnosis":"ready_for_area_b_generation",
-                    "area_a_cycle":a,"area_b_cycle":b,
-                    "detail":"ECMWF Client confirma o mesmo ciclo para superfície 0.25 e pressão 0.1."}
-        return {"state":"cycle_mismatch","diagnosis":"waiting_for_matching_area_b",
-                "area_a_cycle":a,"area_b_cycle":b,
-                "detail":"A origem ainda não disponibilizou o mesmo ciclo nas duas resoluções."}
-    except Exception as exc:
-        return {"state":"probe_error","diagnosis":"source_query_error",
-                "detail":"Falha na consulta ECMWF Open Data: "+str(exc)}
+                    "area_a_cycle":value,"area_b_cycle":value,
+                    "detail":"Os indices IFS 0.25 e 0.1 do mesmo ciclo estao acessiveis na origem."}
+        if ca==200 and cb in (404,410):
+            value=cycle.isoformat().replace("+00:00","Z")
+            return {"state":"area_b_not_published","diagnosis":"waiting_for_matching_area_b",
+                    "area_a_cycle":value,"area_b_cycle":None,
+                    "detail":"IFS Area A ja esta disponivel; o indice 0.1 correspondente ainda nao foi publicado."}
+    return {"state":"source_query_incomplete","diagnosis":"unknown",
+            "detail":"Nao foi possivel confirmar ambos os indices dentro do limite de tempo.",
+            "area_a_http":last_a,"area_b_http":last_b}
 
 def area_b_probe(area_a):
     url=PAGES+"/produtos_area_b/manifest.json"
