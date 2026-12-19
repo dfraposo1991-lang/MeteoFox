@@ -328,7 +328,7 @@ body.mf-map-menus-hidden :is(.map-header,#toggleMapControls,#mapControlsPanel,#f
 .mf-point-cloud-axis span:last-child{transform:translateY(-100%)}
 .mf-point-cloud-axis span.is-minor{font-size:clamp(4px,1cqw,8px);color:#5f7489}
 .mf-point-cloud-cut.is-short .mf-point-cloud-axis span.is-minor{visibility:hidden}
-.mf-point-forecast .mf-point-gust-row td{color:#9b4e13}
+.mf-point-forecast .mf-point-gust-row td{color:inherit}
 .mf-point-forecast .mf-point-rain-row td{color:#155b8a}
 .mf-point-visibility-row td{white-space:nowrap;overflow-wrap:normal;font-size:min(1em,calc((var(--point-hour-width) - 2px) / var(--point-visibility-width,5)))}
 .mf-point-clouds-row td{white-space:nowrap;overflow-wrap:normal;font-size:min(1em,calc((var(--point-hour-width) - 2px) / var(--point-cloud-width,4.5)))}
@@ -2135,9 +2135,12 @@ function renderPointMeteogram(samples,withScrollbar){
      cell.textContent=reading.text;
      cell.title=reading.description;
     }
-    if(Number.isFinite(sample.ceiling)){
-     if(sample.ceiling<500)cell.dataset.severity='high';
-     else if(sample.ceiling<1500)cell.dataset.severity='moderate';
+    const displayedCeilings=[sample.ceiling,sample.lowCloudBase,
+     ...(Array.isArray(sample.middleCloudBase)?[sample.middleCloudBase[0]]:[])].filter(Number.isFinite);
+    if(displayedCeilings.length){
+     const lowest=Math.min(...displayedCeilings);
+     if(lowest<500)cell.dataset.severity='high';
+     else if(lowest<1500)cell.dataset.severity='moderate';
     }
     continue;
    }
