@@ -1,0 +1,40 @@
+name: MeteoFox | Supervisor do monitor experimental de RUN
+
+on:
+  schedule:
+    - cron: '*/10 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: meteofox-model-run-monitor-supervisor
+  cancel-in-progress: false
+
+jobs:
+  monitor:
+    name: Executar monitor da branch experimental (somente leitura)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Obter apenas o código experimental do monitor
+        uses: actions/checkout@v4
+        with:
+          ref: test/model-run-monitor
+          path: monitor-source
+
+      - name: Executar sondagens independentes e diagnóstico
+        working-directory: monitor-source
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: python3 scripts/probe_model_runs.py
+
+      - name: Guardar relatório de diagnóstico
+        uses: actions/upload-artifact@v4
+        with:
+          name: meteofox-model-run-watch
+          path: monitor-source/model_run_watch.json
+          if-no-files-found: error
+          retention-days: 14
