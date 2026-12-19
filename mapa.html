@@ -2139,7 +2139,7 @@ function renderPointMeteogram(samples,withScrollbar){
     }
     // Txxxx é o teto (ceiling) apresentado na célula. BNxxxx é base,
     // NM/NA são coberturas e nunca devem receber a classificação de teto.
-    const ceilingMatch=/^T(\\d+)/.exec(reading.text);
+    const ceilingMatch=/^T(\d+)/.exec(reading.text);
     if(ceilingMatch){
      const ceilingFeet=Number(ceilingMatch[1]);
      if(ceilingFeet<500)cell.dataset.severity='high';
