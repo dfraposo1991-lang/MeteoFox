@@ -59,28 +59,91 @@ def contours(x,y,z,levels):
     plt.close(fig)
     return out
 
+def theta_e(p):
+    """Bolton (1980), 850 hPa, T in °C, RH in percent."""
+    t = p["t"]
+    tk = t + 273.15
+    e = 6.112 * np.exp(17.67*t/(243.5+t)) * np.clip(p["r"], 1, 100)/100
+    r = 0.622*e/(850-e)
+    log_ratio = np.log(e/6.112)
+    td = 273.15 + 243.5*log_ratio/(17.67-log_ratio)
+    tl = 56 + 1/(1/(td-56) + np.log(tk/td)/800)
+    theta_l = tk*(1000/(850-e))**0.2854 * (tk/tl)**(0.28*r)
+    return theta_l*np.exp((3036/tl-1.78)*r*(1+0.448*r))
+
+
+def front_axes(x, y, p):
+    """Experimental ridges of |grad theta-e|, classified by normal wind."""
+    from scipy.ndimage import map_coordinates
+    scale = np.cos(np.deg2rad(y[:, None]))
+
+    def gradient(field):
+        gy, gx = np.gradient(field, y, x)
+        return gx/(111195*scale), gy/111195
+
+    gx, gy = gradient(gaussian_filter(theta_e(p), 2))
+    strength = np.hypot(gx, gy)
+    nx, ny = gx/np.maximum(strength, 1e-12), gy/np.maximum(strength, 1e-12)
+    dx, dy = gradient(strength)
+    slope = dx*nx + dy*ny
+    dx, dy = gradient(slope)
+    curvature = dx*nx + dy*ny
+    # Positive flow towards warmer air indicates cold advection.
+    tx, ty = gradient(gaussian_filter(p["t"], 2))
+    thermal_support = tx*nx + ty*ny
+    speed = gaussian_filter(p["u"]*nx + p["v"]*ny, 2)
+    for _, seg in contours(x, y, slope, [0]):
+        ij = [np.interp(seg[:,1], y, np.arange(len(y))),
+              np.interp(seg[:,0], x, np.arange(len(x)))]
+        def sample(a):
+            return map_coordinates(a, ij, order=1)
+        valid = (sample(strength) >= 4e-5) & (sample(curvature) < 0)
+        # Reject humidity-only boundaries without a co-located temperature gradient.
+        valid &= sample(thermal_support) >= 1e-5
+        for part in np.split(np.arange(len(seg)), np.flatnonzero(np.diff(valid))+1):
+            if len(part)<6 or not valid[part[0]]:
+                continue
+            line = seg[part]
+            delta = np.diff(line, axis=0)
+            east = delta[:,0]*np.cos(np.deg2rad(line[:-1,1]))
+            north = delta[:,1]
+            length = np.hypot(east, north)
+            if length.sum()*111.195 < 250:
+                continue
+            normal = sample(speed)[part]
+            # Smooth short reversals and keep neighbouring segments connected.
+            normal = gaussian_filter(normal, 3)
+            types = np.where(normal>2, "cold", np.where(normal < -2, "warm", "stationary"))
+            left_warm = east*sample(ny)[part[:-1]] - north*sample(nx)[part[:-1]]
+            edges = [0, *(np.flatnonzero(types[1:-1] != types[:-2])+1), len(line)-1]
+            for a,b in zip(edges, edges[1:]):
+                kind = str(types[a])
+                left = np.sum(left_warm[a:b]) > 0
+                side = "left" if left == (kind=="cold") else "right"
+                yield {"type":"Feature","properties":{"kind":"front","front_type":kind,
+                       "side":None if kind=="stationary" else side},
+                       "geometry":{"type":"LineString","coordinates":line[a:b+1].round(3).tolist()}}
+
+
 def make_chart(step,cycle,sfc,pl,path):
-    x,y,msl=sfc; p=pl[2]
+    x,y,surface = sfc
+    msl = surface["msl"]
+    px,py,p = pl
+    if not np.array_equal(x,px) or not np.array_equal(y,py):
+        raise ValueError("Grelhas de superfície e 850 hPa incompatíveis")
+    if not all(np.isfinite(a).all() for a in [msl,*p.values()]):
+        raise ValueError("Dados não finitos")
     smooth=gaussian_filter(msl,1.2); features=[]
     lo=int(np.floor(np.nanmin(smooth)/4)*4); hi=int(np.ceil(np.nanmax(smooth)/4)*4)
     for level,seg in contours(x,y,smooth,np.arange(lo,hi+4,4)):
         features.append({"type":"Feature","properties":{"kind":"isobar","pressure_hpa":round(level,1)},"geometry":{"type":"LineString","coordinates":[[round(float(a),3),round(float(b),3)] for a,b in seg]}})
     for mask,code in (((smooth==minimum_filter(smooth,size=17))&(smooth<1010),"B"),((smooth==maximum_filter(smooth,size=17))&(smooth>1020),"A")):
         for iy,ix in zip(*np.where(mask)):
+            # Extrema truncated at the domain boundary are not closed centres.
+            if min(iy, ix, len(y)-1-iy, len(x)-1-ix) < 3:
+                continue
             features.append({"type":"Feature","properties":{"kind":"pressure_center","code":code,"pressure_hpa":round(float(smooth[iy,ix]))},"geometry":{"type":"Point","coordinates":[round(float(x[ix]),3),round(float(y[iy]),3)]}})
-    # 850 hPa theta-e gradient and thermal advection provide a consistent frontal-axis diagnostic.
-    t=p["t"]; rh=np.clip(p["r"],1,100); tc=t-273.15 if np.nanmedian(t)>100 else t
-    td=tc-(100-rh)/5.0
-    thetae=(tc+273.15)*(1000/850)**0.2854*np.exp((3376/(td+273.15)-2.54)*0.001*(tc+273.15)*(1+0.81e-3*(tc+273.15)))
-    thetae=gaussian_filter(thetae,2)
-    dy=np.gradient(y)*111000; dx=np.gradient(x)*111000*np.cos(np.deg2rad(np.mean(y)))
-    gy,gx=np.gradient(thetae,dy,dx); grad=np.hypot(gx,gy)
-    adv=-(p["u"]*gx+p["v"]*gy); threshold=max(float(np.nanpercentile(grad,94)),1e-7)
-    strong=grad>=threshold
-    for kind,condition in (("cold",adv < -2e-5),("warm",adv > 2e-5),("stationary",(adv>=-2e-5)&(adv<=2e-5))):
-        for _,seg in contours(x,y,gaussian_filter((strong&condition).astype(float),1),[.5]):
-            if len(seg)>=8:
-                features.append({"type":"Feature","properties":{"kind":"front","front_type":kind,"side":"left"},"geometry":{"type":"LineString","coordinates":[[round(float(a),3),round(float(b),3)] for a,b in seg]}})
+    features.extend(front_axes(x,y,p))
     if not features: raise RuntimeError(f"Carta +{step} sem elementos")
     valid=datetime.fromisoformat(cycle.replace("Z","+00:00"))+timedelta(hours=step)
     fc={"type":"FeatureCollection","properties":{"source":"ECMWF IFS Open Data 0.25°","area":"A","cycle_utc":cycle,"step_hours":step,"valid_utc":valid.isoformat().replace("+00:00","Z")},"features":features}
