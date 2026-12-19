@@ -392,3 +392,103 @@
     padding: 0 10px 24px !important;
   }
 }
+
+
+/* APK/WebView: retain all overview sections and let the document scroll. */
+@media (max-width: 760px), (pointer: coarse) and (hover: none) {
+  html.mf-android body.visual-trial .visual-intro {
+    min-height: 0 !important;
+    height: auto !important;
+    overflow: visible !important;
+  }
+  html.mf-android body.visual-trial .visual-hero {
+    height: 50dvh !important;
+    min-height: 50dvh !important;
+    max-height: 50dvh !important;
+    overflow: hidden !important;
+    background: #12282f !important;
+  }
+  html.mf-android body.visual-trial .visual-video {
+    display: block !important;
+    position: absolute !important;
+    inset: 0 !important;
+    width: 100% !important;
+    height: 100% !important;
+    object-fit: cover !important;
+    object-position: center !important;
+  }
+  html.mf-android body.visual-trial #visual-dados {
+    display: block !important;
+    width: 100% !important;
+    height: auto !important;
+    min-height: 0 !important;
+    max-height: none !important;
+    overflow: visible !important;
+    padding: 0 0 calc(24px + env(safe-area-inset-bottom)) !important;
+    margin: 0 !important;
+  }
+  html.mf-android body.visual-trial #mfPlaceBar {
+    display: flex !important;
+    box-sizing: border-box;
+    height: 7dvh;
+    min-height: 44px;
+    margin: 0 !important;
+    padding: 5px 10px;
+  }
+  html.mf-android body.visual-trial #overview.active {
+    display: block !important;
+    width: 100% !important;
+    height: auto !important;
+    min-height: 0 !important;
+    max-height: none !important;
+    overflow: visible !important;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+  html.mf-android body.visual-trial #overview.active .metrics {
+    display: grid !important;
+    box-sizing: border-box;
+    grid-template-columns: repeat(2,minmax(0,1fr)) !important;
+    grid-template-rows: repeat(2,minmax(0,1fr)) !important;
+    width: 100% !important;
+    height: 43dvh !important;
+    min-height: 220px !important;
+    max-height: 43dvh !important;
+    gap: 0 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+  html.mf-android body.visual-trial #overview.active .metrics .metric {
+    min-width: 0;
+    min-height: 0;
+    height: 100%;
+    margin: 0;
+    border-radius: 0;
+    box-shadow: none;
+  }
+  html.mf-android body.visual-trial #overview.active #forecastError,
+  html.mf-android body.visual-trial #overview.active #islandForecasts,
+  html.mf-android body.visual-trial #overview.active > .grid.two,
+  html.mf-android body.visual-trial #overview.active > .card:not(.metric) {
+    display: revert !important;
+  }
+  html.mf-android body.visual-trial #overview.active > .grid.two {
+    display: grid !important;
+  }
+  html.mf-android body.visual-trial #overview.active > .card:not(.metric) {
+    display: block !important;
+  }
+  html.mf-android body.visual-trial #overview.active #forecastError[hidden],
+  html.mf-android body.visual-trial #overview.active #islandForecasts[style*="display:none"] {
+    display: none !important;
+  }
+  html.mf-android body.visual-trial .visual-nav .tab {
+    width: 44px !important;
+    height: 44px !important;
+    padding: 0 !important;
+    border: 0 !important;
+    border-radius: 0 !important;
+    background: transparent !important;
+    box-shadow: none !important;
+  }
+}
