@@ -2631,10 +2631,7 @@ function syncUnified(){
   pointObservationActive()?sat.timeline[sat.index]:sat?.satRenderedTime;
  stampLabel.textContent=mfCompactUTC(t,true);
  const runs=isFc&&grid?[...new Set([...selectedProducts.values()].map(d=>Date.parse(d.run_utc)))].filter(Number.isFinite):[];
- const observationTimes=!isFc&&sat?.radarOn
-  ?'OPERA '+mfCompactUTC(sat.operaAt(t)?.rateEnd)+' · RainViewer '+mfCompactUTC(sat.radarRenderedTime??NaN)
-  :'';
- el('mfUnifiedRun').textContent=runs.length===1?'RUN '+mfCompactUTC(runs[0]):runs.length>1?'RUNS '+runs.map(mfCompactUTC).join(' / '):observationTimes;
+ el('mfUnifiedRun').textContent=runs.length===1?'RUN '+mfCompactUTC(runs[0]):runs.length>1?'RUNS '+runs.map(mfCompactUTC).join(' / '):'';
  if(sat?.slider)for(const e of [sat.slider,sat.back,sat.forward])e.style.display='none';
  syncUnifiedPlayback();
 }
