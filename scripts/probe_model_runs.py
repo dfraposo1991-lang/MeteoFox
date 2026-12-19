@@ -95,6 +95,28 @@ def icon_probe():
     else:state,diag,detail="source_unreachable","unknown","Nao foi possivel consultar a origem."
     return {"cycle_utc":None,"state":state,"diagnosis":diag,"detail":detail,"source_http":code}
 
+def ecmwf_ifs_resolution_pair():
+    """Use the same ECMWF Open Data availability query as the production labs workflow."""
+    try:
+        from ecmwf.opendata import Client
+        from gerar_produtos_experimentais import SURFACE_PARAMS, PRESSURE_PARAMS
+        surface_client=Client(source="ecmwf",model="ifs",resol="0p25")
+        pressure_client=Client(source="ecmwf",model="ifs",resol="0p1")
+        surface=surface_client.latest(stream="oper",type="fc",levtype="sfc",step=90,param=list(SURFACE_PARAMS))
+        pressure=pressure_client.latest(stream="oper",type="fc",levtype="pl",step=54,param=list(PRESSURE_PARAMS))
+        a=surface.astimezone(UTC).isoformat().replace("+00:00","Z")
+        b=pressure.astimezone(UTC).isoformat().replace("+00:00","Z")
+        if a==b:
+            return {"state":"same_cycle_available","diagnosis":"ready_for_area_b_generation",
+                    "area_a_cycle":a,"area_b_cycle":b,
+                    "detail":"ECMWF Client confirma o mesmo ciclo para superfície 0.25 e pressão 0.1."}
+        return {"state":"cycle_mismatch","diagnosis":"waiting_for_matching_area_b",
+                "area_a_cycle":a,"area_b_cycle":b,
+                "detail":"A origem ainda não disponibilizou o mesmo ciclo nas duas resoluções."}
+    except Exception as exc:
+        return {"state":"probe_error","diagnosis":"source_query_error",
+                "detail":"Falha na consulta ECMWF Open Data: "+str(exc)}
+
 def area_b_probe(area_a):
     url=PAGES+"/produtos_area_b/manifest.json"
     result=fetch(url)
@@ -182,6 +204,7 @@ def main():
             key=futures[future]
             try:models[key]=future.result()
             except Exception as exc:models[key]={"state":"probe_error","diagnosis":"monitor_error","detail":str(exc)}
+    models["ecmwf_ifs_pair_source"]=ecmwf_ifs_resolution_pair()
     area_a=models.get("ecmwf_ifs_025",{}).get("cycle_utc")
     models["ecmwf_ifs_010"]=area_b_probe(area_a) if area_a else {
       "state":"area_a_cycle_unknown","diagnosis":"unknown",
