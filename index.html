@@ -300,7 +300,7 @@ if(navigator.userAgentData?.platform==='Android'||/\bAndroid\b/i.test(navigator.
 <div class="wrap" id="visual-dados">
 <span id="updated" hidden></span>
 <div id="mfPlaceBar" style="margin:12px 0;display:flex;align-items:center;gap:10px"><label for="place" style="font-weight:600">Localidade</label><select id="place" class="select" aria-label="Localidade">
- <option value="Viana do Castelo">Viana do Castelo</option><option value="Braga">Braga</option><option value="Porto">Porto</option><option value="Coimbra">Coimbra</option><option value="Castelo Branco">Castelo Branco</option><option value="Santarém">Santarém</option><option value="Lisboa" selected>Lisboa</option><option value="Valência">Valência · Валенсия</option><option value="Setúbal">Setúbal</option><option value="Évora">Évora</option><option value="Faro">Faro</option><option value="Madeira">Madeira</option><option value="Açores">Açores</option></select></div>
+ <option value="Viana do Castelo">Viana do Castelo</option><option value="Braga">Braga</option><option value="Porto">Porto</option><option value="Coimbra">Coimbra</option><option value="Castelo Branco">Castelo Branco</option><option value="Santarém">Santarém</option><option value="Lisboa" selected>Lisboa</option><option value="Valência">Valência · Валенсия</option><option value="Setúbal">Setúbal</option><option value="Évora">Évora</option><option value="Faro">Faro</option><option value="Madeira">Madeira</option><option value="Porto Santo">Porto Santo</option><option value="Terceira">Terceira</option><option value="Ponta Delgada">Ponta Delgada</option></select></div>
 <section id="overview" class="section active" tabindex="-1" aria-label="Síntese meteorológica">
  <p class="note" id="forecastError" role="status" hidden></p>
  <div id="islandForecasts" class="grid two" style="display:none;margin:12px 0"></div>
@@ -538,16 +538,13 @@ window.addEventListener('message',event=>{if(event.origin===location.origin&&eve
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script><script src="./meteofox_popup_layout.js?v=20261209-language"></script>
 <script>
 const places={
-"Lisboa":[38.7223,-9.1393],"Valência":[39.4699,-0.3763],"Porto":[41.1579,-8.6291],"Coimbra":[40.2033,-8.4103],"Faro":[37.0194,-7.9304],"Braga":[41.5454,-8.4265],"Santarém":[39.2362,-8.6850],"Setúbal":[38.5244,-8.8882],"Castelo Branco":[39.8222,-7.4909],"Évora":[38.5714,-7.9135],"Madeira":[32.6669,-16.9241],"Açores":[38.7300,-27.3200],"Viana do Castelo":[41.6932,-8.8329]
+"Lisboa":[38.7813,-9.1359],"Valência":[39.4893,-0.4816],"Porto":[41.2481,-8.6814],"Coimbra":[40.2033,-8.4103],"Faro":[37.0144,-7.9659],"Braga":[41.5454,-8.4265],"Santarém":[39.2362,-8.6850],"Setúbal":[38.5244,-8.8882],"Castelo Branco":[39.8222,-7.4909],"Évora":[38.5714,-7.9135],"Madeira":[32.6979,-16.7745],"Porto Santo":[33.0734,-16.3499],"Terceira":[38.7618,-27.0908],"Ponta Delgada":[37.7412,-25.6979],"Viana do Castelo":[41.6932,-8.8329]
 };
 window.meteofoxOverviewToken=0;
 let overviewRequest;
-const REGIONS={
- "Madeira":[{name:"Funchal",lat:32.6669,lon:-16.9241,icao:"LPMA"},{name:"Porto Santo",lat:33.0734,lon:-16.3499,icao:"LPPS"}],
- "Açores":[{name:"Terceira / Lajes",lat:38.7618,lon:-27.0908,icao:"LPLA"},{name:"Ponta Delgada",lat:37.7412,lon:-25.6756,icao:"LPPD"}]
-};
+const REGIONS={};
 const ISLAND_AIRPORTS={"Madeira":["LPMA","LPPS"],"Açores":["LPAZ","LPCR","LPFL","LPGR","LPHR","LPLA","LPPI","LPPD","LPSJ"]};
-let activeIsland={"Madeira":0,"Açores":0},regionToken=0;
+let activeIsland={},regionToken=0;
 let charts={}, map=null, radarLayer=null, radarFrames=[], radarIndex=0, radarTimer=null, radarOn=true, current=[38.7223,-9.1393], modelData={};
 const $=id=>document.getElementById(id);
 const fmt=(v,d=0)=>v==null||!Number.isFinite(Number(v))?"—":Number(v).toFixed(d);
