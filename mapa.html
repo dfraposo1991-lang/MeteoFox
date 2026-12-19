@@ -277,18 +277,24 @@ body.mf-map-menus-hidden :is(.map-header,#toggleMapControls,#mapControlsPanel,#f
 .mf-forecast-point{will-change:transform}
 .mf-forecast-point.leaflet-dragging,.leaflet-dragging .mf-forecast-point{cursor:grabbing}
 .mf-visibility-classes{image-rendering:pixelated}
-.mf-point-forecast{position:fixed;inset:0;margin:auto;box-sizing:border-box;width:calc(100dvw - 16px);height:min(780px,calc(100dvh - 16px));max-width:none;max-height:none;overflow:hidden;border:1px solid #b9d2e2;border-radius:12px;padding:clamp(4px,1vw,12px);background:#fff;color:#16466f}
-.mf-point-forecast[open]{display:flex;flex-direction:column;gap:4px}
-.mf-point-forecast.is-maximized{width:100dvw;height:100dvh;border-radius:0;padding:max(4px,env(safe-area-inset-top)) max(4px,env(safe-area-inset-right)) max(4px,env(safe-area-inset-bottom)) max(4px,env(safe-area-inset-left))}
+.mf-point-forecast{position:fixed;inset:0;margin:0;box-sizing:border-box;width:100dvw;height:100dvh;max-width:none;max-height:none;overflow:hidden;border:0;border-radius:0;padding:max(3px,env(safe-area-inset-top)) max(3px,env(safe-area-inset-right)) max(3px,env(safe-area-inset-bottom)) max(3px,env(safe-area-inset-left));background:#fff;color:#16466f}
+.mf-point-forecast[open]{display:flex;flex-direction:column;gap:2px}
 .mf-point-forecast::backdrop{background:#10283b88}
-.mf-point-forecast header{display:flex;align-items:center;justify-content:space-between;gap:5px;padding:clamp(4px,1dvh,10px) clamp(5px,1vw,12px);flex:none}
-.mf-point-forecast h2{min-width:0;margin:0;font-size:clamp(12px,2.1vw,22px);overflow-wrap:anywhere;line-height:1.15}
-.mf-point-actions{display:flex;gap:4px;flex:none}
-.mf-point-actions button{min-height:32px;padding:3px 7px;font:inherit;font-size:clamp(10px,1.3vw,13px);cursor:pointer}
-.mf-point-actions .mf-point-maximize{width:32px;padding:0;display:grid;place-items:center}
-.mf-point-maximize::before{content:"";width:11px;height:11px;border:1.5px solid currentColor}
-.mf-point-maximize[aria-pressed="true"]::before{width:8px;height:8px;box-shadow:3px -3px 0 -1px ButtonFace,4px -4px 0 -1px currentColor;transform:translate(-1px,1px)}
-.mf-point-run{color:#53687d;text-align:right;font-size:clamp(8px,1.25vw,11px);line-height:1.2;padding-inline:3px}
+.mf-point-forecast header{display:flex;align-items:center;justify-content:space-between;gap:5px;padding:5px 10px;flex:none;min-height:34px;background:#07518b;color:#fff;border-radius:4px}
+.mf-point-forecast h2{min-width:0;margin:0;font-size:clamp(12px,2.1vw,20px);color:#fff;overflow-wrap:anywhere;line-height:1.1}
+.mf-point-actions{display:flex;gap:4px;flex:none;align-items:center}
+.mf-point-actions button{min-height:28px;padding:3px 9px;font:inherit;font-size:clamp(10px,1.3vw,12px);cursor:pointer}
+.mf-point-actions .mf-point-close{background:#fff;color:#16466f;border:1px solid #d5e5f1;border-radius:4px;font-weight:650}
+.mf-point-run{color:#fff;text-align:right;font-size:clamp(8px,1.25vw,11px);line-height:1.2;padding-inline:5px;white-space:nowrap}
+.mf-point-forecast .mf-point-chart{flex:1 1 auto;min-height:0;border-radius:3px}
+.mf-point-forecast :is(tbody tr,thead tr:not(.mf-point-cloud-cut)){height:clamp(11px,2.65dvh,23px)}
+.mf-point-forecast .mf-point-cloud-cut td{min-height:0}
+.mf-point-forecast .mf-point-gust-row td[data-severity="high"]{color:#7b3fa1!important;font-weight:800}
+.mf-point-forecast .mf-point-gust-row td[data-severity="moderate"]{color:#9b4e13!important;font-weight:750}
+.mf-point-forecast .mf-point-ceiling-row td[data-severity="high"],
+.mf-point-forecast .mf-point-visibility-row td[data-severity="high"]{color:#7b3fa1!important;font-weight:800}
+.mf-point-forecast .mf-point-ceiling-row td[data-severity="moderate"],
+.mf-point-forecast .mf-point-visibility-row td[data-severity="moderate"]{color:#9b4e13!important;font-weight:750}
 
 #pointMeteogramToggle{pointer-events:auto;display:inline-flex;align-items:center;justify-content:center;flex:none}
 #pointMeteogramToggle svg{display:block;width:19px;height:19px}
@@ -1628,7 +1634,7 @@ const pointCloudProducts=['ceiling','cloud_rgb','cloud_profile'];
 const pointMeteogramProducts=['temperature','gust','rain','snow',...pointCloudProducts];
 const pointMeteogramRows=[
  ['temperature','Temperatura a 2 m (°C)'],['direction','Direção do vento'],['wind','Vento médio (kt)'],
- ['gust','Rajadas (kt)'],['rain','Precipitação (mm/3 h)'],['clouds','Nuvens'],['visibility','Visibilidade']
+ ['gust','Rajadas (kt)'],['rain','Precipitação (mm/3 h)'],['clouds','Nuvens'],['visibility','Visibilidade'],['ceiling','Teto (ft AGL)']
 ];
 const pointMeteogramToggle=document.getElementById('pointMeteogramToggle');
 function setPointMeteogramPick(active){
@@ -1753,6 +1759,8 @@ async function fillPointMeteogramVisibility(chart,samples,point,run,request){
   const interval=pointVisibilityLabels[code];
   if(interval){
    cells[i].textContent=interval;
+   if(code>=1&&code<=3)cells[i].dataset.severity='high';
+   else if(code===4)cells[i].dataset.severity='moderate';
    if(code===2||code===3)cells[i].style.setProperty('--point-visibility-width',code===3?'6.5':'5.5');
    cells[i].title='Classe da carta ECMWF OpenCharts';
   }
@@ -2138,6 +2146,16 @@ function renderPointMeteogram(samples,withScrollbar){
     cell.setAttribute('aria-label',cell.title);continue;
    }
    if(!Number.isFinite(value)){cell.textContent='—';continue;}
+   if(key==='gust'){
+    const gust=Math.round(value);
+    if(gust>=45)cell.dataset.severity='high';
+    else if(gust>=25)cell.dataset.severity='moderate';
+   }
+   if(key==='ceiling'){
+    const ceiling=Math.round(value);
+    if(ceiling<500)cell.dataset.severity='high';
+    else if(ceiling<1500)cell.dataset.severity='moderate';
+   }
    if(key==='direction'){
     const arrow=document.createElement('span');
     arrow.className='mf-point-wind-arrow';
@@ -2245,7 +2263,6 @@ async function openForecastPointMeteogram(point,icao=null){
   pointDialog.setAttribute('aria-labelledby','mfPointForecastTitle');
   pointDialog.addEventListener('close',()=>{
    pointDialogRequest++;
-   pointDialog.classList.remove('is-maximized');
    pointDialog.querySelector('.mf-point-chart')?.cloudCutObserver?.disconnect();
   });
   document.body.append(pointDialog);
@@ -2256,49 +2273,22 @@ async function openForecastPointMeteogram(point,icao=null){
  title.textContent='Meteograma · '+(icao||point.lat.toFixed(3)+'°, '+point.lng.toFixed(3)+'°');
  const close=document.createElement('button');
  close.type='button';
- close.textContent='Fechar';
+ close.className='mf-point-close';
+ close.textContent='X';
+ close.setAttribute('aria-label','Fechar meteograma');
  close.onclick=()=>pointDialog.close();
- const maximize=document.createElement('button');
- maximize.type='button';
- maximize.className='mf-point-maximize';
- const syncMaximize=()=>{
-  const expanded=pointDialog.classList.contains('is-maximized');
-  const label=expanded?'Restaurar tamanho do meteograma':'Maximizar meteograma';
-  maximize.setAttribute('aria-pressed',String(expanded));
-  maximize.setAttribute('aria-label',label);
-  maximize.title=label;
- };
- maximize.onclick=()=>{
-  pointDialog.classList.toggle('is-maximized');
-  syncMaximize();
- };
- syncMaximize();
  const actions=document.createElement('div');
  actions.className='mf-point-actions';
- actions.append(maximize,close);
+ const footer=document.createElement('div');
+ footer.className='mf-point-run';
+ footer.textContent='ECMWF · RUN a consultar';
+ actions.append(footer,close);
  header.append(title,actions);
- const legend=document.createElement('p');
- legend.className='mf-point-cloud-legend';
- for(const [color,label] of [['#3e8581','T − Td ≤ 2 °C'],['#a0cae9','Saturação em relação ao gelo'],
-                            ['#fae3c9','Só cobertura IFS + HR ≥ 90%']]){
-  const item=document.createElement('span');
-  item.textContent=label;
-  item.style.setProperty('--swatch',color);
-  legend.append(item);
- }
- for(const label of [
-  'T = teto (ft AGL) · BN = base baixa (ft AGL) · NM / NA = cobertura média / alta · NCD = sem nuvens detetadas',
-  lowCloudLabel,middleCloudLabel
- ]){
-  const entry=document.createElement('em');
-  entry.textContent=label;
-  legend.append(entry);
- }
  const status=document.createElement('p');
  status.setAttribute('role','status');
  status.textContent='A carregar previsão…';
  pointDialog.querySelector('.mf-point-chart')?.cloudCutObserver?.disconnect();
- pointDialog.replaceChildren(header,legend,status);
+ pointDialog.replaceChildren(header,status);
  if(!pointDialog.open)pointDialog.showModal();
  const results=await Promise.allSettled(pointMeteogramProducts.map(product=>
   loadPointMeteogramProduct(product,point,request)));
@@ -2321,10 +2311,9 @@ async function openForecastPointMeteogram(point,icao=null){
   status.textContent='Sem previsão disponível para este local.';
   return;
  }
- const footer=document.createElement('div');footer.className='mf-point-run';
- if(Number.isFinite(rainRun)){const iso=new Date(rainRun).toISOString();footer.textContent='ECMWF · Run '+iso.slice(0,10).split('-').reverse().join('/')+' '+iso.slice(11,13)+'Z';}else footer.textContent='ECMWF · Run indisponível';
+ if(Number.isFinite(rainRun)){const iso=new Date(rainRun).toISOString();footer.textContent='ECMWF · RUN '+iso.slice(0,10).split('-').reverse().join('/')+' '+iso.slice(11,13)+'Z';}else footer.textContent='ECMWF · RUN indisponível';
  const {chart,scrollbar}=renderPointMeteogram(samples,pointDialog.classList.contains('is-android'));
- status.replaceWith(chart,...(scrollbar?[scrollbar]:[]),footer);
+ status.replaceWith(chart,...(scrollbar?[scrollbar]:[]));
  void fillPointMeteogramVisibility(chart,samples,point,rainRun,request);
 }
 appMap.on('click',event=>{
