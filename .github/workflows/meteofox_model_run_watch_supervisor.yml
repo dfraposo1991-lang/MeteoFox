@@ -35,6 +35,38 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: python3 scripts/probe_model_runs.py
 
+      - name: Publicar resumo legível no GitHub Actions
+        working-directory: monitor-source
+        run: |
+          python3 - <<'PY'
+          import json, os
+          from pathlib import Path
+          data=json.loads(Path("model_run_watch.json").read_text())
+          out=[]
+          out += ["## MeteoFox · Disponibilidade dos modelos", "",
+                  f"Consulta: **{data.get('checked_at','—')}** · modo: leitura, sem geração/publicação", "",
+                  "| Modelo | RUN detetado | Estado | Diagnóstico |",
+                  "|---|---|---|---|"]
+          labels={"ecmwf_ifs_025":"IFS Área A 0,25°","ecmwf_ifs_010":"IFS Área B 0,1°",
+                  "ecmwf_aifs":"AIFS","noaa_gfs":"GFS","dwd_icon":"ICON"}
+          for key,item in data.get("models",{}).items():
+              if key not in labels: continue
+              out.append(f"| {labels[key]} | {item.get('cycle_utc') or item.get('area_b_cycle') or '—'} | {item.get('state','—')} | {item.get('diagnosis','—')} |")
+          pipeline=data.get("github_pipeline",{})
+          out += ["", "### GitHub Actions", "",
+                  f"Estado: **{pipeline.get('state','—')}** · diagnóstico: **{pipeline.get('diagnosis','—')}**", ""]
+          for run in pipeline.get("runs",[]):
+              out.append(f"- [{run.get('name','Workflow')}]({run.get('url','#')}) · {run.get('status')} · fila: {run.get('queue_seconds') if run.get('queue_seconds') is not None else 'n/d'} s")
+          history=pipeline.get("monitor_history",[])
+          if history:
+              out += ["", "### Histórico recente do monitor", "",
+                      "| Início | Estado | Fila |", "|---|---|---:|"]
+              for run in history[:10]:
+                  out.append(f"| {run.get('created_at','—')} | {run.get('conclusion') or run.get('status','—')} | {run.get('queue_seconds') if run.get('queue_seconds') is not None else '—'} s |")
+          with open(os.environ["GITHUB_STEP_SUMMARY"],"a",encoding="utf-8") as f:
+              f.write("\\n".join(out)+"\\n")
+          PY
+
       - name: Guardar relatório de diagnóstico
         uses: actions/upload-artifact@v4
         with:
