@@ -208,6 +208,9 @@ class MeteoFoxSatellite{
   this.bordersPane=map.getPane('meteofoxCountryBorders')||map.createPane('meteofoxCountryBorders');
   this.bordersPane.style.zIndex='650';
   this.bordersPane.style.pointerEvents='none';
+  this.radarPane=map.getPane('meteofoxRadar')||map.createPane('meteofoxRadar');
+  this.radarPane.style.zIndex='450';
+  this.radarPane.style.pointerEvents='none';
   const productRow=add('div',host,null,{class:'mf-observation-products'});
   productRow.style.cssText='display:flex;align-items:center;flex-wrap:wrap;gap:7px;width:100%';
   this.sat=add('button',productRow,'☀ VIS: desligado',{'type':'button','aria-pressed':'false','title':'GeoColour RGB'});
@@ -825,7 +828,7 @@ class MeteoFoxSatellite{
  }
  ensureRadarAbove(){
   // Os símbolos METAR permanecem sobre as imagens meteorológicas.
-  if(this.radarLayer&&this.map.hasLayer(this.radarLayer))this.radarLayer.setZIndex(350);
+  if(this.radarLayer&&this.map.hasLayer(this.radarLayer))this.radarLayer.setZIndex(450);
  }
  // Persistent canvas grid: prepare pixels offscreen, then replace all visible
  // tile contents in one synchronous paint transaction, without replacing the layer.
@@ -841,7 +844,7 @@ class MeteoFoxSatellite{
   const satLayer=satTime!==null?(persistent?oldSat:this.createSatLayer(satTime)):null;
   const radarUrl=radFrame?this.radarHost+radFrame.path+'/256/{z}/{x}/{y}/2/1_1.png':null;
   const reuseRadar=!!(radarUrl&&oldRadar?.meteofoxUrl===radarUrl&&this.map.hasLayer(oldRadar));
-  const radarLayer=!radarUrl?null:reuseRadar?oldRadar:L.tileLayer(radarUrl,{opacity:this.radarOpacity,zIndex:350,maxNativeZoom:10,maxZoom:18,attribution:'Radar © RainViewer',keepBuffer:0,updateWhenIdle:true});
+  const radarLayer=!radarUrl?null:reuseRadar?oldRadar:L.tileLayer(radarUrl,{pane:'meteofoxRadar',opacity:this.radarOpacity,zIndex:450,maxNativeZoom:10,maxZoom:18,attribution:'Radar © RainViewer',keepBuffer:0,updateWhenIdle:true});
   if(radarLayer)radarLayer.meteofoxUrl=radarUrl;
   const fresh=[persistent?null:satLayer,reuseRadar?null:radarLayer].filter(Boolean);
   const job={layers:fresh,timeout:null,abort:()=>{}};this.transition=job;
