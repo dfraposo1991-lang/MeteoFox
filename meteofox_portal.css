@@ -197,9 +197,8 @@
   .visual-trial { --visual-nav-height: 66px; }
   .visual-nav { width: calc(100% - 16px); gap: 6px; }
   .visual-nav-group { gap: 0; }
-  .visual-nav .tab { width: clamp(34px,10.5vw,44px); flex-shrink: 0; }
-  .visual-nav-right .tab { width: clamp(26px,8vw,40px); }
-  .visual-nav .tab svg { width: 21px; height: 21px; }
+  .visual-nav .tab { width:44px; min-width:44px; max-width:44px; height:44px; flex:0 0 44px; }
+  .visual-nav .tab svg { width:25px; height:25px; }
   .visual-logo img { width: 36px; height: 36px; }
   .visual-portal-language .mf-language-switch { display: grid; gap: 3px; }
   .visual-portal-language .mf-language-switch button { width: 25px; height: 24px; padding: 2px; }
