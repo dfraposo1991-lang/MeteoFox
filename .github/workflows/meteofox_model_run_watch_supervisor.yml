@@ -7,7 +7,8 @@ on:
     paths:
       - '.github/workflows/meteofox_model_run_watch_supervisor.yml'
   schedule:
-    - cron: '*/10 * * * *'
+    # Desfasado dos minutos de maior carga do GitHub Actions.
+    - cron: '3,13,23,33,43,53 * * * *'
   workflow_dispatch:
 
 permissions:
