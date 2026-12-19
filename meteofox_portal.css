@@ -609,3 +609,18 @@
     box-shadow: 0 3px 14px rgb(27 54 78 / 5.5%) !important;
   }
 }
+
+
+/* Final override: Android/APK summary cards must match the rounded desktop cards.
+   Higher specificity intentionally overrides the older square-card WebView rules. */
+@media screen and (max-width: 760px) {
+  html.mf-android body.visual-trial #overview.active .metrics {
+    gap: 10px !important;
+    padding: 0 5px !important;
+  }
+  html.mf-android body.visual-trial #overview.active .metrics .metric {
+    border-radius: 13px !important;
+    overflow: hidden !important;
+    box-shadow: 0 3px 14px rgb(27 54 78 / 5.5%) !important;
+  }
+}
