@@ -95,6 +95,19 @@ def icon_probe():
     else:state,diag,detail="source_unreachable","unknown","Nao foi possivel consultar a origem."
     return {"cycle_utc":None,"state":state,"diagnosis":diag,"detail":detail,"source_http":code}
 
+def aifs_client_probe():
+    try:
+        from ecmwf.opendata import Client
+        client=Client(source="ecmwf",model="aifs",resol="0p25")
+        cycle=client.latest(stream="oper",type="fc",levtype="sfc",step=90,param=["2t"])
+        value=cycle.astimezone(UTC).isoformat().replace("+00:00","Z")
+        return {"cycle_utc":value,"state":"source_cycle_available",
+                "diagnosis":"run_started_not_complete",
+                "detail":"ECMWF Open Data identificou o ciclo AIFS; falta validar o conjunto de prazos usado pelo MeteoFox."}
+    except Exception as exc:
+        return {"cycle_utc":None,"state":"source_query_error","diagnosis":"unknown",
+                "detail":"Consulta AIFS via ECMWF Open Data falhou: "+str(exc)}
+
 def ecmwf_ifs_resolution_pair():
     """Use the same ECMWF Open Data availability query as the production labs workflow."""
     try:
@@ -193,7 +206,7 @@ def github_pipeline_probe():
 def main():
     probes={
       "ecmwf_ifs_025":lambda:ecmwf_probe("ifs","0p25"),
-      "ecmwf_aifs":lambda:ecmwf_probe("aifs","0p25"),
+      "ecmwf_aifs":aifs_client_probe,
       "noaa_gfs":gfs_probe,
       "dwd_icon":icon_probe,
     }
