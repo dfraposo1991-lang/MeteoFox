@@ -98,7 +98,7 @@ def icon_probe():
 def aifs_client_probe():
     try:
         from ecmwf.opendata import Client
-        client=Client(source="ecmwf",model="aifs",resol="0p25")
+        client=Client(source="ecmwf",model="aifs-single",resol="0p25")
         cycle=client.latest(stream="oper",type="fc",levtype="sfc",step=90,param=["2t"])
         value=cycle.astimezone(UTC).isoformat().replace("+00:00","Z")
         return {"cycle_utc":value,"state":"source_cycle_available",
@@ -112,7 +112,8 @@ def ecmwf_ifs_resolution_pair():
     """Use the same ECMWF Open Data availability query as the production labs workflow."""
     try:
         from ecmwf.opendata import Client
-        from gerar_produtos_experimentais import SURFACE_PARAMS, PRESSURE_PARAMS
+        SURFACE_PARAMS=("2t","2d","msl","tcc","tp","10u","10v","10fg")
+        PRESSURE_PARAMS=("t","r","u","v")
         surface_client=Client(source="ecmwf",model="ifs",resol="0p25")
         pressure_client=Client(source="ecmwf",model="ifs",resol="0p1")
         surface=surface_client.latest(stream="oper",type="fc",levtype="sfc",step=90,param=list(SURFACE_PARAMS))
