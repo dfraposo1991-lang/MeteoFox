@@ -595,3 +595,17 @@
     min-height: 25px !important;
   }
 }
+
+
+/* Mobile summary metric cards: preserve the desktop rounded-card treatment. */
+@media screen and (max-width: 760px) {
+  .visual-trial #overview.active .metrics {
+    gap: 10px !important;
+    padding: 0 5px !important;
+  }
+  .visual-trial #overview.active .metrics .metric {
+    border-radius: 13px !important;
+    overflow: hidden;
+    box-shadow: 0 3px 14px rgb(27 54 78 / 5.5%) !important;
+  }
+}
