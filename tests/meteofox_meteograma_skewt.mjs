@@ -97,8 +97,19 @@ try{
   assert.equal(await page.locator('#'+tab).isVisible(),true,'F5 deve preservar '+tab);
   assert.equal(await page.locator('[data-tab="'+tab+'"]').getAttribute('class'),'tab active');
  }
+ // Verificar o primeiro ecrã enquanto o primeiro script externo após as secções bloqueia o carregamento.
+ await page.route('**/meteofox_fir.js*',async route=>{
+  const response=await route.fetch();
+  const probe=`window.initialProducts={
+   tab:document.querySelector('.tabs .active')?.dataset.tab,
+   visible:Array.from(document.querySelectorAll('.section')).filter(s=>s.getClientRects().length).map(s=>s.id),
+   placeBar:document.getElementById('mfPlaceBar').getClientRects().length
+  };`;
+  await route.fulfill({response,body:probe+'\n'+await response.text()});
+ },{times:1});
  await page.goto('http://127.0.0.1:8765/index.html?tab=precipGust',{waitUntil:'domcontentloaded'});
  assert.equal(await page.locator('#precipGust').isVisible(),true,'Link direto Produtos');
+ assert.deepEqual(await page.evaluate(()=>window.initialProducts),{tab:'precipGust',visible:['precipGust'],placeBar:0});
  await page.goto('http://127.0.0.1:8765/laboratorio.html?tab=skewt',{waitUntil:'domcontentloaded'});
  await page.waitForFunction(()=>document.getElementById('step')?.options.length===16,{timeout:20000});
  await page.reload({waitUntil:'domcontentloaded'});
