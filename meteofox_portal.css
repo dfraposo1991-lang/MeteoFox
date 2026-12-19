@@ -567,3 +567,32 @@
     box-shadow: none !important;
   }
 }
+
+
+/* Mobile navigation: keep exactly the same tab dimensions and icon scale as desktop. */
+@media screen and (max-width: 760px) {
+  .visual-nav .tab,
+  .visual-nav-left .tab,
+  .visual-nav-right .tab {
+    box-sizing: border-box !important;
+    display: grid !important;
+    place-items: center !important;
+    width: 44px !important;
+    min-width: 44px !important;
+    max-width: 44px !important;
+    height: 44px !important;
+    flex: 0 0 44px !important;
+    padding: 0 !important;
+    border: 0 !important;
+    border-radius: 0 !important;
+    background: transparent !important;
+    box-shadow: none !important;
+  }
+  .visual-nav .tab svg {
+    display: block !important;
+    width: 25px !important;
+    min-width: 25px !important;
+    height: 25px !important;
+    min-height: 25px !important;
+  }
+}
