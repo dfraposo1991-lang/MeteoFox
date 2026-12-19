@@ -52,7 +52,7 @@ jobs:
 
   schedule_next:
     needs: [plan, bundle]
-    if: ${{ always() && !cancelled() && github.event_name == 'workflow_dispatch' }}
+    if: ${{ always() && !cancelled() && (github.event_name == 'workflow_dispatch' || github.event_name == 'push') }}
     name: Disparar o próximo quarto de hora UTC
     runs-on: ubuntu-24.04
     timeout-minutes: 20
