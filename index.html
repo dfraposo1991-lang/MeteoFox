@@ -269,7 +269,7 @@ if(navigator.userAgentData?.platform==='Android'||/\bAndroid\b/i.test(navigator.
 .aviation-code{font:bold 12px/1.3 system-ui;color:#183c54;background:#edf3f7;border:1px solid #d5dee6;border-left:6px solid;padding:4px 7px;border-radius:6px}
 .metar-table [data-aviation-scale] :is(th,td){text-align:center;padding:3px 6px}
 .metar-table [data-aviation-scale] td:nth-child(2){font-weight:bold;width:4em}
-</style><link rel="stylesheet" href="./meteofox_portal.css?v=cursor-transparente"></head>
+</style><link rel="stylesheet" href="./meteofox_portal.css?v=satellite-summary-v2"></head>
 <body class="visual-trial">
 <div class="visual-intro">
 <div class="visual-masthead">
@@ -292,8 +292,8 @@ if(navigator.userAgentData?.platform==='Android'||/\bAndroid\b/i.test(navigator.
   </nav>
 </div>
 <section class="visual-hero" aria-label="MeteoFox">
-  <video id="visual-video" class="visual-video" muted loop playsinline preload="none" poster="./meteofox_satelite_fundo.jpg?v=20261218-1031" aria-hidden="true">
-    <source src="./meteofox_satelite_fundo.mp4?v=20261218-1031" type="video/mp4">
+  <video id="visual-video" class="visual-video" autoplay muted loop playsinline preload="metadata" poster="./meteofox_satelite_fundo.jpg?v=satellite-summary-v2" aria-hidden="true">
+    <source src="./meteofox_satelite_fundo.mp4?v=satellite-summary-v2" type="video/mp4">
   </video>
 </section>
 </div>
