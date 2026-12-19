@@ -130,14 +130,27 @@ def github_pipeline_probe():
     except Exception as exc:
         return {"state":"unknown","diagnosis":"github_api_unavailable","detail":str(exc)}
     relevant=[]
+    monitor_history=[]
     for run in data.get("workflow_runs",[]):
         path=run.get("path","")
+        summary={"name":run.get("name"),"status":run.get("status"),
+                 "conclusion":run.get("conclusion"),"created_at":run.get("created_at"),
+                 "run_started_at":run.get("run_started_at"),"updated_at":run.get("updated_at"),
+                 "url":run.get("html_url"),"event":run.get("event"),
+                 "queue_seconds":None}
+        if run.get("created_at") and run.get("run_started_at"):
+            try:
+                from datetime import datetime
+                created=datetime.fromisoformat(run["created_at"].replace("Z","+00:00"))
+                started=datetime.fromisoformat(run["run_started_at"].replace("Z","+00:00"))
+                summary["queue_seconds"]=max(0,int((started-created).total_seconds()))
+            except (ValueError,TypeError):
+                pass
+        if path==".github/workflows/meteofox_model_run_watch_supervisor.yml":
+            monitor_history.append(summary)
         if path in (".github/workflows/meteofox_ecmwf.yml",
                     ".github/workflows/meteofox_labs_refresh.yml"):
-            relevant.append({"name":run.get("name"),"status":run.get("status"),
-                             "conclusion":run.get("conclusion"),"created_at":run.get("created_at"),
-                             "run_started_at":run.get("run_started_at"),"updated_at":run.get("updated_at"),
-                             "url":run.get("html_url"),"event":run.get("event")})
+            relevant.append(summary)
     active=[r for r in relevant if r["status"] in ("queued","waiting","in_progress")]
     failed=next((r for r in relevant if r["status"]=="completed" and r["conclusion"] not in ("success","skipped")),None)
     if active:
@@ -145,13 +158,15 @@ def github_pipeline_probe():
         return {"state":"queued" if queued else "in_progress",
                 "diagnosis":"github_actions_delay" if queued else "meteofox_processing",
                 "detail":"Existe uma execucao de geracao ativa no GitHub Actions.",
-                "runs":active}
+                "runs":active,"monitor_history":monitor_history[:12]}
     if failed:
         return {"state":"workflow_failed","diagnosis":"meteofox_error",
-                "detail":"A ultima execucao relevante terminou sem sucesso.","run":failed}
+                "detail":"A ultima execucao relevante terminou sem sucesso.","run":failed,
+                "monitor_history":monitor_history[:12]}
     return {"state":"no_active_generation","diagnosis":"no_recent_workflow",
             "detail":"Nao foi encontrada execucao de geracao ativa nas ultimas 100 execucoes.",
-            "latest_runs":relevant[:5]}
+            "latest_runs":relevant[:5],
+            "monitor_history":monitor_history[:12]}
 
 def main():
     probes={
