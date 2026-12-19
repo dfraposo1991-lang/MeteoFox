@@ -60,7 +60,7 @@ jobs:
           python scripts/observations/collect.py --out "$RUNNER_TEMP/observations"
       - name: Validar o pacote de observação
         run: |
-          if [[ "$GITHUB_EVENT_NAME" == schedule ]]; then
+          if [[ "$PUBLICAR_OBSERVACOES" == true ]]; then
             python scripts/observations/check.py "$RUNNER_TEMP/observations"
           else
             python scripts/observations/check.py "$RUNNER_TEMP/observations" --require-both
@@ -108,3 +108,34 @@ jobs:
           export GIT_AUTHOR_EMAIL='actions@users.noreply.github.com' GIT_COMMITTER_EMAIL='actions@users.noreply.github.com'
           snapshot=$(git commit-tree "$tree" -m 'Atualizar janela OPERA e LI')
           git push --force-with-lease="$ref:$previous" origin "$snapshot:$ref"
+
+  recuperar_agendamento:
+    name: Garantir a próxima recolha OPERA/LI
+    if: ${{ always() && !cancelled() && github.ref == 'refs/heads/main' && (github.event_name != 'workflow_dispatch' || inputs.publicar_dados) }}
+    needs: [recolher, atualizar_dados]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    permissions:
+      actions: write
+      contents: read
+    steps:
+      - name: Despachar próxima recolha se não existir outra na fila
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          workflow="repos/$GITHUB_REPOSITORY/actions/workflows/meteofox_observacoes_ponto.yml"
+          now=$(date -u +%s)
+          tick=$(( (now / 300 + 1) * 300 ))
+          sleep "$((tick - now))"
+          for delay in 0 10 30; do
+            if (( delay )); then sleep "$delay"; fi
+            active=$(gh api --method GET "$workflow/runs" -f branch=main -f per_page=30 | jq --argjson self "$GITHUB_RUN_ID" '[.workflow_runs[] | select(.id != $self and .status != "completed")] | length')
+            if (( active > 0 )); then echo "Outra recolha em curso ou na fila"; exit 0; fi
+            if gh api --method POST "$workflow/dispatches" -f ref=main -F 'inputs[publicar_dados]=true'; then
+              echo "Proxima recolha solicitada"
+              exit 0
+            fi
+          done
+          exit 1
