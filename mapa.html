@@ -1634,7 +1634,7 @@ const pointCloudProducts=['ceiling','cloud_rgb','cloud_profile'];
 const pointMeteogramProducts=['temperature','gust','rain','snow',...pointCloudProducts];
 const pointMeteogramRows=[
  ['temperature','Temperatura a 2 m (°C)'],['direction','Direção do vento'],['wind','Vento médio (kt)'],
- ['gust','Rajadas (kt)'],['rain','Precipitação (mm/3 h)'],['clouds','Nuvens'],['visibility','Visibilidade'],['ceiling','Teto (ft AGL)']
+ ['gust','Rajadas (kt)'],['rain','Precipitação (mm/3 h)'],['clouds','Nuvens'],['visibility','Visibilidade']
 ];
 const pointMeteogramToggle=document.getElementById('pointMeteogramToggle');
 function setPointMeteogramPick(active){
@@ -2134,6 +2134,10 @@ function renderPointMeteogram(samples,withScrollbar){
     else{
      cell.textContent=reading.text;
      cell.title=reading.description;
+    }
+    if(Number.isFinite(sample.ceiling)){
+     if(sample.ceiling<500)cell.dataset.severity='high';
+     else if(sample.ceiling<1500)cell.dataset.severity='moderate';
     }
     continue;
    }
