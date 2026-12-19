@@ -98,8 +98,15 @@ def main():
             wait_for = args.cycle or expected_cycle(now, early=early)
             regional_pending = not early and regional < wait_for and (
                 args.area_b_retry or wait_for == published)
-            if attempt == args.tries or (wait_for <= published and not regional_pending):
+            # A execução agendada pode chegar fora da janela prevista. Não
+            # abandonar as tentativas se já existe um ciclo nominal mais novo.
+            nominal = now.replace(hour=now.hour // 6 * 6, minute=0, second=0, microsecond=0)
+            pending = (args.cycle or nominal) > published or regional_pending
+            if attempt == args.tries or (wait_for <= published and not pending):
                 print(f"Sem atualização completa. Manter a publicação de {published:%Y-%m-%d %HZ}.", flush=True)
+                if path := os.environ.get("GITHUB_STEP_SUMMARY"):
+                    with Path(path).open("a", encoding="utf-8") as handle:
+                        print("### Sem novo ciclo completo — nenhuma publicação efetuada.", file=handle)
                 return 0
         time.sleep(args.interval)
 
