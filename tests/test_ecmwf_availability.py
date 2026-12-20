@@ -111,7 +111,7 @@ class ECMWFPreflightTests(unittest.TestCase):
         self.assertIn('"meteofox_map_help.js"', yaml)
         self.assertIn('"meteofox_map_help.js", "meteofox_fog_mask.js"', yaml)
         self.assertIn("group: meteofox-ecmwf-geracao", yaml)
-        self.assertIn("cancel-in-progress: ${{ github.event_name == 'schedule'", yaml)
+        self.assertIn("cancel-in-progress: false", yaml)
         self.assertNotIn("concurrency:\n  group: meteofox-ecmwf-geracao", yaml)
         download = (Path(__file__).resolve().parents[1] /
                     "descarregar_meteofox_48h.py").read_text()
