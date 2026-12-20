@@ -46,12 +46,8 @@ on:
 permissions:
   contents: read
 
-# A geração pode durar bastante tempo e não deve ser cancelada por
-# publicações rápidas da interface. Só a publicação Pages partilha a fila.
-concurrency:
-  group: meteofox-ecmwf-geracao
-  cancel-in-progress: ${{ github.event_name == 'push' && github.event.head_commit.message == 'Replace obsolete Zone A build and retain Theta-E Zone C' }}
-
+# A geração e a publicação têm filas independentes: a preparação/publicação
+# de um ciclo não pode bloquear a seleção e geração do ciclo seguinte.
 env:
   ECMWF_ONLY_025: ${{ github.event.schedule == '49 7,19 * * *' || github.event.schedule == '42 0,12 * * *' }}
 
@@ -103,6 +99,9 @@ jobs:
     name: Descarregar e gerar os mapas
     needs: selecionar
     if: needs.selecionar.outputs.cycle != ''
+    concurrency:
+      group: meteofox-ecmwf-geracao
+      cancel-in-progress: false
     runs-on: ubuntu-24.04
     timeout-minutes: 220
     env:
