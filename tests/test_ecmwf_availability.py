@@ -1,4 +1,5 @@
 """Testes offline do pré-controlo de disponibilidade ECMWF (sem chamadas de rede)."""
+# Inclui a validação de disponibilidade 0,1° antes da geração completa.
 import unittest
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
