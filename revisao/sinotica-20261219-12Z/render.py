@@ -56,12 +56,17 @@ for h in range(0,85,12):
    if typ=='occluded':count=max(2,int(dist[-1]/29))
    for j,d in enumerate((np.arange(count)+.5)*dist[-1]/count):
     t=at(d+8)-at(d-8);t/=max(.001,np.linalg.norm(t))
-    n=np.array([-t[1],t[0]])*(1 if p['side']=='left' else -1)
+    # Keep both occlusion symbols on one side. Resolve strong local reversals
+    # on ordinary fronts using the smoothed normal flow in physical space.
+    left=p['side']=='left'
+    wind=np.interp(d,dist,p['normal_wind_ms'])
+    if typ!='occluded' and abs(wind)>=2:left=wind>0
+    n=np.array([-t[1],t[0]])*(1 if left else -1)
     angle=np.linspace(0,np.pi,19 if typ=='warm' or (typ=='occluded' and j%2) else 3)
     vertices=at(d)+8*np.cos(angle[:,None])*t+10*np.sin(angle[:,None])*n
     ax.add_patch(Polygon(ax.transData.inverted().transform(vertices),color=c,zorder=6))
   valid=datetime(2026,12,19,12)+timedelta(hours=h)
-  fig.text(.047,.954,'METEOFOX    /    ÁREA A + NORTE      •      ENSAIO DE DETEÇÃO FRONTAL',fontsize=11,color='#08766e',weight='bold')
+  fig.text(.047,.954,'METEOFOX    /    ÁREA A + NORTE      •      DETEÇÃO FRONTAL   /   V3',fontsize=11,color='#08766e',weight='bold')
   fig.text(.047,.905,'Diagnóstico térmico' if thermal else 'Carta de superfície',fontsize=25,weight='bold',color=navy)
   fig.text(.975,.948,f'T +{h:03d} h',ha='right',size=16,color='#08766e',weight='bold')
   fig.text(.975,.905,valid.strftime('%d/%m/%Y   %H UTC'),ha='right',fontsize=20,color=navy)

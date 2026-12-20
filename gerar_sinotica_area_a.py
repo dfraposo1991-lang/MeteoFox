@@ -189,6 +189,188 @@ def front_axes(x, y, p, low, sp, msl, high):
                        "geometry":{"type":"LineString","coordinates":line[a:b+1].round(3).tolist()}}
 
 
+def refine_fronts(raw, x, y, p, low, sp, msl):
+    """Refine candidate axes in physical distance, independently at each lead."""
+    from scipy.ndimage import map_coordinates, gaussian_filter1d
+    from scipy.spatial import cKDTree
+
+    def sample(field, line):
+        return map_coordinates(field, [(line[...,1]-y[0])/(y[1]-y[0]),
+                                       (line[...,0]-x[0])/(x[1]-x[0])], order=1, mode="nearest")
+
+    def scale(a):
+        return 111.195*np.stack((np.cos(np.radians(a[...,1])), np.ones_like(a[...,1])), axis=-1)
+
+    def norm(a):
+        return np.linalg.norm(a,axis=-1)
+
+    def unit(a):
+        return a/np.maximum(norm(a)[...,None],1e-8)
+
+    def along(a):
+        return np.r_[0,np.cumsum(norm(np.diff(a,axis=0)*scale(a[:-1])))]
+
+    def resample(a):
+        s = along(a)
+        q = np.linspace(0,s[-1],max(3,round(s[-1]/22)+1))
+        return np.column_stack([np.interp(q,s,v) for v in a.T])
+
+    def tangent(a):
+        return unit(gaussian_filter1d(np.gradient(a,axis=0)*scale(a),1.3,axis=0,mode="nearest"))
+
+    def normal(a):
+        t = tangent(a)
+        return np.column_stack((-t[:,1],t[:,0]))
+
+    weight = .6*gaussian_filter(np.clip((sp-92500)/3000,0,1),2)
+    u,v = [gaussian_filter(p[k]*(1-weight)+low[k]*weight,2) for k in ("u","v")]
+    te = gaussian_filter(theta_e(p)*(1-weight)+theta_e(low,925)*weight,2)
+    gy,gx = np.gradient(te,y,x)
+    strength = np.hypot(gy,gx/np.cos(np.radians(y[:,None])))/1.11195
+    trough = gaussian_filter(msl,5)-msl
+    axes = []
+    for f in raw:
+        kind = f["properties"]["front_type"]
+        line = resample(np.array(f["geometry"]["coordinates"]))
+        # Seek a local pressure trough within 60 km along the thermal normal.
+        if kind != "occluded" and len(line)>5:
+            n = normal(line)/scale(line)
+            distances = np.arange(-60,61,15)
+            candidates = line[:,None]+distances[None,:,None]*n[:,None]
+            depth = sample(trough,candidates)
+            support = sample(strength,candidates)
+            good = ((depth>.15)&(support>=.75*support[:,4:5])&
+                    (sample(sp,candidates)>85000))
+            gain = depth-depth[:,4:5]-.00012*distances**2
+            offset = distances[np.argmax(np.where(good,gain,-np.inf),axis=1)]
+            offset[np.max(np.where(good,gain,-np.inf),axis=1)<=0] = 0
+            offset = gaussian_filter1d(offset.astype(float),1.5)
+            offset *= np.minimum(1,np.minimum(along(line),along(line)[-1]-along(line))/80)
+            line += offset[:,None]*n
+            line = np.clip(line,[x[0],y[0]],[x[-1],y[-1]])
+        score = along(line)[-1]*(1+np.mean(sample(strength,line))/10)
+        axes.append((score,kind,line))
+
+    # Non-maximum suppression requires substantial parallel overlap, not just
+    # proximity at a triple point. Keep the longer, better supported axis.
+    kept = []
+    for _,kind,a in sorted(axes,key=lambda item:-item[0]):
+        duplicate = False
+        for other,b in kept:
+            if kind!=other or kind in ("stationary","occluded"):
+                continue
+            metric = scale(a).mean(axis=0)
+            d,j = cKDTree(b*metric).query(a*metric)
+            parallel = np.abs((tangent(a)*tangent(b)[j]).sum(axis=1))>.78
+            if (np.mean((d<255)&parallel)>.67 and np.ptp(j)>=.42*(len(a)-1)
+                    and np.min(d)>1):
+                duplicate = True
+                break
+        if not duplicate:
+            kept.append((kind,a))
+
+    def crosses(path, other):
+        # Proper segment intersections, excluding shared endpoints.
+        def orient(a,b,c):
+            return (b[...,0]-a[...,0])*(c[...,1]-a[...,1])-(b[...,1]-a[...,1])*(c[...,0]-a[...,0])
+        a,b = path[:-1,None],path[1:,None]
+        c,d = other[:-1],other[1:]
+        return np.any((orient(a,b,c)*orient(a,b,d)<0)&(orient(c,d,a)*orient(c,d,b)<0))
+
+    # Join only facing endpoints, prioritising the closest supported gap.
+    while True:
+        best = None
+        for i,(kind,first) in enumerate(kept):
+            occ = kind=="occluded"
+            for j,(other,second) in enumerate(kept[:i]):
+                if other!=kind or kind=="stationary":
+                    continue
+                for a in (first,first[::-1]):
+                    for b in (second,second[::-1]):
+                        metric = scale(a[-1])
+                        gap = (b[0]-a[-1])*metric
+                        length = norm(gap)
+                        if length<1 or length>(350 if occ else 255):
+                            continue
+                        t1 = unit((a[-1]-a[max(0,len(a)-5)])*metric)
+                        t2 = unit((b[min(4,len(b)-1)]-b[0])*metric)
+                        if min(t1@unit(gap),t2@unit(gap)) < (.18 if occ else .48):
+                            continue
+                        if t1@t2 < (-.6 if occ else .08):
+                            continue
+                        t = np.linspace(0,1,max(5,int(length/20)))[:,None]
+                        bridge = (a[-1]+(3*t*t-2*t**3)*(b[0]-a[-1])+
+                                  length/metric*t*(1-t)*((1-t)*t1-t*t2))
+                        if any(crosses(bridge,line) for _,line in kept):
+                            continue
+                        if any(np.linalg.norm((line[[0,-1]]-end)*metric,axis=1).min()<10
+                               for k,(_,line) in enumerate(kept) if k not in (i,j)
+                               for end in (a[-1],b[0])):
+                            continue
+                        if occ:
+                            if np.max(sample(msl,bridge))>1010 or np.mean(sample(p["r"],bridge))<50:
+                                continue
+                        elif np.mean(sample(strength,bridge))<2.6:
+                            continue
+                        if best is None or length<best[0]:
+                            best = length,i,j,kind,np.vstack((a,bridge[1:-1],b))
+        if best is None:
+            break
+        _,i,j,kind,line = best
+        kept.pop(i)
+        kept[j] = kind,resample(line)
+
+    # Longer axes take precedence when a residual branch crosses another.
+    accepted = []
+    for kind,a in sorted(kept,key=lambda item:-along(item[1])[-1]):
+        if kind=="occluded":
+            # Follow an inward turn only where moisture, cyclonic flow and
+            # pressure support wrapping around the same low.
+            for _ in range(2):
+                a = a[::-1]
+                end = a[-1]
+                lows = np.argwhere((msl==minimum_filter(msl,size=33))&(msl<1000))
+                if not len(lows):
+                    continue
+                centres = np.column_stack((x[lows[:,1]],y[lows[:,0]]))
+                centre = centres[norm((centres-end)*scale(end)).argmin()]
+                for step in range(15):
+                    metric = scale(a[-1])
+                    radial = (a[-1]-centre)*metric
+                    if not 95<norm(radial)<550:
+                        break
+                    direction = unit((a[-1]-a[-4])*metric)
+                    around = unit(np.array([-radial[1],radial[0]]))
+                    if direction@around<.48:
+                        break
+                    guide = unit(around-.28*unit(radial))
+                    trial = a[-1]+22*unit(.42*direction+.58*guide)/metric
+                    if not (x[0]<trial[0]<x[-1] and y[0]<trial[1]<y[-1]):
+                        break
+                    def at(field):
+                        return sample(field,trial[None])[0]
+                    if (at(msl)>1003 or at(p["r"])<58 or at(sp)<92500 or
+                            np.array([at(u),at(v)])@around<4 or
+                            norm((a[:-4]-trial)*metric).min()<70):
+                        break
+                    if any(crosses(np.array([a[-1],trial]),other) for other in accepted):
+                        break
+                    a = np.vstack((a,trial))
+        smoothed = gaussian_filter1d(a,1.15,axis=0,mode="nearest")
+        smoothed[[0,-1]] = a[[0,-1]]
+        if any(crosses(smoothed,line) for line in accepted):
+            continue
+        accepted.append(smoothed)
+        # Direction of symbols follows the normal component of the wind.
+        n = normal(smoothed)
+        flow = sample(u,smoothed)*n[:,0]+sample(v,smoothed)*n[:,1]
+        side = None if kind=="stationary" else ("left" if np.median(flow)>=0 else "right")
+        yield {"type":"Feature","properties":{"kind":"front","front_type":kind,
+               "side":side,"normal_wind_ms":gaussian_filter1d(flow,2).round(2).tolist(),
+               "experimental":True},
+               "geometry":{"type":"LineString","coordinates":smoothed.round(3).tolist()}}
+
+
 def make_chart(step,cycle,sfc,pl,path,lower,sp,upper):
     x,y,surface = sfc
     msl = surface["msl"]
@@ -212,7 +394,8 @@ def make_chart(step,cycle,sfc,pl,path,lower,sp,upper):
             features.append({"type":"Feature","properties":{"kind":"pressure_center","code":code,"pressure_hpa":round(float(smooth[iy,ix]))},"geometry":{"type":"Point","coordinates":[round(float(x[ix]),3),round(float(y[iy]),3)]}})
     if os.getenv("MF_NORTH_REVIEW"):
         np.savez(path.with_suffix(".npz"), x=x, y=y, msl=msl, te=theta_e(p))
-    features.extend(front_axes(x,y,p,lower[2],sp[2]["sp"],smooth,upper[2]))
+    axes = front_axes(x,y,p,lower[2],sp[2]["sp"],smooth,upper[2])
+    features.extend(refine_fronts(axes,x,y,p,lower[2],sp[2]["sp"],smooth))
     if not features: raise RuntimeError(f"Carta +{step} sem elementos")
     valid=datetime.fromisoformat(cycle.replace("Z","+00:00"))+timedelta(hours=step)
     fc={"type":"FeatureCollection","properties":{"source":"ECMWF IFS Open Data 0.25°","area":"A" if BOUNDS==AREA_A else "A-norte","bounds":BOUNDS,"cycle_utc":cycle,"step_hours":step,"valid_utc":valid.isoformat().replace("+00:00","Z")},"features":features}

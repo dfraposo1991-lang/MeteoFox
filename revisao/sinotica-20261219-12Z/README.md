@@ -1,87 +1,103 @@
-# MeteoFox · Revisão 2 das cartas de superfície
+# MeteoFox · Comparação de superfície · V3
 
-**ECMWF IFS 0,25° · Ciclo de 19/12/2026 às 12 UTC**
-A vista de revisão mantém os limites oeste, este e sul da Área A. Estende o limite norte de 50,5°N a 65°N para incluir as depressões atlânticas. O mapa público permanece inalterado.
+**IFS 0,25° de 19 de dezembro de 2026 às 12 UTC**
 
-**Leitura** · Azul com triângulos indica frente fria. Vermelho com semicírculos indica frente quente. Violeta com símbolos alternados do mesmo lado indica uma possível oclusão. Verde tracejado indica um troço quase estacionário. A e B representam máximos e mínimos locais de pressão.
+À esquerda, cartas experimentais do MeteoFox. À direita, [Met Office](https://weather.metoffice.gov.uk/maps-and-charts/surface-pressure), © Crown copyright. Abre as imagens para ampliar. As projeções e a cobertura geográfica diferem. Compara os sistemas pela linha de costa e pelos centros de pressão.
 
-## Comparação com o Met Office
-
-As referências são as [cartas oficiais do Met Office](https://weather.metoffice.gov.uk/maps-and-charts/surface-pressure), com a validade verificada no cabeçalho. Há uma análise e seis previsões à mesma hora. A comparação é visual, na zona comum às duas projeções. Os valores de pressão servem para identificar sistemas e não medem o erro das frentes. Os endereços externos podem expirar.
+Azul com triângulos indica frente fria. Vermelho com semicírculos indica frente quente. Violeta com símbolos alternados do mesmo lado indica oclusão candidata. Verde tracejado indica um troço quase estacionário. Isóbaras de 4 em 4 hPa.
 
 ### +00 h · 19/12 · 12 UTC
 
-[Met Office · análise](https://data.consumer-digital.api.metoffice.gov.uk/v1/surface-pressure/colour/2026-12-19T1200/FSXX12T_00.gif) · [Campo térmico a 850 hPa](termica_000.png) · [Vetores](natl_t000.geojson)
+| MeteoFox · IFS | Met Office · Análise |
+|:---:|:---:|
+| [![MeteoFox +0 h](carta_000.png)](carta_000.png) | [![Met Office +0 h](https://data.consumer-digital.api.metoffice.gov.uk/v1/surface-pressure/colour/2026-12-19T1200/FSXX12T_00.gif)](https://data.consumer-digital.api.metoffice.gov.uk/v1/surface-pressure/colour/2026-12-19T1200/FSXX12T_00.gif) |
 
-Na análise britânica, a oclusão envolve a depressão junto à Irlanda. O IFS dá 969 hPa junto ao sudoeste da Irlanda, entre os valores britânicos de 968 e 971 hPa. Recuperamos parte do arco, mas não toda a espiral. A frente fria atravessa a Península e termina cedo demais junto ao litoral português.
+O arco violeta acompanha melhor a depressão junto à Irlanda. A frente fria sobre a Península ainda termina cedo a sudoeste de Portugal. Falta a oclusão secundária junto a Marrocos.
 
-[![MeteoFox +0 h](carta_000.png)](carta_000.png)
+[Ampliar MeteoFox](carta_000.png) · [Temperatura potencial equivalente a 850 hPa](termica_000.png) · [GeoJSON](natl_t000.geojson)
 
 ### +12 h · 20/12 · 00 UTC
 
-[Met Office · previsão](https://data.consumer-digital.api.metoffice.gov.uk/v1/surface-pressure/colour/2026-12-19T1200/FSXX12T_12.gif) · [Campo térmico a 850 hPa](termica_012.png) · [Vetores](natl_t012.geojson)
+| MeteoFox · IFS | Met Office · Previsão |
+|:---:|:---:|
+| [![MeteoFox +12 h](carta_012.png)](carta_012.png) | [![Met Office +12 h](https://data.consumer-digital.api.metoffice.gov.uk/v1/surface-pressure/colour/2026-12-19T1200/FSXX12T_12.gif)](https://data.consumer-digital.api.metoffice.gov.uk/v1/surface-pressure/colour/2026-12-19T1200/FSXX12T_12.gif) |
 
-O mínimo junto ao canal da Mancha atinge 979 hPa, também assinalado pelo Met Office. A frente fria progride para leste e sul. A nossa linha divide-se na Península e a oclusão britânica é mais contínua.
+A oclusão contorna as Ilhas Britânicas, mas deixa uma abertura perto do canal da Mancha. A frente fria peninsular continua dividida em troços.
 
-[![MeteoFox +12 h](carta_012.png)](carta_012.png)
+[Ampliar MeteoFox](carta_012.png) · [Temperatura potencial equivalente a 850 hPa](termica_012.png) · [GeoJSON](natl_t012.geojson)
 
 ### +24 h · 20/12 · 12 UTC
 
-[Met Office · previsão](https://data.consumer-digital.api.metoffice.gov.uk/v1/surface-pressure/colour/2026-12-19T1200/FSXX12T_24.gif) · [Campo térmico a 850 hPa](termica_024.png) · [Vetores](natl_t024.geojson)
+| MeteoFox · IFS | Met Office · Previsão |
+|:---:|:---:|
+| [![MeteoFox +24 h](carta_024.png)](carta_024.png) | [![Met Office +24 h](https://data.consumer-digital.api.metoffice.gov.uk/v1/surface-pressure/colour/2026-12-19T1200/FSXX12T_24.gif)](https://data.consumer-digital.api.metoffice.gov.uk/v1/surface-pressure/colour/2026-12-19T1200/FSXX12T_24.gif) |
 
-O mínimo atlântico de 978 hPa e o de 990 hPa no norte de França têm correspondência. A frente fria atlântica é identificada, mas falta o enrolamento interior da oclusão ocidental e há quebras no Mediterrâneo.
+Aparece o arco a norte da baixa de 978 hPa no Atlântico. Falta parte do enrolamento junto ao núcleo. Comparar também o setor mediterrânico.
 
-[![MeteoFox +24 h](carta_024.png)](carta_024.png)
+[Ampliar MeteoFox](carta_024.png) · [Temperatura potencial equivalente a 850 hPa](termica_024.png) · [GeoJSON](natl_t024.geojson)
 
 ### +36 h · 21/12 · 00 UTC
 
-[Met Office · previsão](https://data.consumer-digital.api.metoffice.gov.uk/v1/surface-pressure/colour/2026-12-19T1200/FSXX12T_36.gif) · [Campo térmico a 850 hPa](termica_036.png) · [Vetores](natl_t036.geojson)
+| MeteoFox · IFS | Met Office · Previsão |
+|:---:|:---:|
+| [![MeteoFox +36 h](carta_036.png)](carta_036.png) | [![Met Office +36 h](https://data.consumer-digital.api.metoffice.gov.uk/v1/surface-pressure/colour/2026-12-19T1200/FSXX12T_36.gif)](https://data.consumer-digital.api.metoffice.gov.uk/v1/surface-pressure/colour/2026-12-19T1200/FSXX12T_36.gif) |
 
-A depressão a sul da Islândia tem 967 hPa no IFS e 966 hPa no Met Office. Vê-se o ramo frio atlântico. A oclusão automática fica sobretudo no flanco oriental da baixa e perde o setor ocidental.
+A oclusão envolve agora o lado norte da baixa de 967 hPa. No Met Office a espiral prolonga-se mais para sul e oeste.
 
-[![MeteoFox +36 h](carta_036.png)](carta_036.png)
+[Ampliar MeteoFox](carta_036.png) · [Temperatura potencial equivalente a 850 hPa](termica_036.png) · [GeoJSON](natl_t036.geojson)
 
 ### +48 h · 21/12 · 12 UTC
 
-[Met Office · previsão](https://data.consumer-digital.api.metoffice.gov.uk/v1/surface-pressure/colour/2026-12-19T1200/FSXX12T_48.gif) · [Campo térmico a 850 hPa](termica_048.png) · [Vetores](natl_t048.geojson)
+| MeteoFox · IFS | Met Office · Previsão |
+|:---:|:---:|
+| [![MeteoFox +48 h](carta_048.png)](carta_048.png) | [![Met Office +48 h](https://data.consumer-digital.api.metoffice.gov.uk/v1/surface-pressure/colour/2026-12-19T1200/FSXX12T_48.gif)](https://data.consumer-digital.api.metoffice.gov.uk/v1/surface-pressure/colour/2026-12-19T1200/FSXX12T_48.gif) |
 
-Os dois produtos assinalam 969 hPa a sul da Islândia. Há troços oclusos junto ao centro e a norte da Escócia. O Met Office desenha uma espiral mais extensa. A transição entre ramos quente e frio a oeste da Península merece revisão.
+No sistema de 969 hPa, o traçado prolonga-se para oeste. O Met Office mostra uma oclusão mais extensa. A ligação entre o ramo atlântico e as Ilhas Britânicas continua incerta.
 
-[![MeteoFox +48 h](carta_048.png)](carta_048.png)
+[Ampliar MeteoFox](carta_048.png) · [Temperatura potencial equivalente a 850 hPa](termica_048.png) · [GeoJSON](natl_t048.geojson)
 
 ### +60 h · 22/12 · 00 UTC
 
-[Met Office · previsão](https://data.consumer-digital.api.metoffice.gov.uk/v1/surface-pressure/colour/2026-12-19T1200/FSXX12T_60.gif) · [Campo térmico a 850 hPa](termica_060.png) · [Vetores](natl_t060.geojson)
+| MeteoFox · IFS | Met Office · Previsão |
+|:---:|:---:|
+| [![MeteoFox +60 h](carta_060.png)](carta_060.png) | [![Met Office +60 h](https://data.consumer-digital.api.metoffice.gov.uk/v1/surface-pressure/colour/2026-12-19T1200/FSXX12T_60.gif)](https://data.consumer-digital.api.metoffice.gov.uk/v1/surface-pressure/colour/2026-12-19T1200/FSXX12T_60.gif) |
 
-A baixa a noroeste das Ilhas Britânicas tem 978 hPa no IFS e 976 hPa na previsão britânica. Surgem troços oclusos de ambos os lados do centro. O ramo frio no golfo da Biscaia fica desligado do resto do sistema.
+A oclusão contorna a baixa a noroeste das Ilhas Britânicas. A geometria é mais regular do que na previsão britânica. O ramo frio do golfo da Biscaia permanece separado.
 
-[![MeteoFox +60 h](carta_060.png)](carta_060.png)
+[Ampliar MeteoFox](carta_060.png) · [Temperatura potencial equivalente a 850 hPa](termica_060.png) · [GeoJSON](natl_t060.geojson)
 
 ### +72 h · 22/12 · 12 UTC
 
-[Met Office · previsão](https://data.consumer-digital.api.metoffice.gov.uk/v1/surface-pressure/colour/2026-12-19T1200/FSXX12T_72.gif) · [Campo térmico a 850 hPa](termica_072.png) · [Vetores](natl_t072.geojson)
+| MeteoFox · IFS | Met Office · Previsão |
+|:---:|:---:|
+| [![MeteoFox +72 h](carta_072.png)](carta_072.png) | [![Met Office +72 h](https://data.consumer-digital.api.metoffice.gov.uk/v1/surface-pressure/colour/2026-12-19T1200/FSXX12T_72.gif)](https://data.consumer-digital.api.metoffice.gov.uk/v1/surface-pressure/colour/2026-12-19T1200/FSXX12T_72.gif) |
 
-O sistema a oeste da Irlanda apresenta uma oclusão em ambos os produtos. A baixa no Atlântico ocidental é menos profunda no IFS (966 contra 958 hPa). O MeteoFox mostra ramos quentes paralelos a oeste de Portugal e não reproduz bem a frente fria britânica sobre a Península.
+O par de linhas quentes paralelas imediatamente a oeste de Portugal foi reduzido a um ramo principal. A frente fria britânica sobre a Península continua mal representada. A baixa atlântica tem 966 hPa no IFS e 958 hPa na previsão britânica.
 
-[![MeteoFox +72 h](carta_072.png)](carta_072.png)
+[Ampliar MeteoFox](carta_072.png) · [Temperatura potencial equivalente a 850 hPa](termica_072.png) · [GeoJSON](natl_t072.geojson)
 
 ### +84 h · 23/12 · 00 UTC
 
-[Met Office 22/12 12 UTC](https://data.consumer-digital.api.metoffice.gov.uk/v1/surface-pressure/colour/2026-12-19T1200/FSXX12T_72.gif) · [Met Office 23/12 12 UTC](https://data.consumer-digital.api.metoffice.gov.uk/v1/surface-pressure/colour/2026-12-19T1200/FSXX12T_96.gif) · [Campo térmico a 850 hPa](termica_084.png) · [Vetores](natl_t084.geojson)
+| MeteoFox · IFS | Met Office · Referências vizinhas |
+|:---:|:---:|
+| [![MeteoFox +84 h](carta_084.png)](carta_084.png) | **22/12 · 12 UTC (−12 h)**<br>[![Met Office +72 h](https://data.consumer-digital.api.metoffice.gov.uk/v1/surface-pressure/colour/2026-12-19T1200/FSXX12T_72.gif)](https://data.consumer-digital.api.metoffice.gov.uk/v1/surface-pressure/colour/2026-12-19T1200/FSXX12T_72.gif)<br>**23/12 · 12 UTC (+12 h)**<br>[![Met Office +96 h](https://data.consumer-digital.api.metoffice.gov.uk/v1/surface-pressure/colour/2026-12-19T1200/FSXX12T_96.gif)](https://data.consumer-digital.api.metoffice.gov.uk/v1/surface-pressure/colour/2026-12-19T1200/FSXX12T_96.gif) |
 
-Sem referência à mesma hora. O detetor não reteve oclusões neste prazo. Isso não comprova a ausência de oclusões. As cartas vizinhas estão separadas por 24 horas e não permitem validar a posição às 00 UTC.
+Não há carta britânica das 00 UTC de 23 de dezembro na série consultada. As duas referências à direita são de 12 horas antes e 12 horas depois. O detetor não reteve oclusões a +84 h. A ausência de símbolos não confirma que não existam.
 
-[![MeteoFox +84 h](carta_084.png)](carta_084.png)
+[Ampliar MeteoFox](carta_084.png) · [Temperatura potencial equivalente a 850 hPa](termica_084.png) · [GeoJSON](natl_t084.geojson)
 
-## Como interpretar o ensaio
 
-- A deteção usa apenas o IFS. Os traçados britânicos serviram para inspeção e ajuste dos critérios. Não foram copiados para as cartas.
-- Os eixos seguem máximos locais do gradiente de temperatura potencial equivalente a 925 e 850 hPa. O peso de 925 hPa diminui sobre terreno elevado. O vento normal ao eixo aproxima o tipo de advecção e a faixa de ±2 m/s identifica troços quase estacionários.
-- As oclusões candidatas exigem uma língua relativamente quente a 850 e 700 hPa com ar mais frio nos dois flancos, próxima de uma depressão abaixo de 1000 hPa, com humidade e vorticidade ciclónica. A orientação dos símbolos é inferida pelo vento. Não há seguimento dos sistemas no tempo.
-- O método pode perder oclusões fracas ou secas, gerar troços duplicados e confundir advecção em altitude com deslocamento à superfície. São necessários outros ciclos e análises independentes para medir a precisão. A imagem térmica mostra apenas 850 hPa.
-- [Primeira série, Área A original](https://github.com/dfraposo1991-lang/MeteoFox/blob/5088f4a7a813fe3073854603c967bf8bf95793bb/revisao/sinotica-20261219-12Z/README.md)
+## Critérios e limites da revisão
 
-Dados modificados de [ECMWF Open Data](https://data.ecmwf.int/forecasts/) · [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) · Costa [Natural Earth](https://www.naturalearthdata.com/). Referências externas © Crown copyright, Met Office. Produto experimental, sem validação operacional.
+- As cartas usam dados IFS entre 49°W e 19°E, de 22,5°N a 65°N. As imagens do Met Office estão ligadas à fonte externa e podem expirar. O Met Office serve de referência visual, sem fornecer dados ao algoritmo. Apenas o primeiro prazo é comparado com uma análise.
+- Os eixos candidatos seguem o gradiente de temperatura potencial equivalente a 925 e 850 hPa. O algoritmo procura um vale de pressão ao nível do mar até 60 km para cada lado do eixo. Para aceitar o desvio, exige pelo menos 75% do gradiente térmico inicial. O traçado mantém-se próximo do eixo quando o vale é pouco definido.
+- O vento perpendicular à linha orienta os símbolos. Nas oclusões usa-se o sinal mediano para manter triângulos e semicírculos do mesmo lado. O vento é uma aproximação à propagação da frente.
+- As ligações exigem extremidades alinhadas, distância limitada e suporte térmico ou, nas oclusões, condições de pressão e humidade. As oclusões partem de línguas quentes a 850 e 700 hPa. O prolongamento segue a circulação ciclónica em ar húmido perto da depressão. Estes prolongamentos são inferências.
+- O filtro de sobreposição privilegia eixos longos com suporte térmico. Os limiares podem fundir frentes distintas ou eliminar troços reais. Não há seguimento temporal. As comparações são qualitativas e não constituem validação operacional.
+
+[Comparar com a revisão 2](https://github.com/dfraposo1991-lang/MeteoFox/blob/7fcabb8/revisao/sinotica-20261219-12Z/README.md)
+
+Dados modificados de [ECMWF Open Data](https://data.ecmwf.int/forecasts/) · [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) · Costa [Natural Earth](https://www.naturalearthdata.com/).
 
 ### Reprodução
 
