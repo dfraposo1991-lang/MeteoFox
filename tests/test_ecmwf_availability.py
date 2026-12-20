@@ -47,11 +47,12 @@ class ECMWFPreflightTests(unittest.TestCase):
         now = normalize_date_for_test("2026-12-18T08:42:00Z")
         published = normalize_date_for_test("2026-12-17T18:00:00Z")
         available = published + timedelta(hours=6)
-        for early in (False, True):
-            with self.subTest(early=early):
-                result = select_cycle(now, published, published, early=early,
-                                      is_complete=lambda cycle, grid: (cycle, grid) == (available, "0p25"))
-                self.assertEqual(result, available)
+        early_result = select_cycle(now, published, published, early=True,
+                                     is_complete=lambda cycle, grid: (cycle, grid) == (available, "0p25"))
+        full_result = select_cycle(now, published, published, early=False,
+                                   is_complete=lambda cycle, grid: (cycle, grid) == (available, "0p25"))
+        self.assertEqual(early_result, available)
+        self.assertIsNone(full_result)
         self.assertEqual(expected_cycle(now), published)
 
     def test_full_run_requires_0p1_but_early_run_can_publish_0p25(self):
