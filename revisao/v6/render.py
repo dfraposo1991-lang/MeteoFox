@@ -1,4 +1,4 @@
-"""Render the 19 December 2026 review only. Pass output folder and Natural Earth land shapefile."""
+"""Render the selected IFS cycle. Pass data folder, land shapefile and cycle hour."""
 import matplotlib as mpl
 mpl.use('Agg')
 import matplotlib.pyplot as plt,matplotlib.patheffects as pe, numpy as np,json,shapefile,sys
@@ -21,7 +21,8 @@ halo=[pe.withStroke(linewidth=2.7,foreground='#ffffffed')]
 for h in range(0,85,12):
  data=np.load(out/f'natl_t{h:03d}.npz');x,y=data['x'],data['y']
  features=json.loads((out/f'natl_t{h:03d}.geojson').read_text())['features']
- assert json.loads((out/f'natl_t{h:03d}.geojson').read_text())['properties']['cycle_utc']==f'2026-12-19T{z}:00:00Z'
+ cycle=datetime.fromisoformat(json.loads((out/f'natl_t{h:03d}.geojson').read_text())['properties']['cycle_utc'].replace('Z','+00:00'))
+ assert cycle.hour==int(z)
  for view in ('carta','chuva','iberia'):
   thermal=view=='chuva'
   zoom=view=='iberia'
@@ -55,7 +56,7 @@ for h in range(0,85,12):
   for f in features:
    p=f['properties'];a=np.asarray(f['geometry']['coordinates'])
    if p['kind']=='instability_line':
-    ax.plot(*a.T,color='#b14b00',ls=(0,(4,2,1,2)),lw=2.6,zorder=8,path_effects=halo)
+    ax.plot(*a.T,color='#000000',ls=(0,(4,2,1,2)),lw=2.6,zorder=8,path_effects=halo)
     continue
    if p['kind']=='triple_point':
     if not zoom or (-15<a[0]<10 and 32<a[1]<47):
@@ -90,16 +91,16 @@ for h in range(0,85,12):
     angle=np.linspace(0,np.pi,19 if typ=='warm' or (typ=='occluded' and j%2) else 3)
     vertices=at(d)+8*np.cos(angle[:,None])*t+10*np.sin(angle[:,None])*n
     ax.add_patch(Polygon(ax.transData.inverted().transform(vertices),color=c,zorder=6))
-  valid=datetime(2026,12,19,int(z))+timedelta(hours=h)
+  valid=cycle+timedelta(hours=h)
   fig.text(.047,.954,'METEOFOX    /    ÁREA A + NORTE      •      DETEÇÃO FRONTAL   /   V6',fontsize=11,color='#08766e',weight='bold')
   fig.text(.047,.905,'Península Ibérica  ·  Vale de pressão' if zoom else ('Chuva prevista · +0 a +6 h' if not h else 'Chuva nas 6 h anteriores') if thermal else 'Carta de superfície',fontsize=25,weight='bold',color=navy)
   fig.text(.975,.948,f'T +{h:03d} h',ha='right',size=16,color='#08766e',weight='bold')
   fig.text(.975,.905,valid.strftime('%d/%m/%Y   %H UTC'),ha='right',fontsize=20,color=navy)
   for pos,typ,title in zip([.047,.125,.22,.385],colors,['▲  Fria','●  Quente','– –  Quase estacion.','▲●  Oclusa']):
    fig.text(pos,.066,title,color=colors[typ],weight='bold',size=11)
-  fig.text(.49,.066,'– · –  Instab.',color='#b14b00',size=10,weight='bold')
+  fig.text(.49,.066,'– · –  Instab.',color='#000000',size=10,weight='bold')
   if not thermal and not zoom:fig.text(.975,.066,'PT   Ponto triplo candidato      Q   Setor quente',ha='right',color=navy,size=11)
   if zoom:fig.text(.047,.095,'Vento a 10 m   /   Isóbaras de 1 hPa   /   Sombreado relativo à média a 1,5° a norte e a sul',color=navy)
-  fig.text(.047,.023,f'ECMWF IFS 0,25°  ·  19/12/2026 {z} UTC  ·  CC BY 4.0     /     Natural Earth     /     Diagnóstico 925, 850 e 700 hPa  ·  Produto experimental sem validação operacional',size=9,color='#446177')
+  fig.text(.047,.023,f'ECMWF IFS 0,25°  ·  {cycle:%d/%m/%Y} {z} UTC  ·  CC BY 4.0     /     Natural Earth     /     Diagnóstico 925, 850 e 700 hPa  ·  Produto experimental sem validação operacional',size=9,color='#446177')
   fig.savefig(out/(view+f'_{h:03d}.png'))
   plt.close(fig)

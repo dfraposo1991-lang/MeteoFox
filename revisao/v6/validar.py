@@ -13,7 +13,7 @@ z=int(folder.name[-2:])
 errors = []
 for h in range(0, 85, 12):
     chart = json.loads((folder/f'natl_t{h:03d}.geojson').read_text())
-    valid = datetime(2026,12,19,z) + timedelta(hours=h)
+    valid = (datetime.strptime(folder.name,"%Y%m%d-%H") if "-" in folder.name else datetime(2026,12,19,z)) + timedelta(hours=h)
     assert chart['properties']['valid_utc'] == valid.strftime('%Y-%m-%dT%H:%M:%SZ')
     fs = chart['features']
     lines = [f for f in fs if f['properties']['kind']=='front']
