@@ -2921,12 +2921,14 @@ async function select(m,validTime=null){if(window.wxHandle?.(m,validTime))return
  }
  if(!stackOrder.includes(m)||[...selectedProducts.keys()].some(p=>!stackOrder.includes(p)))selectedProducts.clear();
  syncForecastChecks(m);
- try{status.textContent='A carregar '+productNames[m]+'…';const d=await load(m);if(seq!==selectionSequence)return;selectedProducts.set(m,d);}catch(e){if(seq===selectionSequence)window.wxFail?.(m);}}if(seq!==selectionSequence)return;gustFrame=null;gustLocal=null;removeMulti();mode=[...selectedProducts.keys()].at(-1)||'';grid=selectedProducts.get(mode)||null;forecastOpacitySlider.disabled=!mode;forecastOpacitySlider.value=String((forecastOpacity.get(mode)??1)*100);syncForecastChecks();el('fcLegend').replaceChildren();for(const p of selectedProducts.keys()){const z=scales[p],label=document.createElement('strong');label.dataset.forecastProduct=p;label.textContent=productNames[p]+((p==='gust'&&selectedProducts.has('thetae')||selectedProducts.has('rain')&&['gust','tcucb'].includes(p))?' (contornos)':'');el('fcLegend').append(label);if(p==='k_index'||p==='tcucb'){const source=document.createElement('a');source.target='_blank';source.rel='noopener noreferrer';source.href=p==='k_index'?'https://forecast.weather.gov/glossary.php?word=k-index':'https://www.mdpi.com/2072-4292/17/9/1627';source.textContent=p==='k_index'?'Método NOAA/NWS · Dados ECMWF IFS':'IndexCON (referência científica)';el('fcLegend').append(source);}if(p==='cloud_rgb')appendCloudLegend(el('fcLegend'));for(let i=0;i<z.colors.length;i++){const a=document.createElement('span');a.style.cssText='background:'+z.colors[i]+';color:#172b3d;padding:2px 4px;border-radius:2px';a.textContent=z.levels[i]+' '+z.unit;el('fcLegend').append(a);}}if(sat){sat.forecastBordersOn=!!mode&&!selectedProducts.has('vis_sim');sat.syncSatelliteBorders();}if(!grid){if(forecastPoint&&!pointObservationActive())refreshPointQuery(oldStamp??NaN,NaN);valid.textContent='';status.textContent='';if(warningsOn)setupWarningTime();updateAnimatedWind();return;}
+ try{status.textContent='A carregar '+productNames[m]+'…';const d=await load(m);if(seq!==selectionSequence)return;selectedProducts.set(m,d);}catch(e){if(seq===selectionSequence)window.wxFail?.(m);}}if(seq!==selectionSequence)return;gustFrame=null;gustLocal=null;removeMulti();mode=[...selectedProducts.keys()].at(-1)||'';grid=selectedProducts.get(mode)||null;forecastOpacitySlider.disabled=!mode;forecastOpacitySlider.value=String((forecastOpacity.get(mode)??1)*100);syncForecastChecks();el('fcLegend').replaceChildren();for(const p of selectedProducts.keys()){const z=scales[p],label=document.createElement('strong');label.dataset.forecastProduct=p;label.textContent=productNames[p]+((p==='gust'&&selectedProducts.has('thetae')||selectedProducts.has('rain')&&['gust','tcucb'].includes(p))?' (contornos)':'');el('fcLegend').append(label);if(p==='k_index'||p==='tcucb'){const source=document.createElement('a');source.target='_blank';source.rel='noopener noreferrer';source.href=p==='k_index'?'https://forecast.weather.gov/glossary.php?word=k-index':'https://www.mdpi.com/2072-4292/17/9/1627';source.textContent=p==='k_index'?'Método NOAA/NWS · Dados ECMWF IFS':'IndexCON (referência científica)';el('fcLegend').append(source);}if(p==='cloud_rgb')appendCloudLegend(el('fcLegend'));for(let i=0;i<z.colors.length;i++){const a=document.createElement('span');a.style.cssText='background:'+z.colors[i]+';color:#172b3d;padding:2px 4px;border-radius:2px';a.textContent=z.levels[i]+' '+z.unit;el('fcLegend').append(a);}}if(sat){sat.forecastBordersOn=!!mode&&!selectedProducts.has('vis_sim');sat.syncSatelliteBorders();}if(!grid){if(window.wxTime)window.wxTime.pendingTime=null;if(forecastPoint&&!pointObservationActive())refreshPointQuery(oldStamp??NaN,NaN);valid.textContent='';status.textContent='';if(warningsOn)setupWarningTime();updateAnimatedWind();return;}
  if(Number.isFinite(validTime)&&!grid.frames.some(f=>frameStamp(grid,f)===validTime)){
   const placeholder={valid_utc:new Date(validTime).toISOString(),missing:true};
   grid={...grid,frames:[...grid.frames,placeholder].sort((a,b)=>frameStamp(grid,a)-frameStamp(grid,b))};
  }
- time.max=grid.frames.length-1;time.value=oldStamp===null?0:grid.frames.reduce((best,f,i)=>Math.abs(frameStamp(grid,f)-oldStamp)<Math.abs(frameStamp(grid,grid.frames[best])-oldStamp)?i:best,0);draw();}
+ time.max=grid.frames.length-1;time.value=oldStamp===null?0:grid.frames.reduce((best,f,i)=>Math.abs(frameStamp(grid,f)-oldStamp)<Math.abs(frameStamp(grid,grid.frames[best])-oldStamp)?i:best,0);
+ if(window.wxTime)window.wxTime.pendingTime=null;
+ syncUnified();draw();}
 let keyboardOwner='forecast',shiftCandidate=false;
 const unified=el('mfUnifiedSlider'),source=el('mfUnifiedSource'),stampLabel=el('mfUnifiedStamp');
 const unifiedPlay=el('mfUnifiedPlay');
@@ -3022,6 +3024,13 @@ window.wxStop=stop;
 function syncUnified(){
  const wx=window.wxTime;
  const extra=wx?.active&&!grid;
+ if(!grid&&!extra&&Number.isFinite(wx?.pendingTime)&&!pointObservationActive()){
+  stampLabel.textContent=mfCompactUTC(wx.pendingTime,true);
+  el('mfUnifiedRun').textContent='';
+  unified.disabled=true;
+  syncUnifiedPlayback();
+  return
+ }
 
 
  const obs=!!sat?.timeline.length,fc=!!(extra||warningOnly()||mode&&grid);
@@ -3236,7 +3245,7 @@ window.addEventListener('pagehide',()=>{
  });
 })();
 </script>
-<script src="./meteofox_map_models.js?v=3"></script>
+<script src="./meteofox_map_models.js?v=4"></script>
 <script src="./meteofox_map_help.js?v=20261220-1"></script>
 </body></html>
 

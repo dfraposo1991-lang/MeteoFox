@@ -391,6 +391,7 @@ let retainedTime=null;
 async function choose(switchTime,loadingNative=false){
  const token=++selection,old=switchTime??wx.times[wx.index];
  retainedTime=old??null;
+ wx.pendingTime=switchTime??null;
  window.wxStop();resetLayer();wx.times=[];series=[];nativeTime=null;notice.hidden=true;
  for(const outline of [border,areaOutline]){
   if(m==='f')outline.remove();else if(!map.hasLayer(outline))outline.addTo(map)
@@ -439,11 +440,12 @@ async function choose(switchTime,loadingNative=false){
   if(!series.length)throw Error(product);
   wx.times=series.map(f=>f.time);
   wx.index=old?wx.times.reduce((best,t,i)=>Math.abs(t-old)<Math.abs(wx.times[best]-old)?i:best,0):0;
+  wx.pendingTime=null;
   retainedTime=wx.times[wx.index];
   window.wxRefreshPoint();
   if(!window.wxCurrent())paint();
   window.wxSync()
- }catch(e){if(token===selection){unavailable(product||'chart');window.wxRefreshPoint()}}
+ }catch(e){if(token===selection){wx.pendingTime=null;unavailable(product||'chart');window.wxRefreshPoint()}}
 }
 window.wxHandle=(k,valid)=>{
  if(m==='f'){
