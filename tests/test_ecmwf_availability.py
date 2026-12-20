@@ -84,7 +84,11 @@ class ECMWFPreflightTests(unittest.TestCase):
             self.assertIn(schedule, yaml)
         self.assertIn("verificar_ecmwf_48h.py --tries 10 --interval 600", yaml)
         self.assertIn("if: needs.selecionar.outputs.cycle != ''", yaml)
-        self.assertIn('"mapa.html", "meteofox_satelite.js"', yaml)
+        self.assertIn('"mapa.html", "meteofox_map_help.js"', yaml)
+        self.assertIn('"meteofox_map_help.js", "meteofox_fog_mask.js"', yaml)
+        self.assertIn("group: meteofox-ecmwf-geracao", yaml)
+        self.assertIn("cancel-in-progress: false", yaml)
+        self.assertNotIn("concurrency:\\n  group: meteofox-ecmwf-geracao", yaml)
         download = (Path(__file__).resolve().parents[1] /
                     "descarregar_meteofox_48h.py").read_text()
         self.assertIn('ECMWF_EXPECTED_RUN_UTC', download)
