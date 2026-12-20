@@ -48,7 +48,9 @@ def select_cycle(now, published, regional, *, early=False, requested=None, regio
         if requested < published:
             return None
         if requested > published:
-            return requested if is_complete(requested, "0p25") else None
+            coarse_ready = is_complete(requested, "0p25")
+            fine_ready = early or is_complete(requested, "0p1")
+            return requested if coarse_ready and fine_ready else None
         return requested if not early and requested > regional and is_complete(requested, "0p1") else None
 
     cycle = now.replace(hour=now.hour // 6 * 6, minute=0, second=0, microsecond=0)
@@ -56,7 +58,10 @@ def select_cycle(now, published, regional, *, early=False, requested=None, regio
         if cycle <= published:
             break
         if is_complete(cycle, "0p25"):
-            return cycle
+            # O modo completo só avança com o conjunto regional 0,1° pronto.
+            # O modo antecipado publica apenas 0,25° e não deve esperar pela Área B.
+            if early or is_complete(cycle, "0p1"):
+                return cycle
         cycle -= timedelta(hours=6)
 
     if not early and published > regional and is_complete(published, "0p1"):
