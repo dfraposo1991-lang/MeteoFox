@@ -2,8 +2,6 @@ name: MeteoFox | Recuperação multimodelo experimental
 run-name: MeteoFox multimodelo · ${{ inputs.auto_tick || github.event_name }}
 
 on:
-  push:
-    branches: [test/model-access-probe-v2-20261216]
   workflow_dispatch:
     inputs:
       auto_tick:
@@ -52,7 +50,7 @@ jobs:
 
   schedule_next:
     needs: [plan, bundle]
-    if: ${{ always() && !cancelled() && (github.event_name == 'workflow_dispatch' || github.event_name == 'push') }}
+    if: false
     name: Disparar o próximo quarto de hora UTC
     runs-on: ubuntu-24.04
     timeout-minutes: 20
