@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Post-deployment smoke check for public MeteoFox static assets."""
+"""Post-deployment smoke check for public MeteoFox static assets, including map onboarding."""
 from urllib.request import Request, urlopen
 from urllib.error import HTTPError, URLError
 import time
