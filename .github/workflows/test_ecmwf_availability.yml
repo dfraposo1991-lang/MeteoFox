@@ -9,6 +9,7 @@ on:
       - 'tests/test_ecmwf_availability.py'
       - '.github/workflows/meteofox_ecmwf.yml'
       - '.github/workflows/test_ecmwf_availability.yml'
+  # Exercita a validação de 0,1° antes da produção completa.
   workflow_dispatch:
 
 permissions:
