@@ -2,7 +2,7 @@ name: MeteoFox | Validar disponibilidade ECMWF 0p1
 
 on:
   push:
-    branches: [meteofox-ecmwf-availability-gate]
+    branches: [main, meteofox-ecmwf-availability-gate]
     paths:
       - 'verificar_ecmwf_48h.py'
       - 'descarregar_meteofox_48h.py'
