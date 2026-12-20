@@ -57,6 +57,21 @@ env:
 
 jobs:
   selecionar:
+    if: >-
+      github.event_name != 'push' ||
+      contains(join(github.event.head_commit.modified, ','), 'descarregar_meteofx_48h.py') ||
+      contains(join(github.event.head_commit.modified, ','), 'descarregar_meteofox_48h.py') ||
+      contains(join(github.event.head_commit.modified, ','), 'gerar_meteofox_48h.py') ||
+      contains(join(github.event.head_commit.modified, ','), 'gerar_thetae.py') ||
+      contains(join(github.event.head_commit.modified, ','), 'gerar_nuvens_neve.py') ||
+      contains(join(github.event.head_commit.modified, ','), 'gerar_visibilidade_ceiling.py') ||
+      contains(join(github.event.head_commit.modified, ','), 'gerar_perfis_meteograma.py') ||
+      contains(join(github.event.head_commit.modified, ','), 'gerar_produtos_experimentais.py') ||
+      contains(join(github.event.head_commit.modified, ','), 'gerar_indices_conveccao.py') ||
+      contains(join(github.event.head_commit.modified, ','), 'gerar_sinotica_area_a.py') ||
+      contains(join(github.event.head_commit.modified, ','), 'verificar_produtos_opcionais.py') ||
+      contains(join(github.event.head_commit.modified, ','), 'verificar_ecmwf_48h.py') ||
+      contains(join(github.event.head_commit.modified, ','), 'meteofox_domains.py')
     name: Confirmar ciclo ECMWF na origem
     runs-on: ubuntu-24.04
     timeout-minutes: 110
