@@ -1,0 +1,11 @@
+"""Geographic bounds (west, east, south, north) for MeteoFox forecast grids."""
+
+AREA_A = (-49, 19, 22.5, 50.5)
+AREA_B = (-10, -6, 36.9, 42.2)
+AREA_C = (-65, 25, 25, 65)
+
+
+def restored(*products):
+    """Products already validated and staged for this workflow's cycle."""
+    import os
+    return set(products).issubset(os.environ.get("ECMWF_RESTORED", "").split(","))
