@@ -178,7 +178,9 @@ jobs:
           fi
           export GIT_AUTHOR_NAME='MeteoFox' GIT_COMMITTER_NAME='MeteoFox'
           export GIT_AUTHOR_EMAIL='actions@users.noreply.github.com' GIT_COMMITTER_EMAIL='actions@users.noreply.github.com'
-          snapshot=$(git commit-tree "$tree" -m "Guardar estado produção de $MODEL")
+          parent_args=()
+          if [[ -n "$PREVIOUS" ]]; then parent_args=(-p "$PREVIOUS"); fi
+          snapshot=$(git commit-tree "$tree" "${parent_args[@]}" -m "Guardar estado de produção de $MODEL")
           git push --force-with-lease="$ref:$PREVIOUS" origin "$snapshot:$ref"
 
   bundle:
