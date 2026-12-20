@@ -189,7 +189,65 @@ def front_axes(x, y, p, low, sp, msl, high):
                        "geometry":{"type":"LineString","coordinates":line[a:b+1].round(3).tolist()}}
 
 
-def refine_fronts(raw, x, y, p, low, sp, msl):
+def iberian_trough(x, y, pressure, p, surface):
+    """Trace an east-west cold-frontal trough using a local best path.
+
+    Pressure relative to a chord removes a linear background pressure
+    gradient. Require independent thermal and wind evidence along the path.
+    """
+    from scipy.ndimage import gaussian_filter1d
+    u, v, t, td = [gaussian_filter(surface[k], 1.6)
+                   for k in ("10u", "10v", "2t", "2d")]
+    te = gaussian_filter(theta_e(p), 1.8)
+    coslat = np.cos(np.radians(y[:, None]))
+    convergence = -(np.gradient(u, x, axis=1)/coslat + np.gradient(v, y, axis=0))/1.11195
+    bend = (np.roll(pressure,6,0)+np.roll(pressure,-6,0))/2-pressure
+    def contrast(field):
+        return np.roll(field,3,0)-np.roll(field,-3,0)
+    # Cold air north of the axis, advected south by the low-level flow.
+    thermal = contrast(te)
+    surface_jump = .55*contrast(t)+.45*contrast(td)
+    flow = -.6*v-.4*gaussian_filter(p["v"],2)
+    def pos(z):
+        return np.clip(z,0,1)
+    score = (1.3*pos(bend/.9) + 1.25*pos(thermal/5) + .55*pos(surface_jump/2)
+             + .65*pos(convergence/2) + .45*pos(flow/4) - 2.25)
+    score -= 1.3*((bend<.09)|(thermal<1.6)|(flow<-.5))
+    rows = np.flatnonzero((y>=34)&(y<=46))
+    cols = np.flatnonzero((x>=-17)&(x<=9))
+    if not len(rows) or not len(cols):
+        return
+    # Dynamic programming with restart, one latitude step per longitude.
+    merit = np.zeros(len(rows))
+    history = []
+    best = 0
+    for j in cols:
+        padded = np.pad(merit,(1,1),constant_values=-np.inf)
+        options = np.stack((padded[:-2]-.22, merit, padded[2:]-.22))
+        history.append(np.argmax(options,axis=0)-1)
+        merit = np.maximum(0,options.max(axis=0)+score[rows,j])
+        history[-1][merit==0] = 9
+        if merit.max()>best:
+            best, end, r = merit.max(), len(history)-1, merit.argmax()
+    if best<13:
+        return
+    route = []
+    for k in range(end,-1,-1):
+        move = history[k][r]
+        if move==9:
+            break
+        route.append((rows[r],cols[k]))
+        r += move
+    i,j = np.array(route[::-1]).T
+    if (len(i)<24 or not np.any((x[j]>=-10)&(x[j]<=1)&(y[i]>=38)&(y[i]<=44)) or x[j[0]]>-7 or x[j[-1]]<-3 or
+            np.mean(flow[i,j])<1.5 or np.mean(thermal[i,j])<3 or
+            np.mean(bend[i,j]>.2)<.55 or np.mean(convergence[i,j]>.35)<.25):
+        return
+    line = np.column_stack((x[j],gaussian_filter1d(y[i],1.6,mode="nearest")))
+    return line
+
+
+def refine_fronts(raw, x, y, p, low, sp, msl, surface):
     """Refine candidate axes in physical distance, independently at each lead."""
     from scipy.ndimage import map_coordinates, gaussian_filter1d
     from scipy.spatial import cKDTree
@@ -229,19 +287,33 @@ def refine_fronts(raw, x, y, p, low, sp, msl):
     strength = np.hypot(gy,gx/np.cos(np.radians(y[:,None])))/1.11195
     trough = gaussian_filter(msl,5)-msl
     axes = []
+    iberia = iberian_trough(x,y,msl,p,surface)
+    if iberia is not None:
+        axes.append((along(iberia)[-1]*2, "cold", resample(iberia)))
     for f in raw:
         kind = f["properties"]["front_type"]
         line = resample(np.array(f["geometry"]["coordinates"]))
-        # Seek a local pressure trough within 60 km along the thermal normal.
+        # Replace an overlapping shorter axis, preserving independent systems.
+        if iberia is not None and kind=="cold":
+            metric = scale(iberia).mean(axis=0)
+            d = cKDTree(iberia*metric).query(line*metric)[0]
+            if np.mean(d<110)>.7 and along(line)[-1]<along(iberia)[-1]:
+                continue
+        # The pressure deficit across the axis removes background slope.
         if kind != "occluded" and len(line)>5:
             n = normal(line)/scale(line)
-            distances = np.arange(-60,61,15)
+            distances = np.arange(-90,91,15)
             candidates = line[:,None]+distances[None,:,None]*n[:,None]
-            depth = sample(trough,candidates)
+            flank = 125*n[:,None]
+            chord = .5*(sample(msl,candidates+flank)+sample(msl,candidates-flank))
+            deficit = chord-sample(msl,candidates)
+            inside = np.all((candidates-np.abs(flank)>=[x[0],y[0]]) &
+                            (candidates+np.abs(flank)<=[x[-1],y[-1]]),axis=2)
+            depth = np.where(inside,.75*deficit+.25*sample(trough,candidates),0)
             support = sample(strength,candidates)
-            good = ((depth>.15)&(support>=.75*support[:,4:5])&
+            good = ((depth>.15)&(support>=.75*support[:,6:7])&
                     (sample(sp,candidates)>85000))
-            gain = depth-depth[:,4:5]-.00012*distances**2
+            gain = depth-depth[:,6:7]-.00004*distances**2
             offset = distances[np.argmax(np.where(good,gain,-np.inf),axis=1)]
             offset[np.max(np.where(good,gain,-np.inf),axis=1)<=0] = 0
             offset = gaussian_filter1d(offset.astype(float),1.5)
@@ -371,7 +443,7 @@ def refine_fronts(raw, x, y, p, low, sp, msl):
                "geometry":{"type":"LineString","coordinates":smoothed.round(3).tolist()}}
 
 
-def make_chart(step,cycle,sfc,pl,path,lower,sp,upper):
+def make_chart(step,cycle,sfc,pl,path,lower,sp,upper,wind,thermo):
     x,y,surface = sfc
     msl = surface["msl"]
     px,py,p = pl
@@ -379,9 +451,10 @@ def make_chart(step,cycle,sfc,pl,path,lower,sp,upper):
         raise ValueError("Grelhas de superfície e 850 hPa incompatíveis")
     if not all(np.isfinite(a).all() for a in [msl,*p.values()]):
         raise ValueError("Dados não finitos")
-    for xx,yy,fields in (lower,sp,upper):
+    for xx,yy,fields in (lower,sp,upper,wind,thermo):
         if not np.array_equal(x,xx) or not np.array_equal(y,yy) or not all(np.isfinite(a).all() for a in fields.values()):
             raise ValueError("Grelha auxiliar incompatível")
+    surface = {**wind[2], **thermo[2]}
     smooth=gaussian_filter(msl,1.2); features=[]
     lo=int(np.floor(np.nanmin(smooth)/4)*4); hi=int(np.ceil(np.nanmax(smooth)/4)*4)
     for level,seg in contours(x,y,smooth,np.arange(lo,hi+4,4)):
@@ -393,9 +466,9 @@ def make_chart(step,cycle,sfc,pl,path,lower,sp,upper):
                 continue
             features.append({"type":"Feature","properties":{"kind":"pressure_center","code":code,"pressure_hpa":round(float(smooth[iy,ix]))},"geometry":{"type":"Point","coordinates":[round(float(x[ix]),3),round(float(y[iy]),3)]}})
     if os.getenv("MF_NORTH_REVIEW"):
-        np.savez(path.with_suffix(".npz"), x=x, y=y, msl=msl, te=theta_e(p))
+        np.savez(path.with_suffix(".npz"), x=x, y=y, msl=msl, te=theta_e(p), **surface)
     axes = front_axes(x,y,p,lower[2],sp[2]["sp"],smooth,upper[2])
-    features.extend(refine_fronts(axes,x,y,p,lower[2],sp[2]["sp"],smooth))
+    features.extend(refine_fronts(axes,x,y,p,lower[2],sp[2]["sp"],smooth,surface))
     if not features: raise RuntimeError(f"Carta +{step} sem elementos")
     valid=datetime.fromisoformat(cycle.replace("Z","+00:00"))+timedelta(hours=step)
     fc={"type":"FeatureCollection","properties":{"source":"ECMWF IFS Open Data 0.25°","area":"A" if BOUNDS==AREA_A else "A-norte","bounds":BOUNDS,"cycle_utc":cycle,"step_hours":step,"valid_utc":valid.isoformat().replace("+00:00","Z")},"features":features}
@@ -410,14 +483,16 @@ def main():
     stage=Path(tempfile.mkdtemp(prefix="meteofox-synoptic-"))
     for step in STEPS:
         sf=stage/f"sfc_{step:03d}.grib2"; pf=stage/f"pl_{step:03d}.grib2"
-        client.retrieve(date=dt.strftime("%Y%m%d"),time=dt.hour,stream="oper",type="fc",levtype="sfc",step=step,param=["msl","sp"],target=str(sf))
+        client.retrieve(date=dt.strftime("%Y%m%d"),time=dt.hour,stream="oper",type="fc",levtype="sfc",step=step,param=["msl","sp","10u","10v","2t","2d"],target=str(sf))
         client.retrieve(date=dt.strftime("%Y%m%d"),time=dt.hour,stream="oper",type="fc",levtype="pl",levelist=[850,925],step=step,param=["t","r","u","v"],target=str(pf))
         upper = stage/f"upper_{step:03d}.grib2"
         client.retrieve(date=dt.strftime("%Y%m%d"),time=dt.hour,stream="oper",type="fc",
                         levtype="pl",levelist=[700],step=step,param=["t","r"],target=str(upper))
         make_chart(step,cycle,read(sf,{"msl"},"meanSea"),read(pf,{"t","r","u","v"},"isobaricInhPa",850),OUT/f"natl_t{step:03d}.geojson",
                    read(pf,set("truv"),"isobaricInhPa",925),read(sf,{"sp"},"surface"),
-                   read(upper,{"t","r"},"isobaricInhPa",700))
+                   read(upper,{"t","r"},"isobaricInhPa",700),
+                   read(sf,{"10u","10v"},"heightAboveGround",10),
+                   read(sf,{"2t","2d"},"heightAboveGround",2))
     manifest={"schema":1,"area":"A" if BOUNDS==AREA_A else "A-norte","bounds":BOUNDS,"resolution":"0p25","cycle_utc":cycle,"steps":list(STEPS),"pattern":"natl_t{step:03d}.geojson"}
     tmp=OUT/"index.json.tmp"; tmp.write_text(json.dumps(manifest,indent=2),encoding="utf-8"); tmp.replace(OUT/"index.json")
     print("Sinótica Área A validada: 8/8 cartas",cycle)
