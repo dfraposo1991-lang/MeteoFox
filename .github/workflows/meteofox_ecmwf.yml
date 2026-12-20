@@ -83,7 +83,9 @@ jobs:
     if: needs.selecionar.outputs.cycle != ''
     concurrency:
       group: meteofox-ecmwf-geracao
-      cancel-in-progress: false
+      # Um ciclo completo 0,1° tem prioridade sobre uma execução antecipada 0,25°
+      # ainda em curso; o último ciclo completo disponível deve prevalecer.
+      cancel-in-progress: ${{ github.event_name == 'schedule' && (github.event.schedule == '45 9 * * *' || github.event.schedule == '45 21 * * *') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 220
     env:
