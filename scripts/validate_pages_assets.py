@@ -15,7 +15,7 @@ REQUIRED = (
     "meteofox_meteograma.js", "meteofox_meteograma.css",
     "meteofox_keyboard.js", "fox_verified.js", "fox_verified.css",
     "meteofox_conveccao.js", "meteofox_analysis.js", "fox-verified-skewt.html",
-    "modelos-lab.html", "modelos-lab.css", "modelos-lab.js", "meteofox_model_sources.js",
+    "meteofox_map_models.js", "modelos-lab.html", "modelos-lab.css", "modelos-lab.js", "meteofox_model_sources.js",
     "meteofox_portal.css", "meteofox_portal.js",
     "meteofox_satelite_fundo.mp4", "meteofox_satelite_fundo.jpg",
 )
@@ -294,6 +294,42 @@ def preserve_area_b_cards(public):
                                             lambda name: download(f"{directory}/visibility/{name}")))
 
 
+def preserve_fronts(public):
+    """Keep the newest complete Area A run through site-only deployments."""
+    target = public / "data/fronts"
+    target.mkdir(parents=True, exist_ok=True)
+    seed = ROOT / "data/fronts"
+    candidates = []
+    for folder in (seed, target):
+        if (folder / "index.json").exists():
+            candidates.append((json.loads((folder / "index.json").read_text()), folder))
+    try:
+        live = remote("data/fronts/index.json")
+        if live:
+            candidates.append((live, None))
+    except Exception as error:
+        print("Sinótica anterior indisponível", error)
+    for index, folder in sorted(candidates, key=lambda x: dt(x[0]["cycle_utc"]), reverse=True):
+        if index.get("area") != "A" or index.get("steps") != list(range(0,85,12)):
+            continue
+        files = {}
+        try:
+            for step in index["steps"]:
+                name = f"natl_t{step:03d}.geojson"
+                chart = json.loads((folder/name).read_text()) if folder else remote("data/fronts/"+name)
+                meta = chart["properties"]
+                if meta.get("version") != 8 or meta["cycle_utc"] != index["cycle_utc"] or meta["step_hours"] != step:
+                    raise ValueError(name)
+                files[name] = chart
+        except Exception as error:
+            print("Ciclo sinótico incompleto", error)
+            continue
+        files["index.json"] = index
+        for name, payload in files.items():
+            (target/name).write_text(json.dumps(payload,separators=(",",":")))
+        return
+
+
 def main():
     public = Path(sys.argv[1] if len(sys.argv) > 1 else "public")
     public.mkdir(parents=True, exist_ok=True)
@@ -356,6 +392,7 @@ def main():
             (public / "forecast_grid.json").write_text(json.dumps(grid, separators=(",", ":")))
             manifest_path.write_text(json.dumps(previous_main))
     preserve_forecasts(public)
+    preserve_fronts(public)
     print(f"PASS: {len(REQUIRED)} essential MeteoFox files packaged and checked")
 
 if __name__ == "__main__":

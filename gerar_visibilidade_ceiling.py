@@ -74,6 +74,8 @@ def main():
         if not indexes:
             continue
         needed = {field for product in indexes for field in required[product]}
+        if region=="A" and "cloud_rgb" in indexes:
+            needed.add("tcc")
         client=Client(source="ecmwf",model="ifs",resol=res)
         with TemporaryDirectory() as tmp:
             for step in range(9,last+1,3):
@@ -81,7 +83,7 @@ def main():
                     print(f"B +{step}: índice ECMWF 0,1° indisponível (404)", flush=True)
                     continue
                 fields={}
-                for params in [("2t","2d"),("lcc",),("mcc","hcc")]:
+                for params in [("2t","2d"),("lcc",),("mcc","hcc"),("tcc",)]:
                     params = tuple(p for p in params if p in needed)
                     if not params:
                         continue
@@ -107,6 +109,8 @@ def main():
                         frame=dict(step=step,resolution=h,valid_utc=valid,x=x.tolist(),y=y.tolist(),experimental=False)
                         for p in ("lcc","mcc","hcc"):
                             frame[p]=np.round(fields[p][2],1).tolist()
+                        if "tcc" in fields and np.array_equal(x,fields["tcc"][0]) and np.array_equal(y,fields["tcc"][1]):
+                            frame["tcc"]=np.round(fields["tcc"][2],1).tolist()
                         frame["cloud_rgb"]=frame["lcc"]
                         (out/name).write_text(json.dumps(dict(run_utc=run.isoformat(),frame=frame),separators=(",",":"),allow_nan=False))
                         indexes["cloud_rgb"].append(dict(step=step,valid_utc=valid,file=name))
