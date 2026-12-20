@@ -10,8 +10,9 @@ const wx=window.wxTime={
  times:[],index:0,run:0,
  get active(){return this.times.length>0},
  get chart(){return chart},
+ get chartRun(){return chart&&lines.length?Date.parse(charts.cycle_utc):null},
  set(index){if(this.times[index]){this.index=index;paint();window.wxSync()}},
- match(t){if(chart&&charts&&nativeTime!==t){nativeTime=t;paint(t)}}
+ match(t){if(chart&&charts&&nativeTime!==t){nativeTime=t;if(t===null)resetLayer();else paint(t)}}
 };
 let nativeTime=null;
 const pane=map.createPane('synopticIFS');pane.style.cssText='z-index:675;pointer-events:none';

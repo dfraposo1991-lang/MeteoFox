@@ -2973,7 +2973,7 @@ window.wxStop=stop;
 function syncUnified(){
  const wx=window.wxTime;
  const extra=wx?.active&&!grid;
- if(wx?.chart&&grid?.frames?.[+time.value])wx.match(frameStamp(grid,grid.frames[+time.value]));
+
 
  const obs=!!sat?.timeline.length,fc=!!(extra||warningOnly()||mode&&grid);
  const both=obs&&fc&&pointObservationActive();
@@ -2989,9 +2989,14 @@ function syncUnified(){
  unified.value=isFc&&extra?String(wx.index):isFc?time.value:String(sat?.index||0);
  const t=isFc&&extra?wx.times[wx.index]:isFc?(warningOnly()?warningBase+Number(time.value)*3600000:Date.parse(renderedFrame?.valid_utc||'')):
   pointObservationActive()?sat.timeline[sat.index]:sat?.satRenderedTime;
+ if(wx?.chart&&grid&&isFc)wx.match(Number.isFinite(t)?t:null);
  stampLabel.textContent=mfCompactUTC(t,true);
  const runs=isFc&&extra?[wx.run]:isFc&&grid?[...new Set([...selectedProducts.values()].map(d=>Date.parse(d.run_utc)))].filter(Number.isFinite):[];
- el('mfUnifiedRun').textContent=runs.length===1?'RUN '+mfCompactUTC(runs[0]):runs.length>1?'RUNS '+runs.map(mfCompactUTC).join(' / '):'';
+ const chartRun=isFc?wx?.chartRun:null;
+ if(Number.isFinite(chartRun)&&runs.length===1&&chartRun!==runs[0]){
+  const brief=value=>new Date(value).toISOString().slice(8,13).replace('T','/')+'Z';
+  el('mfUnifiedRun').textContent='IFS '+brief(runs[0])+' · Traçado '+brief(chartRun);
+ }else el('mfUnifiedRun').textContent=runs.length===1?'RUN '+mfCompactUTC(runs[0]):runs.length>1?'RUNS '+runs.map(mfCompactUTC).join(' / '):'';
  if(sat?.slider)for(const e of [sat.slider,sat.back,sat.forward])e.style.display='none';
  syncUnifiedPlayback();
 }
@@ -3180,7 +3185,7 @@ window.addEventListener('pagehide',()=>{
  });
 })();
 </script>
-<script src="./meteofox_map_models.js?v=1"></script>
+<script src="./meteofox_map_models.js?v=2"></script>
 </body></html>
 
 <!-- Republishing validated mobile panel layout after HTTP 503. -->
