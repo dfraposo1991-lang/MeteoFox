@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Select a complete IFS cycle using ECMWF indexes before generating maps."""
 
+# Full-cycle retry after separating the generation queue from Pages publication.
+
 import argparse
 from datetime import datetime, timedelta, timezone
 import os
