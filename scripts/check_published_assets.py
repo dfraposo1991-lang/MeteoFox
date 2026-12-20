@@ -9,7 +9,7 @@ BASE = "https://dfraposo1991-lang.github.io/MeteoFox/"
 FILES = (
     "index.html", "mapa.html", "meteofox-logo.png",
     "MeteoFox_icon_v1_solid.svg", "meteofox-favicon-32.png",
-    "meteofox_satelite.js", "meteofox_fog_mask.js", "meteofox_aviation_snapshot.js", "meteofox_warning_aviation.js",
+    "meteofox_satelite.js", "meteofox_map_help.js", "meteofox_fog_mask.js", "meteofox_aviation_snapshot.js", "meteofox_warning_aviation.js",
     "laboratorio.html", "meteofox_analysis.js",
     "modelos-lab.html", "modelos-lab.css", "modelos-lab.js", "meteofox_model_sources.js",
 )
@@ -24,6 +24,10 @@ def check(name):
             raise RuntimeError(f"{name}: invalid PNG")
         if name.endswith(".svg") and b"<svg" not in data[:5000]:
             raise RuntimeError(f"{name}: invalid SVG")
+        if name == "mapa.html" and b"meteofox_map_help.js" not in data:
+            raise RuntimeError("mapa.html: map help reference missing")
+        if name == "meteofox_map_help.js" and b"const total=45000" not in data:
+            raise RuntimeError("meteofox_map_help.js: 45-second tour code missing")
         if name == "laboratorio.html" and b"meteofox_analysis.js" not in data:
             raise RuntimeError("laboratorio.html: Fox Analysis reference missing")
         if name == "meteofox_analysis.js" and b"MeteoFoxAnalysis" not in data:
