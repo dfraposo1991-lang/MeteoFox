@@ -53,6 +53,13 @@ for h in range(0,85,12):
   for txt in ax.clabel(cs,fmt='%d',fontsize=8,inline_spacing=3): txt.set_path_effects(halo)
   for f in features:
    p=f['properties'];a=np.asarray(f['geometry']['coordinates'])
+   if p['kind']=='triple_point':
+    if not zoom or (-15<a[0]<10 and 32<a[1]<47):
+     ax.scatter(*a,s=85,facecolor='#ffcb48',edgecolor=navy,linewidth=1.6,zorder=10)
+     ax.annotate('PT',a,xytext=(8,8),textcoords='offset points',weight='bold',color=navy,
+                 fontsize=11,path_effects=halo,zorder=11)
+     w=np.asarray(p['warm_sector'])
+     ax.text(*w,'Q',ha='center',va='center',fontsize=12,color='#ac4907',weight='bold',path_effects=halo,zorder=9)
    if p['kind']=='pressure_center':
     if zoom:continue
     code=p['code'];col='#09529e' if code=='A' else '#ab2134'
@@ -80,13 +87,13 @@ for h in range(0,85,12):
     vertices=at(d)+8*np.cos(angle[:,None])*t+10*np.sin(angle[:,None])*n
     ax.add_patch(Polygon(ax.transData.inverted().transform(vertices),color=c,zorder=6))
   valid=datetime(2026,12,19,12)+timedelta(hours=h)
-  fig.text(.047,.954,'METEOFOX    /    ÁREA A + NORTE      •      DETEÇÃO FRONTAL   /   V4',fontsize=11,color='#08766e',weight='bold')
+  fig.text(.047,.954,'METEOFOX    /    ÁREA A + NORTE      •      DETEÇÃO FRONTAL   /   V5',fontsize=11,color='#08766e',weight='bold')
   fig.text(.047,.905,'Península Ibérica  ·  Vale de pressão' if zoom else 'Diagnóstico térmico' if thermal else 'Carta de superfície',fontsize=25,weight='bold',color=navy)
   fig.text(.975,.948,f'T +{h:03d} h',ha='right',size=16,color='#08766e',weight='bold')
   fig.text(.975,.905,valid.strftime('%d/%m/%Y   %H UTC'),ha='right',fontsize=20,color=navy)
   for pos,typ,title in zip([.047,.125,.22,.385],colors,['▲  Fria','●  Quente','– –  Quase estacion.','▲●  Oclusa']):
    fig.text(pos,.066,title,color=colors[typ],weight='bold',size=11)
-  if not thermal and not zoom:fig.text(.975,.066,'A   Alta pressão       B   Baixa pressão       Isóbaras a cada 4 hPa',ha='right',color=navy,size=11)
+  if not thermal and not zoom:fig.text(.975,.066,'PT   Ponto triplo candidato      Q   Setor quente      Isóbaras de 4 hPa',ha='right',color=navy,size=11)
   if zoom:fig.text(.047,.095,'Vento a 10 m   /   Isóbaras de 1 hPa   /   Sombreado relativo à média a 1,5° a norte e a sul',color=navy)
   fig.text(.047,.023,'ECMWF IFS 0,25°  ·  19/12/2026 12 UTC  ·  CC BY 4.0     /     Natural Earth     /     Diagnóstico 925, 850 e 700 hPa  ·  Produto experimental sem validação operacional',size=9,color='#446177')
   fig.savefig(out/(view+f'_{h:03d}.png'))

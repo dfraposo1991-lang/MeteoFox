@@ -11,6 +11,7 @@ import matplotlib.pyplot as plt
 from ecmwf.opendata import Client
 from eccodes import codes_grib_new_from_file, codes_get, codes_get_array, codes_release
 from meteofox_domains import AREA_A
+from sistemas_sinoticos import connect
 
 BOUNDS = (*AREA_A[:3], 65) if os.getenv("MF_NORTH_REVIEW") else AREA_A
 
@@ -443,7 +444,7 @@ def refine_fronts(raw, x, y, p, low, sp, msl, surface):
                "geometry":{"type":"LineString","coordinates":smoothed.round(3).tolist()}}
 
 
-def make_chart(step,cycle,sfc,pl,path,lower,sp,upper,wind,thermo):
+def make_chart(step,cycle,sfc,pl,path,lower,sp,upper,wind,thermo,previous=()):
     x,y,surface = sfc
     msl = surface["msl"]
     px,py,p = pl
@@ -469,10 +470,15 @@ def make_chart(step,cycle,sfc,pl,path,lower,sp,upper,wind,thermo):
         np.savez(path.with_suffix(".npz"), x=x, y=y, msl=msl, te=theta_e(p), **surface)
     axes = front_axes(x,y,p,lower[2],sp[2]["sp"],smooth,upper[2])
     features.extend(refine_fronts(axes,x,y,p,lower[2],sp[2]["sp"],smooth,surface))
+    blend = .6*gaussian_filter(np.clip((sp[2]["sp"]-92500)/3000,0,1),2)
+    u,v = [gaussian_filter(p[k]*(1-blend)+lower[2][k]*blend,2) for k in ("u","v")]
+    connect(features,previous,step,x,y,smooth,theta_e(p),u,v)
     if not features: raise RuntimeError(f"Carta +{step} sem elementos")
     valid=datetime.fromisoformat(cycle.replace("Z","+00:00"))+timedelta(hours=step)
     fc={"type":"FeatureCollection","properties":{"source":"ECMWF IFS Open Data 0.25°","area":"A" if BOUNDS==AREA_A else "A-norte","bounds":BOUNDS,"cycle_utc":cycle,"step_hours":step,"valid_utc":valid.isoformat().replace("+00:00","Z")},"features":features}
     path.write_text(json.dumps(fc,separators=(",",":"),allow_nan=False),encoding="utf-8")
+
+    return features
 
 def main():
     cycle=os.environ["ECMWF_EXPECTED_RUN_UTC"]
@@ -481,6 +487,7 @@ def main():
     OUT.mkdir(parents=True,exist_ok=True)
     client=Client(source="ecmwf",model="ifs",resol="0p25")
     stage=Path(tempfile.mkdtemp(prefix="meteofox-synoptic-"))
+    previous = ()
     for step in STEPS:
         sf=stage/f"sfc_{step:03d}.grib2"; pf=stage/f"pl_{step:03d}.grib2"
         client.retrieve(date=dt.strftime("%Y%m%d"),time=dt.hour,stream="oper",type="fc",levtype="sfc",step=step,param=["msl","sp","10u","10v","2t","2d"],target=str(sf))
@@ -488,11 +495,11 @@ def main():
         upper = stage/f"upper_{step:03d}.grib2"
         client.retrieve(date=dt.strftime("%Y%m%d"),time=dt.hour,stream="oper",type="fc",
                         levtype="pl",levelist=[700],step=step,param=["t","r"],target=str(upper))
-        make_chart(step,cycle,read(sf,{"msl"},"meanSea"),read(pf,{"t","r","u","v"},"isobaricInhPa",850),OUT/f"natl_t{step:03d}.geojson",
+        previous = make_chart(step,cycle,read(sf,{"msl"},"meanSea"),read(pf,{"t","r","u","v"},"isobaricInhPa",850),OUT/f"natl_t{step:03d}.geojson",
                    read(pf,set("truv"),"isobaricInhPa",925),read(sf,{"sp"},"surface"),
                    read(upper,{"t","r"},"isobaricInhPa",700),
                    read(sf,{"10u","10v"},"heightAboveGround",10),
-                   read(sf,{"2t","2d"},"heightAboveGround",2))
+                   read(sf,{"2t","2d"},"heightAboveGround",2),previous)
     manifest={"schema":1,"area":"A" if BOUNDS==AREA_A else "A-norte","bounds":BOUNDS,"resolution":"0p25","cycle_utc":cycle,"steps":list(STEPS),"pattern":"natl_t{step:03d}.geojson"}
     tmp=OUT/"index.json.tmp"; tmp.write_text(json.dumps(manifest,indent=2),encoding="utf-8"); tmp.replace(OUT/"index.json")
     print("Sinótica Área A validada: 8/8 cartas",cycle)
