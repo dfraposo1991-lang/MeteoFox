@@ -1,5 +1,5 @@
 const REPOSITORY = "dfraposo1991-lang/MeteoFox";
-const DATA_REF = "refs/heads/test/model-access-probe-v2-20261216-data-";
+const DATA_REF = "refs/heads/meteofox-model-data-";
 const REFS_URL = `https://api.github.com/repos/${REPOSITORY}/git/matching-refs/${DATA_REF.slice(5)}`;
 const PUBLIC_MODELS = ["aifs_single", "gfs", "icon_global"];
 const IFS_PRODUCTS = ["rain", "gust", "cloud_rgb"];
