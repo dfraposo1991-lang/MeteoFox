@@ -11,6 +11,8 @@ import matplotlib.pyplot as plt
 from ecmwf.opendata import Client
 from eccodes import codes_grib_new_from_file, codes_get, codes_get_array, codes_release
 from meteofox_domains import AREA_A
+from instabilidade import bands
+from shapely.geometry import LineString
 from sistemas_sinoticos import connect
 
 BOUNDS = (*AREA_A[:3], 65) if os.getenv("MF_NORTH_REVIEW") else AREA_A
@@ -39,7 +41,11 @@ def read(path, names, level_type, level=None):
                 rows=rows[np.argsort(lat[rows,0])]; cols=cols[np.argsort(lon[0,cols])]
                 x=lon[0,cols]; y=lat[rows,0]; data=val[np.ix_(rows,cols)]
                 unit=str(codes_get(gid,"units"))
-                if name=="msl":
+                if name=="tp":
+                    if unit!="m" or codes_get(gid,"startStep")!=0:
+                        raise ValueError("IFS tp must accumulate from initialization in metres")
+                    data=data*1000
+                elif name=="msl":
                     if unit=="Pa": data=data/100
                     elif unit!="hPa": raise ValueError("Unidade msl: "+unit)
                 elif name=="t" and unit=="K": data=data-273.15
@@ -214,6 +220,9 @@ def iberian_trough(x, y, pressure, p, surface):
     score = (1.3*pos(bend/.9) + 1.25*pos(thermal/5) + .55*pos(surface_jump/2)
              + .65*pos(convergence/2) + .45*pos(flow/4) - 2.25)
     score -= 1.3*((bend<.09)|(thermal<1.6)|(flow<-.5))
+    # Permit short breaks in the trough over relief when flow and thermal contrast persist.
+    supported=(thermal>2)&(flow>0)&(convergence>.35)&(bend>-.3)
+    score=np.where(supported,np.maximum(score,-.32),score)
     rows = np.flatnonzero((y>=34)&(y<=46))
     cols = np.flatnonzero((x>=-17)&(x<=9))
     if not len(rows) or not len(cols):
@@ -363,11 +372,13 @@ def refine_fronts(raw, x, y, p, low, sp, msl, surface):
                         metric = scale(a[-1])
                         gap = (b[0]-a[-1])*metric
                         length = norm(gap)
-                        if length<1 or length>(350 if occ else 255):
+                        lon,lat=(a[-1]+b[0])/2
+                        regional=kind=="cold" and -16<lon<7 and 34<lat<46
+                        if length<1 or length>(390 if regional else 350 if occ else 255):
                             continue
                         t1 = unit((a[-1]-a[max(0,len(a)-5)])*metric)
                         t2 = unit((b[min(4,len(b)-1)]-b[0])*metric)
-                        if min(t1@unit(gap),t2@unit(gap)) < (.18 if occ else .48):
+                        if min(t1@unit(gap),t2@unit(gap)) < (.18 if occ or regional else .48):
                             continue
                         if t1@t2 < (-.6 if occ else .08):
                             continue
@@ -383,6 +394,11 @@ def refine_fronts(raw, x, y, p, low, sp, msl, surface):
                         if occ:
                             if np.max(sample(msl,bridge))>1010 or np.mean(sample(p["r"],bridge))<50:
                                 continue
+                        elif regional:
+                            ridge=sample(strength,bridge)
+                            valley=sample(gaussian_filter(msl,5)-msl,bridge)
+                            if ridge.mean()<2 or np.mean((ridge>2.6)|(valley>.15))<.65:
+                                continue
                         elif np.mean(sample(strength,bridge))<2.6:
                             continue
                         if best is None or length<best[0]:
@@ -394,6 +410,38 @@ def refine_fronts(raw, x, y, p, low, sp, msl, surface):
         kept[j] = kind,resample(line)
 
     # Longer axes take precedence when a residual branch crosses another.
+    # Extend free Iberian ends along a thermal ridge in a surface trough.
+    # Shared ends remain fixed. Limit turns and stop short of neighbouring axes.
+    for i,(kind,line) in enumerate(kept):
+        if kind!="cold" or len(line)<5:
+            continue
+        others=[a for j,(_,a) in enumerate(kept) if i!=j]
+        for _ in range(2):
+            line=line[::-1]
+            initial=unit((line[-1]-line[-5])*scale(line[-1]))
+            for _step in range(10):
+                end=line[-1]
+                if not (-15<end[0]<6 and 34<end[1]<46):
+                    break
+                metric=scale(end)
+                if any(norm((a-end)*metric).min()<55 for a in others):
+                    break
+                heading=unit((end-line[-4])*metric)
+                turn=np.radians(np.arange(-30,31,10))
+                directions=np.cos(turn[:,None])*heading+np.sin(turn[:,None])*np.array([-heading[1],heading[0]])
+                trials=end+22*directions/metric
+                flank=120*directions[:,::-1]*[-1,1]/metric
+                depth=.5*(sample(msl,trials+flank)+sample(msl,trials-flank))-sample(msl,trials)
+                grad=sample(strength,trials)
+                ok=(depth>.13)&(grad>2.2)&(directions@initial>.55)&(sample(sp,trials)>85000)
+                if not ok.any():
+                    break
+                trial=trials[np.argmax(np.where(ok,grad+2*depth-4*turn**2,-np.inf))]
+                if any(norm((a-trial)*metric).min()<45 for a in others):
+                    break
+                line=np.vstack((line,trial))
+        kept[i]=(kind,line)
+
     accepted = []
     for kind,a in sorted(kept,key=lambda item:-along(item[1])[-1]):
         if kind=="occluded":
@@ -431,6 +479,18 @@ def refine_fronts(raw, x, y, p, low, sp, msl, surface):
                     a = np.vstack((a,trial))
         smoothed = gaussian_filter1d(a,1.15,axis=0,mode="nearest")
         smoothed[[0,-1]] = a[[0,-1]]
+        # Remove small smoothing loops before estimating normals, preserving endpoints.
+        smoothed=smoothed.round(3)
+        while not LineString(smoothed).is_simple:
+            loop=next(((i,j) for i in range(len(smoothed)-3)
+                       for j in range(i+2,min(len(smoothed)-1,i+7))
+                       if LineString(smoothed[i:i+2]).intersects(LineString(smoothed[j:j+2]))),None)
+            if loop is None:
+                break
+            i,j=loop
+            smoothed=np.vstack((smoothed[:i+1],smoothed[j+1:]))
+        if len(smoothed)<3 or not LineString(smoothed).is_simple:
+            continue
         if any(crosses(smoothed,line) for line in accepted):
             continue
         accepted.append(smoothed)
@@ -444,7 +504,7 @@ def refine_fronts(raw, x, y, p, low, sp, msl, surface):
                "geometry":{"type":"LineString","coordinates":smoothed.round(3).tolist()}}
 
 
-def make_chart(step,cycle,sfc,pl,path,lower,sp,upper,wind,thermo,previous=()):
+def make_chart(step,cycle,sfc,pl,path,lower,sp,upper,wind,thermo,rain,previous=()):
     x,y,surface = sfc
     msl = surface["msl"]
     px,py,p = pl
@@ -467,15 +527,16 @@ def make_chart(step,cycle,sfc,pl,path,lower,sp,upper,wind,thermo,previous=()):
                 continue
             features.append({"type":"Feature","properties":{"kind":"pressure_center","code":code,"pressure_hpa":round(float(smooth[iy,ix]))},"geometry":{"type":"Point","coordinates":[round(float(x[ix]),3),round(float(y[iy]),3)]}})
     if os.getenv("MF_NORTH_REVIEW"):
-        np.savez(path.with_suffix(".npz"), x=x, y=y, msl=msl, te=theta_e(p), **surface)
+        np.savez(path.with_suffix(".npz"), x=x, y=y, msl=msl, rain=rain, te=theta_e(p), **surface)
     axes = front_axes(x,y,p,lower[2],sp[2]["sp"],smooth,upper[2])
     features.extend(refine_fronts(axes,x,y,p,lower[2],sp[2]["sp"],smooth,surface))
     blend = .6*gaussian_filter(np.clip((sp[2]["sp"]-92500)/3000,0,1),2)
     u,v = [gaussian_filter(p[k]*(1-blend)+lower[2][k]*blend,2) for k in ("u","v")]
     connect(features,previous,step,x,y,smooth,theta_e(p),u,v)
+    features.extend(bands(x,y,surface,rain,features))
     if not features: raise RuntimeError(f"Carta +{step} sem elementos")
     valid=datetime.fromisoformat(cycle.replace("Z","+00:00"))+timedelta(hours=step)
-    fc={"type":"FeatureCollection","properties":{"source":"ECMWF IFS Open Data 0.25°","area":"A" if BOUNDS==AREA_A else "A-norte","bounds":BOUNDS,"cycle_utc":cycle,"step_hours":step,"valid_utc":valid.isoformat().replace("+00:00","Z")},"features":features}
+    fc={"type":"FeatureCollection","properties":{"version":6,"rain_window_hours":[max(0,step-6),step or 6],"source":"ECMWF IFS Open Data 0.25°","area":"A" if BOUNDS==AREA_A else "A-norte","bounds":BOUNDS,"cycle_utc":cycle,"step_hours":step,"valid_utc":valid.isoformat().replace("+00:00","Z")},"features":features}
     path.write_text(json.dumps(fc,separators=(",",":"),allow_nan=False),encoding="utf-8")
 
     return features
@@ -488,18 +549,45 @@ def main():
     client=Client(source="ecmwf",model="ifs",resol="0p25")
     stage=Path(tempfile.mkdtemp(prefix="meteofox-synoptic-"))
     previous = ()
+    def accumulated(h):
+        target=stage/f"tp_{h}.grib2"
+        if not target.exists():
+            client.retrieve(date=dt.strftime("%Y%m%d"),time=dt.hour,stream="oper",type="fc",
+                            levtype="sfc",step=h,param=["tp"],target=str(target))
+        with target.open("rb") as stream:
+            gid=codes_grib_new_from_file(stream)
+            try:
+                if [codes_get(gid,k) for k in ("dataDate","dataTime","endStep")]!=[int(dt.strftime("%Y%m%d")),dt.hour*100,h]:
+                    raise ValueError("Ciclo ou prazo tp incorreto")
+            finally:
+                codes_release(gid)
+        return read(target,{"tp"},"surface")
+
     for step in STEPS:
+        rx,ry,totals=accumulated(step or 6)
+        rain=totals["tp"]
+        if step:
+            ax,ay,before=accumulated(step-6)
+            if not np.array_equal(ax,rx) or not np.array_equal(ay,ry):
+                raise ValueError("Grelhas tp incompatíveis")
+            rain=rain-before["tp"]
+        if not np.isfinite(rain).all() or rain.min() < -1:
+            raise ValueError("Acumulado tp inválido")
+        rain=np.maximum(rain,0)
         sf=stage/f"sfc_{step:03d}.grib2"; pf=stage/f"pl_{step:03d}.grib2"
         client.retrieve(date=dt.strftime("%Y%m%d"),time=dt.hour,stream="oper",type="fc",levtype="sfc",step=step,param=["msl","sp","10u","10v","2t","2d"],target=str(sf))
         client.retrieve(date=dt.strftime("%Y%m%d"),time=dt.hour,stream="oper",type="fc",levtype="pl",levelist=[850,925],step=step,param=["t","r","u","v"],target=str(pf))
         upper = stage/f"upper_{step:03d}.grib2"
         client.retrieve(date=dt.strftime("%Y%m%d"),time=dt.hour,stream="oper",type="fc",
                         levtype="pl",levelist=[700],step=step,param=["t","r"],target=str(upper))
-        previous = make_chart(step,cycle,read(sf,{"msl"},"meanSea"),read(pf,{"t","r","u","v"},"isobaricInhPa",850),OUT/f"natl_t{step:03d}.geojson",
+        sea=read(sf,{"msl"},"meanSea")
+        if not np.array_equal(rx,sea[0]) or not np.array_equal(ry,sea[1]):
+            raise ValueError("Grelha tp incompatível com pressão")
+        previous = make_chart(step,cycle,sea,read(pf,{"t","r","u","v"},"isobaricInhPa",850),OUT/f"natl_t{step:03d}.geojson",
                    read(pf,set("truv"),"isobaricInhPa",925),read(sf,{"sp"},"surface"),
                    read(upper,{"t","r"},"isobaricInhPa",700),
                    read(sf,{"10u","10v"},"heightAboveGround",10),
-                   read(sf,{"2t","2d"},"heightAboveGround",2),previous)
+                   read(sf,{"2t","2d"},"heightAboveGround",2),rain,previous)
     manifest={"schema":1,"area":"A" if BOUNDS==AREA_A else "A-norte","bounds":BOUNDS,"resolution":"0p25","cycle_utc":cycle,"steps":list(STEPS),"pattern":"natl_t{step:03d}.geojson"}
     tmp=OUT/"index.json.tmp"; tmp.write_text(json.dumps(manifest,indent=2),encoding="utf-8"); tmp.replace(OUT/"index.json")
     print("Sinótica Área A validada: 8/8 cartas",cycle)

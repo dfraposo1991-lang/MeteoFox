@@ -164,7 +164,14 @@ def connect(features, previous, step, x, y, pressure, theta, u, v):
                          -25*np.clip(depth.mean(),-1,1)-5*grad.mean())
                 score += 4*trimmed
                 if prior is not None:
-                    score += .08*min(distance(q,prior),750)
+                    score += (.24 if triple else .08)*min(distance(q,prior),750)
+                if triple:
+                    # Prefer convergence near the junction and pressure troughs on all arms.
+                    ring=q+np.array([[75,0],[-75,0],[0,75],[0,-75]])/scale(q)
+                    east,west,_,_=field(u,ring)
+                    _,_,north,south=field(v,ring)
+                    score += 5*np.clip(east-west+north-south,-10,10)
+                    score -= 35*np.clip(depth.mean(axis=0).min(),-.8,.8)
                 candidates.append((not triple,score,q,inside,contrast,group,system,connector))
 
     # A two-arm transition does not establish a triple point. Retain the
