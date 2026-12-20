@@ -53,6 +53,28 @@ class ECMWFPreflightTests(unittest.TestCase):
                 self.assertEqual(result, available)
         self.assertEqual(expected_cycle(now), published)
 
+    def test_full_run_requires_0p1_but_early_run_can_publish_0p25(self):
+        now = normalize_date_for_test("2026-12-18T20:00:00Z")
+        published = normalize_date_for_test("2026-12-18T12:00:00Z")
+        regional = published
+        candidate = normalize_date_for_test("2026-12-18T18:00:00Z")
+
+        def coarse_only(cycle, grid):
+            return cycle == candidate and grid == "0p25"
+
+        # O modo antecipado aceita o ciclo grosso assim que está completo.
+        self.assertEqual(select_cycle(now, published, regional, early=True,
+                                      is_complete=coarse_only), candidate)
+        # O modo completo não deve iniciar se a grelha 0,1° ainda não estiver pronta.
+        self.assertIsNone(select_cycle(now, published, regional, early=False,
+                                       is_complete=coarse_only))
+
+        def both_resolutions(cycle, grid):
+            return cycle == candidate and grid in ("0p25", "0p1")
+
+        self.assertEqual(select_cycle(now, published, regional, early=False,
+                                      is_complete=both_resolutions), candidate)
+
     def test_keeps_public_cycle_when_source_has_no_new_complete_run(self):
         now = normalize_date_for_test("2026-12-18T10:00:00Z")
         published = expected_cycle(now)
