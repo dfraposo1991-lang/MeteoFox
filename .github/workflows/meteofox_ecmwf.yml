@@ -1,7 +1,32 @@
 name: MeteoFox | ECMWF 48h
+run-name: ${{ (github.event.schedule == '49 7,19 * * *' || github.event.schedule == '42 0,12 * * *') && 'MeteoFox | ECMWF antecipado 0,25°' || inputs.area_b_retry && format('MeteoFox | Completar Área B · {0}', inputs.cycle) || 'MeteoFox | ECMWF 48h' }}
 
 on:
+  # Gerar imediatamente novo conjunto quando a configuração dos prazos é alterada.
+  push:
+    branches: [main]
+    paths:
+      - 'meteofox_domains.py'
+      - 'descarregar_meteofox_48h.py'
+      - 'gerar_meteofox_48h.py'
+      - 'gerar_thetae.py'
+      - 'gerar_nuvens_neve.py'
+      - 'gerar_visibilidade_ceiling.py'
+      - 'gerar_perfis_meteograma.py'
+      - 'gerar_produtos_experimentais.py'
+      - 'gerar_indices_conveccao.py'
+      - 'gerar_sinotica_area_a.py'
+      - 'verificar_produtos_opcionais.py'
   workflow_dispatch:
+    inputs:
+      area_b_retry:
+        description: 'Complemento automático da Área B para um ciclo publicado'
+        type: boolean
+        default: false
+      cycle:
+        description: 'Ciclo ECMWF UTC fixado pela recuperação automática (YYYY-MM-DDTHH:MM:SSZ)'
+        required: false
+        type: string
   schedule:
     # IFS Open Data 0p1: a resolução 0,1° chega ~2 h após a de 0,25°.
     # Correspondência: 02:40 -> run 18 UTC anterior; 09:45 -> 00 UTC;
@@ -10,53 +35,104 @@ on:
     - cron: '45 9 * * *'
     - cron: '40 14 * * *'
     - cron: '45 21 * * *'
+    # 15 min após a disponibilização estimada do IFS Open Data 0,25°.
+    - cron: '49 7,19 * * *'
+    - cron: '42 0,12 * * *'
 
 permissions:
   contents: read
 
-concurrency:
-  group: meteofox-pages
-  cancel-in-progress: false
+# A geração e a publicação têm filas independentes: a preparação/publicação
+# de um ciclo não pode bloquear a seleção e geração do ciclo seguinte.
+env:
+  ECMWF_ONLY_025: ${{ github.event.schedule == '49 7,19 * * *' || github.event.schedule == '42 0,12 * * *' }}
 
 jobs:
+  selecionar:
+    name: Confirmar ciclo ECMWF na origem
+    runs-on: ubuntu-24.04
+    timeout-minutes: 110
+    outputs:
+      cycle: ${{ steps.cycle.outputs.cycle }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Selecionar o ciclo completo mais recente
+        id: cycle
+        env:
+          ECMWF_REQUESTED_CYCLE: ${{ inputs.cycle || '' }}
+          ECMWF_AREA_B_RETRY: ${{ inputs.area_b_retry || false }}
+        shell: bash
+        run: |
+          args=()
+          if [[ -n "$ECMWF_REQUESTED_CYCLE" ]]; then
+            args+=(--cycle "$ECMWF_REQUESTED_CYCLE")
+          fi
+          if [[ "$ECMWF_AREA_B_RETRY" == "true" ]]; then
+            args+=(--area-b-retry)
+          fi
+          if [[ "$ECMWF_ONLY_025" == "true" ]]; then
+            python3 verificar_ecmwf_48h.py --tries 4 --interval 600 "${args[@]}"
+          else
+            python3 verificar_ecmwf_48h.py --tries 10 --interval 600 "${args[@]}"
+          fi
+
   gerar:
     name: Descarregar e gerar os mapas
+    needs: selecionar
+    if: needs.selecionar.outputs.cycle != ''
+    concurrency:
+      group: meteofox-ecmwf-geracao
+      # Um ciclo completo 0,1° tem prioridade sobre uma execução antecipada 0,25°
+      # ainda em curso; o último ciclo completo disponível deve prevalecer.
+      cancel-in-progress: ${{ github.event_name == 'schedule' && (github.event.schedule == '45 9 * * *' || github.event.schedule == '45 21 * * *') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 220
-
+    env:
+      ECMWF_EXPECTED_RUN_UTC: ${{ needs.selecionar.outputs.cycle }}
     steps:
       - name: Obter os programas MeteoFox
         uses: actions/checkout@v4
 
-      # A verificação é leve: não instala Cartopy, ecCodes nem cria mapas.
-      - name: Preparar Python para verificar os dados
-        uses: actions/setup-python@v5
+      - name: Reutilizar cache pip ECMWF
+        uses: actions/cache@v4
         with:
-          python-version: '3.12'
+          path: ~/.cache/pip
+          key: meteofx-ecmwf-pip-v2-ubuntu24-py312
+          restore-keys: |
+            meteofx-ecmwf-pip-v2-ubuntu24-
 
-      - name: Instalar cliente de verificação ECMWF
-        run: python -m pip install 'ecmwf-opendata>=0.3,<1'
-
-      - name: Aguardar novo ciclo completo (verificar cada 10 minutos)
-        run: python verificar_ecmwf_48h.py --tries 10 --interval 600
+      - name: Recuperar produtos publicados do mesmo ciclo
+        if: env.ECMWF_ONLY_025 != 'true'
+        run: python -m scripts.reuse_ecmwf
 
       - name: Instalar dependências meteorológicas
         run: |
+          start=$(date +%s)
+          # O runner inclui ocasionalmente fontes de terceiros indisponíveis (Microsoft 403).
+          # Desativar apenas fontes Microsoft antes de atualizar os índices Ubuntu.
+          sudo find /etc/apt/sources.list.d -maxdepth 1 -type f \( -name '*microsoft*.list' -o -name '*microsoft*.sources' \) -print -delete
           sudo apt-get update
           sudo apt-get install -y \
             python3-venv python3-eccodes python3-numpy \
             python3-matplotlib python3-cartopy libeccodes-tools
+          echo "- Dependências meteorológicas apt: $(($(date +%s)-start)) s" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Preparar Python
         run: |
+          start=$(date +%s)
           /usr/bin/python3 -m venv --system-site-packages .venv
           .venv/bin/python -m pip install --upgrade pip
           .venv/bin/python -m pip install 'ecmwf-opendata>=0.3,<1'
+          echo "- Ambiente Python de geração: $(($(date +%s)-start)) s" >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Descarregar 16 passos do mesmo Run
-        run: .venv/bin/python descarregar_meteofox_48h.py
+      - name: Descarregar 29 prazos a 0,25° do mesmo Run
+        run: |
+          start=$(date +%s)
+          .venv/bin/python descarregar_meteofox_48h.py
+          echo "- Descarregar GRIB ECMWF 0,25°: $(($(date +%s)-start)) s" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Verificar todos os GRIB2
+        if: ${{ !(contains(env.ECMWF_RESTORED, 'A_rain') && contains(env.ECMWF_RESTORED, 'A_gust')) }}
         run: |
           .venv/bin/python - <<'PY'
           import json
@@ -64,50 +140,245 @@ jobs:
           base = Path("dados_meteofox_48h")
           manifest = json.loads((base / "ultimo_run.json").read_text())
           run_folder = base / manifest["pasta"]
-          for step in range(3,49,3):
-              p = run_folder / f"step_{step:03d}.grib2"
+          for step in [6]+list(range(9,94,3)):
+              p = run_folder / f"step_{step:03d}_025.grib2"
               assert p.exists() and p.stat().st_size > 100_000, f"Incompleto: {p}"
-          print("16 GRIB2 completos:", manifest["run"])
+          print("30 GRIB2 completos:", manifest["run"])
           PY
 
-      - name: Gerar os 32 mapas e o HTML
-        run: .venv/bin/python gerar_meteofox_48h.py
-
-      - name: Preparar publicação do site completo com o Run mais recente
+      - name: Gerar grelhas e cartas da Área B disponíveis
         run: |
+          start=$(date +%s)
+          .venv/bin/python gerar_meteofox_48h.py
+          echo "- Gerar grelhas e cartas Área B: $(($(date +%s)-start)) s" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Gerar cartas sinóticas da Área A (apenas RUN 00Z/12Z)
+        if: ${{ endsWith(needs.selecionar.outputs.cycle, 'T00:00:00Z') || endsWith(needs.selecionar.outputs.cycle, 'T12:00:00Z') }}
+        continue-on-error: true
+        timeout-minutes: 45
+        env:
+          METEOFOX_SYNOPTIC_OUT: mapas_ecmwf/fronts
+        run: |
+          .venv/bin/python -m pip install 'scipy>=1.11,<2'
+          .venv/bin/python gerar_sinotica_area_a.py
+
+      - name: Gerar Theta-E 850 hPa (produto opcional)
+        if: ${{ !contains(env.ECMWF_RESTORED, 'A_thetae') }}
+        continue-on-error: true
+        timeout-minutes: 20
+        run: .venv/bin/python gerar_thetae.py
+
+      - name: Gerar ceiling, nebulosidade RGB e temperatura a 2 m (opcional)
+        continue-on-error: true
+        timeout-minutes: 20
+        run: .venv/bin/python gerar_visibilidade_ceiling.py
+
+      - name: Gerar perfis verticais dos meteogramas (opcional)
+        continue-on-error: true
+        timeout-minutes: 8
+        run: .venv/bin/python gerar_perfis_meteograma.py
+
+      - name: Gerar índices experimentais de convecção
+        continue-on-error: true
+        timeout-minutes: 20
+        run: .venv/bin/python gerar_indices_conveccao.py
+
+      - name: Gerar neve (opcional)
+        if: ${{ !contains(env.ECMWF_RESTORED, 'A_snow') }}
+        continue-on-error: true
+        timeout-minutes: 30
+        run: .venv/bin/python gerar_nuvens_neve.py
+
+      - name: Auditar produtos opcionais
+        run: .venv/bin/python verificar_produtos_opcionais.py | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Guardar grelhas e cartas Área B como artefacto
+        shell: bash
+        run: |
+          set -euo pipefail
+          started=$(date +%s)
           .venv/bin/python - <<'PY'
-          import json
-          import shutil
+          import json, shutil
           from pathlib import Path
           manifest = json.loads(Path("dados_meteofox_48h/ultimo_run.json").read_text())
           run = manifest["run"]
-          name = "MeteoFox_48h_" + run[:10].replace("-", "") + "_" + run[11:13] + "UTC"
-          source = Path(name)
+          folder = Path("MeteoFox_48h_" + run[:10].replace("-", "") + "_" + run[11:13] + "UTC")
+          assert folder.is_dir(), f"Run sem pasta: {folder}"
+          out = Path("mapas_ecmwf")
+          out.mkdir(exist_ok=True)
+          shutil.copy2(folder / "forecast_grid.json", out / "forecast_grid.json")
+          shutil.copy2(folder / "ecmwf_quality.json", out / "ecmwf_quality.json")
+          shutil.copy2(folder / "optional_quality.json", out / "optional_quality.json")
+          for product in ("rain", "gust"):
+              name = f"forecast_A_{product}.json"
+              shutil.copy2(folder / name, out / name)
+              for frame_file in folder.glob(f"forecast_A_{product}_*.json"):
+                  shutil.copy2(frame_file, out / frame_file.name)
+          for frame_file in folder.glob("forecast_A_thetae_*.json"):
+              shutil.copy2(frame_file, out / frame_file.name)
+          for product in ("ceiling", "tcucb", "cloud_rgb", "temperature", "snow", "k_index", "cloud_profile"):
+              for frame_file in folder.glob(f"forecast_A_{product}_*.json"):
+                  shutil.copy2(frame_file, out / frame_file.name)
+          for frame_file in folder.glob("forecast_B_*.json"):
+              shutil.copy2(frame_file, out / frame_file.name)
+          fronts = Path("mapas_ecmwf/fronts")
+          if (fronts / "index.json").is_file():
+              shutil.copytree(fronts, out / "fronts", dirs_exist_ok=True)
+              print("Pacote sinótico Área A incluído")
+          (out / "cycle.txt").write_text(run + "\n", encoding="utf-8")
+          print("Pacote de grelhas ECMWF preparado |", run)
+          PY
+          echo "- Pacote de grelhas e cartas Área B: $(($(date +%s)-started)) s" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Disponibilizar pacote de cartas entre processos
+        uses: actions/upload-artifact@v4
+        with:
+          name: meteofox-ecmwf-32-cartas
+          path: mapas_ecmwf
+          if-no-files-found: error
+          retention-days: 2
+
+  preparar:
+    name: Construir interface e preparar publicação
+    needs: gerar
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - name: Obter interface MeteoFox aprovada
+        uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - name: Recuperar grelhas e cartas da Área B
+        uses: actions/download-artifact@v4
+        with:
+          name: meteofox-ecmwf-32-cartas
+          path: mapas_ecmwf
+
+      - name: Instalar MetPy para diagnósticos do laboratório
+        run: python -m pip install 'metpy>=1.6,<2' 'numpy>=1.26,<3'
+      - name: Calcular termodinâmica do ECMWF versionado
+        run: python calcular_conveccao_metpy.py
+
+      - name: Montar o site com cartas validadas e interface atual
+        run: |
+          start=$(date +%s)
+          python3 - <<'PY'
+          import json
+          import shutil
+          from pathlib import Path
+          run = Path("mapas_ecmwf/cycle.txt").read_text(encoding="utf-8").strip()
+          source = Path("mapas_ecmwf")
           out = Path("public")
           out.mkdir(exist_ok=True)
-          for step in range(3, 49, 3):
-              for kind in ("chuva", "rajadas"):
-                  f = source / f"{kind}_{step:03d}.png"
-                  assert f.exists() and f.stat().st_size > 1000, f"Falta {f}"
-                  shutil.copy2(f, out / f.name)
-          animation = source / "MeteoFox_animacao_48h.html"
-          assert animation.exists() and animation.stat().st_size > 1000
-          # Guardar a animação separadamente, para nunca substituir o site principal.
-          shutil.copy2(animation, out / "MeteoFox_animacao_48h.html")
+          shutil.copy2(source / "forecast_grid.json", out / "forecast_grid.json")
+          for product in ("rain", "gust"):
+              name = f"forecast_A_{product}.json"
+              shutil.copy2(source / name, out / name)
+              for frame_file in source.glob(f"forecast_A_{product}_*.json"):
+                  shutil.copy2(frame_file, out / frame_file.name)
+          for frame_file in source.glob("forecast_A_thetae_*.json"):
+              shutil.copy2(frame_file, out / frame_file.name)
+          for product in ("ceiling", "tcucb", "cloud_rgb", "temperature", "snow", "k_index", "cloud_profile"):
+              for frame_file in source.glob(f"forecast_A_{product}_*.json"):
+                  shutil.copy2(frame_file, out / frame_file.name)
+          for frame_file in source.glob("forecast_B_*.json"):
+              shutil.copy2(frame_file, out / frame_file.name)
+          fronts = source / "fronts"
+          target_fronts = out / "data" / "fronts"
+          if (fronts / "index.json").is_file():
+              shutil.copytree(fronts, target_fronts, dirs_exist_ok=True)
+          else:
+              # Ciclos 06Z/18Z não geram sinótica; conservar o último conjunto 00Z/12Z publicado.
+              from urllib.request import urlopen
+              import json
+              base = "https://dfraposo1991-lang.github.io/MeteoFox/data/fronts/"
+              try:
+                  manifest = json.loads(urlopen(base + "index.json", timeout=15).read())
+                  target_fronts.mkdir(parents=True, exist_ok=True)
+                  for name in ["index.json"] + [f"natl_t{int(step):03d}.geojson" for step in manifest["steps"]]:
+                      (target_fronts / name).write_bytes(urlopen(base + name, timeout=20).read())
+                  print("Último conjunto sinótico publicado preservado:", manifest.get("cycle_utc"))
+              except Exception as exc:
+                  print("Ainda não existe conjunto sinótico anterior:", exc)
           main_site = Path("index.html")
           assert main_site.exists() and main_site.stat().st_size > 1000, "Falta index.html na raiz do repositorio"
           shutil.copy2(main_site, out / "index.html")
           # O mapa interativo e a sincronização radar/Meteosat fazem parte
           # obrigatória do pacote, também nas publicações automáticas ECMWF.
-          for name in ("mapa.html", "meteofox_satelite.js"):
+          for name in ("avisos.html", "mapa.html", "space-weather.html", "meteofox_satelite.js", "meteofox_map_help.js", "meteofox_fog_mask.js", "meteofox_ru_aviation.js", "meteofox_meteograma.js", "meteofox_meteograma.css", "meteofox_keyboard.js", "meteofox_aviation_snapshot.js", "meteofox_warning_aviation.js", "meteofox_popup_layout.js", "meteofox_warning_preview.js", "fox_verified.js", "fox_verified.css", "fox-verified-skewt.html", "meteofox_conveccao.js"):
               source_file = Path(name)
               assert source_file.is_file() and source_file.stat().st_size > 1000, f"Falta {name}"
               shutil.copy2(source_file, out / name)
+          # Recursos permanentes da marca. Nunca publicar uma versão sem estes
+          # ficheiros: Pages substitui integralmente o artefacto anterior.
+          for name in ("meteofox-logo.png", "MeteoFox_icon_v1_solid.svg", "meteofox-favicon-32.png"):
+              asset = Path(name)
+              assert asset.is_file() and asset.stat().st_size > 1000, f"Recurso visual obrigatório em falta: {name}"
+              shutil.copy2(asset, out / name)
+          # Verificar dependências locais críticas antes de substituir o site.
+          for html_name in ("index.html", "mapa.html"):
+              html = (out / html_name).read_text(encoding="utf-8")
+              assert "meteofox-favicon-32.png" in html, f"Favicon ausente de {html_name}"
+              assert "MeteoFox_icon_v1_solid.svg" in html, f"Logótipo ausente de {html_name}"
+          assert (out / "meteofox_fog_mask.js").stat().st_size > 1000
+          # Preservar observações utilizadas pelo Fox Verified em todas as publicações.
+          obs_target = out / "data"
+          obs_target.mkdir(exist_ok=True)
+          for name in ("aviation.json", "synop.json"):
+              obs_source = Path("data") / name
+              assert obs_source.is_file(), f"Falta {obs_source}"
+              json.loads(obs_source.read_text(encoding="utf-8"))
+              shutil.copy2(obs_source, obs_target / name)
+          # Manter igualmente o laboratório e o respetivo ciclo ECMWF 0p25
+          # em cada publicação automática das grelhas ECMWF.
+          import json
+          lab_page = Path("laboratorio.html")
+          lab_data = Path("produtos_experimentais/previsao_ecmwf.json")
+          assert lab_page.is_file() and lab_page.stat().st_size > 1000, "Falta laboratório"
+          assert lab_data.is_file() and lab_data.stat().st_size > 1000, "Faltam dados laboratório"
+          payload = json.loads(lab_data.read_text(encoding="utf-8"))
+          assert len(payload["meteogram_lisboa"]) == 30, "Meteograma incompleto"
+          assert [r["step_h"] for r in payload["meteogram_lisboa"]] == list(range(3, 91, 3)), "Prazos incorretos"
+          assert len(payload["soundings"]) in (9, 16), "Sondagens incompletas"
+          assert all({"Lisboa", "Porto", "Beja"}.issubset(r["cities"]) for r in payload["soundings"]), "Faltam sondagens das cidades obrigatórias"
+          shutil.copy2(lab_page, out / "laboratorio.html")
+          shutil.copy2(Path("fox-verified-skewt.html"), out / "fox-verified-skewt.html")
+          (out / "produtos_experimentais").mkdir(exist_ok=True)
+          shutil.copy2(lab_data, out / "produtos_experimentais/previsao_ecmwf.json")
+          thermo = Path("produtos_experimentais/conveccao_termodinamica.json")
+          calculated = json.loads(thermo.read_text(encoding="utf-8"))
+          assert calculated["run_utc"] == payload["run_utc"] and len(calculated["soundings"]) == len(payload["soundings"])
+          shutil.copy2(thermo, out / "produtos_experimentais/conveccao_termodinamica.json")
+          for name in ("fox_verified_skewt_previsoes.json", "radiossondagem_lisboa.json"):
+              source = Path("produtos_experimentais") / name
+              if source.is_file():
+                  json.loads(source.read_text(encoding="utf-8"))
+                  shutil.copy2(source, out / "produtos_experimentais" / name)
           assert all((out / name).is_file() for name in
-                     ("index.html", "mapa.html", "meteofox_satelite.js")), "Site incompleto"
+                     ("index.html", "mapa.html", "meteofox_satelite.js", "meteofox_meteograma.js", "meteofox_meteograma.css", "laboratorio.html",
+                      "produtos_experimentais/previsao_ecmwf.json")), "Site incompleto"
+          # Manifesto meteorológico público mínimo; não contém credenciais,
+          # dados administrativos nem informação privada.
+          from datetime import datetime, timezone
+          metadata = {
+              "schema": 1,
+              "model": "ECMWF IFS Open Data",
+              "resolution": "0p25",
+              "cycle_utc": run,
+              "generated_at_utc": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+              }
+          (out / "meteofox_ecmwf_manifest.json").write_text(
+              json.dumps(metadata, indent=2, ensure_ascii=False), encoding="utf-8"
+          )
+          print("Manifesto do ciclo ECMWF publicado:", run)
           (out / ".nojekyll").write_text("")
-          print("Site e animação prontos:", len(list(out.glob("*.png"))), "mapas; Run", run)
+          print("Grelhas ECMWF prontas | Run", run)
           PY
+          echo "- Validar interface e preparar Pages: $(($(date +%s)-start)) s" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Validar e completar recursos obrigatórios do site
+        run: python3 scripts/validate_pages_assets.py public
 
       - name: Preparar GitHub Pages
         uses: actions/configure-pages@v5
@@ -119,8 +390,11 @@ jobs:
           retention-days: 1
 
   publicar:
+    concurrency:
+      group: meteofox-pages
+      cancel-in-progress: false
     name: Atualizar site MeteoFox
-    needs: gerar
+    needs: preparar
     runs-on: ubuntu-24.04
     permissions:
       pages: write
@@ -132,3 +406,7 @@ jobs:
       - name: Publicar site completo com novos mapas
         id: deploy
         uses: actions/deploy-pages@v4
+      - name: Obter código para validação pós-publicação
+        uses: actions/checkout@v4
+      - name: Confirmar recursos publicados no site público
+        run: python3 scripts/check_published_assets.py
