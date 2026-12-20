@@ -1,95 +1,122 @@
 #!/usr/bin/env python3
-"""MeteoFox: confirmar os 16 passos do ciclo IFS 0,1° antes de produzir cartas.
+"""Select a complete IFS cycle using ECMWF indexes before generating maps."""
 
-Não descarrega ficheiros GRIB nem publica o site. Cada execução verifica a
-data/hora devolvida pelo cliente ECMWF para todos os prazos solicitados.
-A verificação do conteúdo GRIB continua a acontecer no descarregamento real.
-"""
+# Full-cycle retry after separating the generation queue from Pages publication.
+# This check is intentionally part of the ECMWF producer trigger.
+
 import argparse
 from datetime import datetime, timedelta, timezone
 import os
 from pathlib import Path
 import time
 
-STEPS = tuple(range(3, 49, 3))
-PARAMETERS = ("tp", "10fg", "10u", "10v")
+from scripts.ecmwf_watchdog import complete, cycle_time, public_json, published_cycles
+
 UTC = timezone.utc
 
-# Horários UTC de início da VERIFICAÇÃO, tendo em conta a latência do IFS 0p1.
-# Chave = hora:minuto de início; valor = hora UTC do run esperado.
-CHECKS = (("02:40", 18), ("09:45", 0), ("14:40", 6), ("21:45", 12))
+# Expected UTC windows only determine how long to keep checking for a new cycle.
+CHECKS = ((21, 45, 12), (14, 40, 6), (9, 45, 0), (2, 40, 18))
+EARLY_CHECKS = ((19, 49, 12), (12, 42, 6), (7, 49, 0), (0, 42, 18))
 
 
-def expected_cycle(now):
-    """Determina o ciclo correspondente à última janela diária de verificação."""
+def expected_cycle(now, *, early=False):
     now = now.astimezone(UTC)
-    minute = now.hour * 60 + now.minute
-    if minute >= 21 * 60 + 45:
-        return now.replace(hour=12, minute=0, second=0, microsecond=0)
-    if minute >= 14 * 60 + 40:
-        return now.replace(hour=6, minute=0, second=0, microsecond=0)
-    if minute >= 9 * 60 + 45:
-        return now.replace(hour=0, minute=0, second=0, microsecond=0)
-    if minute >= 2 * 60 + 40:
-        return (now - timedelta(days=1)).replace(hour=18, minute=0, second=0, microsecond=0)
+    for hour, minute, cycle_hour in EARLY_CHECKS if early else CHECKS:
+        if (now.hour, now.minute) >= (hour, minute):
+            day = now - timedelta(days=1) if cycle_hour == 18 else now
+            return day.replace(hour=cycle_hour, minute=0, second=0, microsecond=0)
     return (now - timedelta(days=1)).replace(hour=12, minute=0, second=0, microsecond=0)
 
 
-def normalize_date(value):
-    if isinstance(value, str):
-        value = datetime.fromisoformat(value.replace("Z", "+00:00"))
-    if value.tzinfo is None:
-        value = value.replace(tzinfo=UTC)
-    return value.astimezone(UTC).replace(minute=0, second=0, microsecond=0)
+def published_reference():
+    manifest = public_json("meteofox_ecmwf_manifest.json")
+    if not manifest.get("cycle_utc"):
+        raise ValueError("Manifesto ECMWF público sem ciclo de referência.")
+    coarse = cycle_time(manifest["cycle_utc"])
+    _, regional = published_cycles(manifest, {}, public_json("produtos_area_b/manifest.json"))
+    return coarse, regional
 
 
-def cycle_ready(client, expected):
-    """False se qualquer um dos 16 prazos ainda aponta para outro ciclo."""
-    for step in STEPS:
-        result = client.latest(stream="oper", type="fc", levtype="sfc",
-                               step=step, param=list(PARAMETERS))
-        found = normalize_date(result)
-        print(f"  +{step:02d} h: último run {found:%Y-%m-%d %HZ}", flush=True)
-        if found != expected:
-            return False
-    return True
+def select_cycle(now, published, regional, *, early=False, requested=None, regional_retry=False,
+                 is_complete=complete):
+    """Use the latest complete cycle, or finish the published cycle's Area B."""
+    if requested is not None:
+        if regional_retry:
+            if requested <= regional or not is_complete(requested, "0p1"):
+                return None
+            return requested if requested == published or is_complete(requested, "0p25") else None
+        if requested < published:
+            return None
+        if requested > published:
+            coarse_ready = is_complete(requested, "0p25")
+            fine_ready = early or is_complete(requested, "0p1")
+            return requested if coarse_ready and fine_ready else None
+        return requested if not early and requested > regional and is_complete(requested, "0p1") else None
+
+    cycle = now.replace(hour=now.hour // 6 * 6, minute=0, second=0, microsecond=0)
+    for _ in range(16):
+        if cycle <= published:
+            break
+        if is_complete(cycle, "0p25"):
+            # O modo completo só avança com o conjunto regional 0,1° pronto.
+            # O modo antecipado publica apenas 0,25° e não deve esperar pela Área B.
+            if early or is_complete(cycle, "0p1"):
+                return cycle
+        cycle -= timedelta(hours=6)
+
+    if not early and published > regional and is_complete(published, "0p1"):
+        return published
+    return None
 
 
 def main():
-    parser = argparse.ArgumentParser()
+    parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--tries", type=int, default=10)
     parser.add_argument("--interval", type=int, default=600, help="segundos entre verificações")
-    parser.add_argument("--cycle", help="YYYY-MM-DDTHH:MM:SSZ; apenas utilização manual")
+    parser.add_argument("--cycle", type=cycle_time, help="ciclo UTC fixado pela recuperação")
+    parser.add_argument("--area-b-retry", action="store_true", help="complementar a Área B de um ciclo específico")
     args = parser.parse_args()
     if args.tries < 1 or args.interval < 0:
         parser.error("tries deve ser >=1 e interval >=0")
-    expected = normalize_date(args.cycle) if args.cycle else expected_cycle(datetime.now(UTC))
-    if expected.hour not in (0, 6, 12, 18):
+    if args.cycle and (args.cycle.hour not in (0, 6, 12, 18) or args.cycle.minute or args.cycle.second):
         parser.error("ciclo inválido")
-    print(f"MeteoFox: aguardar o ciclo IFS 0p1 {expected.isoformat()} (16 passos)", flush=True)
 
-    from ecmwf.opendata import Client
-    client = Client(source="ecmwf", model="ifs", resol="0p1")
+    early = os.environ.get("ECMWF_ONLY_025") == "true"
     for attempt in range(1, args.tries + 1):
-        print(f"Verificação {attempt}/{args.tries} em {datetime.now(UTC):%H:%M:%S} UTC", flush=True)
+        now = datetime.now(UTC)
+        print(f"Verificação {attempt}/{args.tries} em {now:%H:%M:%S} UTC", flush=True)
         try:
-            ready = cycle_ready(client, expected)
-        except Exception as exc:
-            ready = False
-            print(f"  ECMWF ainda indisponível ou erro de ligação: {exc}", flush=True)
-        if ready:
-            value = expected.strftime("%Y-%m-%dT%H:%M:%SZ")
-            print(f"CONFIRMADO: 16 passos do ciclo {value}. Pode iniciar a produção.", flush=True)
-            env_file = os.getenv("GITHUB_ENV")
-            if env_file:
-                with Path(env_file).open("a", encoding="utf-8") as handle:
-                    handle.write(f"ECMWF_EXPECTED_RUN_UTC={value}\n")
-            return 0
-        if attempt < args.tries:
-            time.sleep(args.interval)
-
-    print("Novo ciclo incompleto. Manter o site publicado e não gerar mapas novos.", flush=True)
-    return 1
+            published, regional = published_reference()
+            cycle = select_cycle(now, published, regional, early=early, requested=args.cycle,
+                                 regional_retry=args.area_b_retry)
+        except (OSError, ValueError) as error:
+            print(f"Falha na verificação ECMWF: {error}", flush=True)
+            if attempt == args.tries:
+                return 1
+        else:
+            if cycle is not None:
+                value = cycle.strftime("%Y-%m-%dT%H:%M:%SZ")
+                print(f"Ciclo público {published:%Y-%m-%d %HZ} · Ciclo confirmado para produção: {value}", flush=True)
+                for variable, entry in (("GITHUB_ENV", f"ECMWF_EXPECTED_RUN_UTC={value}"),
+                                        ("GITHUB_OUTPUT", f"cycle={value}")):
+                    if path := os.environ.get(variable):
+                        with Path(path).open("a", encoding="utf-8") as handle:
+                            print(entry, file=handle)
+                return 0
+            wait_for = args.cycle or expected_cycle(now, early=early)
+            regional_pending = not early and regional < wait_for and (
+                args.area_b_retry or wait_for == published)
+            # A execução agendada pode chegar fora da janela prevista. Não
+            # abandonar as tentativas se já existe um ciclo nominal mais novo.
+            nominal = now.replace(hour=now.hour // 6 * 6, minute=0, second=0, microsecond=0)
+            pending = (args.cycle or nominal) > published or regional_pending
+            if attempt == args.tries or (wait_for <= published and not pending):
+                print(f"Sem atualização completa. Manter a publicação de {published:%Y-%m-%d %HZ}.", flush=True)
+                if path := os.environ.get("GITHUB_STEP_SUMMARY"):
+                    with Path(path).open("a", encoding="utf-8") as handle:
+                        print("### Sem novo ciclo completo — nenhuma publicação efetuada.", file=handle)
+                return 0
+        time.sleep(args.interval)
 
 
 if __name__ == "__main__":
