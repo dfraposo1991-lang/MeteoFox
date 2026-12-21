@@ -41,7 +41,8 @@ def grib(task):
                 startStep=0 if n in r.ACCUM else task.lead,stepType="accum" if n in r.ACCUM else "instant",
                 units=units,typeOfLevel="isobaricInhPa" if upper else "surface",level=int(n[1:]) if upper else 0,
                 shortName=r.SHORT_NAMES.get(n,n[0] if upper else n),
-                centre={"ifs":"ecmf","aifs-single":"ecmf","gfs":"kwbc","icon":"edzw"}[task.model])
+                centre={"ifs":"ecmf","aifs-single":"ecmf","gfs":"kwbc","icon":"edzw"}[task.model],
+                **({"packingError":0.0} if task.model=="ifs" and n=="tp" else {}))
 
 
 def field(task, area):
@@ -138,6 +139,19 @@ class RecoverTests(unittest.TestCase):
             task=r.Task(CYCLE,model,res,8,"APCP")
             x,y,z,meta=r.load_field(self.root,task,"B")
             r.atomic_npz(task.path(self.root,"B"),x=x,y=y,value=np.zeros_like(z),metadata=json.dumps(meta))
+            with self.assertRaisesRegex(ValueError,"Acumulado diminuiu"):
+                r.assemble(self.root,self.root/"assembled",CYCLE)
+
+    def test_ifs_packing_tolerance_preserves_small_negative_but_rejects_reset(self):
+        with patch.object(r,"MODELS",(("ifs","0p1",3),)),patch.object(r,"FIELDS",{"ifs":("tp",)}):
+            for h in range(6,55,3):
+                t=r.Task(CYCLE,"ifs","0p1",h,"tp");x,y,z=field(t,"B")
+                z=np.full_like(z,0.010 if h==6 else 0.0098779297)
+                meta=dict(identity=t.identity("B"),grib=dict(grib(t),packingError=0.0001220703125),grid_uuid=None)
+                r.atomic_npz(t.path(self.root,"B"),x=x,y=y,value=z,metadata=json.dumps(meta))
+            r.assemble(self.root,self.root/"assembled",CYCLE)
+            t=r.Task(CYCLE,"ifs","0p1",9,"tp");x,y,z,meta=r.load_field(self.root,t,"B")
+            r.atomic_npz(t.path(self.root,"B"),x=x,y=y,value=np.zeros_like(z),metadata=json.dumps(meta))
             with self.assertRaisesRegex(ValueError,"Acumulado diminuiu"):
                 r.assemble(self.root,self.root/"assembled",CYCLE)
 

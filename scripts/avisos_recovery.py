@@ -134,6 +134,12 @@ def check_metadata(task, meta):
             units = {"kgkg-1", "1", "(0-1)"}
     if unit_key(meta["units"]) not in units:
         raise ValueError(f"{n}: unidade {meta['units']} inesperada")
+    if task.model == "ifs" and n == "tp":
+        # The IFS GRIB uses packed accumulations; explicit packing precision
+        # is essential to differentiate a tiny numerical decrease from a reset.
+        error = float(meta["packingError"])
+        if not np.isfinite(error) or not 0 <= error <= 0.0005:
+            raise ValueError("Precisão GRIB IFS inesperada")
     if n in {"t850", "t700", "t500", "q850", "q700"}:
         if meta["typeOfLevel"] != "isobaricInhPa" or int(meta["level"]) != int(n[1:]):
             raise ValueError(f"{n}: nível de pressão incorreto")
@@ -259,6 +265,8 @@ def collect_field(root, task):
         get = lambda key: ec.codes_get(g, key)
         meta = {k: get(k) for k in ("shortName", "units", "startStep", "endStep", "stepType",
                                     "typeOfLevel", "level", "dataDate", "dataTime", "centre", "discipline", "parameterCategory", "parameterNumber")}
+        if task.model == "ifs" and task.name == "tp":
+            meta["packingError"] = float(get("packingError"))
         check_metadata(task, meta)
         z = ec.codes_get_values(g)
         if get("bitmapPresent"):
@@ -355,9 +363,15 @@ def assemble(root, destination, cycle):
                         if key in cumulative:
                             # Validate in mm; preserve original values for V16D.
                             factor = 1000 if model == "ifs" else 1
-                            if np.min((value-cumulative[key])*factor) < -0.1:
+                            prev_value, prev_meta = cumulative[key]
+                            tolerance = 0.1
+                            if model == "ifs" and name == "tp":
+                                # Bound on the error of subtracting two packed values
+                                # (metres -> mm). Never allow a large accumulation reset.
+                                tolerance = min(0.5, max(0.1, 1000*(prev_meta["packingError"]+metadata["grib"]["packingError"])))
+                            if np.min((value-prev_value)*factor) < -tolerance-1e-5:
                                 raise ValueError(f"Acumulado diminuiu: {task.key}/{area}")
-                        cumulative[key] = value
+                        cumulative[key] = (value, metadata["grib"])
                     out[name] = value
                     meta[name] = metadata["grib"]
                 atomic_npz(destination/model/stamp(cycle)/f"{area}_{res}_{lead:03}.npz",
