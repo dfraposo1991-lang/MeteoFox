@@ -1,0 +1,87 @@
+name: MeteoFox | Diagnóstico isolado catálogo OPERA
+on:
+  push:
+    branches:
+      - diagnostic/opera-catalog-20261221
+    paths:
+      - .github/workflows/diagnostico-opera-catalog.yml
+permissions:
+  contents: read
+jobs:
+  diagnostico:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - name: Consultar catálogos principal e alternativo e validar HDF5
+        shell: bash
+        run: |
+          python -m pip install 'h5py>=3,<4'
+          python - <<'PY'
+          from datetime import datetime, timezone, timedelta
+          from urllib.request import urlopen
+          from urllib.parse import urlencode, quote
+          from xml.etree import ElementTree as ET
+          from pathlib import Path
+          import tempfile, h5py
+
+          endpoints = {
+              "primary": "https://s3.r1.cloud.eumetsat.int/openradar-24h",
+              "backup": "https://object-store.os-api.cci1.ecmwf.int/openradar-24h-backup",
+          }
+          now = datetime.now(timezone.utc)
+          days = sorted({(now-timedelta(days=1)).date(), now.date()})
+          patterns = ("RATE", "ACRR")
+          found = {}
+          for label, base in endpoints.items():
+              print(f"\n=== {label.upper()} {base} ===", flush=True)
+              for day in days:
+                  prefix=f"{day:%Y/%m/%d}/OPERA/COMP/"
+                  for mode, query in (
+                      ("legacy-v1", {"prefix":prefix,"max-keys":"1000"}),
+                      ("list-v2", {"list-type":"2","prefix":prefix,"max-keys":"1000"}),
+                  ):
+                      url=base+"?"+urlencode(query)
+                      try:
+                          with urlopen(url, timeout=25) as response:
+                              body=response.read()
+                          root=ET.fromstring(body)
+                          err=root.find("{*}Error")
+                          if err is not None:
+                              print(f"{day} {mode}: S3 ERROR code={err.findtext('{*}Code')} message={err.findtext('{*}Message')}", flush=True)
+                              continue
+                          keys=[n.text for n in root.findall(".//{*}Contents/{*}Key") if n.text]
+                          matching=[k for k in keys if any(k.rsplit("/",1)[-1].endswith(f"@0@{p}.h5") for p in patterns)]
+                          print(f"{day} {mode}: HTTP OK, keys={len(keys)}, RATE/ACRR={len(matching)}", flush=True)
+                          for key in matching[-4:]:
+                              print("  "+key, flush=True)
+                          found[label,day,mode]=matching
+                      except Exception as e:
+                          print(f"{day} {mode}: {type(e).__name__}: {e}", flush=True)
+              candidates=[]
+              for (ep,day,mode),keys in found.items():
+                  if ep==label and keys:
+                      candidates.extend((base,k) for k in keys if any(k.endswith(f"@0@{p}.h5") for p in patterns))
+              # Deduplicate and inspect at least one RATE and one ACRR if available.
+              seen=set()
+              for product in patterns:
+                  sample=next(((b,k) for b,k in candidates if k.endswith(f"@0@{product}.h5") and (b,k) not in seen),None)
+                  if not sample:
+                      print(f"HDF5 {product}: sem amostra no catálogo", flush=True)
+                      continue
+                  b,key=sample; seen.add(sample)
+                  try:
+                      with tempfile.TemporaryDirectory() as td:
+                          target=Path(td)/"sample.h5"
+                          with urlopen(b+"/"+quote(key,safe="/@"),timeout=40) as response, target.open("wb") as out:
+                              data=response.read(); out.write(data)
+                          print(f"DOWNLOAD {product}: bytes={len(data)}",flush=True)
+                          with h5py.File(target,"r") as h:
+                              q=h["dataset1/data1/what"].attrs
+                              p=h["dataset1/what"].attrs
+                              print(f"HDF5 {product}: quantity={q.get('quantity')} shape={h['dataset1/data1/data'].shape} gain={q.get('gain')} offset={q.get('offset')}",flush=True)
+                              print(f"  period start={p.get('startdate')} {p.get('starttime')} end={p.get('enddate')} {p.get('endtime')}",flush=True)
+                              print(f"  grid attrs={dict(h['where'].attrs)}",flush=True)
+                  except Exception as e:
+                      print(f"HDF5 {product}: {type(e).__name__}: {e}",flush=True)
+          print("\nDIAGNOSTICO CONCLUIDO",flush=True)
+          PY
