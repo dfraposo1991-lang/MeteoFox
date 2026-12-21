@@ -322,7 +322,7 @@ try{
  console.log('MAP POPUP DIMENSIONS',JSON.stringify(popupLayout));
 
  }
- if(enabled('mapa')){
+ if(enabled('mapa')||moduleName==='fir'){
  await page.goto('http://127.0.0.1:8765/',{waitUntil:'domcontentloaded',timeout:45000});
  await page.waitForURL(url=>url.pathname.endsWith('/mapa.html'));
  await page.locator('.map-brand').click();
@@ -349,6 +349,8 @@ try{
  assert.equal(await firPaths.last().isVisible(),true);
  if(firMetarWasOn)await firMetar.check();
  assert.equal(await firPaths.count(),2);
+ console.log('PASS FIR: geometria e visibilidade com METAR/TAF ligado e desligado');
+ if(moduleName==='fir'){await browser.close();process.exit(0);}
  assert.equal(await page.locator('#mapLegends').isHidden(),true);
  const viewport=page.viewportSize(),mapBounds=await page.locator('#largeMap').boundingBox(),headerBounds=await page.locator('header').boundingBox();
  assert.ok(Math.abs(mapBounds.y)<3,'Mapa começa no topo do ecrã');
