@@ -238,8 +238,8 @@ document.body.insertAdjacentHTML('beforeend',`<style>
 #waMenu button:hover,#waBox button:hover{background:#e2eefb}
 #waMenu button{display:block;width:100%;text-align:left;margin:3px 0}
 #waBox{left:10px;top:118px;width:min(254px,calc(100vw - 38px));max-height:48vh;overflow:auto;box-sizing:content-box}
-#waBox header,#waBox .waRow{display:flex;align-items:center;justify-content:space-between;gap:4px;margin:3px 0 6px}
-#waBox header{background:none;color:#153a59;position:static;padding:0;box-shadow:none;height:auto}
+#waBox .waHeading,#waBox .waRow{display:flex;align-items:center;justify-content:space-between;gap:4px;margin:3px 0 6px}
+#waBox .waHeading{background:none;color:#153a59;position:static;padding:0;box-shadow:none;height:auto}
 #waBox strong{font:750 14px system-ui}#waBox small{display:block;font:12px/1.35 system-ui;color:#465d71}
 #waBox select{min-width:0;max-width:100%;width:100%}#waBox summary{cursor:pointer;margin-top:5px;font-weight:650}
 #waDialog{padding:0;width:min(1000px,96vw);height:90dvh;max-width:96vw;max-height:94dvh;overflow:hidden}
@@ -253,7 +253,7 @@ document.body.insertAdjacentHTML('beforeend',`<style>
 <div id="waMenu" hidden><button id="waCimfa">Avisos CIMFA</button><button id="waAuto">Avisos AUTO</button></div>
 <dialog id="waDialog"><div id="waMap"></div></dialog>
 <section id="waBox" hidden>
-<header><strong>Avisos AUTO</strong><b>Precipitação</b><button id="waClose" aria-label="Fechar avisos">×</button></header>
+<div class="waHeading"><strong>Avisos AUTO</strong><b>Precipitação</b><button id="waClose" aria-label="Fechar avisos">×</button></div>
 <div class="waRow"><select id="waArea" aria-label="Divisão administrativa"><option value="municipalities">Municípios</option><option value="districts">Distritos</option></select><select id="waRegion" aria-label="Região"><option value="PT">Continente</option><option>Açores</option><option>Madeira</option></select></div>
 <small>Experimental · Sem valor oficial · <a href="https://www.ipma.pt/pt/otempo/prev-sam/?p=rain" target="_blank" rel="noopener">IPMA</a></small>
 <small id="waRun"></small>
