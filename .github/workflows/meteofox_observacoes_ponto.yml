@@ -61,7 +61,7 @@ jobs:
       - name: Validar o pacote de observação
         run: |
           if [[ "$PUBLICAR_OBSERVACOES" == true ]]; then
-            python scripts/observations/check.py "$RUNNER_TEMP/observations"
+            python scripts/observations/check.py "$RUNNER_TEMP/observations" --require-radar
           else
             python scripts/observations/check.py "$RUNNER_TEMP/observations" --require-both
           fi
