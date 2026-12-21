@@ -82,6 +82,22 @@ def index(url):
     return read(url).decode().splitlines()
 
 
+def gfs_precipitation_messages(cycle, lead):
+    """Original APCP records for both normal 3/6h products and V16D.
+    Preserve all windows and order including the duplicate +6 record.
+    """
+    url = (f"https://noaa-gfs-bdp-pds.s3.amazonaws.com/gfs.{cycle:%Y%m%d}/"
+           f"{cycle:%H}/atmos/gfs.t{cycle:%H}z.pgrb2.0p25.f{lead:03d}")
+    lines = index(url + ".idx")
+    matches = [i for i, line in enumerate(lines) if ":APCP:surface:" in line and "acc fcst" in line]
+    if not matches:
+        raise ValueError("APCP inexistente")
+    for i in matches:
+        start = int(lines[i].split(":")[1])
+        end = int(lines[i+1].split(":")[1])
+        yield read(url, (start, end-start))
+
+
 def messages(model, cycle, lead, res, fields=None):
     wanted = set(FIELDS[model] if fields is None else fields)
     if not wanted <= set(FIELDS[model]):

@@ -8,6 +8,15 @@ from ecmwf.opendata import Client
 ROOT=pathlib.Path("model_probe")
 OUT=ROOT/"series"
 OUT.mkdir(parents=True,exist_ok=True)
+SHARED_ROOT=None
+
+def share_precipitation(model,cycle,path):
+ if SHARED_ROOT is not None:
+  try:
+   from avisos_shared import capture_multimodel
+   capture_multimodel(SHARED_ROOT,model,cycle,path)
+  except Exception as exc:
+   print(f"Partilha V16D {path.name}: {exc}",flush=True)
 AREA={"west":-10.0,"east":-6.0,"south":36.9,"north":42.2}
 MODELS=("ifs","aifs_single","gfs","icon_global")
 session=requests.Session()
@@ -86,11 +95,15 @@ def export_message(path,index,csv_path,icon_coords=None,temperature=False,scale=
    lats,lons=(codes_get_array(gid,"latitudes"),codes_get_array(gid,"longitudes")) if icon_coords is None else icon_coords
   finally:codes_release(gid)
  if not(len(vals)==len(lats)==len(lons)):raise RuntimeError("Dimensões de valores/coordenadas incompatíveis.")
+ import numpy as np
+ lats=np.asarray(lats);lons=(np.asarray(lons)+180)%360-180;vals=np.asarray(vals)*scale-(273.15 if temperature else 0.0)
+ mask=(lats>=AREA["south"])&(lats<=AREA["north"])&(lons>=AREA["west"])&(lons<=AREA["east"])&np.isfinite(vals)
+ lats,lons,vals=lats[mask],lons[mask],vals[mask]
  selected=[]
  with csv_path.open("w",newline="",encoding="utf-8") as f:
   w=csv.writer(f);w.writerow(["latitude","longitude","value"])
   for lat,lon,val in zip(lats,lons,vals):
-   lat=float(lat);lon=((float(lon)+180)%360)-180;val=float(val)*scale-(273.15 if temperature else 0.0)
+   lat=float(lat);lon=float(lon);val=float(val)
    if AREA["south"]<=lat<=AREA["north"] and AREA["west"]<=lon<=AREA["east"] and math.isfinite(val):
     w.writerow([f"{lat:.6f}",f"{lon:.6f}",f"{val:.6f}"]);selected.append(val)
  if not selected:raise RuntimeError("Sem pontos válidos na Área B.")
@@ -108,6 +121,10 @@ def download(model,cycle,lead,field_key,target,attempts=3):
    if provider=="aifs":
     Client(source="ecmwf",model="aifs-single").retrieve(date=cycle.strftime("%Y%m%d"),time=cycle.hour,
      stream="oper",type="fc",param=param,step=lead,target=str(target))
+   elif provider=="gfs" and field_key=="precipitation_total" and SHARED_ROOT is not None:
+    from avisos_campos import gfs_precipitation_messages
+    with target.open("wb") as stream:
+     for message in gfs_precipitation_messages(cycle,lead):stream.write(message)
    elif provider=="gfs":
     fname=f"gfs.t{cycle:%H}z.pgrb2.0p25.f{lead:03d}"
     q={"file":fname,f"lev_{level}":"on",f"var_{param}":"on","subregion":"",
@@ -126,6 +143,7 @@ def download(model,cycle,lead,field_key,target,attempts=3):
    if provider=="aifs" and not target.read_bytes()[:4]==b"GRIB":raise RuntimeError("AIFS não devolveu GRIB2")
    # Validar descodificação ecCodes antes de aceitar o ficheiro.
    grib_messages(target)
+   if field_key=="precipitation_total":share_precipitation(model,cycle,target)
    return units,kind,param
   except Exception as exc:
    errors.append(f"tentativa {attempt}/3: {type(exc).__name__}: {exc}")
@@ -161,10 +179,12 @@ def write_value_map(path,values):
   "maximum":round(max(vals),4),"mean":round(sum(vals)/len(vals),4)}
 
 def previous_precipitation(model,cycle,lead,icon_coords,attempts=3):
- target=OUT/f"{model}_{cycle:%Y%m%d%H}_f{lead:03d}_precipitation_previous.grib2"
+ target=OUT/f"{model}_{cycle:%Y%m%d%H}_f{lead:03d}_precipitation_total.grib2"
  csv_path=OUT/f"{model}_{cycle:%Y%m%d%H}_f{lead:03d}_precipitation_previous_area_b.csv"
  if csv_path.is_file():return read_csv_map(csv_path)
- units,kind,param=download(model,cycle,lead,"precipitation_total",target,attempts)
+ kind=DEFS[model]["fields"]["precipitation_total"][3]
+ if not target.is_file():
+  download(model,cycle,lead,"precipitation_total",target,attempts)
  messages=grib_messages(target);index,meta=choose_message(messages,kind,lead)
  if meta.get("stepType")!="accum" or int(meta.get("startStep",-1))!=0 or int(meta.get("endStep",-1))!=lead:
   raise RuntimeError("Não foi possível obter o acumulado anterior 0–"+str(lead)+" h.")

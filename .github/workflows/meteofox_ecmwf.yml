@@ -131,6 +131,29 @@ jobs:
           .venv/bin/python descarregar_meteofox_48h.py
           echo "- Descarregar GRIB ECMWF 0,25°: $(($(date +%s)-start)) s" >> "$GITHUB_STEP_SUMMARY"
 
+      - name: Preservar a precipitação original para AUTO (sem nova consulta)
+        id: share_tp
+        timeout-minutes: 3
+        if: always() && !cancelled()
+        continue-on-error: true
+        shell: bash
+        run: |
+          set -euo pipefail
+          stamp=$(date -u -d "$ECMWF_EXPECTED_RUN_UTC" +%Y%m%d%H)
+          echo "stamp=$stamp" >> "$GITHUB_OUTPUT"
+          .venv/bin/python scripts/avisos_shared.py --ifs-tp dados_meteofox_48h --root "$RUNNER_TEMP/v16d-ifs-tp"
+
+      - uses: actions/upload-artifact@v4
+        if: always() && !cancelled() && steps.share_tp.outputs.stamp != ''
+        timeout-minutes: 3
+        continue-on-error: true
+        with:
+          name: meteofox-v16d-ifs-${{ steps.share_tp.outputs.stamp }}-tp
+          path: ${{ runner.temp }}/v16d-ifs-tp/
+          retention-days: 7
+          if-no-files-found: ignore
+          overwrite: true
+
       - name: Verificar todos os GRIB2
         if: ${{ !(contains(env.ECMWF_RESTORED, 'A_rain') && contains(env.ECMWF_RESTORED, 'A_gust')) }}
         run: |
@@ -181,7 +204,21 @@ jobs:
       - name: Gerar índices experimentais de convecção
         continue-on-error: true
         timeout-minutes: 20
+        env:
+          METEOFOX_V16D_SHARED: ${{ runner.temp }}/v16d-ifs-mucape
+          PYTHONPATH: scripts
         run: .venv/bin/python gerar_indices_conveccao.py
+
+      - uses: actions/upload-artifact@v4
+        if: always() && !cancelled() && steps.share_tp.outputs.stamp != ''
+        timeout-minutes: 3
+        continue-on-error: true
+        with:
+          name: meteofox-v16d-ifs-${{ steps.share_tp.outputs.stamp }}-mucape
+          path: ${{ runner.temp }}/v16d-ifs-mucape/
+          retention-days: 7
+          if-no-files-found: ignore
+          overwrite: true
 
       - name: Gerar neve (opcional)
         if: ${{ !contains(env.ECMWF_RESTORED, 'A_snow') }}

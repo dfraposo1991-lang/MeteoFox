@@ -83,6 +83,9 @@ def promote(directory, pending, entry):
 
 def collect_pending(model, cycle, pending):
     series.OUT = pending
+    series.SHARED_ROOT = pending.parent / "shared"
+    import avisos_shared
+    avisos_shared.prune(series.SHARED_ROOT, cycle)
     stamp = cycle.strftime(CYCLE_FORMAT)
     entry = read_json(pending / "entry.json", {"cycle": stamp, "status": "success", "steps": {}})
     final_rain = pending / f"{model}_{cycle:%Y%m%d%H}_f054_precipitation_total.grib2"
@@ -101,6 +104,10 @@ def collect_pending(model, cycle, pending):
             access.OUT = pending
             coords = access.attempt_icon(cycle, attempts=1)["coordinate_files"]
             write_json(coords_file, coords)
+        try:
+            avisos_shared.capture_icon_coordinates(series.SHARED_ROOT, coords)
+        except Exception as exc:
+            print(f"Partilha coordenadas ICON: {exc}", flush=True)
         icon_coords = series.read_icon_coords({"models": {model: {"coordinate_files": coords}}})
 
     entry = series.collect_model(model, cycle, forecast_hours(model, cycle), icon_coords, entry, attempts=1)
@@ -116,6 +123,9 @@ def collect_pending(model, cycle, pending):
                 )
             except Exception as error:
                 fields["precipitation_3h"] = {"status": "failed", "error": str(error)}
+    # Capture any existing sources (including prefetch +54 and +6 baseline).
+    for path in pending.glob("*precipitation_*.grib2"):
+        series.share_precipitation(model, cycle, path)
     write_json(pending / "entry.json", entry)
     coordinate_files = {Path(value["file"]) for value in (read_json(pending / "coordinates.json") or {}).values()}
     for path in pending.glob("*.grib2"):

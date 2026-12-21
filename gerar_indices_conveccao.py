@@ -1,5 +1,6 @@
 """Experimental environmental convection indices, not cloud or lightning forecasts."""
 import json
+import os
 from pathlib import Path
 from meteofox_domains import AREA_A, restored
 from datetime import datetime,timedelta
@@ -106,6 +107,14 @@ def main():
                     args=dict(date=run.strftime("%Y%m%d"),time=run.hour,stream="oper",type="fc",levtype=lev,step=step,param=param,target=str(path))
                     if level: args["levelist"]=level
                     client.retrieve(**args)
+                    if param=="mucape" and step<=54 and os.getenv("METEOFOX_V16D_SHARED"):
+                        try:
+                            import avisos_shared
+                            from avisos_recovery import Task
+                            avisos_shared.capture(Path(os.environ["METEOFOX_V16D_SHARED"]),
+                                                  Task(run,"ifs","0p25",step,"mucape"),path)
+                        except Exception as exc:
+                            print(f"Partilha MUCAPE +{step}: {exc}",flush=True)
                     fields.update({name:field for (name,_),field in read(path,run,step).items()})
                 x,y,cape=fields["mucape"]
                 for p in ("r","t"):

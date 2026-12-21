@@ -183,6 +183,14 @@ def load_field(root, task, area):
         return x, y, z, meta
 
 
+def complete_area(root, task, area):
+    try:
+        load_field(root, task, area)
+        return True
+    except CACHE_ERRORS:
+        return False
+
+
 def complete(root, task):
     try:
         for area in areas(task.model, task.res):
@@ -196,7 +204,7 @@ _coord_lock = threading.Lock()
 _coord_errors = {}
 
 
-def icon_subset(root, cycle, uuid, count):
+def icon_subset(root, cycle, uuid, count, *, allow_download=True):
     """Retain only exact native indexes/coordinates; fallback to invariant grids
     from earlier cycles is allowed exclusively when UUID and dimensions match.
     """
@@ -212,6 +220,8 @@ def icon_subset(root, cycle, uuid, count):
                         return idx, x, y
         except CACHE_ERRORS:
             pass
+        if not allow_download:
+            raise ValueError("A aguardar coordenadas ICON partilhadas do produtor")
         key = (str(root), stamp(cycle), uuid)
         if key in _coord_errors:
             raise RuntimeError(_coord_errors[key])
@@ -248,7 +258,7 @@ def icon_subset(root, cycle, uuid, count):
         raise RuntimeError(_coord_errors[key])
 
 
-def collect_field(root, task):
+def collect_field(root, task, *, allow_icon_download=True):
     missing = []
     for area in areas(task.model, task.res):
         try:
@@ -262,44 +272,52 @@ def collect_field(root, task):
         raise ValueError("Campo GRIB não encontrado/unívoco")
     g = ec.codes_new_from_message(found[0][1])
     try:
-        get = lambda key: ec.codes_get(g, key)
-        meta = {k: get(k) for k in ("shortName", "units", "startStep", "endStep", "stepType",
-                                    "typeOfLevel", "level", "dataDate", "dataTime", "centre", "discipline", "parameterCategory", "parameterNumber")}
-        if task.model == "ifs" and task.name == "tp":
-            meta["packingError"] = float(get("packingError"))
-        check_metadata(task, meta)
-        z = ec.codes_get_values(g)
-        if get("bitmapPresent"):
-            z[z == get("missingValue")] = np.nan
-        uuid = None
-        if task.res == "native":
-            uuid = get("uuidOfHGrid")
-            idx, x, y = icon_subset(root, task.cycle, uuid, len(z))
-            outputs = {"B": (x, y, z[idx])}
-        else:
-            if abs(float(get("iDirectionIncrementInDegrees"))-float(task.res.replace("p", "."))) > 1e-6:
-                raise ValueError("Resolução GRIB incorreta")
-            x, y = [ec.codes_get_array(g, k) for k in ("longitudes", "latitudes")]
-            x = (x + 180) % 360 - 180
-            outputs = {}
-            for area in missing:
-                mask = select(task.model, area, x, y)
-                outputs[area] = (x[mask], y[mask], z[mask])
-        for area in missing:
-            x, y, value = outputs[area]
-            value = value.astype("f4")
-            check_grid(task, area, x, y, value)
-            metadata = dict(identity=task.identity(area), grib=meta, grid_uuid=uuid)
-            atomic_npz(task.path(root, area), x=x, y=y, value=value, metadata=json.dumps(metadata))
+        save_handle(root, task, g, missing, allow_icon_download=allow_icon_download)
     finally:
         ec.codes_release(g)
 
 
-def pending(root, cycles):
+def save_handle(root, task, g, missing=None, *, allow_icon_download=True):
+    """Same lossless decoder for both existing producer GRIBs and extra fields."""
+    if missing is None:
+        missing = [a for a in areas(task.model, task.res) if not complete_area(root, task, a)]
+    if not missing:
+        return
+    get = lambda key: ec.codes_get(g, key)
+    meta = {k: get(k) for k in ("shortName", "units", "startStep", "endStep", "stepType",
+                                "typeOfLevel", "level", "dataDate", "dataTime", "centre", "discipline", "parameterCategory", "parameterNumber")}
+    if task.model == "ifs" and task.name == "tp":
+        meta["packingError"] = float(get("packingError"))
+    check_metadata(task, meta)
+    z = ec.codes_get_values(g)
+    if get("bitmapPresent"):
+        z[z == get("missingValue")] = np.nan
+    uuid = None
+    if task.res == "native":
+        uuid = get("uuidOfHGrid")
+        idx, x, y = icon_subset(root, task.cycle, uuid, len(z), allow_download=allow_icon_download)
+        outputs = {"B": (x, y, z[idx])}
+    else:
+        if abs(float(get("iDirectionIncrementInDegrees"))-float(task.res.replace("p", "."))) > 1e-6:
+            raise ValueError("Resolução GRIB incorreta")
+        x, y = [ec.codes_get_array(g, k) for k in ("longitudes", "latitudes")]
+        x = (x + 180) % 360 - 180
+        outputs = {}
+        for area in missing:
+            mask = select(task.model, area, x, y)
+            outputs[area] = (x[mask], y[mask], z[mask])
+    for area in missing:
+        x, y, value = outputs[area]
+        value = value.astype("f4")
+        check_grid(task, area, x, y, value)
+        metadata = dict(identity=task.identity(area), grib=meta, grid_uuid=uuid)
+        atomic_npz(task.path(root, area), x=x, y=y, value=value, metadata=json.dumps(metadata))
+
+def pending(root, cycles, *, exclude=()):
     queues = defaultdict(deque)
     for cycle in cycles:
         for task in tasks(cycle):
-            if not complete(root, task):
+            if task not in exclude and not complete(root, task):
                 queues[(cycle, task.group)].append(task)
     # Interleave models and cycles, even if an IFS lead is absent.
     while queues:
@@ -309,9 +327,9 @@ def pending(root, cycles):
                 del queues[key]
 
 
-def recover(root, cycles, budget, workers=4, collect=collect_field):
+def recover(root, cycles, budget, workers=4, collect=collect_field, *, exclude=()):
     errors = defaultdict(dict)
-    queue = iter(pending(root, cycles))
+    queue = iter(pending(root, cycles, exclude=exclude))
     stop = time.monotonic() + budget
     with ThreadPoolExecutor(workers) as pool:
         active = {}

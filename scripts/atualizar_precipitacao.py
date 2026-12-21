@@ -9,6 +9,8 @@ import sys
 import tempfile
 
 import avisos_recovery as recovery
+import avisos_shared as shared
+from functools import partial
 
 UTC = dt.timezone.utc
 
@@ -70,7 +72,7 @@ def prune(root, cycles, previous):
                 shutil.rmtree(path)
 
 
-def run(root, published, output, budget, explicit=None, reference=None, now=None):
+def run(root, published, output, budget, explicit=None, reference=None, now=None, shared_roots=()):
     if output.resolve() == published.resolve():
         raise ValueError("A saída candidata deve ser independente da publicação")
     output.unlink(missing_ok=True)
@@ -79,12 +81,21 @@ def run(root, published, output, budget, explicit=None, reference=None, now=None
     cycles = candidates(previous, now, explicit)
     prune(root, set(cycles) | set(candidates(previous, now)), previous)
     start = now.isoformat()
-    errors = recovery.recover(root, cycles, budget)
+    producer_tasks = {t for c in cycles for t in shared.shared_tasks(c)}
+    imported = shared.import_fields(root, shared_roots, cycles) if cycles else {}
+    deferred = set(producer_tasks)
+    if not any((root/"coordinates").glob("*.npz")):
+        deferred.update(t for c in cycles for t in recovery.tasks(c) if t.model == "icon")
+    errors = recovery.recover(root, cycles, budget, exclude=deferred,
+                              collect=partial(recovery.collect_field, allow_icon_download=False))
     status = {"schema":1,"last_attempt_utc": start,"published_run": previous.isoformat(),
               "state":"current" if not cycles else "pending", "candidates": {}, "expected_fields_per_cycle":len(recovery.tasks(previous))}
     for cycle in cycles:
         key = recovery.stamp(cycle)
         details = {"run": cycle.isoformat(), "models":{}, "errors":errors.get(key,{})}
+        details["shared_required"] = sum(t.cycle == cycle for t in producer_tasks)
+        details["shared_imported_this_attempt"] = imported.get(key, 0)
+        details["shared_pending"] = []
         missing = []
         for task in recovery.tasks(cycle):
             group = details["models"].setdefault(task.group, {"required":0,"valid":0,"missing":[]})
@@ -94,6 +105,8 @@ def run(root, published, output, budget, explicit=None, reference=None, now=None
             else:
                 group["missing"].append(task.key)
                 missing.append(task.key)
+                if task in producer_tasks:
+                    details["shared_pending"].append(task.key)
         details["state"] = "pending" if missing else "fields_complete"
         details["aifs_reference"] = recovery.reference_aifs(root,cycle,reference)
         status["candidates"][key] = details
@@ -129,10 +142,12 @@ def main():
     p.add_argument("--budget-seconds",type=int,default=540)
     p.add_argument("--cycle",type=lambda x:dt.datetime.strptime(x,"%Y%m%d%H").replace(tzinfo=UTC))
     p.add_argument("--aifs-reference",type=Path)
+    p.add_argument("--shared-root",type=Path,action="append",default=[],
+                   help="Snapshot do produtor; sem campos partilhados o AUTO aguarda")
     args=p.parse_args()
     if args.budget_seconds<1:
         p.error("Orçamento de tempo inválido")
-    status=run(args.cache,args.published,args.output,args.budget_seconds,args.cycle,args.aifs_reference)
+    status=run(args.cache,args.published,args.output,args.budget_seconds,args.cycle,args.aifs_reference,shared_roots=args.shared_root)
     if status["state"]=="validation_error":
         sys.exit(1)
 
