@@ -1,57 +1,141 @@
-"""Publicar apenas um ciclo comum completo, mantendo a previsão anterior se falhar."""
+"""Recover AUTO inputs independently; only publish a complete common RUN."""
+import argparse
+import datetime as dt
+import json
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tempfile
 
-from avisos_campos import collect, dt, pathlib, json, read
-import concurrent.futures as cf
-import subprocess, sys, time
+import avisos_recovery as recovery
 
-root = pathlib.Path("avisos_cache")
-previous = dt.datetime.fromisoformat(
-    json.loads(pathlib.Path("avisos_precipitacao.json").read_text())["run"]
-)
-now = dt.datetime.now(dt.timezone.utc) - dt.timedelta(hours=5)
-latest = now.replace(hour=now.hour // 6 * 6, minute=0, second=0, microsecond=0)
-cycle = latest
-while cycle > previous:
-    try:
-        read(
-            f"https://storage.googleapis.com/ecmwf-open-data/{cycle:%Y%m%d}/{cycle:%H}z/ifs/0p1/oper/{cycle:%Y%m%d%H}0000-54h-oper-fc-sfc.index"
-        )
-        break
-    except Exception as exc:
-        print(cycle, exc)
-        cycle -= dt.timedelta(hours=6)
-else:
-    if now - previous > dt.timedelta(hours=12):
-        raise RuntimeError("IFS atrasado")
-    sys.exit(0)
+UTC = dt.timezone.utc
 
 
-def job(task):
-    model, lead, res = task
-    for attempt in range(3):
+def candidates(previous, now, explicit=None):
+    if explicit is not None:
+        if explicit.hour not in (0, 6, 12, 18) or explicit > now:
+            raise ValueError("Ciclo inválido")
+        return [explicit] if explicit > previous else []
+    eligible = now - dt.timedelta(hours=3)
+    latest = eligible.replace(hour=eligible.hour//6*6, minute=0, second=0, microsecond=0)
+    # Keep two candidate cycles; an unavailable newer cycle cannot erase the
+    # partially recovered older one. A persistently unavailable older run
+    # cannot block subsequent runs forever either.
+    return [c for c in (latest-dt.timedelta(hours=6), latest) if c > previous]
+
+
+def read_run(path):
+    run = dt.datetime.fromisoformat(json.loads(path.read_text())["run"])
+    if run.tzinfo is None or run.utcoffset() != dt.timedelta(0) or run.hour % 6 or run.minute or run.second or run.microsecond:
+        raise ValueError("RUN publicado inválido")
+    return run
+
+
+def validate_output(path, cycle, limits=Path("avisos_limites.json")):
+    data = json.loads(path.read_text())
+    geo = json.loads(limits.read_text())
+    features = geo["districts"] + geo["municipalities"]
+    expected = [(cycle+dt.timedelta(hours=h)).isoformat() for h in range(9,54,3)]
+    if data["run"] != cycle.isoformat() or data["times"] != expected:
+        raise ValueError("RUN ou validade do AUTO incoerente")
+    def valid(row):
+        return isinstance(row,list) and len(row)==15 and all(type(v) is int and 0<=v<=3 for v in row)
+    if len(data["values"]) != len(features) or not all(map(valid,data["values"])):
+        raise ValueError("Cobertura/categorias dos avisos inválidas")
+    if set(data["models"]) != {"IFS","AIFS","GFS","ICON"}:
+        raise ValueError("Modelos em falta ou inesperados")
+    continental = set()
+    all_ids = {str(i) for i in range(len(features))}
+    for i, f in enumerate(features):
+        prop=f["properties"]
+        if (prop.get("district") or prop["name"]) not in {"Açores","Madeira"}:
+            continental.add(str(i))
+    for m, rows in data["models"].items():
+        if set(rows) != (all_ids if m == "IFS" else continental) or not all(map(valid,rows.values())):
+            raise ValueError(f"Cobertura {m} incorreta")
+    for i in all_ids-continental:
+        if data["models"]["IFS"][i] != data["values"][int(i)]:
+            raise ValueError("Ilhas não correspondem exclusivamente ao IFS")
+    return data
+
+
+def prune(root, cycles, previous):
+    folder = root/"fields"
+    keep = {recovery.stamp(c) for c in cycles} | {recovery.stamp(previous)}
+    if folder.is_dir():
+        for path in folder.iterdir():
+            if path.is_dir() and len(path.name)==10 and path.name.isdigit() and path.name not in keep:
+                shutil.rmtree(path)
+
+
+def run(root, published, output, budget, explicit=None, reference=None, now=None):
+    if output.resolve() == published.resolve():
+        raise ValueError("A saída candidata deve ser independente da publicação")
+    output.unlink(missing_ok=True)
+    previous = read_run(published)
+    now = now or dt.datetime.now(UTC)
+    cycles = candidates(previous, now, explicit)
+    prune(root, set(cycles) | set(candidates(previous, now)), previous)
+    start = now.isoformat()
+    errors = recovery.recover(root, cycles, budget)
+    status = {"schema":1,"last_attempt_utc": start,"published_run": previous.isoformat(),
+              "state":"current" if not cycles else "pending", "candidates": {}, "expected_fields_per_cycle":len(recovery.tasks(previous))}
+    for cycle in cycles:
+        key = recovery.stamp(cycle)
+        details = {"run": cycle.isoformat(), "models":{}, "errors":errors.get(key,{})}
+        missing = []
+        for task in recovery.tasks(cycle):
+            group = details["models"].setdefault(task.group, {"required":0,"valid":0,"missing":[]})
+            group["required"] += 1
+            if recovery.complete(root,task):
+                group["valid"] += 1
+            else:
+                group["missing"].append(task.key)
+                missing.append(task.key)
+        details["state"] = "pending" if missing else "fields_complete"
+        details["aifs_reference"] = recovery.reference_aifs(root,cycle,reference)
+        status["candidates"][key] = details
+    # Only complete common cycles may advance publication; prefer most recent.
+    for cycle in reversed(cycles):
+        details = status["candidates"][recovery.stamp(cycle)]
+        if details["state"] != "fields_complete":
+            continue
         try:
-            collect(root, model, cycle, lead, res)
-            return
-        except Exception:
-            if attempt == 2:
-                raise
-            time.sleep(5 * (attempt + 1))
+            with tempfile.TemporaryDirectory() as tmp:
+                recovery.assemble(root, Path(tmp), cycle)
+                subprocess.run([sys.executable,"scripts/avisos_v16d.py",recovery.stamp(cycle),tmp,str(output)], check=True)
+            validate_output(output,cycle)
+            status.update(state="ready",candidate_run=cycle.isoformat())
+            details["state"]="validated"
+            break
+        except Exception as exc:
+            output.unlink(missing_ok=True)
+            details.update(state="validation_error",error=str(exc))
+            status["state"]="validation_error"
+    status["finished_utc"] = dt.datetime.now(UTC).isoformat()
+    recovery.atomic_json(root/"status.json", status)
+    print(json.dumps({"state":status["state"],"published_run":status["published_run"],"candidate_run":status.get("candidate_run"),
+                      "candidates":{k:{m:f"{v['valid']}/{v['required']}" for m,v in d['models'].items()} for k,d in status['candidates'].items()}},ensure_ascii=False),flush=True)
+    return status
 
 
-jobs = [
-    (m, h, r)
-    for m, r, step in [
-        ("ifs", "0p1", 3),
-        ("ifs", "0p25", 3),
-        ("gfs", "0p25", 1),
-        ("icon", "native", 1),
-        ("aifs-single", "0p25", 6),
-    ]
-    for h in range(6, 55, step)
-]
-with cf.ThreadPoolExecutor(4) as pool:
-    list(pool.map(job, jobs))
-subprocess.run(
-    [sys.executable, "scripts/avisos_v16d.py", cycle.strftime("%Y%m%d%H"), str(root)],
-    check=True,
-)
+def main():
+    p=argparse.ArgumentParser(description=__doc__)
+    p.add_argument("--cache",type=Path,default=Path("avisos_cache"))
+    p.add_argument("--published",type=Path,default=Path("avisos_precipitacao.json"))
+    p.add_argument("--output",type=Path,default=Path("avisos_candidate.json"))
+    p.add_argument("--budget-seconds",type=int,default=540)
+    p.add_argument("--cycle",type=lambda x:dt.datetime.strptime(x,"%Y%m%d%H").replace(tzinfo=UTC))
+    p.add_argument("--aifs-reference",type=Path)
+    args=p.parse_args()
+    if args.budget_seconds<1:
+        p.error("Orçamento de tempo inválido")
+    status=run(args.cache,args.published,args.output,args.budget_seconds,args.cycle,args.aifs_reference)
+    if status["state"]=="validation_error":
+        sys.exit(1)
+
+
+if __name__=="__main__":
+    main()
