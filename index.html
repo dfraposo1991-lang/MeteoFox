@@ -1463,7 +1463,9 @@ function renderAviationMap(){
  for(const a of list){
   const pos=OBS_AIRPORT_POS[a.id];if(!pos)continue;
   const category=obsClasses(currentObservation(aviationData,a.id));
-  const marker=obsCircle(pos,category.color).addTo(obsAviationLayer);
+  const unavailable=category.color==='#89939e';
+  const marker=obsCircle(pos,category.color,unavailable?5.4:9).addTo(obsAviationLayer);
+  if(unavailable)marker.bringToBack();
   marker.bindTooltip(a.id+' · '+category.code+' · '+category.flight);
   marker.bindPopup(()=>obsAviationPopup(a,aviationData),{minWidth:150,maxWidth:930,autoPan:true});
   marker.aviationId=a.id;

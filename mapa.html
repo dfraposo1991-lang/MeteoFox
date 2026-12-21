@@ -670,7 +670,9 @@ function paintMarkers(){
  for(const a of AVIATION_AIRPORTS){
   const latlng=OBS_AIRPORT_POS[a.id];if(!latlng)continue;
   const c=obsClasses(currentObservation(data,a.id));
-  const marker=L.circleMarker(latlng,{pane:'meteofoxAirports',renderer:airportRenderer,radius:9,weight:2,color:'#203a55',fillColor:c.color,fillOpacity:.96}).addTo(markers);
+  const unavailable=c.color==='#89939e';
+  const marker=L.circleMarker(latlng,{pane:'meteofoxAirports',renderer:airportRenderer,radius:unavailable?5.4:9,weight:2,color:'#203a55',fillColor:c.color,fillOpacity:.96}).addTo(markers);
+  if(unavailable)marker.bringToBack();
   marker.getElement()?.setAttribute('data-meteogram-icao',a.id);
   marker.bindTooltip(a.id+' · '+c.code+' · '+c.flight);
   marker.bindPopup(()=>{
