@@ -194,7 +194,7 @@ class ObservationData{
  lightningTimeline(){
   const last=Math.min(Date.now(),Math.max(...(this.liFrames||[]).map(frame=>frame.to)));
   const times=[];
-  for(let t=liWindowEnd(last);Number.isFinite(t)&&t>=last-4*3600000;t-=LI_SLOT){
+  for(let t=liWindowEnd(last);Number.isFinite(t)&&t>=Date.now()-4*3600000;t-=LI_SLOT){
    if(this.lightningCoverage(t))times.push(t);
   }
   return times.reverse();
