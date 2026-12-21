@@ -3022,6 +3022,14 @@ if(mobilePlatform){
 window.wxSync=syncUnified;
 window.wxStop=stop;
 function syncUnified(){
+ const auto=window.mfAuto;
+ if(auto?.active){
+  el('mfUnifiedTime').hidden=false;source.value='forecast';source.options[1].disabled=false;
+  unified.disabled=false;unified.max=auto.times.length-1;unified.value=auto.i;
+  stampLabel.textContent=mfCompactUTC(auto.times[auto.i],true);
+  el('mfUnifiedRun').textContent='AUTO · '+mfCompactUTC(auto.run);
+  syncUnifiedPlayback();return
+ }
  const wx=window.wxTime;
  const extra=wx?.active&&!grid;
  if(!grid&&!extra&&Number.isFinite(wx?.pendingTime)&&!pointObservationActive()){
@@ -3061,7 +3069,7 @@ function syncUnified(){
  syncUnifiedPlayback();
 }
 source.onchange=()=>{preferredTimeSource=source.value;keyboardOwner=source.value;syncUnified();};
-function selectUnifiedStep(index){
+function selectUnifiedStep(index){if(window.mfAuto?.active){stop();window.mfAuto.set(index);return}
  if(source.value==='forecast'){
   stop();if(window.wxTime?.active&&!grid){window.wxTime.set(index);return}time.value=String(index);draw();
  }else if(sat?.timeline.length){
@@ -3176,6 +3184,7 @@ window.addEventListener('blur',()=>shiftCandidate=false);
 const header=document.querySelector('.map-header');if(header){const resize=()=>document.documentElement.style.setProperty('--mf-header-height',header.getBoundingClientRect().height+'px');resize();new ResizeObserver(resize).observe(header);}
 
 for(const b of document.querySelectorAll('[data-fc-product]'))b.onclick=()=>select(b.dataset.fcProduct);appMap.on('moveend zoomend',refreshBarbs);el('fcTheta').onclick=()=>select('thetae');el('fcRain').onclick=()=>select('rain');el('fcGust').onclick=()=>select('gust');time.oninput=()=>{stop();draw();};el('fcBack').onclick=()=>{stop();time.value=Math.max(0,+time.value-1);draw();};el('fcNext').onclick=()=>{stop();time.value=Math.min(+time.max,+time.value+1);draw();};el('fcPlay').onclick=()=>{
+ if(window.mfAuto?.active){if(timer){stop();return}const a=window.mfAuto;timer=setInterval(()=>a.set((a.i+1)%a.times.length),900);syncUnifiedPlayback();return}
  if(window.wxTime?.active&&!grid){
  if(timer){stop();return}
  timer=setInterval(()=>window.wxTime.set((window.wxTime.index+1)%window.wxTime.times.length),900);return}
@@ -3228,7 +3237,7 @@ window.addEventListener('pagehide',()=>{
 });
 })();
 </script>
-<script src="./meteofox_warning_preview.js?v=20261209-language"></script>
+<script src="./meteofox_warning_preview.js?v=20261221-auto"></script>
 <script>
 (()=>{
  const button=document.getElementById('mfMapMenusToggle');
