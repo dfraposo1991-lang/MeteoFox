@@ -154,7 +154,7 @@ def radar(out, previous, now, since):
         for stamp, product, source_ref in entries(day, now):
             if since <= stamp <= now:
                 keys.setdefault(stamp, {})[product] = source_ref
-    frames = {utc(f["time"]): f.copy() for f in previous if utc(f["time"]) >= since}
+    frames = {utc(f["time"]): {k: v for k, v in f.items() if k != "image"} for f in previous if utc(f["time"]) >= since}
     with ThreadPoolExecutor(max_workers=4) as pool:
         jobs = {}
         for stamp, products in sorted(keys.items()):
@@ -272,7 +272,7 @@ def main():
         li_task = None if args.radar_only else pool.submit(lightning, args.out, previous_li, now, since)
         try:
             radar_frames = radar_task.result()
-        except (OSError, ValueError) as error:
+        except (OSError, ValueError, RuntimeError) as error:
             print(f"OPERA: {error}", flush=True)
             radar_frames = [f for f in previous_radar if utc(f["time"]) >= since]
         try:
