@@ -238,8 +238,13 @@ def calc(radius):
             - (z["t700"] - 273.15 - dew(z["q700"], 700))
         )
 
-    votes = []
-    for m in ["ifs", "aifs-single", "gfs", "icon"]:
+    votes = {}
+    for model, m in {
+        "IFS": "ifs",
+        "AIFS": "aifs-single",
+        "GFS": "gfs",
+        "ICON": "icon",
+    }.items():
         z = load(m, 6)
         mask = np.stack(
             [
@@ -274,8 +279,8 @@ def calc(radius):
                 ).clip(0)
                 ok = (load(m, h)["CAPE_ML"] >= 200) & (w.sum(0) >= 2) & (w.max(0) >= 1)
             vv.append((mask & ok).any(1))
-        votes.append(vv)
-    orig = np.maximum(c, np.sum(votes, 0) >= 2)
+        votes[model] = np.asarray(vv)
+    orig = np.maximum(c, np.sum(list(votes.values()), 0) >= 2)
     out = [orig.copy() for i in range(5)]
     for lev, u, v in [(2, 21, 41), (3, 40, 60)]:
         ratio = np.maximum(ph / u, qh / v)
@@ -290,7 +295,12 @@ def calc(radius):
         dd = cand & adjacent & np.any([spatial[m, d] >= lev for m in ms], axis=0)
         for w, rule in zip(out[1:], [aa, bb, cc, dd]):
             w[(orig > 0) & rule] = lev
-    return out[4], np.any([gates[m, d][1] for m in ms], 0), ph, qh
+    # Each independent forecast uses only its own rain, movement and instability.
+    individual = {
+        m: (np.maximum(P[i], votes[m]), gates[m, d][1], ph[i : i + 1], qh[i : i + 1])
+        for i, m in enumerate(ms)
+    }
+    return out[4], np.any([gates[m, d][1] for m in ms], 0), ph, qh, individual
 
 
 def final(base, p, q, islands=False, az=False):
@@ -322,6 +332,7 @@ def final(base, p, q, islands=False, az=False):
 geo = json.loads(Path("avisos_limites.json").read_text())
 features = geo["districts"] + geo["municipalities"]
 values = [None] * len(features)
+models = {m: {} for m in ["IFS", "AIFS", "GFS", "ICON"]}
 for area, epsg in [("B", 3763), ("acores", 32626), ("madeira", 32628)]:
     project = Transformer.from_crs(4326, epsg, always_xy=True).transform
 
@@ -337,8 +348,13 @@ for area, epsg in [("B", 3763), ("acores", 32626), ("madeira", 32628)]:
         if region == area:
             zones[i] = proj(sh.geometry.shape(f["geometry"]))
     if area == "B":
-        w, _, p, q = calc(20000)
-        far, moving, _, _ = calc(30000)
+        w, _, p, q, local = calc(20000)
+        far, moving, _, _, expanded = calc(30000)
+        for model, (near, _, mph, mqh) in local.items():
+            distant, toward, _, _ = expanded[model]
+            single = final(np.where(toward, distant, near), mph, mqh, True)
+            for j, i in enumerate(zones):
+                models[model][i] = single[:, j].astype(int).tolist()
         levels = final(np.where(moving, far, w), p, q)
     else:
         f, pp, qq = ifs(area)
@@ -373,6 +389,8 @@ for area, epsg in [("B", 3763), ("acores", 32626), ("madeira", 32628)]:
         levels = final(np.maximum(base, vote), p[None], q[None], True, az)
     for j, i in enumerate(zones):
         values[i] = levels[:, j].astype(int).tolist()
+        if area != "B":
+            models["IFS"][i] = values[i]
     print(area, len(zones), flush=True)
 assert all(row and len(row) == len(H) for row in values)
 start = dt.datetime.strptime(cycle, "%Y%m%d%H").replace(tzinfo=dt.timezone.utc)
@@ -382,6 +400,7 @@ Path("avisos_precipitacao.json").write_text(
             run=start.isoformat(),
             times=[(start + dt.timedelta(hours=int(h))).isoformat() for h in H],
             values=values,
+            models=models,
         ),
         separators=(",", ":"),
     )

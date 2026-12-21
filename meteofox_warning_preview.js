@@ -232,6 +232,13 @@ function warningAxis(axis,lo,hi,days,format){
 ;(()=>{
 const el=id=>document.getElementById(id),home=!!el('openAvisos'),trigger=el(home?'openAvisos':'warningToggle');
 document.body.insertAdjacentHTML('beforeend',`<style>
+#waModels:not([hidden]){display:flex;flex-wrap:wrap;justify-content:center;gap:3px;margin:6px 0}
+#waBox #waModels button{padding:6px 7px;border-radius:20px;font-size:12px}
+#waModels button[aria-pressed=true]{background:#dc9200;color:white;border-color:#dc9200}
+@media(min-width:1181px) and (max-width:1600px){#mfModelBar.waChoosing{top:56px}}
+#mfModelBar.waChoosing #tracado{display:none!important}
+#mapMain #mfModelBar.waChoosing{visibility:visible!important}
+#mfModelBar.waChoosing button{padding-inline:clamp(4px,1.8vw,12px)}
 #waMenu,#waBox,#waDialog{font:13px/1.35 system-ui;color:#173652;text-align:left;background:#f8fbfffa;border:1px solid #b5cddd;box-shadow:0 6px 26px #102e4c33;border-radius:13px}
 #waMenu,#waBox{position:fixed;z-index:100000;padding:8px}#waMenu[hidden],#waBox[hidden]{display:none!important}
 #waMenu button,#waBox button,#waBox select{font:600 13px system-ui;border:1px solid #bfd1df;background:white;color:#133b5e;border-radius:8px;padding:7px;cursor:pointer}
@@ -256,12 +263,12 @@ document.body.insertAdjacentHTML('beforeend',`<style>
 <div class="waHeading"><strong>Avisos AUTO</strong><b>Precipitação</b><button id="waClose" aria-label="Fechar avisos">×</button></div>
 <div class="waRow"><select id="waArea" aria-label="Divisão administrativa"><option value="municipalities">Municípios</option><option value="districts">Distritos</option></select><select id="waRegion" aria-label="Região"><option value="PT">Continente</option><option>Açores</option><option>Madeira</option></select></div>
 <small>Experimental · Sem valor oficial · <a href="https://www.ipma.pt/pt/otempo/prev-sam/?p=rain" target="_blank" rel="noopener">IPMA</a></small>
-<small id="waRun"></small>
+<div id="waModels" role="group" aria-label="Modelo dos avisos AUTO" hidden></div><small id="waRun"></small>
 <div id="waClock" class="waRow"><input aria-label="Hora" type="range" min="0" max="15" id="waRange"><strong id="waTime"></strong></div>
 <div class="waKey"><span><i style="background:#ffdb00"></i>Amarelo</span><span><i style="background:#ff8700"></i>Laranja</span><span><i style="background:#dc2637"></i>Vermelho</span></div>
 <small id="waInfo" role="status"></small>
 
-<details><summary>Dados e cobertura</summary><small>V16D · Precipitação total e convectiva. Continente — IFS 0,1°, AIFS, GFS e ICON na Área B. Ilhas — IFS 0,25°. Os limites das células e as margens de previsão podem abranger zonas vizinhas. Limites administrativos simplificados da DGT via E-REDES.</small></details>
+<details><summary>Dados e cobertura</summary><small>Combinado · V16D com os quatro modelos. As opções individuais usam apenas o modelo escolhido. Um sinal convectivo isolado pode gerar amarelo nessa vista. O AIFS usa acumulados de 6 h em dois intervalos de 3 h. Continente — IFS 0,1°, AIFS, GFS e ICON na Área B. Ilhas — IFS 0,25°. Os limites das células e as margens de previsão podem abranger zonas vizinhas. Limites administrativos simplificados da DGT via E-REDES.</small></details>
 </section>`);
 const menu=el('waMenu'),box=el('waBox'),dialog=el('waDialog'),area=el('waArea'),region=el('waRegion'),info=el('waInfo');
 if(!trigger)return;
@@ -269,6 +276,38 @@ const root='https://raw.githubusercontent.com/dfraposo1991-lang/MeteoFox/main/';
 const fmt=t=>new Date(t).toISOString().slice(5,13).replace(/(\d\d)-(\d\d)T/,'$2/$1 ')+'Z';
 let map,layer,db,previous,forecast,version=0;
 const auto=window.mfAuto={active:false,i:0,times:[],set(i){this.i=i;render()}};
+const choices={combined:'Combinado',f:'IFS',a:'AIFS',g:'GFS',i:'ICON'};
+const buttons=el(home?'waModels':'modelSet'),bar=el('mfModelBar');
+let chosen='combined',saved=null;
+function setupModels(){
+ saved=[...buttons.children].map(b=>[b,b.hidden,b.getAttribute('aria-pressed')]);
+ if(home) buttons.hidden=false;
+ else bar.classList.add('waChoosing');
+ for(const [key,label] of Object.entries(choices)){
+  if(!home&&key!=='combined')continue;
+  const b=document.createElement('button');
+  b.type='button';b.dataset.m=key;b.textContent=label;b.dataset.waExtra='';
+  if(home)buttons.append(b);else buttons.prepend(b)
+ }
+}
+function restoreModels(){
+ if(!saved)return;
+ buttons.querySelectorAll('[data-wa-extra]').forEach(b=>b.remove());
+ for(const [b,hidden,pressed] of saved){
+  b.hidden=hidden;b.setAttribute('aria-pressed',pressed)
+ }
+ if(home)buttons.hidden=true;
+ else bar.classList.remove('waChoosing');
+ saved=null;
+}
+buttons.addEventListener('click',event=>{
+ if(!auto.active)return;
+ const b=event.target.closest('button[data-m]');
+ if(!b||b.hidden)return;
+ event.preventDefault();event.stopImmediatePropagation();
+ if(region.value==='PT')chosen=b.dataset.m;
+ render();
+},true);
 let bypass=false;
 trigger.addEventListener('click',e=>{
  if(bypass)return;
@@ -280,7 +319,7 @@ document.addEventListener('pointerdown',e=>{if(!trigger.contains(e.target)&&!men
 function original(){bypass=true;try{trigger.click()}finally{bypass=false}}
 
 function close(){
- version++;auto.active=false;box.hidden=true;
+ version++;auto.active=false;box.hidden=true;restoreModels();
  if(layer)layer.remove();layer=null;
  if(home){dialog.close()}else if(previous){window.wxStop();window.wxSync();map.setView(previous.center,previous.zoom,{animate:false});previous=null}
 }
@@ -299,17 +338,27 @@ function render(){
  if(!auto.active)return;
  const t=auto.times[auto.i],stamp=fmt(t)+' – '+fmt(t+10800000);
  el('waTime').textContent=stamp;el('waRange').value=auto.i;
- el('waRun').textContent='Ciclo '+fmt(forecast.run);
+ const key=region.value==='PT'?chosen:'f';
+ const name=choices[key];
+ for(const b of buttons.children){
+  b.hidden=region.value!=='PT'&&b.dataset.m!=='f';
+  b.setAttribute('aria-pressed',String(b.dataset.m===key));
+ }
+ const series=key==='combined'?forecast.values:forecast.models?.[name];
+ el('waRun').textContent=name+' · Ciclo '+fmt(forecast.run);
  if(!home)window.wxSync();
  const counts=[0,0,0,0];
- if(layer)layer.remove();
+ if(layer)layer.remove();layer=null;
  const pane=map.getPane('waOverlay')||map.createPane('waOverlay');pane.style.zIndex=590;
  const features=db[area.value].filter(f=>region.value==='PT'?!['Açores','Madeira'].includes(f.properties.district):region.value===f.properties.district);
+ if(features.some(f=>![0,1,2,3].includes(series?.[f.pos]?.[auto.i]))){
+  info.textContent=name+' indisponível para esta hora.';return
+ }
  layer=L.geoJSON(features,{pane:'waOverlay',bubblingMouseEvents:false,onEachFeature:(f,l)=>{
- const n=forecast.values[f.pos][auto.i];
+ const n=series[f.pos][auto.i];
  counts[n]++;
  l.setStyle({color:'#24425d',opacity:.8,weight:area.value==='districts'?1.5:.75,fillColor:palette[n],fillOpacity:n>0?.51:0});
- l.bindPopup(()=>{const node=document.createElement('div');node.textContent=f.properties.name+' · '+levels[n]+' · Precipitação · '+stamp+' · Experimental';return node})
+ l.bindPopup(()=>{const node=document.createElement('div');node.textContent=f.properties.name+' · '+levels[n]+' · '+name+' · Precipitação · '+stamp+' · Experimental';return node})
  }}).addTo(map);
  info.textContent=counts[1]+' amarelo · '+counts[2]+' laranja · '+counts[3]+' vermelho';
 }
@@ -336,8 +385,8 @@ el('waAuto').onclick=async()=>{
  auto.i=auto.times.findIndex(t=>t+10800000>Date.now());
  if(auto.i<0)throw Error();
  el('waRange').max=auto.times.length-1;el('waRange').hidden=!home;
- auto.active=true;focusRegion()
- }catch(err){if(request===version){auto.active=false;info.textContent='Avisos AUTO indisponíveis. Consulte o IPMA.'}}
+ setupModels();auto.active=true;focusRegion()
+ }catch(err){if(request===version){restoreModels();auto.active=false;info.textContent='Avisos AUTO indisponíveis. Consulte o IPMA.'}}
 };
 setInterval(()=>{if(auto.active&&Date.now()>=auto.times.at(-1)+10800000)close()},60000);
 })();
