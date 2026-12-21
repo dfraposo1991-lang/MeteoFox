@@ -33,11 +33,15 @@
   [30,-20],[30,-25],[24,-25],[17,-37.5],[22.3,-40],[45,-40]];
  window.meteofoxFirLayer=map=>{
   const pane=map.getPane('meteofoxFir')||map.createPane('meteofoxFir');
-  pane.style.zIndex='550';
+  // Above weather overlays and country borders, below airport markers (680).
+  pane.style.zIndex='660';
   pane.style.pointerEvents='none';
-  return L.polyline([lisboa,santaMaria],{
-   pane:'meteofoxFir',renderer:L.svg({pane:'meteofoxFir'}),interactive:false,
-   color:'#273743',weight:1.5,opacity:.65,dashArray:'6 5'
-  });
+  const renderer=L.svg({pane:'meteofoxFir',padding:.5});
+  const options={pane:'meteofoxFir',renderer,interactive:false,dashArray:'6 5'};
+  // A thin light outline keeps the original dark dashed boundary legible on imagery.
+  return L.layerGroup([
+   L.polyline([lisboa,santaMaria],{...options,color:'#f1f5f9',weight:3,opacity:.85}),
+   L.polyline([lisboa,santaMaria],{...options,color:'#273743',weight:1.5,opacity:.9})
+  ]);
  };
 })();

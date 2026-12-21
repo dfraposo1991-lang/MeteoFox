@@ -1,0 +1,30 @@
+name: MeteoFox | Validar FIR isoladamente
+on:
+  push:
+    branches: [fix/fir-independent-20261221]
+    paths:
+      - 'meteofox_fir.js'
+      - 'mapa.html'
+      - 'index.html'
+      - 'tests/meteofox_4_smoke.mjs'
+      - '.github/workflows/validar-fir.yml'
+permissions:
+  contents: read
+jobs:
+  mapa:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Instalar Playwright e Chromium
+        run: |
+          npm install --no-save playwright@1.58.2
+          npx playwright install chromium
+      - name: Testar mapa e FIR com METAR/TAF desligado
+        run: |
+          python3 -m http.server 8765 --bind 127.0.0.1 >/tmp/meteofox_http.log 2>&1 &
+          sleep 2
+          node tests/meteofox_4_smoke.mjs fir
