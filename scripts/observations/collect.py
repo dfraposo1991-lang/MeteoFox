@@ -18,12 +18,11 @@ from zipfile import ZipFile
 import h5py
 import netCDF4
 import numpy as np
-from PIL import Image
 from pyproj import CRS, Transformer
 from rasterio.transform import from_bounds, from_origin
 from rasterio.warp import Resampling, reproject
 
-OPERA = "https://s3.r1.cloud.eumetsat.int/openradar-24h"
+OPERA_ENDPOINTS = (("primary", "https://s3.r1.cloud.eumetsat.int/openradar-24h"), ("backup", "https://object-store.os-api.cci1.ecmwf.int/openradar-24h-backup"))
 LI_COLLECTION = "EO:EUM:DAT:0691"
 # OPERA NIMBUS RATE/ACRR composite covers the pan-European domain.
 # Approximate corners: 70N 30W, 70N 50E, 32N 15W, 32N 30E.
@@ -42,11 +41,6 @@ GRID_TRANSFORM = from_bounds(LEFT, BOTTOM, RIGHT, TOP, WIDTH, HEIGHT)
 NODATA = np.uint16(65535)
 GRID = dict(bounds=BOUNDS, width=WIDTH, height=HEIGHT, scale=0.01, nodata=int(NODATA))
 PROFILE_NAME = re.compile(r"OPERA@(\d{8}T\d{4})@0@(RATE|ACRR)\.h5")
-RATE_PALETTE = (
-    (1, (107, 196, 252)), (100, (43, 119, 234)), (250, (17, 169, 97)),
-    (500, (242, 210, 41)), (1000, (255, 142, 30)), (2500, (213, 51, 46)),
-    (5000, (153, 43, 170)),
-)
 
 
 def utc(value):
@@ -57,25 +51,49 @@ def iso(value):
     return value.isoformat(timespec="seconds").replace("+00:00", "Z")
 
 
-def entries(day):
+def entries(day, now):
+    """Select the freshest OPERA catalogue; prefer primary on ties."""
     prefix = f"{day:%Y/%m/%d}/OPERA/COMP/"
-    query = {"prefix": prefix, "max-keys": 1000}
-    while True:
-        with urlopen(OPERA + "?" + urlencode(query), timeout=20) as reply:
-            root = ET.parse(reply).getroot()
-        keys = [node.text for node in root.findall(".//{*}Key") if node.text]
-        for key in keys:
-            match = PROFILE_NAME.fullmatch(key.rsplit("/", 1)[-1])
-            if match:
-                stamp, product = match.groups()
-                yield datetime.strptime(stamp, "%Y%m%dT%H%M").replace(tzinfo=timezone.utc), product, key
-        if not keys or root.findtext("{*}IsTruncated") != "true":
-            return
-        query["marker"] = root.findtext("{*}NextMarker") or keys[-1]
+    catalogues = []
+    for priority, (name, base) in enumerate(OPERA_ENDPOINTS):
+        query = {"prefix": prefix, "max-keys": 1000}
+        try:
+            keys_found = []
+            while True:
+                with urlopen(base + "?" + urlencode(query), timeout=20) as reply:
+                    root = ET.parse(reply).getroot()
+                error = root.find("{*}Error")
+                if error is not None:
+                    raise RuntimeError(f"S3 {error.findtext('{*}Code')}: {error.findtext('{*}Message')}")
+                keys = [node.text for node in root.findall(".//{*}Key") if node.text]
+                keys_found.extend(keys)
+                if not keys or root.findtext("{*}IsTruncated") != "true":
+                    break
+                query["marker"] = root.findtext("{*}NextMarker") or keys[-1]
+            products = []
+            for key in keys_found:
+                match = PROFILE_NAME.fullmatch(key.rsplit("/", 1)[-1])
+                if match:
+                    stamp, product = match.groups()
+                    products.append((datetime.strptime(stamp, "%Y%m%dT%H%M").replace(tzinfo=timezone.utc), product, key))
+            latest = max((item[0] for item in products), default=None)
+            age = (now - latest).total_seconds() / 60 if latest else None
+            print(f"OPERA catálogo {name} {day}: {len(keys_found)} objetos, {len(products)} RATE/ACRR, último={iso(latest) if latest else '—'}, atraso_min={round(age, 1) if age is not None else '—'}", flush=True)
+            if products:
+                catalogues.append((latest, -priority, name, base, products))
+        except Exception as error:
+            print(f"OPERA catálogo {name} {day}: {type(error).__name__}: {error}", flush=True)
+    if not catalogues:
+        raise RuntimeError(f"Catálogo OPERA indisponível nos dois servidores para {day}")
+    latest, _, name, base, products = max(catalogues, key=lambda item: (item[0], item[1]))
+    print(f"OPERA fonte selecionada {day}: {name}, último={iso(latest)}", flush=True)
+    for stamp, product, key in products:
+        yield stamp, product, (base, key)
 
 
-def download_radar(key, destination):
-    with urlopen(OPERA + "/" + quote(key, safe="/@"), timeout=30) as reply, destination.open("wb") as out:
+def download_radar(source_ref, destination):
+    base, key = source_ref
+    with urlopen(base + "/" + quote(key, safe="/@"), timeout=30) as reply, destination.open("wb") as out:
         shutil.copyfileobj(reply, out)
 
 
@@ -116,23 +134,16 @@ def radar_grid(path, product, stamp):
     return result, start, end
 
 
-def write_radar(out, stamp, product, key):
+def write_radar(out, stamp, product, source_ref):
     stem = f"{stamp:%Y%m%dT%H%MZ}"
     binary = f"radar-{stem}-{product.lower()}.bin.gz"
-    image = f"radar-{stem}-rate.png"
     with TemporaryDirectory() as work:
         source = Path(work) / "radar.h5"
-        download_radar(key, source)
+        download_radar(source_ref, source)
         samples, period_start, period_end = radar_grid(source, product, stamp)
-    if product == "RATE":
-        rgba = np.zeros((HEIGHT, WIDTH, 4), dtype=np.uint8)
-        for threshold, colour in RATE_PALETTE:
-            rgba[(samples >= threshold) & (samples != NODATA)] = (*colour, 255)
-        Image.fromarray(rgba).save(out / image, optimize=True)
     (out / binary).write_bytes(gzip.compress(samples.tobytes(), compresslevel=5, mtime=0))
     if product == "RATE":
-        return {"image": image, "rate": binary,
-                "rate_start": iso(period_start), "rate_end": iso(period_end)}
+        return {"rate": binary, "rate_start": iso(period_start), "rate_end": iso(period_end)}
     return {"accumulation": binary,
             "accumulation_start": iso(period_start), "accumulation_end": iso(period_end)}
 
@@ -140,9 +151,9 @@ def write_radar(out, stamp, product, key):
 def radar(out, previous, now, since):
     keys = {}
     for day in sorted({since.date(), now.date()}):
-        for stamp, product, key in entries(day):
+        for stamp, product, source_ref in entries(day, now):
             if since <= stamp <= now:
-                keys.setdefault(stamp, {})[product] = key
+                keys.setdefault(stamp, {})[product] = source_ref
     frames = {utc(f["time"]): f.copy() for f in previous if utc(f["time"]) >= since}
     with ThreadPoolExecutor(max_workers=4) as pool:
         jobs = {}
@@ -150,20 +161,23 @@ def radar(out, previous, now, since):
             if "RATE" not in products:
                 continue
             frame = frames.setdefault(stamp, {"time": iso(stamp)})
-            for product, key in products.items():
-                fields = (("rate", "image", "rate_start", "rate_end") if product == "RATE"
+            for product, source_ref in products.items():
+                fields = (("rate", "rate_start", "rate_end") if product == "RATE"
                           else ("accumulation", "accumulation_start", "accumulation_end"))
                 if not all(name in frame and (out / frame[name]).is_file() for name in fields):
                     for name in fields:
                         frame.pop(name, None)
-                    jobs[stamp, product] = pool.submit(write_radar, out, stamp, product, key)
+                    jobs[stamp, product] = pool.submit(write_radar, out, stamp, product, source_ref)
         for (stamp, product), job in jobs.items():
             try:
                 frames[stamp].update(job.result())
-            except (OSError, ValueError, KeyError) as error:
-                print(f"OPERA {iso(stamp)} {product}: {error}", flush=True)
-    return [f for _, f in sorted(frames.items())
-            if all(field in f and (out / f[field]).is_file() for field in ("rate", "image"))]
+            except (OSError, ValueError, KeyError, RuntimeError) as error:
+                print(f"OPERA {iso(stamp)} {product}: {type(error).__name__}: {error}", flush=True)
+    valid = [f for _, f in sorted(frames.items())
+             if "rate" in f and (out / f["rate"]).is_file()]
+    if not valid:
+        raise RuntimeError("Nenhuma grelha numérica OPERA RATE válida nos últimos quatro horas.")
+    return valid
 
 
 def atomic_json(path, value):
@@ -270,7 +284,7 @@ def main():
         raise SystemExit("Nenhuma observação recente disponível.")
     keep = {source.name}
     for frames in (radar_frames, li_frames):
-        keep.update(value for f in frames for key, value in f.items() if key in {"image", "rate", "accumulation", "file"})
+        keep.update(value for f in frames for key, value in f.items() if key in {"rate", "accumulation", "file"})
     publication = {
         "version": 1,
         "radar": {"grid": GRID, "frames": radar_frames},
