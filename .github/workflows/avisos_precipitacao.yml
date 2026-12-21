@@ -47,6 +47,9 @@ jobs:
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -56,6 +59,49 @@ jobs:
       - run: |
           python -m unittest discover -s tests -p 'test_avisos*.py' -v
           python -m unittest discover -s tests -p test_model_recovery.py -v
+      - name: Preparar snapshot de teste do produtor IFS
+        env:
+          PYTHONPATH: scripts:tests
+        run: |
+          python - <<'PY'
+          import os
+          from pathlib import Path
+          from test_avisos_recovery import CYCLE, fixture, r
+          fixture(Path(os.environ["RUNNER_TEMP"])/"handoff-test", r.Task(CYCLE,"ifs","0p25",6,"tp"))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: meteofox-v16d-handoff-test-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/handoff-test/
+          retention-days: 1
+          if-no-files-found: error
+      - name: Testar transferência e validação via API de artefactos (sem produção)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NAME: meteofox-v16d-handoff-test-${{ github.run_id }}-${{ github.run_attempt }}
+          PYTHONPATH: scripts:tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          ids=""
+          for delay in 0 5 10; do
+            if (( delay )); then sleep "$delay"; fi
+            ids=$(gh api -X GET "repos/$GITHUB_REPOSITORY/actions/artifacts" -f name="$NAME" -f per_page=100 --jq '.artifacts[] | select(.expired==false) | .id')
+            if [[ "$ids" =~ ^[0-9]+$ ]]; then break; fi
+          done
+          [[ "$ids" =~ ^[0-9]+$ ]]
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$ids/zip" > "$RUNNER_TEMP/handoff-test.zip"
+          unzip -oq "$RUNNER_TEMP/handoff-test.zip" -d "$RUNNER_TEMP/handoff-import"
+          python - <<'PY'
+          import os
+          from pathlib import Path
+          from test_avisos_recovery import CYCLE, r
+          import avisos_shared as shared
+          root=Path(os.environ["RUNNER_TEMP"])
+          assert shared.import_fields(root/"handoff-auto",[root/"handoff-import"],[CYCLE]) == {r.stamp(CYCLE):1}
+          assert r.complete(root/"handoff-auto",r.Task(CYCLE,"ifs","0p25",6,"tp"))
+          print("Snapshot exportado, transferido e validado; nenhum acesso meteorológico.")
+          PY
 
   avisos:
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
