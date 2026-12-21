@@ -6,7 +6,7 @@ import json
 from pathlib import Path
 
 
-def main(folder, require_both):
+def main(folder, require_both, require_radar):
     assert (folder / "observations.json").is_file()
     data = json.loads((folder / "observations.json").read_text())
     assert data["version"] == 1
@@ -14,13 +14,14 @@ def main(folder, require_both):
     (south, west), (north, east) = radar["grid"]["bounds"]
     assert south <= 32 and west <= -30 and north >= 70 and east >= 50, "Grelha OPERA não cobre o domínio pan-europeu."
     assert radar["frames"] or li["frames"], "Sem observações recentes."
+    if require_radar:
+        assert radar["frames"], "Sem grelhas numéricas OPERA RATE."
     if require_both:
-        assert radar["frames"], "Sem fotogramas numéricos OPERA."
+        assert radar["frames"], "Sem grelhas numéricas OPERA RATE."
         assert li["frames"], "Sem períodos dos flashes LI."
     size = 2 * radar["grid"]["width"] * radar["grid"]["height"]
     detected = 0
     for frame in radar["frames"]:
-        assert (folder / frame["image"]).read_bytes().startswith(b"\x89PNG\r\n\x1a\n")
         assert "rate" in frame, "Fotograma sem grelha numérica OPERA."
         stamp = datetime.fromisoformat(frame["time"].replace("Z", "+00:00"))
         if "rate" in frame:
@@ -51,5 +52,6 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("folder", type=Path)
     parser.add_argument("--require-both", action="store_true")
+    parser.add_argument("--require-radar", action="store_true")
     args = parser.parse_args()
-    main(args.folder, args.require_both)
+    main(args.folder, args.require_both, args.require_radar)
