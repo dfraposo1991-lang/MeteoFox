@@ -42,26 +42,51 @@ async function loadIFS() {
     Promise.allSettled(IFS_PRODUCTS.map(name => read(`./forecast_B_${name}_index.json`))),
     read("./produtos_area_b/manifest.json").catch(() => null)
   ]);
-  const cycles = results.map(result => Date.parse(result.value?.run_utc)).filter(Number.isFinite);
-  if (!cycles.length) return null;
-  const run = Math.max(...cycles);
+  const expectedSteps = Array.from({length: 16}, (_, i) => 9 + i * 3);
+  const regionalRun = Date.parse(regional?.cycle_utc);
+  const directory = Number.isFinite(regionalRun)
+    ? new Date(regionalRun).toISOString().slice(0, 13).replace(/[-T]/g, "") : "";
+  const archive = regional?.complete_products === true && regional.area === "B" && regional.resolution === 0.1
+    && regional.directory === directory && /^\d{10}$/.test(directory)
+    && JSON.stringify(regional.steps) === JSON.stringify(expectedSteps)
+    ? `./produtos_area_b/${directory}/` : null;
+  const candidates = [];
+  function add(product, index, root, requiredRun = null) {
+    const run = Date.parse(index?.run_utc);
+    if (!Number.isFinite(run) || (requiredRun !== null && run !== requiredRun)
+        || !Array.isArray(index.frames) || index.frames.length !== expectedSteps.length) return;
+    const frames = new Map();
+    for (const item of index.frames) {
+      const expected = `forecast_B_${product}_${String(item.step).padStart(3, "0")}.json`;
+      if (!expectedSteps.includes(item.step) || item.file !== expected
+          || Date.parse(item.valid_utc) !== run + item.step * 3600000 || frames.has(item.step)) return;
+      frames.set(item.step, {...item, root});
+    }
+    candidates.push({product, run, frames});
+  }
+  IFS_PRODUCTS.forEach((product, i) => add(product, results[i].value, "./"));
+  // Root 0.1° indices only supplement the same Area A RUN. The independent
+  // archive remains usable by the model comparator when Area A advances first.
+  if (archive) {
+    const archived = await Promise.allSettled(IFS_PRODUCTS.map(name => read(`${archive}forecast_B_${name}_index.json`)));
+    IFS_PRODUCTS.forEach((product, i) => add(product, archived[i].value, archive, regionalRun));
+  }
+  if (!candidates.length) return null;
+  const runs = [...new Set(candidates.map(candidate => candidate.run))];
+  const complete = runs.filter(run => ["rain", "gust"].every(product =>
+    candidates.some(candidate => candidate.run === run && candidate.product === product)));
+  const run = Math.max(...(complete.length ? complete : runs));
   const cycle = cycleKey(run);
   const indexes = {};
   const steps = {};
-  for (const [i, product] of IFS_PRODUCTS.entries()) {
-    const index = results[i].value;
-    if (Date.parse(index?.run_utc) !== run) continue;
-    indexes[product] = new Map();
-    for (const item of index.frames) {
-      const expected = `forecast_B_${product}_${String(item.step).padStart(3, "0")}.json`;
-      if (!Number.isInteger(item.step) || item.step < 9 || item.step > 54 ||
-          item.file !== expected || Date.parse(item.valid_utc) !== run + item.step * 3600000) continue;
-      indexes[product].set(item.step, item);
+  for (const candidate of candidates) {
+    if (candidate.run !== run) continue;
+    indexes[candidate.product] = candidate.frames;
+    for (const item of candidate.frames.values()) {
       steps[cycleKey(item.valid_utc)] = {cycle, lead_hours: item.step};
     }
   }
-  const regionalSteps = Date.parse(regional?.cycle_utc) === run && regional.complete_products === true
-    ? new Set(regional.steps) : new Set();
+  const regionalSteps = archive && regionalRun === run ? new Set(regional.steps) : new Set();
   return {cycle, run, indexes, steps, regionalSteps};
 }
 
@@ -87,7 +112,7 @@ async function readFrame(ifs, dataset, lead) {
   if (!item) throw new Error("Prazo IFS indisponível.");
   const key = `${ifs.cycle}/${item.file}`;
   if (!frameCache.has(key)) {
-    const request = read(`./${item.file}?cycle=${ifs.run}`).then(payload => {
+    const request = read(`${item.root || "./"}${item.file}?cycle=${ifs.run}`).then(payload => {
       if (Date.parse(payload.run_utc) !== ifs.run || payload.frame?.step !== lead || payload.frame?.resolution !== 0.1 ||
           Date.parse(payload.frame?.valid_utc) !== Date.parse(item.valid_utc)) {
         throw new Error("A carta IFS pertence a um ciclo diferente.");

@@ -14,13 +14,33 @@ PRODUCTS = {
 
 def restore(out, run, reader=remote):
     restored = []
+    # The independent Area B archive can remain valid when the 0.25° phase
+    # has advanced and root B indices were deliberately withdrawn.
+    directory = run.strftime("%Y%m%d%H")
+    try:
+        regional = reader("produtos_area_b/manifest.json")
+        archived = (regional and regional.get("complete_products") is True
+                    and regional.get("directory") == directory
+                    and regional.get("area") == "B" and regional.get("resolution") == .1
+                    and regional.get("steps") == list(range(9, 55, 3))
+                    and datetime.fromisoformat(regional["cycle_utc"].replace("Z", "+00:00")) == run)
+    except (OSError, KeyError, TypeError, ValueError, AttributeError) as error:
+        print("Arquivo Área B indisponível:", error)
+        archived = False
     for region, products in PRODUCTS.items():
         for product in products:
-            try:
-                result = collect(region, product, reader, expected_cycle=run)
-            except (OSError, KeyError, TypeError, ValueError, AttributeError) as error:
-                print(f"{region}/{product}: {error}", flush=True)
-                continue
+            sources = [reader]
+            if region == "B" and archived:
+                sources.append(lambda name: reader(f"produtos_area_b/{directory}/{name}"))
+            result = None
+            for source in sources:
+                try:
+                    result = collect(region, product, source, expected_cycle=run)
+                except (OSError, KeyError, TypeError, ValueError, AttributeError) as error:
+                    print(f"{region}/{product}: {error}", flush=True)
+                    continue
+                if result is not None:
+                    break
             if result is None:
                 continue
             for name, payload in result[1].items():

@@ -7,6 +7,19 @@ on:
       - '.github/workflows/meteofox_ecmwf.yml'
       - 'tests/test_ecmwf_packaging.py'
       - '.github/workflows/meteofox_ecmwf_optimization_ci.yml'
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/meteofox_ecmwf.yml'
+      - '.github/workflows/meteofox_ecmwf_optimization_ci.yml'
+      - 'gerar_sinotica_area_a.py'
+      - 'scripts/synoptic_*.py'
+      - 'scripts/validate_pages_assets.py'
+      - 'scripts/reuse_ecmwf.py'
+      - 'meteofox_model_sources.js'
+      - 'tests/test_synoptic*.py'
+      - 'tests/test_ecmwf*.py'
+      - 'tests/test_ifs_archive.mjs'
   workflow_dispatch:
 
 permissions:
@@ -21,7 +34,10 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - name: Instalar validador YAML
-        run: python -m pip install 'PyYAML>=6,<7'
-      - name: Validar pipeline e simular publicação completa e falha de cartas
-        run: python -m unittest discover -s tests -p 'test_ecmwf_packaging.py' -v
+      - name: Instalar dependências dos testes offline
+        run: python -m pip install 'PyYAML>=6,<7' 'eccodes>=2.40,<3'
+      - name: Validar os quatro ciclos, recuperação, GRIB e comparador sem acesso aos modelos
+        run: |
+          python -m unittest discover -s tests -p 'test_ecmwf*.py' -v
+          python -m unittest discover -s tests -p 'test_synoptic*.py' -v
+          node tests/test_ifs_archive.mjs
