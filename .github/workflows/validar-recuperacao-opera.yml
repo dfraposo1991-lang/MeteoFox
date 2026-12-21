@@ -19,6 +19,8 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+      - name: Confirmar execução isolada
+        run: echo 'Validação da recuperação OPERA em branch isolada.'
       - name: Validar sintaxe
         run: |
           python -m py_compile scripts/observations/collect.py scripts/observations/check.py
