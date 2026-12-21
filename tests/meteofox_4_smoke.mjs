@@ -336,6 +336,19 @@ try{
  assert.equal((await initialSatelliteToggle.innerText()).trim(),'+');
  await initialSatelliteToggle.click();
  await page.locator('#satTools button:visible').first().waitFor({timeout:25000});
+ // The FIR is geographic context; disabling METAR/TAF cannot remove it.
+ const firPaths=page.locator('.leaflet-meteofoxFir-pane path');
+ await firPaths.first().waitFor({state:'attached'});
+ assert.equal(await firPaths.count(),2,'FIR com contorno e linha tracejada');
+ assert.ok(await firPaths.last().evaluate(el=>el.getAttribute('d')?.length>10),'Geometria FIR desenhada');
+ const firMetar=page.getByLabel('METAR/TAF',{exact:true});
+ const firMetarWasOn=await firMetar.isChecked();
+ await firMetar.uncheck();
+ assert.equal(await page.evaluate(()=>appMap.hasLayer(markers)),false);
+ assert.equal(await firPaths.count(),2,'FIR permanece ao desligar METAR/TAF');
+ assert.equal(await firPaths.last().isVisible(),true);
+ if(firMetarWasOn)await firMetar.check();
+ assert.equal(await firPaths.count(),2);
  assert.equal(await page.locator('#mapLegends').isHidden(),true);
  const viewport=page.viewportSize(),mapBounds=await page.locator('#largeMap').boundingBox(),headerBounds=await page.locator('header').boundingBox();
  assert.ok(Math.abs(mapBounds.y)<3,'Mapa começa no topo do ecrã');
