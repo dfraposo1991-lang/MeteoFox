@@ -1,6 +1,6 @@
 """Precipitação V16D. As linhas de saída seguem a ordem de avisos_limites.json."""
 
-import json, sys, glob
+import json, sys
 from pathlib import Path
 import numpy as np
 import shapely as sh
@@ -16,8 +16,11 @@ d = int(cycle[:8])
 
 @lru_cache(None)
 def load(m, h, area="B"):
-    f = glob.glob(f"{root}/{m}/{cycle}/{area}_*_{h:03}.npz")[0]
-    a = dict(np.load(f))
+    resolution = {"ifs": "0p1" if area == "B" else "0p25",
+                  "aifs-single": "0p25", "gfs": "0p25", "icon": "native"}[m]
+    f = root / m / cycle / f"{area}_{resolution}_{h:03}.npz"
+    with np.load(f, allow_pickle=False) as data:
+        a = dict(data)
     if m == "ifs":
         a["tp"] *= 1000
         a["tprate"] *= 3600
@@ -394,7 +397,7 @@ for area, epsg in [("B", 3763), ("acores", 32626), ("madeira", 32628)]:
     print(area, len(zones), flush=True)
 assert all(row and len(row) == len(H) for row in values)
 start = dt.datetime.strptime(cycle, "%Y%m%d%H").replace(tzinfo=dt.timezone.utc)
-Path("avisos_precipitacao.json").write_text(
+Path(sys.argv[3] if len(sys.argv) > 3 else "avisos_precipitacao.json").write_text(
     json.dumps(
         dict(
             run=start.isoformat(),

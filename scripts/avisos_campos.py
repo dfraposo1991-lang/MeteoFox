@@ -32,8 +32,10 @@ def read(url, part=None):
         start, length = part
         req.add_header("Range", f"bytes={start}-{start+length-1}")
     with urllib.request.urlopen(req, timeout=100) as response:
-        if part and response.status != 206:
-            raise ValueError("Resposta sem suporte para Range")
+        if part:
+            expected = f"bytes {start}-{start+length-1}/"
+            if response.status != 206 or not response.headers.get("Content-Range", "").startswith(expected):
+                raise ValueError("Resposta Range não corresponde ao intervalo pedido")
         data = response.read()
         if part and len(data) != length:
             raise ValueError("Campo incompleto")
@@ -66,24 +68,70 @@ def coords(cycle):
     return arrays[0][0], arrays[0][1], arrays[1][1]
 
 
-def messages(model, cycle, lead, res):
+FIELDS = {
+    "ifs": ("mucape", "tprate", "tp"),
+    "aifs-single": ("tp", "cp", "t850", "t700", "t500", "q850", "q700"),
+    "gfs": ("PRATE", "CAPE", "ACPCP", "APCP"),
+    "icon": ("CAPE_ML", "RAIN_CON", "TOT_PREC"),
+}
+
+
+@lru_cache(maxsize=256)
+def index(url):
+    # Only successful responses are cached, and only for this process.
+    return read(url).decode().splitlines()
+
+
+def gfs_precipitation_messages(cycle, lead):
+    """Original APCP records for both normal 3/6h products and V16D.
+    Preserve all windows and order including the duplicate +6 record.
+    """
+    url = (f"https://noaa-gfs-bdp-pds.s3.amazonaws.com/gfs.{cycle:%Y%m%d}/"
+           f"{cycle:%H}/atmos/gfs.t{cycle:%H}z.pgrb2.0p25.f{lead:03d}")
+    lines = index(url + ".idx")
+    matches = [i for i, line in enumerate(lines) if ":APCP:surface:" in line and "acc fcst" in line]
+    if not matches:
+        raise ValueError("APCP inexistente")
+    for i in matches:
+        start = int(lines[i].split(":")[1])
+        end = int(lines[i+1].split(":")[1])
+        yield read(url, (start, end-start))
+
+
+def messages(model, cycle, lead, res, fields=None):
+    wanted = set(FIELDS[model] if fields is None else fields)
+    if not wanted <= set(FIELDS[model]):
+        raise ValueError("Campo não autorizado")
     if model == "icon":
-        for name in ["CAPE_ML", "RAIN_CON", "TOT_PREC"]:
-            yield name, dwd(cycle, name, lead)
+        for name in FIELDS[model]:
+            if name in wanted:
+                yield name, dwd(cycle, name, lead)
     elif model == "gfs":
         url = (
             f"https://noaa-gfs-bdp-pds.s3.amazonaws.com/gfs.{cycle:%Y%m%d}/"
             f"{cycle:%H}/atmos/gfs.t{cycle:%H}z.pgrb2.0p25.f{lead:03d}"
         )
-        lines = read(url + ".idx").decode().splitlines()
+        lines = index(url + ".idx")
         for name, token in {
             "PRATE": f":PRATE:surface:{lead} hour fcst:",
             "CAPE": ":CAPE:180-0 mb above ground:",
-            "ACPCP": ":ACPCP:surface:0-",
-            "APCP": ":APCP:surface:0-",
+            "ACPCP": f":ACPCP:surface:0-{lead} hour acc fcst:",
+            "APCP": f":APCP:surface:0-{lead} hour acc fcst:",
         }.items():
-            matches = [i for i, line in enumerate(lines) if token in line]
-            if lead <= 6 and name in ("ACPCP", "APCP"):
+            if name not in wanted:
+                continue
+            tokens = [token]
+            # wgrib2 renders whole-day leads in days (e.g. 0-2 day at +48).
+            # GRIB step metadata is still checked in hours after decoding.
+            if lead % 24 == 0:
+                if name in ("ACPCP", "APCP"):
+                    tokens.append(f":{name}:surface:0-{lead//24} day acc fcst:")
+                elif name == "PRATE":
+                    tokens.append(f":PRATE:surface:{lead//24} day fcst:")
+            matches = [i for i, line in enumerate(lines) if any(t in line for t in tokens)]
+            # GFS supplies two identical-window records at +6; retain the
+            # choice made by V16D (the last record), never a different window.
+            if lead == 6 and name in ("ACPCP", "APCP"):
                 matches = matches[-1:]
             if len(matches) != 1:
                 raise ValueError((name, lead, matches))
@@ -93,12 +141,7 @@ def messages(model, cycle, lead, res):
     else:
         suffix = "-sfc" if res == "0p1" else ""
         url = f"https://storage.googleapis.com/ecmwf-open-data/{cycle:%Y%m%d}/{cycle:%H}z/{model}/{res}/oper/{cycle:%Y%m%d%H}0000-{lead}h-oper-fc{suffix}"
-        wanted = (
-            {"mucape", "tprate", "tp"}
-            if model == "ifs"
-            else {"tp", "cp", "t850", "t700", "t500", "q850", "q700"}
-        )
-        for row in map(json.loads, read(url + ".index").splitlines()):
+        for row in map(json.loads, index(url + ".index")):
             key = row["param"] + str(row.get("levelist", ""))
             if key in wanted:
                 yield key, read(url + ".grib2", (row["_offset"], row["_length"]))
