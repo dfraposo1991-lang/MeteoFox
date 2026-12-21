@@ -110,7 +110,7 @@ class ObservationData{
   return (data?.radar?.frames||[]).flatMap(frame=>{
    const stamp=DATE(frame.time);
    if(stamp===null||stamp>Date.now()||Date.now()-stamp>4*3600000||
-      !/^radar-\d{8}T\d{4}Z-rate\.png$/.test(frame.image))return [];
+      !/^radar-\d{8}T\d{4}Z-rate\.bin\.gz$/.test(frame.rate))return [];
    const rateStart=DATE(frame.rate_start),rateEnd=DATE(frame.rate_end);
    // Instantaneous OPERA rates have equal start and end times.
    if(rateStart===null||rateEnd===null||rateEnd<rateStart||rateEnd!==stamp)return [];
