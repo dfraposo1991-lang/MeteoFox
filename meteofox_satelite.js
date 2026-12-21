@@ -110,7 +110,7 @@ class ObservationData{
   return (data?.radar?.frames||[]).flatMap(frame=>{
    const stamp=DATE(frame.time);
    if(stamp===null||stamp>Date.now()||Date.now()-stamp>4*3600000||
-      !/^radar-\d{8}T\d{4}Z-rate\.png$/.test(frame.image))return [];
+      !/^radar-\d{8}T\d{4}Z-rate\.bin\.gz$/.test(frame.rate))return [];
    const rateStart=DATE(frame.rate_start),rateEnd=DATE(frame.rate_end);
    // Instantaneous OPERA rates have equal start and end times.
    if(rateStart===null||rateEnd===null||rateEnd<rateStart||rateEnd!==stamp)return [];
@@ -194,7 +194,7 @@ class ObservationData{
  lightningTimeline(){
   const last=Math.min(Date.now(),Math.max(...(this.liFrames||[]).map(frame=>frame.to)));
   const times=[];
-  for(let t=liWindowEnd(last);Number.isFinite(t)&&t>=last-4*3600000;t-=LI_SLOT){
+  for(let t=liWindowEnd(last);Number.isFinite(t)&&t>=Date.now()-4*3600000;t-=LI_SLOT){
    if(this.lightningCoverage(t))times.push(t);
   }
   return times.reverse();
@@ -285,7 +285,7 @@ class MeteoFoxSatellite{
  state(s){this.status.textContent=s;}
  observationChanged(){this.onObservationChange?.();}
  operaAt(time){
-  return this.radarOn?this.operaFrames.findLast(frame=>frame.rateEnd<=time):null;
+  return this.radarOn?this.operaFrames.findLast(frame=>frame.rateEnd<=time&&time-frame.rateEnd<=30*60000&&Date.now()-frame.rateEnd<=4*3600000):null;
  }
  observationAt(point){
   const time=this.timeline[this.index];

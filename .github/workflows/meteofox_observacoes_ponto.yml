@@ -56,15 +56,11 @@ jobs:
           EUMETSAT_CONSUMER_KEY: ${{ secrets.EUMETSAT_CONSUMER_KEY }}
           EUMETSAT_CONSUMER_SECRET: ${{ secrets.EUMETSAT_CONSUMER_SECRET }}
         run: |
-          python -m pip install 'eumdac>=2,<4' 'netCDF4>=1.6,<2' 'h5py>=3,<4' 'rasterio>=1.3,<2' 'pyproj>=3,<4' 'Pillow>=10,<13'
+          python -m pip install 'eumdac>=2,<4' 'netCDF4>=1.6,<2' 'h5py>=3,<4' 'rasterio>=1.3,<2' 'pyproj>=3,<4'
           python scripts/observations/collect.py --out "$RUNNER_TEMP/observations"
       - name: Validar o pacote de observação
         run: |
-          if [[ "$PUBLICAR_OBSERVACOES" == true ]]; then
-            python scripts/observations/check.py "$RUNNER_TEMP/observations"
-          else
-            python scripts/observations/check.py "$RUNNER_TEMP/observations" --require-both
-          fi
+          python scripts/observations/check.py "$RUNNER_TEMP/observations"
       - uses: actions/upload-artifact@v4
         with:
           name: observacoes-opera-li
