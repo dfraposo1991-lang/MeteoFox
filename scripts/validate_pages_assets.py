@@ -216,6 +216,17 @@ def preserve_area_b_cards(public):
             files.update({name: json.dumps(payload, separators=(",", ":"), allow_nan=False).encode()
                           for name, payload in grids[1].items()})
 
+        # Optional regional grids are carried by the same immutable RUN archive;
+        # missing optional fields must not prevent the four Products charts.
+        for product in ("cloud_rgb", "temperature"):
+            try:
+                grids = collect("B", product, read_grid, expected_cycle=cycle)
+                if grids is not None:
+                    files.update({name: json.dumps(payload, separators=(",", ":"), allow_nan=False).encode()
+                                  for name, payload in grids[1].items()})
+            except expected_errors as error:
+                print(f"Área B opcional {product}: {error}")
+
         visibility = json.loads(read_visibility("manifest.json"))
         vis_dir = visibility["directory"]
         legacy = vis_dir == cycle.strftime("%Y%m%d%H%M") + "-v2"
@@ -266,8 +277,21 @@ def preserve_area_b_cards(public):
             try:
                 visibility_path = public / visibility_root
                 visibility = read_json(visibility_path / "manifest.json") or {}
-                reader = lambda name: read_json(public / name)
-                if dt(visibility.get("run_utc", "1970-01-01T00:00:00Z")) != cycle:
+                directory = cycle.strftime("%Y%m%d%H")
+                def reader(name):
+                    local = read_json(public / name)
+                    if local is not None:
+                        return local
+                    if previous_cycle == cycle:
+                        saved = remote(f"produtos_area_b/{directory}/{name}")
+                        return saved if saved is not None else remote(name)
+                    return None
+                if dt(visibility.get("run_utc", "1970-01-01T00:00:00Z")) == cycle:
+                    files = load_bundle(cycle, reader, lambda name: (visibility_path / name).read_bytes())
+                elif previous_cycle == cycle:
+                    # The exact visibility images are already in the archived bundle.
+                    files = load_bundle(cycle, reader, lambda name: download(f"{directory}/visibility/{name}"))
+                else:
                     from tempfile import TemporaryDirectory
                     from scripts.publish_vis_europe import generate
                     with TemporaryDirectory() as temporary:
@@ -275,8 +299,6 @@ def preserve_area_b_cards(public):
                         index = generate(regional, cycle, visibility=True, steps=sorted(steps))
                         (regional / "manifest.json").write_text(json.dumps(index))
                         files = load_bundle(cycle, reader, lambda name: (regional / name).read_bytes())
-                else:
-                    files = load_bundle(cycle, reader, lambda name: (visibility_path / name).read_bytes())
             except expected_errors as error:
                 print(f"Ciclo de Produtos ainda incompleto: {error}")
             else:
@@ -295,39 +317,32 @@ def preserve_area_b_cards(public):
 
 
 def preserve_fronts(public):
-    """Keep the newest complete Area A run through site-only deployments."""
+    """Keep the newest complete Area A 00Z/12Z set, independent of the IFS map RUN."""
+    from scripts.synoptic_bundle import validate, read_folder, install
     target = public / "data/fronts"
-    target.mkdir(parents=True, exist_ok=True)
-    seed = ROOT / "data/fronts"
     candidates = []
-    for folder in (seed, target):
-        if (folder / "index.json").exists():
-            candidates.append((json.loads((folder / "index.json").read_text()), folder))
-    try:
-        live = remote("data/fronts/index.json")
-        if live:
-            candidates.append((live, None))
-    except Exception as error:
-        print("Sinótica anterior indisponível", error)
-    for index, folder in sorted(candidates, key=lambda x: dt(x[0]["cycle_utc"]), reverse=True):
-        if index.get("area") != "A" or index.get("steps") != list(range(0,85,12)):
-            continue
-        files = {}
+    for reader in (read_folder(target), read_folder(ROOT / "data/fronts"),
+                   lambda name: remote("data/fronts/" + name)):
         try:
-            for step in index["steps"]:
-                name = f"natl_t{step:03d}.geojson"
-                chart = json.loads((folder/name).read_text()) if folder else remote("data/fronts/"+name)
-                meta = chart["properties"]
-                if meta.get("version") != 8 or meta["cycle_utc"] != index["cycle_utc"] or meta["step_hours"] != step:
-                    raise ValueError(name)
-                files[name] = chart
-        except Exception as error:
-            print("Ciclo sinótico incompleto", error)
+            index = reader("index.json")
+            cycle = dt(index["cycle_utc"])
+            if cycle.utcoffset() != timedelta(0):
+                raise ValueError("Ciclo sinótico sem UTC")
+            candidates.append((cycle, reader))
+        except (OSError, ValueError, KeyError, TypeError, AttributeError) as error:
+            print("Sinótica incompleta ou indisponível:", error)
+    # Prefer the newest complete set. At equal dates, local/cache before network.
+    for _, reader in sorted(candidates, key=lambda candidate: candidate[0], reverse=True):
+        try:
+            cycle, files = validate(reader)
+        except (OSError, ValueError, KeyError, TypeError, AttributeError) as error:
+            print("Sinótica incompleta ou indisponível:", error)
             continue
-        files["index.json"] = index
-        for name, payload in files.items():
-            (target/name).write_text(json.dumps(payload,separators=(",",":")))
+        install(target, files)
+        print("Sinótica preservada:", cycle, "8/8")
         return
+    # Never publish a partial set as a valid series.
+    (target / "index.json").unlink(missing_ok=True)
 
 
 def main():

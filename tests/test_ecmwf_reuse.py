@@ -74,3 +74,22 @@ class ReuseTests(unittest.TestCase):
         with patch.dict(os.environ, {"ECMWF_RESTORED":"A_rain,A_gust,B_temperature"}):
             self.assertTrue(restored("A_rain","A_gust"))
             self.assertFalse(restored("B_rain","B_gust"))
+
+    def test_reuse_independent_area_b_archive_when_root_absent(self):
+        cycle = datetime(2026, 12, 21, 6, tzinfo=timezone.utc)
+        directory = '2026122106'
+        prefix = f'produtos_area_b/{directory}/'
+        files = {'produtos_area_b/manifest.json': dict(cycle_utc=cycle.isoformat(), directory=directory,
+                 resolution=.1, area='B', complete_products=True, steps=list(range(9,55,3)))}
+        frames = []
+        for step in range(9,55,3):
+            name=f'forecast_B_rain_{step:03d}.json'
+            valid=(cycle+timedelta(hours=step)).isoformat()
+            frames.append(dict(step=step,file=name,valid_utc=valid))
+            files[prefix+name]=dict(run_utc=cycle.isoformat(),frame=dict(step=step,valid_utc=valid,
+                         resolution=.1,x=[0,.1],y=[0,.1],rain=[[1,2],[3,4]]))
+        files[prefix+'forecast_B_rain_index.json']=dict(run_utc=cycle.isoformat(),frames=frames)
+        with TemporaryDirectory() as tmp, patch('scripts.validate_pages_assets.AREA_B',(0,.1,0,.1)):
+            self.assertEqual(restore(Path(tmp),cycle,files.get), ['B_rain'])
+            self.assertEqual(len(list(Path(tmp).glob('forecast_B_rain_*.json'))),17)
+            self.assertEqual(restore(Path(tmp),cycle+timedelta(hours=6),files.get), [])

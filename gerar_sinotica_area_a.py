@@ -16,6 +16,7 @@ from shapely.geometry import LineString
 from sistemas_sinoticos import connect
 
 from refinar_sinotica import refine
+from scripts.synoptic_fields import retrieve_surface
 BOUNDS = AREA_A
 
 STEPS=(0,12,24,36,48,60,72,84)
@@ -552,8 +553,7 @@ def main():
     def accumulated(h):
         target=stage/f"tp_{h}.grib2"
         if not target.exists():
-            client.retrieve(date=dt.strftime("%Y%m%d"),time=dt.hour,stream="oper",type="fc",
-                            levtype="sfc",step=h,param=["tp"],target=str(target))
+            retrieve_surface(client, dt, h, ["tp"], target)
         with target.open("rb") as stream:
             gid=codes_grib_new_from_file(stream)
             try:
@@ -575,7 +575,7 @@ def main():
             raise ValueError("Acumulado tp inválido")
         rain=np.maximum(rain,0)
         sf=stage/f"sfc_{step:03d}.grib2"; pf=stage/f"pl_{step:03d}.grib2"
-        client.retrieve(date=dt.strftime("%Y%m%d"),time=dt.hour,stream="oper",type="fc",levtype="sfc",step=step,param=["msl","sp","10u","10v","2t","2d"],target=str(sf))
+        retrieve_surface(client, dt, step, ["msl", "sp", "10u", "10v", "2t", "2d"], sf)
         client.retrieve(date=dt.strftime("%Y%m%d"),time=dt.hour,stream="oper",type="fc",levtype="pl",levelist=[850,925],step=step,param=["t","r","u","v"],target=str(pf))
         upper = stage/f"upper_{step:03d}.grib2"
         client.retrieve(date=dt.strftime("%Y%m%d"),time=dt.hour,stream="oper",type="fc",

@@ -15,7 +15,8 @@ on:
       - 'gerar_perfis_meteograma.py'
       - 'gerar_produtos_experimentais.py'
       - 'gerar_indices_conveccao.py'
-      - 'gerar_sinotica_area_a.py'
+      # Alterações à sinótica entram no próximo RUN regular 00Z/12Z;
+      # um push não deve voltar a obter dados meteorológicos só para publicar código.
       - 'verificar_produtos_opcionais.py'
   workflow_dispatch:
     inputs:
@@ -181,15 +182,40 @@ jobs:
           .venv/bin/python gerar_meteofox_48h.py
           echo "- Gerar grelhas e cartas Área B: $(($(date +%s)-start)) s" >> "$GITHUB_STEP_SUMMARY"
 
+      - name: Recuperar cartas sinóticas já validadas do mesmo RUN
+        id: synoptic_cache
+        if: ${{ endsWith(needs.selecionar.outputs.cycle, 'T00:00:00Z') || endsWith(needs.selecionar.outputs.cycle, 'T12:00:00Z') }}
+        uses: actions/cache/restore@v4
+        continue-on-error: true
+        with:
+          path: mapas_ecmwf/fronts
+          key: meteofox-synoptic-v8-${{ needs.selecionar.outputs.cycle }}
+
       - name: Gerar cartas sinóticas da Área A (apenas RUN 00Z/12Z)
+        id: synoptic
         if: ${{ endsWith(needs.selecionar.outputs.cycle, 'T00:00:00Z') || endsWith(needs.selecionar.outputs.cycle, 'T12:00:00Z') }}
         continue-on-error: true
         timeout-minutes: 45
         env:
           METEOFOX_SYNOPTIC_OUT: mapas_ecmwf/fronts
         run: |
-          .venv/bin/python -m pip install 'scipy>=1.11,<2'
-          .venv/bin/python gerar_sinotica_area_a.py
+          set -euo pipefail
+          if python3 -m scripts.synoptic_bundle restore "$METEOFOX_SYNOPTIC_OUT" "$ECMWF_EXPECTED_RUN_UTC"; then
+            echo "Sinótica completa já existente para $ECMWF_EXPECTED_RUN_UTC"
+          else
+            rm -rf "$METEOFOX_SYNOPTIC_OUT"
+            .venv/bin/python -m pip install 'scipy>=1.11,<2'
+            .venv/bin/python gerar_sinotica_area_a.py
+          fi
+          python3 -m scripts.synoptic_bundle validate "$METEOFOX_SYNOPTIC_OUT" "$ECMWF_EXPECTED_RUN_UTC"
+
+      - name: Conservar cartas sinóticas completas para a segunda fase IFS
+        if: steps.synoptic.outcome == 'success' && steps.synoptic_cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        continue-on-error: true
+        with:
+          path: mapas_ecmwf/fronts
+          key: meteofox-synoptic-v8-${{ needs.selecionar.outputs.cycle }}
 
       - name: Gerar Theta-E 850 hPa (produto opcional)
         if: ${{ !contains(env.ECMWF_RESTORED, 'A_thetae') }}
@@ -264,10 +290,17 @@ jobs:
                   shutil.copy2(frame_file, out / frame_file.name)
           for frame_file in folder.glob("forecast_B_*.json"):
               shutil.copy2(frame_file, out / frame_file.name)
-          fronts = Path("mapas_ecmwf/fronts")
-          if (fronts / "index.json").is_file():
-              shutil.copytree(fronts, out / "fronts", dirs_exist_ok=True)
-              print("Pacote sinótico Área A incluído")
+          # A sinótica já é gerada dentro de out/fronts: nunca copiar a pasta
+          # sobre ela própria. Só incluir um conjunto completo do RUN atual.
+          from scripts.synoptic_bundle import validate, read_folder
+          fronts = out / "fronts"
+          if fronts.exists():
+              try:
+                  validate(read_folder(fronts), run)
+                  print("Pacote sinótico Área A incluído (8/8)")
+              except (OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
+                  print("Sinótica incompleta; manter publicação dos outros produtos:", exc)
+                  shutil.rmtree(fronts)
           (out / "cycle.txt").write_text(run + "\n", encoding="utf-8")
           print("Pacote de grelhas ECMWF preparado |", run)
           PY
@@ -327,23 +360,12 @@ jobs:
                   shutil.copy2(frame_file, out / frame_file.name)
           for frame_file in source.glob("forecast_B_*.json"):
               shutil.copy2(frame_file, out / frame_file.name)
+          # O validador partilhado preserva a última sinótica completa 00Z/12Z,
+          # incluindo quando um ciclo 06Z/18Z não gera cartas.
           fronts = source / "fronts"
           target_fronts = out / "data" / "fronts"
           if (fronts / "index.json").is_file():
               shutil.copytree(fronts, target_fronts, dirs_exist_ok=True)
-          else:
-              # Ciclos 06Z/18Z não geram sinótica; conservar o último conjunto 00Z/12Z publicado.
-              from urllib.request import urlopen
-              import json
-              base = "https://dfraposo1991-lang.github.io/MeteoFox/data/fronts/"
-              try:
-                  manifest = json.loads(urlopen(base + "index.json", timeout=15).read())
-                  target_fronts.mkdir(parents=True, exist_ok=True)
-                  for name in ["index.json"] + [f"natl_t{int(step):03d}.geojson" for step in manifest["steps"]]:
-                      (target_fronts / name).write_bytes(urlopen(base + name, timeout=20).read())
-                  print("Último conjunto sinótico publicado preservado:", manifest.get("cycle_utc"))
-              except Exception as exc:
-                  print("Ainda não existe conjunto sinótico anterior:", exc)
           main_site = Path("index.html")
           assert main_site.exists() and main_site.stat().st_size > 1000, "Falta index.html na raiz do repositorio"
           shutil.copy2(main_site, out / "index.html")
