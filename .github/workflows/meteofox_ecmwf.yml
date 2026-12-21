@@ -63,6 +63,12 @@ jobs:
           ECMWF_AREA_B_RETRY: ${{ inputs.area_b_retry || false }}
         shell: bash
         run: |
+          # During AUTO cutover retain the existing IFS schedules; do not launch
+          # an additional older-cycle IFS retrieval just because this PR merged.
+          if [[ "$GITHUB_EVENT_NAME" == push ]] && (( $(date -u +%s) < $(date -u -d '2026-12-22 00:42 UTC' +%s) )); then
+            echo "Transição V16D: manter os disparos IFS regulares; não repetir o RUN anterior por push."
+            exit 0
+          fi
           args=()
           if [[ -n "$ECMWF_REQUESTED_CYCLE" ]]; then
             args+=(--cycle "$ECMWF_REQUESTED_CYCLE")

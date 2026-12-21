@@ -170,6 +170,26 @@ class RecoverTests(unittest.TestCase):
         self.assertEqual(update.candidates(CYCLE,now,CYCLE),[])
         self.assertEqual(update.candidates(previous,now,CYCLE),[CYCLE])
 
+    def test_new_infrastructure_never_collects_pre_cutover_cycles(self):
+        first=CYCLE+dt.timedelta(hours=12)
+        previous=CYCLE-dt.timedelta(hours=12)
+        now=first-dt.timedelta(minutes=30)
+        self.assertEqual(update.candidates(previous,now,not_before=first),[])
+        self.assertEqual(update.candidates(previous,now,explicit=CYCLE,not_before=first),[])
+        self.assertEqual(update.candidates(previous,first+dt.timedelta(hours=4),not_before=first),[first])
+        self.assertEqual(update.candidates(previous,first+dt.timedelta(hours=10),not_before=first),
+                         [first,first+dt.timedelta(hours=6)])
+        pub=self.root/"pub.json"
+        pub.write_text(json.dumps({"run":previous.isoformat()}))
+        output=self.root/"candidate.json"
+        with patch.object(r,"collect_field",side_effect=AssertionError("Pre-cutover download")) as collect:
+            state=update.run(self.root,pub,output,1,now=now,not_before=first)
+        collect.assert_not_called()
+        self.assertEqual(state["candidates"],{})
+        self.assertEqual(state["state"],"waiting_for_first_cycle")
+        self.assertEqual(diagnose({"run":previous.isoformat()},state,now)["state"],"waiting_for_first_cycle")
+        self.assertFalse(output.exists())
+
     def test_partial_does_not_change_published_json(self):
         p=self.root/"previous.json";p.write_text(json.dumps({"run":(CYCLE-dt.timedelta(hours=6)).isoformat()}))
         out=self.root/"candidate.json";out.write_text("old candidate")

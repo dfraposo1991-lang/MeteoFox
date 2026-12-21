@@ -24,6 +24,8 @@ def diagnose(published, recovery, now=None):
         return dict(details,state=state)
     if state=="ready" and recovery.get("candidate_run") and dt.datetime.fromisoformat(recovery["candidate_run"])>run:
         return dict(details,state="publication_pending")
+    if state=="waiting_for_first_cycle":
+        return dict(details,state=state,not_before=recovery.get("not_before"))
     if state=="pending":
         errors=[err for candidate in details["candidates"].values() for err in candidate.get("errors",{}).values()]
         if errors and all(err["kind"]=="source_unavailable" for err in errors):

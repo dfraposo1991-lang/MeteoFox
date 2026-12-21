@@ -115,6 +115,8 @@ jobs:
       actions: read
     env:
       REQUESTED_CYCLE: ${{ inputs.cycle }}
+      # Cutover: old producer GRIBs were discarded. Do not fetch old candidates.
+      AUTO_MIN_CYCLE: "2026122118"
     steps:
       - uses: actions/checkout@v4
         with:
@@ -175,6 +177,7 @@ jobs:
             cycles=("$(date -u -d "@$latest" +%Y%m%d%H)" "$(date -u -d "@$((latest-21600))" +%Y%m%d%H)")
           fi
           for cycle in "${cycles[@]}"; do
+            if [[ "$cycle" < "$AUTO_MIN_CYCLE" ]]; then continue; fi
             for field in tp mucape; do
               name="meteofox-v16d-ifs-$cycle-$field"
               ids=$(gh api --paginate -X GET "repos/$GITHUB_REPOSITORY/actions/artifacts" -f name="$name" -f per_page=100 --jq '.artifacts[] | select(.expired==false) | .id') || { echo "Artefactos IFS indisponíveis: $name"; continue; }
@@ -201,7 +204,7 @@ jobs:
           for source in "$SHARED"/*; do
             if [[ -d "$source" ]]; then args+=(--shared-root "$source"); fi
           done
-          python scripts/atualizar_precipitacao.py --cache "$CACHE" --output "$CANDIDATE" --aifs-reference "$REFERENCE" "${args[@]}"
+          python scripts/atualizar_precipitacao.py --not-before "$AUTO_MIN_CYCLE" --cache "$CACHE" --output "$CANDIDATE" --aifs-reference "$REFERENCE" "${args[@]}"
       - name: Publicar apenas candidato integral e mais recente
         id: publish
         shell: bash

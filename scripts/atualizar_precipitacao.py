@@ -15,17 +15,19 @@ from functools import partial
 UTC = dt.timezone.utc
 
 
-def candidates(previous, now, explicit=None):
+def candidates(previous, now, explicit=None, not_before=None):
+    def permitted(cycle):
+        return cycle > previous and (not_before is None or cycle >= not_before)
     if explicit is not None:
         if explicit.hour not in (0, 6, 12, 18) or explicit > now:
             raise ValueError("Ciclo inválido")
-        return [explicit] if explicit > previous else []
+        return [explicit] if permitted(explicit) else []
     eligible = now - dt.timedelta(hours=3)
     latest = eligible.replace(hour=eligible.hour//6*6, minute=0, second=0, microsecond=0)
     # Keep two candidate cycles; an unavailable newer cycle cannot erase the
     # partially recovered older one. A persistently unavailable older run
     # cannot block subsequent runs forever either.
-    return [c for c in (latest-dt.timedelta(hours=6), latest) if c > previous]
+    return [c for c in (latest-dt.timedelta(hours=6), latest) if permitted(c)]
 
 
 def read_run(path):
@@ -72,14 +74,14 @@ def prune(root, cycles, previous):
                 shutil.rmtree(path)
 
 
-def run(root, published, output, budget, explicit=None, reference=None, now=None, shared_roots=()):
+def run(root, published, output, budget, explicit=None, reference=None, now=None, shared_roots=(), not_before=None):
     if output.resolve() == published.resolve():
         raise ValueError("A saída candidata deve ser independente da publicação")
     output.unlink(missing_ok=True)
     previous = read_run(published)
     now = now or dt.datetime.now(UTC)
-    cycles = candidates(previous, now, explicit)
-    prune(root, set(cycles) | set(candidates(previous, now)), previous)
+    cycles = candidates(previous, now, explicit, not_before)
+    prune(root, set(cycles) | set(candidates(previous, now, not_before=not_before)), previous)
     start = now.isoformat()
     producer_tasks = {t for c in cycles for t in shared.shared_tasks(c)}
     imported = shared.import_fields(root, shared_roots, cycles) if cycles else {}
@@ -89,7 +91,8 @@ def run(root, published, output, budget, explicit=None, reference=None, now=None
     errors = recovery.recover(root, cycles, budget, exclude=deferred,
                               collect=partial(recovery.collect_field, allow_icon_download=False))
     status = {"schema":1,"last_attempt_utc": start,"published_run": previous.isoformat(),
-              "state":"current" if not cycles else "pending", "candidates": {}, "expected_fields_per_cycle":len(recovery.tasks(previous))}
+              "state":("waiting_for_first_cycle" if not_before and previous < not_before else "current") if not cycles else "pending",
+              "not_before":not_before.isoformat() if not_before else None, "candidates": {}, "expected_fields_per_cycle":len(recovery.tasks(previous))}
     for cycle in cycles:
         key = recovery.stamp(cycle)
         details = {"run": cycle.isoformat(), "models":{}, "errors":errors.get(key,{})}
@@ -141,13 +144,17 @@ def main():
     p.add_argument("--output",type=Path,default=Path("avisos_candidate.json"))
     p.add_argument("--budget-seconds",type=int,default=540)
     p.add_argument("--cycle",type=lambda x:dt.datetime.strptime(x,"%Y%m%d%H").replace(tzinfo=UTC))
+    p.add_argument("--not-before",type=lambda x:dt.datetime.strptime(x,"%Y%m%d%H").replace(tzinfo=UTC),
+                   help="Primeiro RUN autorizado; nunca recolher ciclos anteriores")
     p.add_argument("--aifs-reference",type=Path)
     p.add_argument("--shared-root",type=Path,action="append",default=[],
                    help="Snapshot do produtor; sem campos partilhados o AUTO aguarda")
     args=p.parse_args()
+    if args.not_before and args.not_before.hour not in (0,6,12,18):
+        p.error("Primeiro RUN inválido")
     if args.budget_seconds<1:
         p.error("Orçamento de tempo inválido")
-    status=run(args.cache,args.published,args.output,args.budget_seconds,args.cycle,args.aifs_reference,shared_roots=args.shared_root)
+    status=run(args.cache,args.published,args.output,args.budget_seconds,args.cycle,args.aifs_reference,shared_roots=args.shared_root,not_before=args.not_before)
     if status["state"]=="validation_error":
         sys.exit(1)
 
