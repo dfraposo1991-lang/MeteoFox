@@ -1,0 +1,88 @@
+name: GFS hourly Area A isolated probe
+on:
+  push:
+    branches: ['test/gfs-hourly-area-a']
+    paths: ['.github/workflows/gfs_hourly_area_a_probe.yml']
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install numpy eccodes requests
+      - name: Inspect original NOAA APCP messages
+        run: |
+          python - <<'PY'
+          import datetime as dt, io, time, json, sys
+          import numpy as np
+          import eccodes as ec
+          sys.path.insert(0,'scripts')
+          from avisos_campos import gfs_precipitation_messages
+          now=dt.datetime.now(dt.timezone.utc)-dt.timedelta(hours=8)
+          cycle=now.replace(hour=now.hour//6*6,minute=0,second=0,microsecond=0)
+          leads=[8,9,10,11,12,90,91,92,93]
+          records={}
+          report=[]
+          for lead in leads:
+              t=time.monotonic()
+              messages=list(gfs_precipitation_messages(cycle,lead))
+              download=time.monotonic()-t
+              for raw in messages:
+                  gid=ec.codes_new_from_message(raw)
+                  try:
+                      meta={k:ec.codes_get(gid,k) for k in ['dataDate','dataTime','startStep','endStep','stepType','units']}
+                      assert meta['dataDate']==int(cycle.strftime('%Y%m%d')) and meta['dataTime']==cycle.hour*100 and meta['endStep']==lead and meta['stepType']=='accum'
+                      x=(ec.codes_get_array(gid,'longitudes')+180)%360-180
+                      y=ec.codes_get_array(gid,'latitudes')
+                      mask=(x>=-49)&(x<=19)&(y>=22.5)&(y<=50.5)
+                      v=ec.codes_get_values(gid)[mask]
+                      assert len(v)==30849 and np.isfinite(v).all()
+                      key=(int(meta['startStep']),lead)
+                      records[key]=(x[mask],y[mask],v)
+                      buf=io.BytesIO()
+                      np.savez_compressed(buf,value=v.astype('float32'))
+                      row=dict(lead=lead,metadata=meta,grib_bytes=len(raw),grid_bytes=buf.tell(),points=len(v),download_seconds=round(download,3),processing_seconds=round(time.monotonic()-t-download,3))
+                      report.append(row)
+                      print(json.dumps(row),flush=True)
+                  finally:
+                      ec.codes_release(gid)
+          hourly={}
+          for lead in [9,10,11,12,91,92,93]:
+              direct=records.get((lead-1,lead))
+              if direct is not None:
+                  x,y,v=direct
+                  method='direct'
+              else:
+                  starts=sorted(s for s,e in records if e==lead and (s,lead-1) in records)
+                  if not starts:
+                      raise ValueError(f'No exact hourly interval for {lead}')
+                  s=starts[0]
+                  x,y,a=records[s,lead]
+                  xx,yy,b=records[s,lead-1]
+                  assert np.array_equal(x,xx) and np.array_equal(y,yy)
+                  v=a-b
+                  method=f'difference from {s}'
+              assert np.min(v)>=-0.01
+              hourly[lead]=v
+              print('HOURLY',lead,method,'min/max',float(v.min()),float(v.max()))
+          for end in [12,93]:
+              expected=records.get((end-3,end))
+              if expected is not None:
+                  actual=sum(hourly[h] for h in range(end-2,end+1))
+                  x,y,v=expected
+                  b=(x>=-10)&(x<=-6)&(y>=36.9)&(y<=42.2)
+                  print('3H comparison Area B',end,'max abs error',float(np.max(np.abs(actual[b]-v[b]))))
+          with open('gfs-hourly-probe.json','w') as f:
+              json.dump(dict(cycle=cycle.isoformat(),records=report),f,indent=2)
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: gfs-hourly-probe
+          path: gfs-hourly-probe.json
+          retention-days: 7
