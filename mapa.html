@@ -1827,8 +1827,14 @@ function pointObservationActive(){return !!(sat?.radarOn||sat?.liOn);}
 let pointObservationMode=pointObservationActive();
 let preferredTimeSource=pointObservationMode?'satellite':null;
 let regionalPoint=null;
+let regionalPointModel=null;
 window.wxRefreshPoint=(clearOnly=false)=>{
  ++pointQuerySequence;
+ // Keep the last complete regional forecast visible until its replacement arrives.
+ if(window.wxTime?.regional&&forecastPoint&&!pointObservationActive()){
+  if(!clearOnly)void refreshCurrentPointForecast();
+  return;
+ }
  regionalPoint=null;pointForecastStamp=NaN;
  pointProductFrames.clear();pointVisibilityQuery=null;
  if(!forecastPoint||pointObservationActive())return;
@@ -1860,6 +1866,7 @@ async function refreshPointQuery(stamp,cycle){
   const next=await window.wxTime.point().catch(()=>null);
   if(seq!==pointQuerySequence)return;
   regionalPoint=next;
+  regionalPointModel=window.wxTime.model;
   pointForecastStamp=next?.time??window.wxTime.times[window.wxTime.index]??NaN;
   updateForecastPoint(true);
   return
@@ -2004,7 +2011,7 @@ function updateForecastPoint(dragging=false){
  if(!dragging&&!pointDragging)pointMarker.setLatLng(forecastPoint);
  const observation=pointObservationActive()?sat.observationAt(forecastPoint):null;
  const content=observation?pointObservationContent(observation,english):pointForecastContent(english);
- const forecastTitle=observation?(english?'Observation':'Observação'):(english?'Forecast':'Previsão')+' · '+(window.wxTime?.model||'IFS');
+ const forecastTitle=observation?(english?'Observation':'Observação'):(english?'Forecast':'Previsão')+' · '+((window.wxTime?.regional&&regionalPoint&&regionalPointModel)||window.wxTime?.model||'IFS');
  const selectedTime=observation?observation.time:pointForecastStamp;
  const stamp=Number.isFinite(selectedTime)?new Date(selectedTime).toISOString():'';
  const element=pointMarker.getElement(),signature=JSON.stringify([forecastTitle,stamp,content]);
