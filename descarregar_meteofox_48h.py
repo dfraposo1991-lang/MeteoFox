@@ -13,7 +13,7 @@ import json
 import time
 
 from meteofox_domains import restored
-from ecmwf.opendata import Client
+from scripts.ifs_fields import Client
 
 BASE = Path(__file__).resolve().parent
 RAIZ = BASE / "dados_meteofox_48h"

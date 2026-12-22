@@ -10,7 +10,7 @@ from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 import numpy as np
 from eccodes import codes_grib_new_from_file,codes_get,codes_get_array,codes_release
-from ecmwf.opendata import Client
+from scripts.ifs_fields import Client
 
 def read(path,run,step,param,bounds,h):
     with path.open("rb") as f:
@@ -79,7 +79,7 @@ def main():
         client=Client(source="ecmwf",model="ifs",resol=res)
         with TemporaryDirectory() as tmp:
             for step in range(9,last+1,3):
-                if region=="B" and area_b_index_missing(run, step):
+                if region=="B" and not os.getenv("IFS_FIELD_CACHE") and area_b_index_missing(run, step):
                     print(f"B +{step}: índice ECMWF 0,1° indisponível (404)", flush=True)
                     continue
                 fields={}

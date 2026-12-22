@@ -8,7 +8,7 @@ from scipy.ndimage import gaussian_filter, maximum_filter, minimum_filter
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
-from ecmwf.opendata import Client
+from scripts.ifs_fields import Client
 from eccodes import codes_grib_new_from_file, codes_get, codes_get_array, codes_release
 from meteofox_domains import AREA_A
 from instabilidade import bands

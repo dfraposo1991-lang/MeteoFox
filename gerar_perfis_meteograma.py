@@ -200,7 +200,7 @@ def write_frame(client, run, step, scratch, out, visibility_available):
 
 
 def main():
-    from ecmwf.opendata import Client
+    from scripts.ifs_fields import Client
 
     run = datetime.fromisoformat(json.loads(Path("dados_meteofox_48h/ultimo_run.json").read_text())["run"])
     out = Path("MeteoFox_48h_" + run.strftime("%Y%m%d_%HUTC"))

@@ -96,6 +96,14 @@ def published_cycles(manifest, report, cards):
                    and cards.get("directory") == regional.strftime("%Y%m%d%H")
                    and (cards.get("steps") == list(AREA_B_STEPS) if cards.get("schema") == 2
                         else set(cards.get("images", {})) == AREA_B_IMAGES))
+    # Check the embedded grids independently of the archived Products panel.
+    # Older reports lack region_b_cycle_utc; preserve their original contract.
+    if valid_cards and regional == main_cycle:
+        for name in ("rain", "gust", "ceiling", "cloud_rgb", "temperature"):
+            product = report.get(name, {})
+            if "region_b_cycle_utc" in product and cycle_time(product["region_b_cycle_utc"]) != regional:
+                valid_cards = False
+                break
     return min(main_cycle, *core_cycles), regional if valid_cards else EPOCH
 
 
@@ -118,6 +126,12 @@ def recovery_target(now, published, is_complete=complete):
                 return cycle, False
         cycle -= timedelta(hours=6)
     return None
+
+
+def dispatch_inputs(cycle, regional):
+    return {"cycle": cycle.strftime("%Y-%m-%dT%H:%M:%SZ"),
+            "only_025": str(not regional).lower(),
+            "area_b_retry": str(regional).lower()}
 
 
 def main():
@@ -153,8 +167,7 @@ def main():
         return 0
     stamp = cycle.strftime("%Y-%m-%dT%H:%M:%SZ")
     status, _ = request_json(base + "/dispatches", token, method="POST",
-                             payload={"ref": "main", "inputs": {
-                                 "cycle": stamp, "area_b_retry": str(regional).lower()}})
+                             payload={"ref": "main", "inputs": dispatch_inputs(cycle, regional)})
     if status != 204:
         raise RuntimeError(f"Despacho ECMWF rejeitado (HTTP {status})")
     print(f"Recuperação solicitada: {stamp} | Área B completa na origem: {regional}")

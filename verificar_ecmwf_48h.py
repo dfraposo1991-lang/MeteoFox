@@ -32,9 +32,12 @@ def published_reference():
     manifest = public_json("meteofox_ecmwf_manifest.json")
     if not manifest.get("cycle_utc"):
         raise ValueError("Manifesto ECMWF público sem ciclo de referência.")
-    coarse = cycle_time(manifest["cycle_utc"])
-    _, regional = published_cycles(manifest, {}, public_json("produtos_area_b/manifest.json"))
-    return coarse, regional
+    # Match the watchdog: a new manifest alone does not prove that the
+    # validated products were replaced instead of falling back to older data.
+    report = public_json("forecast_products_status.json")
+    if not report:
+        raise ValueError("Relatório de produtos IFS indisponível")
+    return published_cycles(manifest, report, public_json("produtos_area_b/manifest.json"))
 
 
 def select_cycle(now, published, regional, *, early=False, requested=None, regional_retry=False,

@@ -106,7 +106,11 @@ class ECMWFPreflightTests(unittest.TestCase):
                 ".github/workflows/meteofox_ecmwf.yml").read_text()
         for schedule in ("40 2 * * *", "45 9 * * *", "40 14 * * *", "45 21 * * *"):
             self.assertIn(schedule, yaml)
-        self.assertIn("verificar_ecmwf_48h.py --tries 10 --interval 600", yaml)
+        self.assertIn("verificar_ecmwf_48h.py --tries 1", yaml)
+        self.assertIn("ECMWF_ONLY_025: ${{ inputs.only_025 ||", yaml)
+        monitor = (Path(__file__).resolve().parents[1] /
+                   ".github/workflows/meteofox_ecmwf_watchdog.yml").read_text()
+        self.assertIn("8,23,38,53 * * * *", monitor)
         self.assertIn("if: needs.selecionar.outputs.cycle != ''", yaml)
         self.assertIn('"meteofox_map_help.js"', yaml)
         self.assertIn('"meteofox_map_help.js", "meteofox_fog_mask.js"', yaml)
