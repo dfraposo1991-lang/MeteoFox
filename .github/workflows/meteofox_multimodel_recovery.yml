@@ -313,6 +313,18 @@ jobs:
               source = root / "pending" / stamp
               for step in report["steps"].values():
                   step["file"] = Path(step["file"]).name
+              from datetime import timedelta
+              manifest = {"schema": 1, "model": "gfs", "area": "A",
+                          "run_utc": cycle.isoformat(), "resolution": 0.25,
+                          "bounds": [[22.5, -49], [50.5, 19]],
+                          "interval_hours": 1, "units": "mm", "frames": []}
+              for lead in range(9, 121):
+                  name = f"f{lead:03d}.csv"
+                  assert (source / name).is_file()
+                  manifest["frames"].append({"step": lead,
+                      "valid_utc": (cycle + timedelta(hours=lead)).isoformat(),
+                      "file": name})
+              (source / "index.json").write_text(json.dumps(manifest, separators=(",", ":")))
               (source / "report.json").write_text(json.dumps(report, indent=2))
               if current.exists():
                   shutil.rmtree(current)
