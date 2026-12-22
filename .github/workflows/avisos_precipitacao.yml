@@ -23,6 +23,7 @@ on:
       - 'scripts/avisos_shared.py'
       - 'scripts/avisos_campos.py'
       - 'scripts/avisos_v16d.py'
+      - 'scripts/avisos_v17.py'
   pull_request:
     paths:
       - '.github/workflows/avisos_precipitacao.yml'
@@ -31,8 +32,10 @@ on:
       - 'scripts/avisos_shared.py'
       - 'scripts/avisos_campos.py'
       - 'scripts/avisos_v16d.py'
+      - 'scripts/avisos_v17.py'
       - 'scripts/avisos_auto_status.py'
       - 'tests/test_avisos_recovery.py'
+      - 'tests/test_avisos_v17.py'
       - 'tests/test_avisos_shared.py'
       - 'tests/test_model_recovery.py'
       - 'tests/test_gfs_hourly.py'
@@ -152,10 +155,6 @@ jobs:
             git archive "$previous" | tar -xf - -C "$CACHE"
           fi
           echo "previous=$previous" >> "$GITHUB_OUTPUT"
-          # Read-only reference. Failure must not prevent raw V16D recovery.
-          if git fetch --no-tags --depth=1 origin meteofox-model-data-aifs_single; then
-            git archive FETCH_HEAD current | tar -xf - -C "$REFERENCE" || true
-          fi
       - name: Ler snapshots dos produtores existentes e artefactos IFS
         shell: bash
         env:
@@ -163,13 +162,33 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p "$SHARED"
+          mkdir -p "$CACHE/imported" "$RUNNER_TEMP/markers"
+          # Release a receipt if any of its previously imported fields was lost.
+          python - "$CACHE" <<'PYCODE'
+          import hashlib,json,pathlib,sys
+          root=pathlib.Path(sys.argv[1])
+          for marker in (root/"imported").glob("*"):
+              try:
+                  files=json.loads(marker.read_text().splitlines()[1])
+                  if not all(hashlib.sha256((root/name).read_bytes()).hexdigest()==digest for name,digest in files.items()):
+                      marker.unlink()
+              except (OSError,ValueError,IndexError):
+                  marker.unlink(missing_ok=True)
+          PYCODE
           for model in aifs_single gfs icon_global; do
             branch="meteofox-model-data-$model"
             if [[ "$model" == gfs ]]; then branch=meteofox-gfs-hourly; fi
-            if git fetch --no-tags --depth=1 origin "$branch" &&
+            sha=$(git ls-remote --heads origin "refs/heads/$branch" | cut -f1) || continue
+            [[ -n "$sha" ]] || continue
+            if [[ -f "$CACHE/imported/$model" && $(head -1 "$CACHE/imported/$model") == "$sha" ]]; then continue; fi
+            if git fetch --no-tags --depth=1 origin "$sha" &&
                git cat-file -e FETCH_HEAD:shared; then
               mkdir -p "$SHARED/$model"
-              git archive FETCH_HEAD shared | tar -xf - -C "$SHARED/$model" --strip-components=1
+              git archive "$sha" shared | tar -xf - -C "$SHARED/$model" --strip-components=1
+              if [[ "$model" == aifs_single ]]; then
+                git archive "$sha" current | tar -xf - -C "$REFERENCE" || true
+              fi
+              echo "$sha" > "$RUNNER_TEMP/markers/$model"
             fi
           done
           # Each IFS phase exports independently; keep distinct partial snapshots.
@@ -188,16 +207,21 @@ jobs:
               name="meteofox-v16d-ifs-$cycle-$field"
               ids=$(gh api --paginate -X GET "repos/$GITHUB_REPOSITORY/actions/artifacts" -f name="$name" -f per_page=100 --jq '.artifacts[] | select(.expired==false) | .id') || { echo "Artefactos IFS indisponíveis: $name"; continue; }
               for id in $ids; do
+                [[ ! -f "$CACHE/imported/$cycle-$id" ]] || continue
                 path="$SHARED/ifs-$id"
                 mkdir -p "$path"
                 if gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > "$path.zip"; then
-                  unzip -oq "$path.zip" -d "$path" || rm -rf "$path"
+                  if unzip -oq "$path.zip" -d "$path"; then
+                    touch "$RUNNER_TEMP/markers/$cycle-$id"
+                  else
+                    rm -rf "$path"
+                  fi
                 fi
                 rm -f "$path.zip"
               done
             done
           done
-      - name: Recuperar campos em falta e validar um ciclo comum
+      - name: Recuperar campos em falta e validar por modelo e região
         id: recover
         shell: bash
         run: |
@@ -211,7 +235,20 @@ jobs:
             if [[ -d "$source" ]]; then args+=(--shared-root "$source"); fi
           done
           python scripts/atualizar_precipitacao.py --not-before "$AUTO_MIN_CYCLE" --cache "$CACHE" --output "$CANDIDATE" --aifs-reference "$REFERENCE" "${args[@]}"
-      - name: Publicar apenas candidato integral e mais recente
+          python - "$CACHE" "$SHARED" "$RUNNER_TEMP/markers" <<'PYCODE'
+          import hashlib,json,pathlib,sys
+          root,shared,markers=map(pathlib.Path,sys.argv[1:])
+          for marker in markers.glob("*"):
+              source=shared/("ifs-"+marker.name.split("-")[-1] if "-" in marker.name else marker.name)
+              files={}
+              for item in source.glob("fields/**/*.npz"):
+                  name=item.relative_to(source)
+                  if (root/name).is_file():
+                      files[str(name)]=hashlib.sha256((root/name).read_bytes()).hexdigest()
+              if files:
+                  (root/"imported"/marker.name).write_text(marker.read_text().strip()+"\n"+json.dumps(files))
+          PYCODE
+      - name: Publicar séries regionais validadas sem regressão
         id: publish
         shell: bash
         run: |
@@ -223,17 +260,12 @@ jobs:
             git fetch --no-tags --depth=1 origin main
             base=$(git rev-parse FETCH_HEAD)
             git show "$base:avisos_precipitacao.json" > "$RUNNER_TEMP/avisos_published.json"
-            newer=$(python - "$CANDIDATE" "$RUNNER_TEMP/avisos_published.json" <<'PY'
-          import datetime as d, json, sys
-          new, old = [d.datetime.fromisoformat(json.load(open(p))["run"]) for p in sys.argv[1:]]
-          print("yes" if new > old else "no")
-          PY
-            )
-            if [[ "$newer" != yes ]]; then
-              echo 'Ciclo já publicado ou ultrapassado; não regredir.'
-              exit 0
+            # Compare the full input, including same-run changes to other models.
+            if ! cmp -s avisos_precipitacao.json "$RUNNER_TEMP/avisos_published.json"; then
+              echo 'Publicação AUTO entretanto alterada. Recalcular na próxima passagem.'
+              exit 1
             fi
-            for path in avisos_limites.json scripts/avisos_v16d.py scripts/avisos_recovery.py scripts/avisos_shared.py scripts/avisos_campos.py scripts/atualizar_precipitacao.py; do
+            for path in scripts/avisos_v17.py avisos_limites.json scripts/avisos_v16d.py scripts/avisos_recovery.py scripts/avisos_shared.py scripts/avisos_campos.py scripts/atualizar_precipitacao.py; do
               [[ "$(git rev-parse "HEAD:$path")" == "$(git rev-parse "$base:$path")" ]] || { echo "Código/limites alterados durante a recolha: $path"; exit 1; }
             done
             export GIT_INDEX_FILE="$RUNNER_TEMP/auto-publish-index"
@@ -242,7 +274,7 @@ jobs:
             blob=$(git hash-object -w "$CANDIDATE")
             git update-index --add --cacheinfo "100644,$blob,avisos_precipitacao.json"
             tree=$(git write-tree)
-            commit=$(git commit-tree "$tree" -p "$base" -m 'Atualizar precipitação AUTO V16D')
+            commit=$(git commit-tree "$tree" -p "$base" -m 'Atualizar precipitação AUTO V17')
             unset GIT_INDEX_FILE
             if git push origin "$commit:refs/heads/main"; then
               cp "$CANDIDATE" "$RUNNER_TEMP/avisos_published.json"
@@ -285,7 +317,7 @@ jobs:
           git add --all --force
           tree=$(git write-tree)
           # Snapshot only: do not accumulate all historical binary fields in Git.
-          snapshot=$(git commit-tree "$tree" -m 'Guardar recuperação AUTO V16D')
+          snapshot=$(git commit-tree "$tree" -m 'Guardar recuperação AUTO V17')
           git push --force-with-lease="$ref:$PREVIOUS" origin "$snapshot:$ref"
 
   schedule_next:

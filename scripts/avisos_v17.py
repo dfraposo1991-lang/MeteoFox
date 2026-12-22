@@ -1,0 +1,230 @@
+"""Publish independent AUTO series. No network access in the calculation."""
+import datetime as dt
+import json
+import tempfile
+from pathlib import Path
+
+import numpy as np
+import shapely as sh
+import avisos_recovery as r
+import avisos_v16d as v
+
+MODELS = {"IFS":"ifs", "GFS":"gfs", "ICON":"icon", "AIFS":"aifs-single"}
+REGIONS = {"B":"PT", "acores":"Açores", "madeira":"Madeira"}
+HOUR = dt.timedelta(hours=1)
+parse = dt.datetime.fromisoformat
+
+
+def island_signals(model, area):
+    if model == "IFS":
+        f, p, q = v.ifs(area)
+        def conv(h):
+            a, b = v.load("ifs",h,area), v.load("ifs",h+3,area)
+            return ((a["mucape"] >= 200) & (b["tp"]-a["tp"] >= 2)
+                    & (np.maximum(a["tprate"],b["tprate"]) >= 2))
+    else:
+        def g(h):
+            return v.load("gfs",h,area)
+        f = g(6)
+        p,q = v.hourly(f["x"], np.diff([g(h)["APCP"] for h in range(6,55)],axis=0))
+        def conv(h):
+            return ((g(h)["CAPE"] >= 200) & (g(h+3)["ACPCP"]-g(h)["ACPCP"] >= 2)
+                    & (np.max([g(i)["PRATE"] for i in range(h,h+4)],0) >= 1))
+    points = sh.points(*v.project(f["x"],f["y"]))
+    masks = [sh.distance(zone,points) <= 20000 for zone in v.zones.values()]
+    if not all(mask.any() for mask in masks):
+        raise ValueError("Cobertura insular incompleta")
+    def peak(a):
+        return np.stack([a[:,mask].max(1) for mask in masks],1)
+    # Spatial support at 80% in at least two cells within the existing buffer.
+    def supported(a, threshold):
+        return np.stack([(a[:,mask] >= .8*threshold).sum(1)>=2 for mask in masks],1)
+    return (peak(p),peak(q),peak(np.stack([conv(h) for h in v.H])),
+            supported(p,21),supported(q,41),supported(p,40),supported(q,60))
+
+
+def island_levels(signals, az):
+    p,q,votes,*support = [np.stack(column) for column in zip(*signals)]
+    limit = 25 if az else 30
+    hits = np.maximum((p>=10)*1+(p>=21)+(p>40), (q>=limit)*1+(q>=41)+(q>60))
+    if len(signals)==1:
+        return v.final(np.maximum(hits[0],votes[0]),p,q,True,az)
+    if len(signals)!=2:
+        raise ValueError("São necessários IFS e GFS")
+    # Match the weaker vote within one neighbouring 3h interval.
+    base = np.maximum(hits.max(0)>0, np.maximum(np.minimum(hits[0],v.ext(hits[1])),
+                                              np.minimum(hits[1],v.ext(hits[0]))))
+    near = (p>=8).all(0) | (q>=.8*limit).all(0) | votes.all(0)
+    base = np.maximum(base,near)
+    for level,h,s in [(2,21,41),(3,40,60)]:
+        def promote(a,threshold,spread):
+            ok = (a.max(0)>=1.2*threshold) & (a.min(0)>=.8*threshold) & spread.any(0)
+            adjacent = np.zeros_like(ok)
+            adjacent[1:] |= ok[:-1]
+            adjacent[:-1] |= ok[1:]
+            return ok & adjacent
+        i = 2*(level-2)
+        raised = promote(p,h,support[i]) | promote(q,s,support[i+1])
+        base = np.where(raised,np.maximum(base,level),base)
+    # As on the mainland, extending orange/red needs both contributors.
+    return v.final(base,p,q,False,az)
+
+
+def levels(area, signals):
+    if area!="B":
+        return island_levels(list(signals.values()),area=="acores")
+    if len(signals)==1:
+        a,b = list(signals.values())[0]
+        return v.final(np.where(a[2],np.maximum(b[0],b[1]),np.maximum(a[0],a[1])),
+                       a[3][None],a[4][None],True)
+    near,move,p,q,_ = v.combine({m:s[0] for m,s in signals.items()})
+    far = v.combine({m:s[1] for m,s in signals.items()})[0]
+    return v.final(np.where(move,far,near),p,q)
+
+
+def cohort(runs, area):
+    if not runs:
+        return {}
+    newest=max(runs.values())
+    selected={m:t for m,t in runs.items() if newest-t<=6*HOUR}
+    return selected if len(selected)>=(3 if area=="B" else 2) else {}
+
+
+def series(area,ids,runs,signals):
+    start,end=max(runs.values()),min(runs.values())
+    if not set(runs).issubset(signals):
+        raise ValueError("Sinais ausentes")
+    if start-end not in (0*HOUR,6*HOUR):
+        raise ValueError("Ciclos incompatíveis")
+    length=15-int((start-end)/HOUR)//3
+    aligned={}
+    for m,t in runs.items():
+        offset=int((start-t)/HOUR)//3
+        data=signals[m]
+        if area=="B":
+            aligned[m]=[tuple(a[offset:offset+length] for a in radius) for radius in data]
+        else:
+            aligned[m]=tuple(a[offset:offset+length] for a in data)
+    result=levels(area,aligned)
+    if result.shape!=(length,len(ids)) or not np.isin(result,[0,1,2,3]).all():
+        raise ValueError("Níveis ou cobertura inválidos")
+    return dict(runs={m:t.isoformat() for m,t in runs.items()},
+                times=[(start+(9+3*i)*HOUR).isoformat() for i in range(length)],
+                values={str(k):row.astype(int).tolist() for k,row in zip(ids,result.T)})
+
+
+def signals_for(root,cycle,model,area,features):
+    name=MODELS[model]
+    res=next(res for m,res,_ in r.MODELS if m==name and
+             (m!="ifs" or area in r.areas(m,res)))
+    tasks=[t for t in r.tasks(cycle) if (t.model,t.res)==(name,res)]
+    if not tasks or not all(t.path(root,area).is_file() for t in tasks):
+        return None
+    with tempfile.TemporaryDirectory() as tmp:
+        r.assemble(root,Path(tmp),cycle,(name,res,area))
+        v.configure(tmp,r.stamp(cycle),area,features)
+        if area=="B":
+            return [v.calc(radius,model) for radius in (20000,30000)]
+        return island_signals(model,area)
+
+
+def previous_views(old,area,ids):
+    if old.get("version")==17:
+        return dict(old["regions"][REGIONS[area]])
+    result={}
+    for model,rows in old["models"].items():
+        if all(str(i) in rows for i in ids):
+            result[model]=dict(runs={model:old["run"]},times=old["times"],
+                               values={str(i):rows[str(i)] for i in ids})
+    if area=="B":
+        result["combined"]=dict(runs={m:old["run"] for m in MODELS},times=old["times"],
+                                values={str(i):old["values"][i] for i in ids})
+    return result
+
+
+def publish(root,cycles,old,status):
+    if not cycles or not (old.get("models") or old.get("regions")):
+        return
+    geo=json.loads(Path("avisos_limites.json").read_text())
+    features=geo["districts"]+geo["municipalities"]
+    regions={}
+    changed=False
+    for area,label in REGIONS.items():
+        ids=[i for i,f in enumerate(features) if v.region(f)==area]
+        views=regions[label]=previous_views(old,area,ids)
+        signals,runs={},{}
+        for model in MODELS if area=="B" else ("IFS","GFS"):
+            prior=views.get(model,{}).get("runs",{}).get(model)
+            cache=root/"signals17"/f"{area}-{model}.npz"
+            if cache.exists():
+                try:
+                    with np.load(cache,allow_pickle=False) as z:
+                        t=parse(z["run"].item())
+                        data=tuple(z[str(i)] for i in range(len(z.files)-1))
+                    if t.isoformat()==prior:
+                        signals[model]=[data[:6],data[6:]] if area=="B" else data
+                        runs[model]=t
+                except r.CACHE_ERRORS:
+                    pass
+            for t in sorted(cycles,reverse=True):
+                if prior and (t<parse(prior) or (model in runs and t==parse(prior))):
+                    break
+                try:
+                    data=signals_for(root,t,model,area,features)
+                    if data is None:
+                        status.setdefault("incomplete",{}).setdefault(label,{}).setdefault(model,[]).append(t.isoformat())
+                        continue
+                    entry=series(area,ids,{model:t},{model:data})
+                    flat=[a for radius in data for a in radius] if area=="B" else data
+                    r.atomic_npz(cache,run=t.isoformat(),**{str(i):a for i,a in enumerate(flat)})
+                    signals[model],runs[model]=data,t
+                    changed |= views.get(model)!=entry
+                    views[model]=entry
+                    break
+                except Exception as exc:
+                    status.setdefault("errors_v17",{})[f"{area}/{model}/{r.stamp(t)}"]=str(exc)
+        selected=cohort(runs,area)
+        previous=views.get("combined",{}).get("runs",{})
+        if selected and (not previous or max(selected.values())>=max(map(parse,previous.values()))):
+            stamps={m:t.isoformat() for m,t in selected.items()}
+            if stamps!=previous and (not previous or max(stamps.values())>max(previous.values())
+                                     or all(m in stamps and stamps[m]>=t for m,t in previous.items())):
+                views["combined"]=series(area,ids,selected,signals)
+                changed=True
+        status.setdefault("coverage",{})[label]={k:v["runs"] for k,v in views.items()}
+    if changed:
+        latest=max(t for views in regions.values() for entry in views.values() for t in entry["runs"].values())
+        return dict(version=17,run=latest,regions=regions,
+                    recovery_floor=old.get("recovery_floor",old["run"]))
+
+
+def validate(data,old):
+    geo=json.loads(Path("avisos_limites.json").read_text())
+    features=geo["districts"]+geo["municipalities"]
+    if parse(data["run"])<parse(old["run"]):
+        raise ValueError("Regressão AUTO")
+    for area,label in REGIONS.items():
+        ids=[i for i,f in enumerate(features) if v.region(f)==area]
+        previous=previous_views(old,area,ids)
+        views=data["regions"][label]
+        if not previous.keys()<=views.keys():
+            raise ValueError("Perda de série")
+        for model,item in views.items():
+            runs={m:parse(t) for m,t in item["runs"].items()}
+            if not runs or any(t.utcoffset()!=dt.timedelta(0) or t.hour%6 or t.minute or t.second or t.microsecond for t in runs.values()):
+                raise ValueError("Ciclo inválido")
+            if model=="combined":
+                if cohort(runs,area)!=runs or (area!="B" and set(runs)!={"IFS","GFS"}):
+                    raise ValueError("Consenso inválido")
+            elif set(runs)!={model}:
+                raise ValueError("Modelo incoerente")
+            start=max(runs.values())
+            if model in previous and start<max(map(parse,previous[model]["runs"].values())):
+                raise ValueError("Regressão regional")
+            times=[(start+h*HOUR).isoformat() for h in range(9,54,3)
+                   if start+h*HOUR<=min(runs.values())+51*HOUR]
+            if times!=item["times"] or set(item["values"])!=set(map(str,ids)):
+                raise ValueError("Cobertura inválida")
+            for row in item["values"].values():
+                if len(row)!=len(times) or any(type(n)!=int or not 0<=n<=3 for n in row):
+                    raise ValueError("Níveis inválidos")

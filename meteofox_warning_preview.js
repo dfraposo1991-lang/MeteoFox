@@ -268,7 +268,7 @@ document.body.insertAdjacentHTML('beforeend',`<style>
 <div class="waKey"><span><i style="background:#ffdb00"></i>Amarelo</span><span><i style="background:#ff8700"></i>Laranja</span><span><i style="background:#dc2637"></i>Vermelho</span></div>
 <small id="waInfo" role="status"></small>
 
-<details><summary>Dados e cobertura</summary><small>Combinado · V16D com os quatro modelos. As opções individuais usam apenas o modelo escolhido. Um sinal convectivo isolado pode gerar amarelo nessa vista. O AIFS usa acumulados de 6 h em dois intervalos de 3 h. Continente — IFS 0,1°, AIFS, GFS e ICON na Área B. Ilhas — IFS 0,25°. Os limites das células e as margens de previsão podem abranger zonas vizinhas. Limites administrativos simplificados da DGT via E-REDES.</small></details>
+<details><summary>Dados e cobertura</summary><small>O combinado usa 3 ou 4 modelos no continente e IFS + GFS nas ilhas, em períodos comuns e com até 6 h entre ciclos. Cada modelo mantém a última previsão válida. O AIFS usa acumulados de 6 h em dois intervalos de 3 h. Os limites das células e as margens de previsão podem abranger zonas vizinhas. Limites administrativos simplificados da DGT via E-REDES.</small></details>
 </section>`);
 const menu=el('waMenu'),box=el('waBox'),dialog=el('waDialog'),area=el('waArea'),region=el('waRegion'),info=el('waInfo');
 if(!trigger)return;
@@ -305,7 +305,7 @@ buttons.addEventListener('click',event=>{
  const b=event.target.closest('button[data-m]');
  if(!b||b.hidden)return;
  event.preventDefault();event.stopImmediatePropagation();
- if(region.value==='PT')chosen=b.dataset.m;
+ chosen=b.dataset.m;
  render();
 },true);
 let bypass=false;
@@ -336,20 +336,39 @@ const fetchData=async file=>{
 };
 function render(){
  if(!auto.active)return;
- const t=auto.times[auto.i],stamp=fmt(t)+' – '+fmt(t+10800000);
- el('waTime').textContent=stamp;el('waRange').value=auto.i;
- const key=region.value==='PT'?chosen:'f';
- const name=choices[key];
+ const views=forecast.regions?.[region.value];
+ const supported=k=>views?!!views[k==='combined'?k:choices[k]]:region.value==='PT'||k==='f';
+ const current=auto.times[auto.i]??Date.now();
+ if(!supported(chosen))chosen=Object.keys(choices).find(supported);
+ const key=chosen,name=choices[key];
+ const view=views?.[key==='combined'?key:name];
+ const series=view?.values??(key==='combined'?forecast.values:forecast.models?.[name]);
+ const times=(view?.times??forecast.times).map(Date.parse);
+ auto.times=times;
+ auto.i=times.findIndex(t=>t+10800000>current);
+ if(auto.i<0)auto.i=times.length-1;
+ const t=times[auto.i],stamp=fmt(t)+' – '+fmt(t+10800000);
+ el('waTime').textContent=stamp;
+ el('waRange').max=times.length-1;
+ el('waRange').value=auto.i;
  for(const b of buttons.children){
-  b.hidden=region.value!=='PT'&&b.dataset.m!=='f';
+  b.hidden=!supported(b.dataset.m);
   b.setAttribute('aria-pressed',String(b.dataset.m===key));
  }
- const series=key==='combined'?forecast.values:forecast.models?.[name];
- el('waRun').textContent=name+' · Ciclo '+fmt(forecast.run);
+ const runs=Object.entries(view?.runs??{[name]:forecast.run});
+ auto.run=Math.max(...runs.map(([,run])=>Date.parse(run)));
+ auto.runLabel=[...new Set(runs.map(([,run])=>fmt(run)))].join(' / ');
+ const retained=views&&key==='combined'&&Object.entries(views).some(([m,item])=>
+   m!=='combined'&&Date.parse(item.runs[m])>auto.run);
+ el('waRun').textContent=(retained?'Último combinado válido':name)+' · '+
+   (runs.length===1?fmt(auto.run):runs.map(([m,run])=>m+' '+fmt(run)).join(' · '));
  if(!home)window.wxSync();
  const counts=[0,0,0,0];
  if(layer)layer.remove();layer=null;
  const pane=map.getPane('waOverlay')||map.createPane('waOverlay');pane.style.zIndex=590;
+ if(t+10800000<=Date.now()&&times.at(-1)+10800000<=Date.now()){
+  info.textContent='Previsão expirada. Consulte o IPMA.';return
+ }
  const features=db[area.value].filter(f=>region.value==='PT'?!['Açores','Madeira'].includes(f.properties.district):region.value===f.properties.district);
  if(features.some(f=>![0,1,2,3].includes(series?.[f.pos]?.[auto.i]))){
   info.textContent=name+' indisponível para esta hora.';return
@@ -379,14 +398,28 @@ el('waAuto').onclick=async()=>{
  if(request!==version)return;
  db=geo;forecast=fc;
  const features=db.districts.concat(db.municipalities);
- if(features.length!==fc.values.length||fc.values.some(row=>row.length!==fc.times.length||row.some(n=>!Number.isInteger(n)||n<0||n>3)))throw Error();
+ if(fc.version===17){
+  for(const reg of ['PT','Açores','Madeira']){
+   const entries=Object.values(fc.regions[reg]);
+   if(!entries.length||entries.some(v=>!v.times.length||!Object.keys(v.runs).length||
+      v.times.some(t=>!Number.isFinite(Date.parse(t)))))throw Error();
+  }
+ }else if(features.length!==fc.values.length||fc.values.some(row=>row.length!==fc.times.length))throw Error();
  features.forEach((f,i)=>f.pos=i);
- auto.times=fc.times.map(Date.parse);auto.run=Date.parse(fc.run);
- auto.i=auto.times.findIndex(t=>t+10800000>Date.now());
- if(auto.i<0)throw Error();
- el('waRange').max=auto.times.length-1;el('waRange').hidden=!home;
+ auto.times=[];auto.i=0;
+ el('waRange').hidden=!home;
  setupModels();auto.active=true;focusRegion()
  }catch(err){if(request===version){restoreModels();auto.active=false;info.textContent='Avisos AUTO indisponíveis. Consulte o IPMA.'}}
 };
-setInterval(()=>{if(auto.active&&Date.now()>=auto.times.at(-1)+10800000)close()},60000);
+setInterval(async()=>{
+ if(!auto.active)return;
+ const request=version;
+ try{
+  const next=await fetchData('avisos_precipitacao');
+  if(request===version&&auto.active&&next.version===17&&Date.parse(next.run)>=Date.parse(forecast.run)){
+   if(JSON.stringify(next.regions)!==JSON.stringify(forecast.regions)){forecast=next;render();return}
+  }
+ }catch{}
+ if(auto.active&&layer&&Date.now()>=auto.times.at(-1)+10800000)render()
+},300000);
 })();

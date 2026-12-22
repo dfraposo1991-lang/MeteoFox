@@ -20,7 +20,7 @@ MODELS = ("ifs", "aifs-single", "gfs", "icon")
 
 
 def select(model, area, x, y):
-    if model not in MODELS or (model != "ifs" and area != "B"):
+    if model not in MODELS or (model not in ("ifs", "gfs") and area != "B"):
         raise ValueError("Modelo fora da área autorizada")
     w, e, s, n = AREAS[area]
     return (x >= w - 1e-8) & (x <= e + 1e-8) & (y >= s - 1e-8) & (y <= n + 1e-8)

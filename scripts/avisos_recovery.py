@@ -274,6 +274,10 @@ def collect_field(root, task, *, allow_icon_download=True):
         raise ValueError("Campo GRIB não encontrado/unívoco")
     g = ec.codes_new_from_message(found[0][1])
     try:
+        # Crop all regions from the same message. Never refetch a mainland
+        # message just to backfill a pre-V17 island crop.
+        if task.model == "gfs":
+            missing.extend(["acores", "madeira"])
         save_handle(root, task, g, missing, allow_icon_download=allow_icon_download)
     finally:
         ec.codes_release(g)
@@ -359,15 +363,17 @@ def recover(root, cycles, budget, workers=4, collect=collect_field, *, exclude=(
     return dict(errors)
 
 
-def assemble(root, destination, cycle):
+def assemble(root, destination, cycle, subset=None):
     """Rebuild the legacy input exactly; reject different grids or accumulations.
     The V16D computation itself is untouched.
     """
     grids = {}
     cumulative = {}
     for model, res, step in MODELS:
+        if subset and (model, res) != subset[:2]:
+            continue
         for lead in range(6, 55, step):
-            for area in areas(model, res):
+            for area in ([subset[2]] if subset else areas(model, res)):
                 out, meta = {}, {}
                 grid_key = model, res, area
                 for name in FIELDS[model]:
