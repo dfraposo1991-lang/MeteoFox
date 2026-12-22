@@ -996,7 +996,14 @@ function installRouteSearch(map){
 
 function initialize(){
  if(!window.L){$('count').textContent='Biblioteca cartográfica indisponível';return;}
- appMap=L.map('largeMap',{preferCanvas:true,scrollWheelZoom:true,zoomControl:false,zoomSnap:0}).setView([37.6,-14.9],5);
+ const cameraKey='meteofox.main-map.camera.v1';
+ let camera=null;
+ try{camera=JSON.parse(localStorage.getItem(cameraKey));}catch{}
+ const validCamera=Array.isArray(camera?.center)&&camera.center.length===2&&camera.center.every(Number.isFinite)&&Math.abs(camera.center[0])<=85&&Number.isFinite(camera.zoom)&&camera.zoom>=0&&camera.zoom<=22;
+ appMap=L.map('largeMap',{preferCanvas:true,scrollWheelZoom:true,zoomControl:false,zoomSnap:0}).setView(validCamera?camera.center:[37.6,-14.9],validCamera?camera.zoom:5);
+ const saveCamera=()=>{try{const c=appMap.getCenter();localStorage.setItem(cameraKey,JSON.stringify({center:[c.lat,c.lng],zoom:appMap.getZoom()}));}catch{}};
+ appMap.on('moveend zoomend',saveCamera);
+ window.addEventListener('pagehide',saveCamera);
  installRouteSearch(appMap);
  // One-finger double-tap drag zoom; ordinary taps and pinch remain native Leaflet.
  (function installDoubleTapDrag(map){
