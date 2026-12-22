@@ -3283,6 +3283,30 @@ window.addEventListener('pagehide',()=>{
 <script src="./meteofox_map_models.js?v=5"></script>
 <script src="./meteofox_map_help.js?v=20261220-1"></script>
 <script>(()=>{const b=document.getElementById("mfMapHelpButton");if(b){b.textContent="?";b.setAttribute("aria-label","Ajuda");b.title="Ajuda";}})();</script>
+<style id="mf-mobile-menu-cleanup">
+#mfMobileObservationExtras,#mfMobileProductExtras{display:flex;align-items:center;flex-wrap:wrap;gap:7px;margin-top:8px;pointer-events:auto}
+#mfMobileObservationExtras button,#mfMobileProductExtras button{pointer-events:auto}
+#mfMobileObservationExtras .mf-language-switch{position:static!important;inset:auto!important;margin:0!important;transform:none!important}
+</style>
+<script>
+(()=>{
+ const mq=matchMedia('(max-width:850px), (pointer:coarse) and (hover:none)');
+ const by=id=>document.getElementById(id);
+ const originals=new Map();
+ function move(node,target){if(!node)return;if(!originals.has(node)){const anchor=document.createComment('mobile-menu-original');node.before(anchor);originals.set(node,anchor);}if(node.parentNode!==target)target.append(node);}
+ function group(id,parent){let g=by(id);if(!g){g=document.createElement('div');g.id=id;parent.append(g);}return g;}
+ function sync(){
+  if(!mq.matches){for(const [node,anchor] of originals){anchor.after(node);anchor.remove();}originals.clear();by('mfMobileObservationExtras')?.remove();by('mfMobileProductExtras')?.remove();return;}
+  const obs=group('mfMobileObservationExtras',by('mapControlsPanel'));
+  const products=group('mfMobileProductExtras',by('fcBody'));
+  for(const id of ['warningToggle','mapBaseToggle'])move(by(id),obs);
+  move(document.querySelector('.mf-language-switch'),obs);
+  for(const id of ['animateWind','pointMeteogramToggle'])move(by(id),products);
+ }
+ mq.addEventListener('change',sync);
+ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',sync,{once:true});else sync();
+})();
+</script>
 </body></html>
 
 <!-- Republishing validated mobile panel layout after HTTP 503. -->
