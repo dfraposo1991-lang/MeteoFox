@@ -227,6 +227,7 @@ function drawField(ctx,rows,product,model,geometry){
  for(let line=0;line<height;line++)for(let col=0;col<width;col++){
   const value=sample(col,line);
   if(!Number.isFinite(value))continue;
+  if(colors===cloudScale&&value===0)continue;
   const rgb=palette[colors.limits.findLastIndex(limit=>value>=limit)];
   if(rgb===undefined)continue;
   const pixel=(line*width+col)*4;
