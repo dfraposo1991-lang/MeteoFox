@@ -190,9 +190,9 @@ th{color:#536f84}th,td{border-bottom-color:#e2ebf2}
 .aviation-report-head strong{font-size:12px;letter-spacing:.03em;color:#135a83}
 .aviation-report-head .taf-amd{color:#a64c1b}
 .aviation-report-meta{font-size:11px;color:#647e90}
-.aviation-report pre{color:#15374d;white-space:pre-wrap;font-family:'DM Mono',Consolas,monospace;font-size:12px;line-height:1.65;margin:0}
+.aviation-report pre{color:#15374d;white-space:pre;overflow-x:auto;font-family:'DM Mono',Consolas,monospace;font-size:12px;line-height:1.65;margin:0}
 .aviation-report pre.taf-formatted{padding:5px 1px 10px;tab-size:2}
-.aviation-report pre .aviation-group{display:inline-block;max-width:100%;overflow-wrap:anywhere}
+.aviation-report pre .aviation-group{display:inline-block}
 .aviation-report-empty pre{color:#8a9dab}
 .aviation-age{display:inline-block;padding:3px 7px;border-radius:6px;font-size:10px;background:#e3f4f0;color:#146b53}
 .aviation-age.old{background:#fff0d8;color:#85510d}
@@ -237,7 +237,7 @@ th{color:#536f84}th,td{border-bottom-color:#e2ebf2}
  border:1px solid #8799ad;border-radius:12px;padding:16px
 }
 #aviHistory label,#aviHistory input,#aviHistory select{max-width:100%;box-sizing:border-box}
-#aviHistoryRows p{overflow-wrap:anywhere}
+#aviHistoryRows p{max-width:100%;white-space:pre;overflow-x:auto;overflow-wrap:normal;word-break:normal}
 .mf-android .top {
  display:grid;
  grid-template-columns:minmax(0,1fr) auto;
@@ -1560,7 +1560,6 @@ function render(){
   for(const report of reports){
    const bulletin=document.createElement('p');
    const raw=report.raw.trim().replace(/^(?:METAR|TAF)\s+/i,'');
-   bulletin.style.whiteSpace='pre-wrap';
    bulletin.textContent=kind==='TAF'?formatTAF(raw):raw;
    root.append(bulletin);
   }
