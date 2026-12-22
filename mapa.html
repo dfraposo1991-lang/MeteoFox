@@ -1940,7 +1940,7 @@ function pointForecastContent(english){
   return [
    [english?'Mean wind':'Vento médio',value(speed,'kt','',pointWindDirection(u,v))],
    [english?'Gust':'Rajada',value(knots,'kt','G'),knots>=25?'gust':''],
-   [(english?'Rain':'Precipitação')+(wx.model==='AIFS'?' 6 h':' 3 h'),value(rain,'mm'),rain>=10?'rain':''],
+   [(english?'Rain':'Precipitação')+(wx.model==='GFS'&&wx.hourlyRain?' 1 h':wx.model==='AIFS'?' 6 h':' 3 h'),value(rain,'mm'),rain>=10?'rain':''],
    [cloudLabels[wx.cloudKey()],value(clouds,'%')],
    [english?'Visibility':'Visibilidade','-']
   ]
@@ -3297,7 +3297,7 @@ window.addEventListener('pagehide',()=>{
  });
 })();
 </script>
-<script src="./meteofox_map_models.js?v=20261222-regional-barbs"></script>
+<script src="./meteofox_map_models.js?v=20261222-gfs-hourly"></script>
 <script src="./meteofox_map_help.js?v=20261220-1"></script>
 <script>(()=>{const b=document.getElementById("mfMapHelpButton");if(b){b.textContent="?";b.setAttribute("aria-label","Ajuda");b.title="Ajuda";}})();</script>
 <style id="mf-mobile-menu-cleanup">
