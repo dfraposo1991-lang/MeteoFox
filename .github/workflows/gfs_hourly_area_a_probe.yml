@@ -25,8 +25,12 @@ jobs:
           from avisos_campos import gfs_precipitation_messages
           now=dt.datetime.now(dt.timezone.utc)-dt.timedelta(hours=8)
           cycle=now.replace(hour=now.hour//6*6,minute=0,second=0,microsecond=0)
-          leads=[8,9,10,11,12,90,91,92,93]
+          leads=list(range(6,94))
           records={}
+          errors={}
+          failures=[]
+          hourly_report=[]
+          started=time.monotonic()
           report=[]
           for lead in leads:
               t=time.monotonic()
@@ -35,7 +39,7 @@ jobs:
               for raw in messages:
                   gid=ec.codes_new_from_message(raw)
                   try:
-                      meta={k:ec.codes_get(gid,k) for k in ['dataDate','dataTime','startStep','endStep','stepType','units']}
+                      meta={k:ec.codes_get(gid,k) for k in ['dataDate','dataTime','startStep','endStep','stepType','units','packingError']}
                       assert meta['dataDate']==int(cycle.strftime('%Y%m%d')) and meta['dataTime']==cycle.hour*100 and meta['endStep']==lead and meta['stepType']=='accum'
                       x=(ec.codes_get_array(gid,'longitudes')+180)%360-180
                       y=ec.codes_get_array(gid,'latitudes')
@@ -44,6 +48,7 @@ jobs:
                       assert len(v)==30849 and np.isfinite(v).all()
                       key=(int(meta['startStep']),lead)
                       records[key]=(x[mask],y[mask],v)
+                      errors[key]=float(meta['packingError'])
                       buf=io.BytesIO()
                       np.savez_compressed(buf,value=v.astype('float32'))
                       row=dict(lead=lead,metadata=meta,grib_bytes=len(raw),grid_bytes=buf.tell(),points=len(v),download_seconds=round(download,3),processing_seconds=round(time.monotonic()-t-download,3))
@@ -52,25 +57,32 @@ jobs:
                   finally:
                       ec.codes_release(gid)
           hourly={}
-          for lead in [9,10,11,12,91,92,93]:
+          for lead in range(7,94):
               direct=records.get((lead-1,lead))
               if direct is not None:
                   x,y,v=direct
                   method='direct'
+                  tolerance=errors[lead-1,lead]
               else:
                   starts=sorted(s for s,e in records if e==lead and (s,lead-1) in records)
                   if not starts:
                       raise ValueError(f'No exact hourly interval for {lead}')
-                  s=starts[0]
+                  s=starts[-1]
                   x,y,a=records[s,lead]
                   xx,yy,b=records[s,lead-1]
                   assert np.array_equal(x,xx) and np.array_equal(y,yy)
                   v=a-b
+                  tolerance=errors[s,lead]+errors[s,lead-1]
                   method=f'difference from {s}'
-              assert np.min(v)>=-0.01
+              minimum=float(v.min())
+              if minimum < -tolerance-1e-8:
+                  failures.append(f'lead {lead}: minimum {minimum}, packing bound {tolerance}')
+              buf=io.BytesIO()
+              np.savez_compressed(buf,value=v.astype('float32'))
+              hourly_report.append(dict(lead=lead,method=method,minimum=minimum,negative_points=int(np.count_nonzero(v<0)),packing_bound=tolerance,grid_bytes=buf.tell()))
               hourly[lead]=v
               print('HOURLY',lead,method,'min/max',float(v.min()),float(v.max()))
-          for end in [12,93]:
+          for end in range(9,94,3):
               expected=records.get((end-3,end))
               if expected is not None:
                   actual=sum(hourly[h] for h in range(end-2,end+1))
@@ -78,7 +90,9 @@ jobs:
                   b=(x>=-10)&(x<=-6)&(y>=36.9)&(y<=42.2)
                   print('3H comparison Area B',end,'max abs error',float(np.max(np.abs(actual[b]-v[b]))))
           with open('gfs-hourly-probe.json','w') as f:
-              json.dump(dict(cycle=cycle.isoformat(),records=report),f,indent=2)
+              json.dump(dict(cycle=cycle.isoformat(),records=report,hourly=hourly_report,failures=failures,elapsed_seconds=time.monotonic()-started,total_grib_bytes=sum(r['grib_bytes'] for r in report),published_grid_bytes=sum(r['grid_bytes'] for r in hourly_report if r['lead']>=9)),f,indent=2)
+          print('FAILURES',failures,flush=True)
+          assert not failures, failures
           PY
       - uses: actions/upload-artifact@v4
         if: always()
