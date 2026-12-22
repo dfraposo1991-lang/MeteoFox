@@ -492,7 +492,7 @@ html.mf-apk-webview #mfUnifiedTime{bottom:calc(5px + env(safe-area-inset-bottom,
 <section class="metar-table"><h3>FLIGHT CATEGORY</h3><table data-aviation-scale="flight"><thead><tr><th>Vis (SM)</th><th>Cor</th><th>Clg (ft)</th></tr></thead></table></section></div><p class="metar-caveat">Categoria determinada pela condição mais restritiva de visibilidade e teto. Classificação indicativa baseada no METAR disponível; não substitui informação aeronáutica oficial.</p>
 
 </aside>
-</main><script src="./meteofox_fir.js?v=20261221-fir"></script><script src="./meteofox_aviation_codes.js"></script><script src="./meteofox_aviation_snapshot.js?v=20261208"></script>
+</main><script src="./meteofox_fir.js?v=20261222-fir"></script><script src="./meteofox_aviation_codes.js"></script><script src="./meteofox_aviation_snapshot.js?v=20261208"></script>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script><script src="./meteofox_popup_layout.js?v=20261209-language"></script><script src="./meteofox_fog_mask.js"></script><script src="./meteofox_satelite.js?v=20261221-observations"></script><script src="./meteofox_ru_aviation.js"></script><script src="./meteofox_warning_aviation.js?v=20261208"></script><script>
 const $=id=>document.getElementById(id);
 let airportRenderer=null;
@@ -1329,7 +1329,17 @@ function initialize(){
  airportRenderer=L.svg({pane:'meteofoxAirports',padding:.5});
  markers=L.layerGroup().addTo(appMap);
  // FIR is geographic context, independent of the METAR/TAF checkbox.
- window.meteofoxFirLayer?.(appMap)?.addTo(appMap);
+ const firContextLayer=window.meteofoxFirLayer?.(appMap);
+ if(firContextLayer){
+  firContextLayer.addTo(appMap);
+  const ensureFirContext=()=>{
+   if(!appMap.hasLayer(firContextLayer))firContextLayer.addTo(appMap);
+   const pane=appMap.getPane('meteofoxFir');
+   if(pane){pane.style.zIndex='677';pane.style.display='';pane.style.visibility='visible';}
+  };
+  appMap.on('layeradd moveend zoomend',ensureFirContext);
+  ensureFirContext();
+ }
  if(window.MeteoFoxSatellite){
   sat=new MeteoFoxSatellite(appMap,$('satTools'));
   sat.onOcaSelected=()=>selectBaseMap('worldImagery');
