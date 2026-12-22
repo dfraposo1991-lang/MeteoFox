@@ -302,11 +302,12 @@ function resetLayer(keepImage=false){
  lines=[];render()
 }
 function gridImage(frame,rows,key,model){
- const zone=frame?areaA:areaB;
+ const hourly=model==='g'&&key==='rain';
+ const zone=frame||hourly?areaA:areaB;
  const [[south,west],[north,east]]=zone;
  const merc=lat=>Math.asinh(Math.tan(lat*Math.PI/180));
  const cloud=Object.hasOwn(names,key);
- const image=document.createElement('canvas'),width=image.width=frame?2040:(cloud?480:region.width);
+ const image=document.createElement('canvas'),width=image.width=frame||hourly?2040:(cloud?480:region.width);
  const height=image.height=Math.round(width*(merc(north)-merc(south))*180/Math.PI/(east-west));
  const x=lon=>(lon-west)*width/(east-west),y=lat=>(merc(north)-merc(lat))*height/(merc(north)-merc(south));
  const ctx=image.getContext('2d');
@@ -459,12 +460,12 @@ async function choose(switchTime,loadingNative=false){
  wx.pendingTime=switchTime??null;
  window.wxStop();resetLayer();wx.times=[];series=[];nativeTime=null;notice.hidden=true;
  for(const outline of [border,areaOutline]){
-  if(m==='f')outline.remove();else if(!map.hasLayer(outline))outline.addTo(map)
+  if(m==='f'||(m==='g'&&product==='rain'))outline.remove();else if(!map.hasLayer(outline))outline.addTo(map)
  }
  btn.disabled=m!=='f';btn.textContent='Traçado';btn.setAttribute('aria-pressed',String(chart));
  btn.title=btn.disabled?'Disponível apenas no IFS':'Traçado IFS';
  by('animateWind').disabled=m!=='f';
- by('rainHours').textContent=m==='a'?'6 h':'3 h';
+ by('rainHours').textContent=m==='g'?'1 h':m==='a'?'6 h':'3 h';
  by('wxCloudModel').textContent='Nebulosidade';
  if(typeof sat!=='undefined'&&sat){sat.forecastBordersOn=m==='f'&&Object.hasOwn(names,product);sat.syncSatelliteBorders();}
  for(const b of by('modelSet').children)b.setAttribute('aria-pressed',String(m===b.dataset.m));
@@ -489,6 +490,12 @@ async function choose(switchTime,loadingNative=false){
   }else if(chart){
    wx.run=Date.parse(charts.cycle_utc);
    series=charts.steps.map(h=>({time:wx.run+h*3600000}))
+  }else if(m==='g'&&product==='rain'){
+   const index=await read('./data/gfs-hourly/index.json');
+   if(token!==selection)return;
+   wx.run=Date.parse(index.run_utc);
+   if(index.model!=='gfs'||index.area!=='A'||index.interval_hours!==1||index.frames.length!==112||!index.frames.every((f,i)=>f.step===i+9&&Date.parse(f.valid_utc)===wx.run+f.step*3600000&&f.file==='f'+String(f.step).padStart(3,'0')+'.csv'))throw Error('hourly index');
+   series=index.frames.map(f=>({time:Date.parse(f.valid_utc),url:'./data/gfs-hourly/'+f.file+'?run='+wx.run}));
   }else if(product){
    const api=await import('./meteofox_model_sources.js');
    sources??=api.loadModels();
