@@ -28,6 +28,7 @@ class ModelRecoveryTests(unittest.TestCase):
             fields[name] = {"status": "success", "file": str(path)}
         return {
             "cycle": cycle.strftime(recovery.CYCLE_FORMAT),
+            "rain_source": "gfs_hourly_A",
             "status": "success",
             "steps": {valid.strftime(recovery.CYCLE_FORMAT): {"fields": {
                 key: value.copy() for key, value in fields.items()

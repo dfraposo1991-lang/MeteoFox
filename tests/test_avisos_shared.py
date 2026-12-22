@@ -23,20 +23,20 @@ class SharedTests(unittest.TestCase):
     def test_exact_ownership_and_no_double_collection(self):
         tasks = r.tasks(CYCLE)
         owned = shared.shared_tasks(CYCLE)
-        self.assertEqual(len(owned), 93)
-        self.assertEqual(len(tasks)-len(owned), 415)
+        self.assertEqual(len(owned), 125)
+        self.assertEqual(len(tasks)-len(owned), 383)
         self.assertEqual(sum(t.model=="ifs" and t.name=="tp" for t in owned),34)
         self.assertEqual(sum(t.model=="ifs" and t.name=="mucape" for t in owned),16)
         self.assertEqual(sum(t.model=="aifs-single" for t in owned),9)
-        self.assertEqual(sum(t.model=="gfs" for t in owned),17)
+        self.assertEqual(sum(t.model=="gfs" for t in owned),49)
         self.assertEqual(sum(t.model=="icon" for t in owned),17)
-        self.assertFalse(shared.owned(r.Task(CYCLE,"gfs","0p25",10,"APCP")))
+        self.assertTrue(shared.owned(r.Task(CYCLE,"gfs","0p25",10,"APCP")))
         self.assertFalse(shared.owned(r.Task(CYCLE,"ifs","0p1",9,"mucape")))
 
     def test_handoff_lossless_and_idempotent(self):
         for task in shared.shared_tasks(CYCLE):
             fixture(self.producer,task)
-        self.assertEqual(shared.import_fields(self.auto,[self.producer],[CYCLE]),{r.stamp(CYCLE):93})
+        self.assertEqual(shared.import_fields(self.auto,[self.producer],[CYCLE]),{r.stamp(CYCLE):125})
         self.assertEqual(shared.import_fields(self.auto,[self.producer],[CYCLE]),{})
         for task in shared.shared_tasks(CYCLE):
             for area in r.areas(task.model,task.res):
@@ -63,7 +63,7 @@ class SharedTests(unittest.TestCase):
     def test_missing_shared_waits_and_only_extra_downloaded(self):
         missing=r.Task(CYCLE,"ifs","0p1",6,"tp")
         shared_task=r.Task(CYCLE,"aifs-single","0p25",6,"tp")
-        extra=r.Task(CYCLE,"gfs","0p25",7,"APCP")
+        extra=r.Task(CYCLE,"gfs","0p25",7,"PRATE")
         fixture(self.producer,shared_task)
         published=self.root/"published.json"
         published.write_text(json.dumps({"run":(CYCLE-dt.timedelta(hours=6)).isoformat()}))

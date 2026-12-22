@@ -302,11 +302,11 @@ function resetLayer(keepImage=false){
  lines=[];render()
 }
 function gridImage(frame,rows,key,model){
- const zone=frame?areaA:areaB;
+ const zone=frame||hourlyRain()?areaA:areaB;
  const [[south,west],[north,east]]=zone;
  const merc=lat=>Math.asinh(Math.tan(lat*Math.PI/180));
  const cloud=Object.hasOwn(names,key);
- const image=document.createElement('canvas'),width=image.width=frame?2040:(cloud?480:region.width);
+ const image=document.createElement('canvas'),width=image.width=zone===areaA?2040:(cloud?480:region.width);
  const height=image.height=Math.round(width*(merc(north)-merc(south))*180/Math.PI/(east-west));
  const x=lon=>(lon-west)*width/(east-west),y=lat=>(merc(north)-merc(lat))*height/(merc(north)-merc(south));
  const ctx=image.getContext('2d');
@@ -362,7 +362,7 @@ async function paint(time=wx.times[wx.index]){
     if(!image&&!windRows.length)throw Error(product);
     if(!image){clearImage();regionalWindRows=windRows;refreshRegionalBarbs();return;}
    }else{
-    const rows=await csvRows(step.url);
+    const rows=step.rows||await csvRows(step.url);
     if(token!==serial)return;
     image=gridImage(null,rows,product,m);
    }
@@ -394,6 +394,42 @@ async function paint(time=wx.times[wx.index]){
  }catch(e){if(token===serial){clearImage();unavailable(product)}}
 }
 let sources;
+const interval=by('gfsInterval');
+const hourlyRain=()=>m==='g'&&product==='rain'&&interval.value==='1';
+interval.onchange=()=>{product='rain';choose()};
+const gfsRain=()=>m==='g'&&product==='rain';
+let hourlyRequest,checkedAt=0;
+function loadHourly(){
+ if(!hourlyRequest||Date.now()-checkedAt>300000){
+  checkedAt=Date.now();
+  hourlyRequest=fetch('https://raw.githubusercontent.com/dfraposo1991-lang/MeteoFox/meteofox-gfs-hourly/hourly.json.gz',{cache:'no-cache'})
+   .then(response=>{
+    if(!response.ok)throw Error('GFS');
+    return new Response(response.body.pipeThrough(new DecompressionStream('gzip'))).json()
+   }).catch(error=>{hourlyRequest=null;throw error})
+ }
+ return hourlyRequest
+}
+function hourlySeries({cycle,grid,frames},hours){
+ const run=Date.parse(cycle);
+ if(!Number.isFinite(run)||grid.length!==30849||frames.length!==120||![1,3,6].includes(hours))throw Error('GFS');
+ if(!frames.every(v=>v.length===grid.length&&v.every(n=>Number.isFinite(n)&&n>=0)))throw Error('GFS');
+ const indices=grid.map((_,i)=>i).filter(i=>hours===1||regionalBounds.contains(grid[i]));
+ if(hours!==1&&indices.length!==357)throw Error('GFS B');
+ const steps=[];
+ for(let lead=hours;lead<=120;lead+=hours){
+  // Allocate row objects only for the displayed frame.
+  steps.push({time:run+lead*3600000, get rows(){
+   return indices.map(i=>{
+    const [latitude,longitude]=grid[i];
+    let value=0;
+    for(let j=lead-hours;j<lead;j++)value+=frames[j][i];
+    return {latitude,longitude,value}
+   })
+  }})
+ }
+ return steps
+}
 function regional(step,key,model){
  const hours=model==='a'?6:3;
  const field=step.fields[key==='rain'?(hours===6?'precipitation_total':'precipitation_3h'):key==='gust'?(model==='i'?'wind_max10':'wind_gust'):names[key]];
@@ -410,32 +446,37 @@ function regional(step,key,model){
  return {url:field.url,time:stamp(step.valid_time)}
 }
 // Use the very same projection, pixel and interpolation as the regional overlay.
-function regionalGeometry(){
- const [[south,west],[north,east]]=areaB;
+function regionalGeometry(zone=areaB,width=240){
+ const [[south,west],[north,east]]=zone;
  const merc=lat=>Math.asinh(Math.tan(lat*Math.PI/180));
- const width=240,height=Math.round(width*(merc(north)-merc(south))*180/Math.PI/(east-west));
+ const height=Math.round(width*(merc(north)-merc(south))*180/Math.PI/(east-west));
  return {width,height,x:lon=>(lon-west)*width/(east-west),
   y:lat=>(merc(north)-merc(lat))*height/(merc(north)-merc(south))}
 }
 wx.point=async function(){
  const model=m,selected=wx.times[wx.index]??retainedTime;
+ const fromSeries=gfsRain(),hours=fromSeries?Number(interval.value):3,frame=series[wx.index];
+ if(fromSeries&&(!frame||frame.missing))return null;
  const api=await import('./meteofox_model_sources.js');
  sources??=api.loadModels();
- const entry=(await sources)[ids[model]];
- const steps=Object.values(entry.steps).sort((a,b)=>a.lead_hours-b.lead_hours);
+ const entry=(await sources.catch(error=>{sources=null;if(!fromSeries)throw error;return {}}))[ids[model]];
+ const sameRun=entry?.cycle&&stamp(entry.cycle)===wx.run;
+ const steps=Object.values(fromSeries&&!sameRun?{}:entry?.steps||{}).sort((a,b)=>a.lead_hours-b.lead_hours);
  const step=selected?steps.find(s=>stamp(s.valid_time)===selected):
   steps.find(s=>stamp(s.valid_time)>=Date.now())||steps.at(-1);
- if(!step)return null;
- const geometry=region,{width,height,x,y}=geometry;
- const wind=step.fields.wind_speed_10m_derived;
- const fields={wind:wind?.status==='success'?wind:null,
+ if(!step&&!fromSeries)return null;
+ const wide=regionalGeometry(areaA,2040);
+ const wind=step?.fields.wind_speed_10m_derived;
+ const fields=!step?{}:{wind:wind?.status==='success'?wind:null,
   gust:regional(step,'gust',model),rain:regional(step,'rain',model),
   clouds:regional(step,['lcc','mcc','hcc'].includes(product)?product:'tcc',model)};
+ if(fromSeries)fields.rain=frame;
  const sample={};
  await Promise.all(Object.entries(fields).map(async ([name,field])=>{
-  if(!field?.url)return;
+  if(!field||(!field.url&&!('rows' in field)))return;
   try{
-   const rows=await api.csvRows(field.url);
+   const rows=field.rows||await api.csvRows(field.url);
+   const geometry=name==='rain'&&hours===1?wide:region;
    const build=key=>{
     const values=rows.map(row=>row[key]);
     return model==='i'?iconSampler(rows,values,geometry):regularSampler(rows,values,geometry,1)
@@ -444,11 +485,17 @@ wx.point=async function(){
    else sample[name]=build('value')
   }catch{ /* Keep the other fields if one file is missing. */ }
  }));
- return {time:stamp(step.valid_time),at({lat,lng}){
-  if(!regionalBounds.contains([lat,lng]))return {};
-  const col=Math.min(width-1,Math.max(0,Math.floor(x(lng))));
-  const line=Math.min(height-1,Math.max(0,Math.floor(y(lat))));
-  return Object.fromEntries(Object.entries(sample).map(([k,read])=>[k,read(col,line)]))
+ return {hours,time:fromSeries?frame.time:stamp(step.valid_time),at({lat,lng}){
+  const values={};
+  for(const [key,read] of Object.entries(sample)){
+   const isWide=key==='rain'&&hours===1;
+   if(!(isWide?L.latLngBounds(areaA):regionalBounds).contains([lat,lng]))continue;
+   const {width,height,x,y}=isWide?wide:region;
+   const col=Math.min(width-1,Math.max(0,Math.floor(x(lng))));
+   const line=Math.min(height-1,Math.max(0,Math.floor(y(lat))));
+   values[key]=read(col,line)
+  }
+  return values
  }}
 };
 wx.cloudKey=()=>['lcc','mcc','hcc'].includes(product)?product:'tcc';
@@ -459,11 +506,13 @@ async function choose(switchTime,loadingNative=false){
  wx.pendingTime=switchTime??null;
  window.wxStop();resetLayer();wx.times=[];series=[];nativeTime=null;notice.hidden=true;
  for(const outline of [border,areaOutline]){
-  if(m==='f')outline.remove();else if(!map.hasLayer(outline))outline.addTo(map)
+  if(m==='f'||hourlyRain())outline.remove();else if(!map.hasLayer(outline))outline.addTo(map)
  }
  btn.disabled=m!=='f';btn.textContent='Traçado';btn.setAttribute('aria-pressed',String(chart));
  btn.title=btn.disabled?'Disponível apenas no IFS':'Traçado IFS';
  by('animateWind').disabled=m!=='f';
+ interval.hidden=m!=='g';
+ by('rainHours').hidden=m==='g';
  by('rainHours').textContent=m==='a'?'6 h':'3 h';
  by('wxCloudModel').textContent='Nebulosidade';
  if(typeof sat!=='undefined'&&sat){sat.forecastBordersOn=m==='f'&&Object.hasOwn(names,product);sat.syncSatelliteBorders();}
@@ -489,6 +538,11 @@ async function choose(switchTime,loadingNative=false){
   }else if(chart){
    wx.run=Date.parse(charts.cycle_utc);
    series=charts.steps.map(h=>({time:wx.run+h*3600000}))
+  }else if(gfsRain()){
+   const data=await loadHourly();
+   if(token!==selection)return;
+   series=hourlySeries(data,Number(interval.value));
+   wx.run=Date.parse(data.cycle)
   }else if(product){
    const api=await import('./meteofox_model_sources.js');
    sources??=api.loadModels();
@@ -533,6 +587,16 @@ for(const b of document.querySelectorAll('[data-cloud]'))b.onchange=()=>{
  product=b.checked?b.dataset.cloud:'';
  requested='';window.wxReset();choose()
 };
+setInterval(async()=>{
+ if(document.hidden||!gfsRain())return;
+ const token=selection;
+ try{
+  const data=await loadHourly();
+  if(token===selection&&Date.parse(data.cycle)>wx.run){
+   sources=null;choose()
+  }
+ }catch{ /* Keep the last complete cycle visible. */ }
+},300000);
 L.DomEvent.disableClickPropagation(bar);L.DomEvent.disableScrollPropagation(bar);
 choose()
 })();

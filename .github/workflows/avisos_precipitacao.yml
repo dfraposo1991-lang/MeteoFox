@@ -35,6 +35,9 @@ on:
       - 'tests/test_avisos_recovery.py'
       - 'tests/test_avisos_shared.py'
       - 'tests/test_model_recovery.py'
+      - 'tests/test_gfs_hourly.py'
+      - 'scripts/gfs_hourly.py'
+      - '.github/workflows/gfs_hourly.yml'
       - 'scripts/recover_model_series.py'
       - 'scripts/test_model_multifield_series.py'
       - 'gerar_indices_conveccao.py'
@@ -59,6 +62,7 @@ jobs:
       - run: |
           python -m unittest discover -s tests -p 'test_avisos*.py' -v
           python -m unittest discover -s tests -p test_model_recovery.py -v
+          python -m unittest discover -s tests -p test_gfs_hourly.py -v
       - name: Preparar snapshot de teste do produtor IFS
         env:
           PYTHONPATH: scripts:tests
@@ -160,7 +164,9 @@ jobs:
           set -euo pipefail
           mkdir -p "$SHARED"
           for model in aifs_single gfs icon_global; do
-            if git fetch --no-tags --depth=1 origin "meteofox-model-data-$model" &&
+            branch="meteofox-model-data-$model"
+            if [[ "$model" == gfs ]]; then branch=meteofox-gfs-hourly; fi
+            if git fetch --no-tags --depth=1 origin "$branch" &&
                git cat-file -e FETCH_HEAD:shared; then
               mkdir -p "$SHARED/$model"
               git archive FETCH_HEAD shared | tar -xf - -C "$SHARED/$model" --strip-components=1
