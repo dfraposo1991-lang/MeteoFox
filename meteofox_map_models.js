@@ -273,9 +273,14 @@ function unavailable(key){
  if(key==='chart'){btn.title=notice.textContent;btn.textContent='Indisponível'}
 }
 window.wxFail=unavailable;
-function resetLayer(){
- ++serial;
+let pendingImage=null;
+function clearImage(){
  if(layer){map.removeLayer(layer);layer=null}
+}
+function resetLayer(keepImage=false){
+ ++serial;
+ if(pendingImage){pendingImage.remove();pendingImage=null}
+ if(!keepImage)clearImage();
  lines=[];render()
 }
 function gridImage(frame,rows,key,model){
@@ -303,7 +308,7 @@ function gridImage(frame,rows,key,model){
  return L.imageOverlay(image.toDataURL(),zone,{pane:'modelCloud',opacity:.8,interactive:false,attribution:model==='g'?'NOAA GFS':model==='i'?'DWD ICON':'ECMWF · CC BY 4.0'})
 }
 async function paint(time=wx.times[wx.index]){
- resetLayer();const token=serial;
+ resetLayer(true);const token=serial;
  notice.hidden=true;btn.textContent='Traçado';
  const step=series[wx.index];
  if(chart){
@@ -319,8 +324,9 @@ async function paint(time=wx.times[wx.index]){
    }catch(e){if(token===serial)unavailable('chart')}
   }else unavailable('chart')
  }
- if(!product||token!==serial||!step)return;
- if(step.missing){unavailable(product);return}
+ if(token!==serial)return;
+ if(!product||!step){clearImage();return}
+ if(step.missing){clearImage();unavailable(product);return}
  try{
   let image;
   if(m==='f'){
@@ -334,8 +340,30 @@ async function paint(time=wx.times[wx.index]){
    if(token!==serial)return;
    image=gridImage(null,rows,product,m)
   }
-  layer=image.addTo(map);
- }catch(e){if(token===serial)unavailable(product)}
+  // Decode the replacement before removing the currently visible forecast.
+  const decoded=new Image();
+  decoded.src=image._url;
+  await decoded.decode();
+  if(token!==serial)return;
+  const previous=layer;
+  pendingImage=image;
+  image.setOpacity(0);
+  image.once('load',()=>{
+   if(token!==serial){image.remove();return}
+   pendingImage=null;
+   image.setOpacity(.8);
+   layer=image;
+   if(previous&&previous!==image)previous.remove();
+  });
+  image.once('error',()=>{
+   image.remove();
+   if(pendingImage===image)pendingImage=null;
+   if(token===serial){clearImage();unavailable(product)}
+  });
+  image.addTo(map);
+  // A superseded pending image must never remain visible.
+  if(token!==serial)image.remove();
+ }catch(e){if(token===serial){clearImage();unavailable(product)}}
 }
 let sources;
 function regional(step,key,model){
