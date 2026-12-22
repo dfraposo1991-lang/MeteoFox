@@ -25,7 +25,7 @@ jobs:
           from avisos_campos import gfs_precipitation_messages
           now=dt.datetime.now(dt.timezone.utc)-dt.timedelta(hours=8)
           cycle=now.replace(hour=now.hour//6*6,minute=0,second=0,microsecond=0)
-          leads=list(range(6,94))
+          leads=list(range(6,121))
           records={}
           errors={}
           failures=[]
@@ -57,7 +57,7 @@ jobs:
                   finally:
                       ec.codes_release(gid)
           hourly={}
-          for lead in range(7,94):
+          for lead in range(7,121):
               direct=records.get((lead-1,lead))
               if direct is not None:
                   x,y,v=direct
@@ -82,7 +82,7 @@ jobs:
               hourly_report.append(dict(lead=lead,method=method,minimum=minimum,negative_points=int(np.count_nonzero(v<0)),packing_bound=tolerance,grid_bytes=buf.tell()))
               hourly[lead]=v
               print('HOURLY',lead,method,'min/max',float(v.min()),float(v.max()))
-          for end in range(9,94,3):
+          for end in range(9,121,3):
               expected=records.get((end-3,end))
               if expected is not None:
                   actual=sum(hourly[h] for h in range(end-2,end+1))
