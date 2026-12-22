@@ -234,7 +234,15 @@ function drawField(ctx,rows,product,model,geometry){
   const value=sample(col,line);
   if(!Number.isFinite(value))continue;
   if(isCloud&&value<=0)continue;
-  const rgb=palette[colors.limits.findLastIndex(limit=>value>=limit)];
+  const bounded=isCloud?Math.min(100,Math.max(0,value)):value;
+  const index=colors.limits.findLastIndex(limit=>bounded>=limit);
+  let rgb=palette[index];
+  if(isCloud&&index>=0&&index<palette.length-1){
+   const next=palette[index+1];
+   const t=(bounded-colors.limits[index])/(colors.limits[index+1]-colors.limits[index]);
+   const mix=(shift)=>Math.round(((rgb>>shift)&255)*(1-t)+((next>>shift)&255)*t);
+   rgb=(mix(16)<<16)|(mix(8)<<8)|mix(0);
+  }
   if(rgb===undefined)continue;
   const pixel=(line*width+col)*4;
   pixels.data[pixel]=rgb>>16;
