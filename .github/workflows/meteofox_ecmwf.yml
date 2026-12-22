@@ -74,7 +74,7 @@ jobs:
     needs: selecionar
     if: needs.selecionar.outputs.cycle != ''
     concurrency:
-      group: meteofox-ecmwf-geracao
+      group: meteofox-ecmwf-geracao-${{ inputs.area_b_retry && 'b' || 'a' }}
       # As fases 0,25° antecipada e 0,1° completa são independentes.
       # Nunca cancelar uma fase pela chegada da outra.
       cancel-in-progress: false
@@ -317,6 +317,8 @@ jobs:
           retention-days: 2
 
   preparar:
+    outputs:
+      ifs_package: ${{ steps.ifs_snapshot.outputs.package }}
     name: Construir interface e preparar publicação
     needs: gerar
     runs-on: ubuntu-24.04
@@ -446,6 +448,9 @@ jobs:
 
       - name: Validar e completar recursos obrigatórios do site
         run: python3 scripts/validate_pages_assets.py public
+      - name: Registar ciclos e cobertura do pacote validado
+        id: ifs_snapshot
+        run: python3 scripts/ifs_publish_guard.py public
 
       - name: Preparar GitHub Pages
         uses: actions/configure-pages@v5
@@ -464,16 +469,22 @@ jobs:
     needs: preparar
     runs-on: ubuntu-24.04
     permissions:
+      contents: read
       pages: write
       id-token: write
     environment:
       name: github-pages
       url: ${{ steps.deploy.outputs.page_url }}
+    env:
+      IFS_PACKAGE: ${{ needs.preparar.outputs.ifs_package }}
     steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Bloquear regressões e perdas de produtos antes da publicação
+        run: python3 scripts/ifs_publish_guard.py
       - name: Publicar site completo com novos mapas
         id: deploy
         uses: actions/deploy-pages@v4
-      - name: Obter código para validação pós-publicação
-        uses: actions/checkout@v4
       - name: Confirmar recursos publicados no site público
         run: python3 scripts/check_published_assets.py

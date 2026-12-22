@@ -107,9 +107,24 @@ def published_cycles(manifest, report, cards):
     return min(main_cycle, *core_cycles), regional if valid_cards else EPOCH
 
 
-def active_run(runs):
-    return next((run for run in runs if run.get("head_branch") == "main"
-                 and run.get("status") != "completed"), None)
+def active_run(runs, target=None):
+    for run in runs:
+        if run.get("head_branch") != "main" or run.get("status") == "completed":
+            continue
+        # Only a strictly newer A may bypass a known regional recovery.
+        title = run.get("display_title") or ""
+        prefix = "MeteoFox | Completar Área B · "
+        if title.startswith(prefix):
+            if target is None:
+                continue  # recheck after resolving the candidate
+            try:
+                stamp = datetime.strptime(title[len(prefix):], "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=UTC)
+            except ValueError:
+                return run
+            if not target[1] and target[0] > stamp:
+                continue
+        return run
+    return None
 
 
 def recovery_target(now, published, is_complete=complete):
@@ -160,7 +175,7 @@ def main():
     if target is None:
         print("Nenhum ciclo completo mais recente disponível.")
         return 0
-    if match := active_run(runs()):
+    if match := active_run(runs(), target):
         print(f"ECMWF entretanto iniciado: #{match['id']}")
         return 0
     cycle, regional = target

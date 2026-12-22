@@ -15,6 +15,8 @@ permissions:
   actions: read
 jobs:
   preparar:
+    outputs:
+      ifs_package: ${{ steps.ifs_snapshot.outputs.package }}
     name: Construir interface e preparar publicação
     runs-on: ubuntu-24.04
     timeout-minutes: 20
@@ -132,6 +134,9 @@ jobs:
 
       - name: Validar e completar recursos obrigatórios do site
         run: python3 scripts/validate_pages_assets.py public
+      - name: Registar ciclos e cobertura do pacote validado
+        id: ifs_snapshot
+        run: python3 scripts/ifs_publish_guard.py public
 
       - name: Preparar GitHub Pages
         uses: actions/configure-pages@v5
@@ -150,19 +155,29 @@ jobs:
     needs: preparar
     runs-on: ubuntu-24.04
     permissions:
+      contents: read
       pages: write
       id-token: write
     environment:
       name: github-pages
       url: ${{ steps.deploy.outputs.page_url || steps.retry.outputs.page_url || steps.retry_final.outputs.page_url }}
+    env:
+      IFS_PACKAGE: ${{ needs.preparar.outputs.ifs_package }}
     steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Bloquear regressões e perdas de produtos antes da publicação
+        run: python3 scripts/ifs_publish_guard.py
       - name: Publicar site completo com novos mapas
         id: deploy
         continue-on-error: true
         uses: actions/deploy-pages@v4
       - name: Aguardar antes de repetir publicação
         if: steps.deploy.outcome == 'failure'
-        run: sleep 60
+        run: |
+          sleep 60
+          python3 scripts/ifs_publish_guard.py
       - name: Segunda tentativa
         id: retry
         if: steps.deploy.outcome == 'failure'
@@ -170,12 +185,12 @@ jobs:
         uses: actions/deploy-pages@v4
       - name: Aguardar segunda recuperação
         if: steps.retry.outcome == 'failure'
-        run: sleep 120
+        run: |
+          sleep 120
+          python3 scripts/ifs_publish_guard.py
       - name: Terceira tentativa
         id: retry_final
         if: steps.retry.outcome == 'failure'
         uses: actions/deploy-pages@v4
-      - name: Obter código para validação pós-publicação
-        uses: actions/checkout@v4
       - name: Confirmar recursos publicados no site público
         run: python3 scripts/check_published_assets.py
