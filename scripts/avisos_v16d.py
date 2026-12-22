@@ -8,10 +8,27 @@ from pyproj import Transformer
 from functools import lru_cache
 import datetime as dt
 
-cycle = sys.argv[1]
-root = Path(sys.argv[2])
+
 H = np.arange(9, 54, 3)
-d = int(cycle[:8])
+def configure(directory, stamp, area, features):
+    global root, cycle, d, project, zones
+    root, cycle, d = Path(directory), stamp, int(stamp[:8])
+    load.cache_clear()
+    epsg = {"B": 3763, "acores": 32626, "madeira": 32628}[area]
+    project = Transformer.from_crs(4326, epsg, always_xy=True).transform
+    zones = {i: proj(sh.geometry.shape(f["geometry"])) for i,f in enumerate(features)
+             if region(f) == area}
+    return zones
+
+
+def region(feature):
+    prop = feature["properties"]
+    return {"Açores":"acores", "Madeira":"madeira"}.get(prop.get("district") or prop["name"], "B")
+
+
+def proj(g):
+    return sh.transform(g, project, interleaved=False)
+
 
 
 @lru_cache(None)
@@ -50,7 +67,18 @@ def ext(w):
     return np.maximum.reduce([h[i : i + len(w)] for i in range(3)])
 
 
-def calc(radius):
+def hourly(x, r):
+    assert np.isfinite(r).all()
+    a = np.maximum(0, r)
+    p = a[3:].reshape(-1, 3, len(x)).max(1, initial=0)
+    rolls = np.array([a[i : i + 6].sum(0) for i in range(len(a) - 5)])
+    mobile = np.stack(
+        [rolls[max(0, i - 2) : i + 1].max(0) for i in range(0, len(rolls), 3)]
+    )
+    return p, mobile
+
+
+def calc(radius, only=None):
     results = {}
     raw = {}
     spatial = {}
@@ -178,55 +206,33 @@ def calc(radius):
         raw[m, d] = (ph, qh)
         results[m, d] = pred
 
-    def hourly(m, x, y, r):
-        assert np.isfinite(r).all()
-        a = np.maximum(0, r)
-        p = a[3:].reshape(-1, 3, len(x)).max(1, initial=0)
-        rolls = np.array([a[i : i + 6].sum(0) for i in range(len(a) - 5)])
-        mobile = np.stack(
-            [rolls[max(0, i - 2) : i + 1].max(0) for i in range(0, len(rolls), 3)]
-        )
-        run(m, x, y, p, mobile)
-
-    f, p, q = ifs("B")
-    run("IFS", f["x"], f["y"], p, q)
-    f = load("aifs-single", 6)
-    q = np.stack(
-        [
-            load("aifs-single", h // 6 * 6 + 6)["tp"]
-            - load("aifs-single", h // 6 * 6)["tp"]
-            for h in H
-        ]
-    ).clip(0)
-    run("AIFS", f["x"], f["y"], q * 0.33, q)
+    if only in (None, "IFS"):
+        f, p, q = ifs("B")
+        run("IFS", f["x"], f["y"], p, q)
+    if only in (None, "AIFS"):
+        f = load("aifs-single", 6)
+        q = np.stack(
+            [
+                load("aifs-single", h // 6 * 6 + 6)["tp"]
+                - load("aifs-single", h // 6 * 6)["tp"]
+                for h in H
+            ]
+        ).clip(0)
+        run("AIFS", f["x"], f["y"], q * 0.33, q)
     for m, k, label in [("gfs", "APCP", "GFS"), ("icon", "TOT_PREC", "ICON")]:
+        if only not in (None, label):
+            continue
         f = load(m, 6)
-        hourly(
+        run(
             label,
             f["x"],
             f["y"],
-            np.diff([load(m, h)[k] for h in range(6, 55)], axis=0),
+            *hourly(f["x"], np.diff([load(m, h)[k] for h in range(6, 55)], axis=0)),
         )
     ids = {"IFS": 1, "ICON": 6, "GFS": 0, "AIFS": 0}
     ms = [m for m in ids if (m, d) in results]
     P = np.stack([results[m, d][ids[m]] for m in ms])
-    X = np.stack([ext(w) for w in P])
-
-    def vote(Z):
-        return np.maximum(Z.max(0) > 0, np.sort(Z, axis=0)[-2])
-
-    base = vote(X)
-    core = vote(P)
-    support = (X > 0).sum(0) >= 2
-    paired = np.maximum.reduce(
-        [np.minimum(P[i], X[j]) for i in range(len(P)) for j in range(len(P)) if i != j]
-    )
-    dv = np.maximum(base > 0, ext(paired))
-    a = np.where(support, dv, core)
-
     ph, qh = np.array([raw[m, d] for m in ms]).transpose(1, 0, 2, 3)
-    near = ((ph >= 8).sum(0) >= 2) | ((qh >= 24).sum(0) >= 2)
-    c = np.maximum(a, near)
 
     def dew(q, p):
         e = q * p / (0.622 + 0.378 * q)
@@ -248,6 +254,8 @@ def calc(radius):
         "GFS": "gfs",
         "ICON": "icon",
     }.items():
+        if model not in ms:
+            continue
         z = load(m, 6)
         mask = np.stack(
             [
@@ -283,7 +291,35 @@ def calc(radius):
                 ok = (load(m, h)["CAPE_ML"] >= 200) & (w.sum(0) >= 2) & (w.max(0) >= 1)
             vv.append((mask & ok).any(1))
         votes[model] = np.asarray(vv)
-    orig = np.maximum(c, np.sum(list(votes.values()), 0) >= 2)
+    signals = {m: (P[i], votes[m], gates[m,d][1], ph[i], qh[i], spatial[m,d])
+               for i,m in enumerate(ms)}
+    if only:
+        return signals[only]
+    return combine(signals)
+
+
+def combine(signals):
+    ms = list(signals)
+    if not 3 <= len(ms) <= 4:
+        raise ValueError("O combinado continental exige três ou quatro modelos")
+    P, votes, moving, ph, qh, spatial = [np.stack(column) for column in zip(*signals.values())]
+    X = np.stack([ext(w) for w in P])
+    def vote(Z):
+        return np.maximum(Z.max(0) > 0, np.sort(Z, axis=0)[-2])
+
+    base = vote(X)
+    core = vote(P)
+    support = (X > 0).sum(0) >= 2
+    paired = np.maximum.reduce(
+        [np.minimum(P[i], X[j]) for i in range(len(P)) for j in range(len(P)) if i != j]
+    )
+    dv = np.maximum(base > 0, ext(paired))
+    a = np.where(support, dv, core)
+
+    near = ((ph >= 8).sum(0) >= 2) | ((qh >= 24).sum(0) >= 2)
+    c = np.maximum(a, near)
+
+    orig = np.maximum(c, np.sum(votes, 0) >= 2)
     out = [orig.copy() for i in range(5)]
     for lev, u, v in [(2, 21, 41), (3, 40, 60)]:
         ratio = np.maximum(ph / u, qh / v)
@@ -295,15 +331,15 @@ def calc(radius):
         adjacent = np.zeros_like(cand)
         adjacent[1:] |= cand[:-1]
         adjacent[:-1] |= cand[1:]
-        dd = cand & adjacent & np.any([spatial[m, d] >= lev for m in ms], axis=0)
+        dd = cand & adjacent & np.any(spatial >= lev, axis=0)
         for w, rule in zip(out[1:], [aa, bb, cc, dd]):
             w[(orig > 0) & rule] = lev
     # Each independent forecast uses only its own rain, movement and instability.
     individual = {
-        m: (np.maximum(P[i], votes[m]), gates[m, d][1], ph[i : i + 1], qh[i : i + 1])
+        m: (np.maximum(P[i], votes[i]), moving[i], ph[i : i + 1], qh[i : i + 1])
         for i, m in enumerate(ms)
     }
-    return out[4], np.any([gates[m, d][1] for m in ms], 0), ph, qh, individual
+    return out[4], np.any(moving, 0), ph, qh, individual
 
 
 def final(base, p, q, islands=False, az=False):
@@ -332,79 +368,69 @@ def final(base, p, q, islands=False, az=False):
     return d
 
 
-geo = json.loads(Path("avisos_limites.json").read_text())
-features = geo["districts"] + geo["municipalities"]
-values = [None] * len(features)
-models = {m: {} for m in ["IFS", "AIFS", "GFS", "ICON"]}
-for area, epsg in [("B", 3763), ("acores", 32626), ("madeira", 32628)]:
-    project = Transformer.from_crs(4326, epsg, always_xy=True).transform
-
-    def proj(g):
-        return sh.transform(g, project, interleaved=False)
-
-    zones = {}
-    for i, f in enumerate(features):
-        prop = f["properties"]
-        region = {"Açores": "acores", "Madeira": "madeira"}.get(
-            prop.get("district") or prop["name"], "B"
-        )
-        if region == area:
-            zones[i] = proj(sh.geometry.shape(f["geometry"]))
-    if area == "B":
-        w, _, p, q, local = calc(20000)
-        far, moving, _, _, expanded = calc(30000)
-        for model, (near, _, mph, mqh) in local.items():
-            distant, toward, _, _ = expanded[model]
-            single = final(np.where(toward, distant, near), mph, mqh, True)
-            for j, i in enumerate(zones):
-                models[model][i] = single[:, j].astype(int).tolist()
-        levels = final(np.where(moving, far, w), p, q)
-    else:
-        f, pp, qq = ifs(area)
-        az = area == "acores"
-        pts = sh.points(*project(f["x"], f["y"]))
-        mask = [sh.distance(g, pts) <= 20000 for g in zones.values()]
-        if not all(ix.any() for ix in mask):
-            raise ValueError(area)
-        p, q = [np.stack([a[:, ix].max(1) for ix in mask], 1) for a in [pp, qq]]
-        conv = np.stack(
-            [
-                (
-                    (load("ifs", h, area)["mucape"] >= 200)
-                    & (load("ifs", h + 3, area)["tp"] - load("ifs", h, area)["tp"] >= 2)
-                    & (
-                        np.maximum(
-                            load("ifs", h + 3, area)["tprate"],
-                            load("ifs", h, area)["tprate"],
+if __name__ == "__main__":
+    cycle = sys.argv[1]
+    geo = json.loads(Path("avisos_limites.json").read_text())
+    features = geo["districts"] + geo["municipalities"]
+    values = [None] * len(features)
+    models = {m: {} for m in ["IFS", "AIFS", "GFS", "ICON"]}
+    for area, epsg in [("B", 3763), ("acores", 32626), ("madeira", 32628)]:
+        configure(sys.argv[2], cycle, area, features)
+        if area == "B":
+            w, _, p, q, local = calc(20000)
+            far, moving, _, _, expanded = calc(30000)
+            for model, (near, _, mph, mqh) in local.items():
+                distant, toward, _, _ = expanded[model]
+                single = final(np.where(toward, distant, near), mph, mqh, True)
+                for j, i in enumerate(zones):
+                    models[model][i] = single[:, j].astype(int).tolist()
+            levels = final(np.where(moving, far, w), p, q)
+        else:
+            f, pp, qq = ifs(area)
+            az = area == "acores"
+            pts = sh.points(*project(f["x"], f["y"]))
+            mask = [sh.distance(g, pts) <= 20000 for g in zones.values()]
+            if not all(ix.any() for ix in mask):
+                raise ValueError(area)
+            p, q = [np.stack([a[:, ix].max(1) for ix in mask], 1) for a in [pp, qq]]
+            conv = np.stack(
+                [
+                    (
+                        (load("ifs", h, area)["mucape"] >= 200)
+                        & (load("ifs", h + 3, area)["tp"] - load("ifs", h, area)["tp"] >= 2)
+                        & (
+                            np.maximum(
+                                load("ifs", h + 3, area)["tprate"],
+                                load("ifs", h, area)["tprate"],
+                            )
+                            >= 2
                         )
-                        >= 2
                     )
-                )
-                for h in H
-            ]
-        )
-        vote = np.stack([conv[:, ix].any(1) for ix in mask], 1)
-        base = np.maximum(
-            (p >= 10) * 1 + (p >= 21) + (p > 40),
-            (q >= (25 if az else 30)) * 1 + (q >= 41) + (q > 60),
-        )
+                    for h in H
+                ]
+            )
+            vote = np.stack([conv[:, ix].any(1) for ix in mask], 1)
+            base = np.maximum(
+                (p >= 10) * 1 + (p >= 21) + (p > 40),
+                (q >= (25 if az else 30)) * 1 + (q >= 41) + (q > 60),
+            )
 
-        levels = final(np.maximum(base, vote), p[None], q[None], True, az)
-    for j, i in enumerate(zones):
-        values[i] = levels[:, j].astype(int).tolist()
-        if area != "B":
-            models["IFS"][i] = values[i]
-    print(area, len(zones), flush=True)
-assert all(row and len(row) == len(H) for row in values)
-start = dt.datetime.strptime(cycle, "%Y%m%d%H").replace(tzinfo=dt.timezone.utc)
-Path(sys.argv[3] if len(sys.argv) > 3 else "avisos_precipitacao.json").write_text(
-    json.dumps(
-        dict(
-            run=start.isoformat(),
-            times=[(start + dt.timedelta(hours=int(h))).isoformat() for h in H],
-            values=values,
-            models=models,
-        ),
-        separators=(",", ":"),
+            levels = final(np.maximum(base, vote), p[None], q[None], True, az)
+        for j, i in enumerate(zones):
+            values[i] = levels[:, j].astype(int).tolist()
+            if area != "B":
+                models["IFS"][i] = values[i]
+        print(area, len(zones), flush=True)
+    assert all(row and len(row) == len(H) for row in values)
+    start = dt.datetime.strptime(cycle, "%Y%m%d%H").replace(tzinfo=dt.timezone.utc)
+    Path(sys.argv[3] if len(sys.argv) > 3 else "avisos_precipitacao.json").write_text(
+        json.dumps(
+            dict(
+                run=start.isoformat(),
+                times=[(start + dt.timedelta(hours=int(h))).isoformat() for h in H],
+                values=values,
+                models=models,
+            ),
+            separators=(",", ":"),
+        )
     )
-)

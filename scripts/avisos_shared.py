@@ -132,7 +132,7 @@ def import_fields(root, sources, cycles):
     imported = {}
     for cycle in cycles:
         for task in shared_tasks(cycle):
-            for area in r.areas(task.model, task.res):
+            for area in (("B", "acores", "madeira") if task.model == "gfs" else r.areas(task.model, task.res)):
                 if r.complete_area(root, task, area):
                     continue
                 for source in sources:

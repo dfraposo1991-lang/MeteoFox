@@ -3095,7 +3095,7 @@ function syncUnified(){
   el('mfUnifiedTime').hidden=false;source.value='forecast';source.options[1].disabled=false;
   unified.disabled=false;unified.max=auto.times.length-1;unified.value=auto.i;
   stampLabel.textContent=mfCompactUTC(auto.times[auto.i],true);
-  el('mfUnifiedRun').textContent='AUTO · '+mfCompactUTC(auto.run);
+  el('mfUnifiedRun').textContent='AUTO · '+(auto.runLabel||mfCompactUTC(auto.run));
   syncUnifiedPlayback();return
  }
  const wx=window.wxTime;
@@ -3305,7 +3305,7 @@ window.addEventListener('pagehide',()=>{
 });
 })();
 </script>
-<script src="./meteofox_warning_preview.js?v=20261221-models"></script>
+<script src="./meteofox_warning_preview.js?v=auto17"></script>
 <script>
 (()=>{
  const button=document.getElementById('mfMapMenusToggle');

@@ -13,6 +13,11 @@ def diagnose(published, recovery, now=None):
     run=dt.datetime.fromisoformat(published["run"])
     age=(now-run).total_seconds()/3600
     details={"published_run":run.isoformat(),"age_hours":round(age,2),"checked_utc":now.isoformat()}
+    if published.get("version")==17:
+        details["regions"]={name:{key:view["runs"] for key,view in views.items()}
+                            for name,views in published["regions"].items()}
+        details["incomplete"]=(recovery or {}).get("incomplete",{})
+        details["errors_v17"]=(recovery or {}).get("errors_v17",{})
     if not recovery or not recovery.get("last_attempt_utc"):
         return dict(details,state="unknown",detail="Sem checkpoint de recuperação; verificar Actions")
     last=dt.datetime.fromisoformat(recovery["last_attempt_utc"])

@@ -113,17 +113,22 @@ def export(cycle, data, root):
     stamp = r.stamp(cycle)
     folder = root / "shared"
     shared.prune(folder, cycle)
-    for lead, values in enumerate(rain.cumsum(axis=0), 1):
-        if not 6 <= lead <= 54:
-            continue
-        task = r.Task(cycle, "gfs", "0p25", lead, "APCP")
-        meta = dict(identity=task.identity("B"), grid_uuid=None, origin="gfs_hourly_A",
-                    grib=dict(dataDate=int(stamp[:8]), dataTime=cycle.hour*100, centre="kwbc",
-                              shortName="tp", units="mm", stepType="accum", startStep=0,
-                              endStep=lead, method="sum_hourly_A"))
-        r.atomic_npz(task.path(folder, "B"), x=coords[:, 1], y=coords[:, 0],
-                     value=values.astype("f4"), metadata=json.dumps(meta))
-        r.load_field(folder, task, "B")
+    grid = np.asarray(data["grid"])
+    hourly_mm = np.asarray(data["frames"])
+    for area in ("B", "acores", "madeira"):
+        mask = select("gfs", area, grid[:, 1], grid[:, 0])
+        points = grid[mask]
+        for lead, values in enumerate(hourly_mm[:, mask].cumsum(axis=0), 1):
+            if not 6 <= lead <= 54:
+                continue
+            task = r.Task(cycle, "gfs", "0p25", lead, "APCP")
+            meta = dict(identity=task.identity(area), grid_uuid=None, origin="gfs_hourly_A",
+                        grib=dict(dataDate=int(stamp[:8]), dataTime=cycle.hour*100, centre="kwbc",
+                                  shortName="tp", units="mm", stepType="accum", startStep=0,
+                                  endStep=lead, method="sum_hourly_A"))
+            r.atomic_npz(task.path(folder, area), x=points[:, 1], y=points[:, 0],
+                         value=values.astype("f4"), metadata=json.dumps(meta))
+            r.load_field(folder, task, area)
     for path in root.glob("B-*.json"):
         if not (folder/"fields"/path.stem[2:]).is_dir():
             path.unlink()

@@ -1,12 +1,10 @@
-"""Recover AUTO inputs independently; only publish a complete common RUN."""
+"""Recover AUTO inputs independently; publish each validated regional series."""
 import argparse
 import datetime as dt
 import json
 from pathlib import Path
 import shutil
-import subprocess
 import sys
-import tempfile
 
 import avisos_recovery as recovery
 import avisos_shared as shared
@@ -80,8 +78,11 @@ def run(root, published, output, budget, explicit=None, reference=None, now=None
     output.unlink(missing_ok=True)
     previous = read_run(published)
     now = now or dt.datetime.now(UTC)
-    cycles = candidates(previous, now, explicit, not_before)
-    prune(root, set(cycles) | set(candidates(previous, now, not_before=not_before)), previous)
+    old = json.loads(published.read_text())
+    # A model arriving later in the same cycle must still be considered.
+    floor = dt.datetime.fromisoformat(old.get("recovery_floor",old["run"]))
+    cycles = candidates(floor, now, explicit, not_before)
+    prune(root, set(cycles) | set(candidates(floor, now, not_before=not_before)), previous)
     start = now.isoformat()
     producer_tasks = {t for c in cycles for t in shared.shared_tasks(c)}
     imported = shared.import_fields(root, shared_roots, cycles) if cycles else {}
@@ -113,23 +114,21 @@ def run(root, published, output, budget, explicit=None, reference=None, now=None
         details["state"] = "pending" if missing else "fields_complete"
         details["aifs_reference"] = recovery.reference_aifs(root,cycle,reference)
         status["candidates"][key] = details
-    # Only complete common cycles may advance publication; prefer most recent.
-    for cycle in reversed(cycles):
-        details = status["candidates"][recovery.stamp(cycle)]
-        if details["state"] != "fields_complete":
-            continue
-        try:
-            with tempfile.TemporaryDirectory() as tmp:
-                recovery.assemble(root, Path(tmp), cycle)
-                subprocess.run([sys.executable,"scripts/avisos_v16d.py",recovery.stamp(cycle),tmp,str(output)], check=True)
-            validate_output(output,cycle)
-            status.update(state="ready",candidate_run=cycle.isoformat())
-            details["state"]="validated"
-            break
-        except Exception as exc:
-            output.unlink(missing_ok=True)
-            details.update(state="validation_error",error=str(exc))
+    if cycles:
+        import avisos_v17
+        # The previous cycle is read locally only, for the first mixed-run pair.
+        eligible = set(cycles)
+        if previous >= max(cycles)-dt.timedelta(hours=6):
+            eligible.add(previous)
+        data = avisos_v17.publish(root, eligible, old, status)
+        if data:
+            avisos_v17.validate(data,old)
+            output.write_text(json.dumps(data,ensure_ascii=False,separators=(",",":"),allow_nan=False))
+            status.update(state="ready",candidate_run=data["run"])
+        elif status.get("errors_v17"):
             status["state"]="validation_error"
+        elif all(c["state"]=="fields_complete" for c in status["candidates"].values()):
+            status["state"]="current"
     status["finished_utc"] = dt.datetime.now(UTC).isoformat()
     recovery.atomic_json(root/"status.json", status)
     print(json.dumps({"state":status["state"],"published_run":status["published_run"],"candidate_run":status.get("candidate_run"),

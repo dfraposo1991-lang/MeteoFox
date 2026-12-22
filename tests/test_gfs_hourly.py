@@ -59,6 +59,9 @@ class Hourly(unittest.TestCase):
                 _, _, z, meta = r.load_field(root/"auto", task, "B")
                 self.assertEqual(meta["origin"], "gfs_hourly_A")
                 np.testing.assert_array_equal(z, np.full(357, h))
+                for area,count in (("acores",450),("madeira",48)):
+                    _,_,z,_=r.load_field(root/"auto",task,area)
+                    np.testing.assert_array_equal(z,np.full(count,h))
             pending = root/"pending"
             pending.mkdir()
             with patch.object(gfs, "read", return_value=(root/"B-2026122206.json").read_bytes()) as read, \
