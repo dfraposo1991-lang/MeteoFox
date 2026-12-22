@@ -2653,8 +2653,40 @@
           "mean": -2.2872
         },
         "wind_v10": {
-          "status": "failed",
-          "error": "RuntimeError: gfs wind_v10 falhou após 1 tentativa(s) no ciclo 2026-12-22 12Z: tentativa 1/3: HTTPError: 503 Server Error: Service Unavailable for url: https://nomads.ncep.noaa.gov/cgi-bin/filter_gfs_0p25.pl?file=gfs.t12z.pgrb2.0p25.f033&lev_10_m_above_ground=on&var_VGRD=on&subregion=&leftlon=350&rightlon=354&toplat=42.2&bottomlat=36.9&dir=%2Fgfs.20261222%2F12%2Fatmos"
+          "status": "success",
+          "file": "model_probe/recovery/gfs/pending/gfs_2026122212_f033_wind_v10_2026122321_area_b.csv",
+          "units": "m/s",
+          "parameter": "VGRD",
+          "grib_message_index": 1,
+          "grib_message_count": 1,
+          "grib_metadata": {
+            "shortName": "10v",
+            "name": "10 metre V wind component",
+            "units": "m s**-1",
+            "typeOfLevel": "heightAboveGround",
+            "level": 10,
+            "stepType": "instant",
+            "startStep": 33,
+            "endStep": 33,
+            "stepRange": "33",
+            "forecastTime": 33,
+            "dataDate": 20261222,
+            "dataTime": 1200,
+            "numberOfPoints": 357
+          },
+          "source_units": "m s**-1",
+          "temporal": {
+            "step_type": "instant",
+            "start_step": 33,
+            "end_step": 33,
+            "step_range": "33",
+            "label": "Instantâneo"
+          },
+          "download_seconds": 0.57,
+          "points": 357,
+          "minimum": -5.4282,
+          "maximum": 1.5918,
+          "mean": -1.1325
         },
         "wind_gust": {
           "status": "success",
@@ -2888,9 +2920,20 @@
           "minimum": 0.0,
           "maximum": 0.0,
           "mean": 0.0
+        },
+        "wind_speed_10m_derived": {
+          "status": "success",
+          "file": "model_probe/recovery/gfs/pending/gfs_2026122321_wind_speed_10m_area_b.csv",
+          "points": 357,
+          "minimum": 0.2983,
+          "maximum": 9.8275,
+          "mean": 2.8404,
+          "units": "m/s",
+          "method": "sqrt(U10² + V10²)",
+          "temporal_type": "instant"
         }
       },
-      "core_products_success": 5,
+      "core_products_success": 6,
       "core_products_total": 6
     },
     "2026-12-24T00Z": {
