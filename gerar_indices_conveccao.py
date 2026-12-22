@@ -7,7 +7,7 @@ from datetime import datetime,timedelta
 from tempfile import TemporaryDirectory
 import numpy as np
 from eccodes import codes_grib_new_from_file,codes_get,codes_get_array,codes_release
-from ecmwf.opendata import Client
+from scripts.ifs_fields import Client
 
 def read(path,run,step):
     fields={}

@@ -1,5 +1,5 @@
 name: MeteoFox | ECMWF 48h
-run-name: ${{ (github.event.schedule == '49 7,19 * * *' || github.event.schedule == '42 0,12 * * *') && 'MeteoFox | ECMWF antecipado 0,25°' || inputs.area_b_retry && format('MeteoFox | Completar Área B · {0}', inputs.cycle) || 'MeteoFox | ECMWF 48h' }}
+run-name: ${{ (inputs.only_025 || github.event.schedule == '49 7,19 * * *' || github.event.schedule == '42 0,12 * * *') && 'MeteoFox | ECMWF antecipado 0,25°' || inputs.area_b_retry && format('MeteoFox | Completar Área B · {0}', inputs.cycle) || 'MeteoFox | ECMWF 48h' }}
 
 on:
   # Gerar imediatamente novo conjunto quando a configuração dos prazos é alterada.
@@ -20,6 +20,10 @@ on:
       - 'verificar_produtos_opcionais.py'
   workflow_dispatch:
     inputs:
+      only_025:
+        description: 'Publicar a base de 0,25° sem aguardar pela Área B'
+        type: boolean
+        default: false
       area_b_retry:
         description: 'Complemento automático da Área B para um ciclo publicado'
         type: boolean
@@ -46,7 +50,7 @@ permissions:
 # A geração e a publicação têm filas independentes: a preparação/publicação
 # de um ciclo não pode bloquear a seleção e geração do ciclo seguinte.
 env:
-  ECMWF_ONLY_025: ${{ github.event.schedule == '49 7,19 * * *' || github.event.schedule == '42 0,12 * * *' }}
+  ECMWF_ONLY_025: ${{ inputs.only_025 || github.event.schedule == '49 7,19 * * *' || github.event.schedule == '42 0,12 * * *' }}
 
 jobs:
   selecionar:
@@ -77,11 +81,10 @@ jobs:
           if [[ "$ECMWF_AREA_B_RETRY" == "true" ]]; then
             args+=(--area-b-retry)
           fi
-          if [[ "$ECMWF_ONLY_025" == "true" ]]; then
-            python3 verificar_ecmwf_48h.py --tries 4 --interval 600 "${args[@]}"
-          else
-            python3 verificar_ecmwf_48h.py --tries 10 --interval 600 "${args[@]}"
-          fi
+          # O vigia volta a verificar a disponibilidade a cada 15 min.
+          # Não ocupar a fila durante a espera pela outra resolução.
+          python3 verificar_ecmwf_48h.py --tries 1 "${args[@]}"
+
 
   gerar:
     name: Descarregar e gerar os mapas
@@ -96,9 +99,18 @@ jobs:
     timeout-minutes: 220
     env:
       ECMWF_EXPECTED_RUN_UTC: ${{ needs.selecionar.outputs.cycle }}
+      IFS_FIELD_CACHE: ${{ github.workspace }}/.ifs-fields
     steps:
       - name: Obter os programas MeteoFox
         uses: actions/checkout@v4
+
+      - name: Recuperar campos IFS do mesmo ciclo após entrar na fila de geração
+        uses: actions/cache/restore@v4
+        with:
+          path: .ifs-fields
+          key: ifs-grib-v1-${{ needs.selecionar.outputs.cycle }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            ifs-grib-v1-${{ needs.selecionar.outputs.cycle }}-
 
       - name: Reutilizar cache pip ECMWF
         uses: actions/cache@v4
@@ -257,6 +269,13 @@ jobs:
         continue-on-error: true
         timeout-minutes: 30
         run: .venv/bin/python gerar_nuvens_neve.py
+
+      - name: Guardar progresso validado mesmo após falha parcial
+        if: always() && !cancelled() && hashFiles('.ifs-updated') != ''
+        uses: actions/cache/save@v4
+        with:
+          path: .ifs-fields
+          key: ifs-grib-v1-${{ needs.selecionar.outputs.cycle }}-${{ github.run_id }}-${{ github.run_attempt }}
 
       - name: Auditar produtos opcionais
         run: .venv/bin/python verificar_produtos_opcionais.py | tee -a "$GITHUB_STEP_SUMMARY"

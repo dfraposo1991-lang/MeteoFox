@@ -5,7 +5,7 @@ from meteofox_domains import AREA_C
 from datetime import datetime, timedelta, timezone
 import numpy as np
 from eccodes import codes_grib_new_from_file, codes_get, codes_get_array, codes_release
-from ecmwf.opendata import Client
+from scripts.ifs_fields import Client
 
 def main():
     base=Path("dados_meteofox_48h")
