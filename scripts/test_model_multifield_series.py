@@ -122,9 +122,7 @@ def download(model,cycle,lead,field_key,target,attempts=3):
     Client(source="ecmwf",model="aifs-single").retrieve(date=cycle.strftime("%Y%m%d"),time=cycle.hour,
      stream="oper",type="fc",param=param,step=lead,target=str(target))
    elif provider=="gfs" and field_key=="precipitation_total" and SHARED_ROOT is not None:
-    from avisos_campos import gfs_precipitation_messages
-    with target.open("wb") as stream:
-     for message in gfs_precipitation_messages(cycle,lead):stream.write(message)
+    raise RuntimeError("APCP GFS pertence ao produtor horário da área A")
    elif provider=="gfs":
     fname=f"gfs.t{cycle:%H}z.pgrb2.0p25.f{lead:03d}"
     q={"file":fname,f"lev_{level}":"on",f"var_{param}":"on","subregion":"",
@@ -375,6 +373,8 @@ def collect_model(model,cycle,valid_times,icon_coords=None,saved=None,attempts=3
    step["status"]="unavailable";step["reason"]="Hora válida não posterior ao ciclo."
    continue
   for field_key,(param,_,units,kind) in DEFS[model]["fields"].items():
+   if model=="gfs" and field_key=="precipitation_total" and SHARED_ROOT is not None:
+    continue  # Production uses the single Area A series in recover_model_series.
    if model=="aifs_single" and lead%6:
     continue
    existing=step["fields"].get(field_key,{})

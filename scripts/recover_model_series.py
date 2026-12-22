@@ -41,6 +41,8 @@ def required_fields(model):
 
 
 def missing_fields(model, cycle, entry):
+    if model == "gfs" and entry.get("rain_source") != "gfs_hourly_A":
+        yield "gfs_hourly_A"
     required = required_fields(model)
     for valid in forecast_hours(model, cycle):
         key = valid.strftime(CYCLE_FORMAT)
@@ -91,7 +93,7 @@ def collect_pending(model, cycle, pending):
     final_rain = pending / f"{model}_{cycle:%Y%m%d%H}_f054_precipitation_total.grib2"
     final_status = entry["steps"].get(forecast_hours(model, cycle)[-1].strftime(CYCLE_FORMAT), {})
     final_field = final_status.get("fields", {}).get("precipitation_total", {})
-    if not final_rain.is_file() and not (
+    if model != "gfs" and not final_rain.is_file() and not (
         final_field.get("status") == "success" and Path(final_field["file"]).is_file()
     ):
         series.download(model, cycle, 54, "precipitation_total", final_rain, attempts=1)
@@ -111,7 +113,11 @@ def collect_pending(model, cycle, pending):
         icon_coords = series.read_icon_coords({"models": {model: {"coordinate_files": coords}}})
 
     entry = series.collect_model(model, cycle, forecast_hours(model, cycle), icon_coords, entry, attempts=1)
-    if model != "aifs_single":
+    if model == "gfs":
+        import gfs_hourly
+        write_json(pending / "entry.json", entry)
+        gfs_hourly.regional_fields(cycle, pending, entry)
+    elif model != "aifs_single":
         for step in entry["steps"].values():
             fields = step["fields"]
             current = fields.get("precipitation_3h", {})
@@ -125,7 +131,8 @@ def collect_pending(model, cycle, pending):
                 fields["precipitation_3h"] = {"status": "failed", "error": str(error)}
     # Capture any existing sources (including prefetch +54 and +6 baseline).
     for path in pending.glob("*precipitation_*.grib2"):
-        series.share_precipitation(model, cycle, path)
+        if model != "gfs":
+            series.share_precipitation(model, cycle, path)
     write_json(pending / "entry.json", entry)
     coordinate_files = {Path(value["file"]) for value in (read_json(pending / "coordinates.json") or {}).values()}
     for path in pending.glob("*.grib2"):

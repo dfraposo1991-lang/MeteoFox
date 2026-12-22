@@ -64,7 +64,9 @@ class Task:
         return root / "fields" / stamp(self.cycle) / self.model / self.res / f"{self.lead:03}" / area / (self.name + ".npz")
 
     def identity(self, area):
-        return dict(schema=SCHEMA, cycle=cycle_iso(self.cycle), model=self.model,
+        # Do not mix the legacy 0–N GRIBs with hourly-derived totals on upgrade.
+        schema = 2 if self.model == "gfs" and self.name == "APCP" else SCHEMA
+        return dict(schema=schema, cycle=cycle_iso(self.cycle), model=self.model,
                     resolution=self.res, lead=self.lead, field=self.name, area=area)
 
 

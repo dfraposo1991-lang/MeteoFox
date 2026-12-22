@@ -25,7 +25,7 @@ def owned(task):
         return task.name == "tp" or (task.res == "0p25" and task.name == "mucape" and task.lead >= 9)
     if task.model == "aifs-single":
         return task.name == "tp"
-    return task.lead % 3 == 0 and task.name in {"APCP", "TOT_PREC"}
+    return (task.model == "gfs" and task.name == "APCP") or (task.lead % 3 == 0 and task.name == "TOT_PREC")
 
 
 def shared_tasks(cycle):
@@ -140,7 +140,7 @@ def import_fields(root, sources, cycles):
                         x, y, value, meta = r.load_field(source, task, area)
                     except r.CACHE_ERRORS:
                         continue
-                    meta["origin"] = "producer_grib"
+                    meta.setdefault("origin", "producer_grib")
                     r.atomic_npz(task.path(root, area), x=x, y=y, value=value, metadata=json.dumps(meta))
                     imported.setdefault(r.stamp(cycle), set()).add(task.key)
                     break

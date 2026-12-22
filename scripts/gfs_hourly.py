@@ -1,4 +1,4 @@
-"""GFS 0.25 degree APCP for Area B, in mm per preceding hour."""
+"""GFS 0.25 degree APCP for Area A, in mm per preceding hour."""
 import datetime as dt
 import json
 import sys
@@ -18,22 +18,25 @@ def fetch(cycle, lead):
            f"{cycle:%H}/atmos/gfs.t{cycle:%H}z.pgrb2.0p25.f{lead:03d}")
     lines = index(url + ".idx")
     key = f":APCP:surface:{start}-{lead} hour acc fcst:"
-    pos = next(i for i, line in enumerate(lines) if key in line)
+    pos = next((i for i, line in enumerate(lines) if key in line), None)
+    if pos is None:
+        raise ValueError(f"APCP em falta +{lead}")
     offset, end = [int(line.split(":")[1]) for line in lines[pos:pos+2]]
     gid = ec.codes_new_from_message(read(url, (offset, end-offset)))
     try:
         expected = dict(dataDate=int(cycle.strftime("%Y%m%d")), dataTime=cycle.hour*100,
                         stepType="accum", startStep=start, endStep=lead,
+                        centre="kwbc", discipline=0, typeOfLevel="surface",
                         parameterCategory=1, parameterNumber=8, numberOfMissing=0)
         for key, value in expected.items():
             if ec.codes_get(gid, key) != value:
                 raise ValueError((lead, key, ec.codes_get(gid, key)))
         lat = ec.codes_get_array(gid, "latitudes")
         lon = (ec.codes_get_array(gid, "longitudes") + 180) % 360 - 180
-        mask = select("gfs", "B", lon, lat)
+        mask = (lat >= 22.5) & (lat <= 50.5) & (lon >= -49) & (lon <= 19)
         grid = np.column_stack((lat[mask], lon[mask]))
         values = ec.codes_get_values(gid)[mask]
-        if len(values) != 357 or not np.isfinite(values).all() or values.min() < 0:
+        if len(values) != 113*273 or not np.isfinite(values).all() or values.min() < 0:
             raise ValueError(f"Grelha inválida +{lead}")
         return grid, values
     finally:
@@ -68,10 +71,103 @@ def hourly(records):
     return dict(grid=grid.tolist(), frames=frames)
 
 
+def collect(cycle, directory):
+    directory.mkdir(parents=True, exist_ok=True)
+    grid = np.array([(lat, lon) for lat in np.arange(50.5, 22.49, -.25)
+                     for lon in np.arange(-49, 19.01, .25)])
+    def cached(h):
+        path = directory / f"{cycle:%Y%m%d%H}-{h:03}.npy"
+        if path.exists():
+            try:
+                values = np.load(path, allow_pickle=False)
+                if values.shape == (len(grid),) and np.isfinite(values).all() and values.min() >= 0:
+                    return grid, values
+            except (OSError, ValueError, EOFError):
+                pass
+        coords, values = retry(cycle, h)
+        order = np.lexsort((coords[:, 1], -coords[:, 0]))
+        if not np.array_equal(grid, coords[order]):
+            raise ValueError(f"Grelha incompatível +{h}")
+        values = values[order]
+        np.save(path, values)
+        return grid, values
+
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        return hourly(pool.map(cached, range(1, 121)))
+
+
+def regional(data):
+    coords = np.asarray(data["grid"])
+    mask = select("gfs", "B", coords[:, 1], coords[:, 0])
+    values = np.asarray(data["frames"])[:, mask]
+    if values.shape != (120, 357) or not np.isfinite(values).all() or values.min() < 0:
+        raise ValueError("Série B inválida")
+    return coords[mask], values
+
+
+def export(cycle, data, root):
+    import gzip
+    import avisos_recovery as r
+    import avisos_shared as shared
+    coords, rain = regional(data)
+    stamp = r.stamp(cycle)
+    folder = root / "shared"
+    shared.prune(folder, cycle)
+    for lead, values in enumerate(rain.cumsum(axis=0), 1):
+        if not 6 <= lead <= 54:
+            continue
+        task = r.Task(cycle, "gfs", "0p25", lead, "APCP")
+        meta = dict(identity=task.identity("B"), grid_uuid=None, origin="gfs_hourly_A",
+                    grib=dict(dataDate=int(stamp[:8]), dataTime=cycle.hour*100, centre="kwbc",
+                              shortName="tp", units="mm", stepType="accum", startStep=0,
+                              endStep=lead, method="sum_hourly_A"))
+        r.atomic_npz(task.path(folder, "B"), x=coords[:, 1], y=coords[:, 0],
+                     value=values.astype("f4"), metadata=json.dumps(meta))
+        r.load_field(folder, task, "B")
+    for path in root.glob("B-*.json"):
+        if not (folder/"fields"/path.stem[2:]).is_dir():
+            path.unlink()
+    r.atomic_json(root/f"B-{stamp}.json", dict(cycle=stamp, grid=coords.tolist(), frames=rain.tolist()))
+    # Keep one compressed, self-contained file so a reader cannot mix cycles.
+    payload = dict(cycle=r.cycle_iso(cycle), grid=data["grid"], frames=data["frames"])
+    (root/"hourly.json.gz").write_bytes(gzip.compress(json.dumps(payload, separators=(",", ":"),
+                                             allow_nan=False).encode(), compresslevel=5, mtime=0))
+    (root/"cycle").write_text(stamp)
+
+
+def regional_fields(cycle, pending, entry):
+    import test_model_multifield_series as series
+    stamp = cycle.strftime("%Y%m%d%H")
+    path = pending/f"B-{stamp}.json"
+    raw = path.read_bytes() if path.exists() else read(
+        f"https://raw.githubusercontent.com/dfraposo1991-lang/MeteoFox/meteofox-gfs-hourly/{path.name}")
+    data = json.loads(raw)
+    if data["cycle"] != stamp:
+        raise ValueError("Ciclo GFS incorreto")
+    grid, rain = regional(data)
+    import avisos_recovery as r
+    r.check_grid(r.Task(cycle, "gfs", "0p25", 6, "APCP"), "B", grid[:, 1], grid[:, 0], rain[0])
+    path.write_bytes(raw)
+    for step in entry["steps"].values():
+        lead = step["lead_hours"]
+        for hours, name in [(3, "precipitation_3h"), (6, "precipitation_total")]:
+            start = lead-hours
+            if not 0 <= start < lead <= 120:
+                raise ValueError("Intervalo GFS inválido")
+            values = rain[start:lead].sum(axis=0)
+            output = pending/f"gfs_{stamp}_f{lead:03d}_precipitation_total_interval_{hours}h.csv"
+            step["fields"][name] = {
+                "status":"success", "units":"mm", "parameter":"APCP",
+                "temporal":dict(start_step=start, end_step=lead, step_type="accum",
+                                label=f"{start}–{lead} h acumulados", method="Soma horária GFS A"),
+                **series.write_value_map(output, dict(zip(map(tuple, grid), values)))}
+        core = ("precipitation_total", "cloud_low", "cloud_medium", "cloud_high",
+                "cloud_total", "wind_speed_10m_derived")
+        step["core_products_success"] = sum(step["fields"].get(k, {}).get("status") == "success" for k in core)
+    entry["rain_source"] = "gfs_hourly_A"
+
+
 if __name__ == "__main__":
     cycle = dt.datetime.strptime(sys.argv[1], "%Y%m%d%H").replace(tzinfo=dt.timezone.utc)
-    last = retry(cycle, 120)
-    with ThreadPoolExecutor(max_workers=4) as pool:
-        data = hourly(pool.map(lambda h: last if h == 120 else retry(cycle, h), range(1, 121)))
-    data["cycle"] = cycle.isoformat()
-    Path("hourly.json").write_text(json.dumps(data, separators=(",", ":"), allow_nan=False))
+    root = Path(sys.argv[2])
+    export(cycle, collect(cycle, root/"pending"), root)
