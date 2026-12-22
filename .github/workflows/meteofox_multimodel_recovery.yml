@@ -252,3 +252,91 @@ jobs:
           if-no-files-found: error
           retention-days: 7
           overwrite: true
+
+  gfs_hourly:
+    needs: [plan, recover]
+    if: ${{ always() && !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.cycle != '' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    concurrency:
+      group: meteofox-gfs-hourly-recovery
+      cancel-in-progress: false
+    permissions:
+      contents: write
+    env:
+      CYCLE: ${{ needs.plan.outputs.cycle }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install numpy eccodes requests
+      - name: Restore independent hourly state and shared APCP cache
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p hourly_state/cache hourly_shared
+          ref=refs/heads/meteofox-model-data-gfs-hourly
+          previous=$(git ls-remote --heads origin "$ref" | cut -f1)
+          echo "HOURLY_PREVIOUS=$previous" >> "$GITHUB_ENV"
+          if [[ -n "$previous" ]]; then
+            git fetch --no-tags --depth=1 origin "$previous"
+            git archive "$previous" | tar -xf - -C hourly_state
+          fi
+          source=$(git ls-remote --heads origin refs/heads/meteofox-model-data-gfs | cut -f1)
+          if [[ -n "$source" ]]; then
+            git fetch --no-tags --depth=1 origin "$source"
+            if git cat-file -e "$source:shared/gfs_hourly_area_a"; then
+              git archive "$source" shared/gfs_hourly_area_a | tar -xf - -C hourly_shared
+              cp -an hourly_shared/shared/gfs_hourly_area_a/. hourly_state/cache/
+            fi
+          fi
+      - name: Recover candidate and retain last complete run
+        shell: bash
+        run: |
+          set -euo pipefail
+          PYTHONPATH=scripts python - <<'PY'
+          import os, json, shutil
+          from datetime import datetime, timezone
+          from pathlib import Path
+          from gfs_hourly_area_a import recover_hourly
+          cycle = datetime.strptime(os.environ["CYCLE"], "%Y-%m-%dT%HZ").replace(tzinfo=timezone.utc)
+          root = Path("hourly_state")
+          stamp = cycle.strftime("%Y%m%d%H")
+          current = root / "current"
+          if (current / "report.json").exists():
+              previous = json.loads((current / "report.json").read_text())
+              if datetime.fromisoformat(previous["cycle"]) >= cycle:
+                  raise SystemExit(0)
+          report = recover_hourly(root / "cache", root / "pending", cycle)
+          if report["complete"]:
+              source = root / "pending" / stamp
+              for step in report["steps"].values():
+                  step["file"] = Path(step["file"]).name
+              (source / "report.json").write_text(json.dumps(report, indent=2))
+              if current.exists():
+                  shutil.rmtree(current)
+              source.rename(current)
+          for folder in (root / "cache", root / "pending"):
+              for item in folder.iterdir():
+                  if item.is_dir() and item.name < stamp:
+                      shutil.rmtree(item)
+          PY
+      - name: Persist hourly progress independently
+        shell: bash
+        run: |
+          set -euo pipefail
+          ref=refs/heads/meteofox-model-data-gfs-hourly
+          export GIT_DIR="$GITHUB_WORKSPACE/.git"
+          export GIT_WORK_TREE="$GITHUB_WORKSPACE/hourly_state"
+          export GIT_INDEX_FILE="$RUNNER_TEMP/hourly-index"
+          cd "$GIT_WORK_TREE"
+          git add --all
+          tree=$(git write-tree)
+          if [[ -n "$HOURLY_PREVIOUS" && "$tree" == "$(git rev-parse "$HOURLY_PREVIOUS^{tree}")" ]]; then exit 0; fi
+          export GIT_AUTHOR_NAME=MeteoFox GIT_COMMITTER_NAME=MeteoFox
+          export GIT_AUTHOR_EMAIL=actions@users.noreply.github.com GIT_COMMITTER_EMAIL=actions@users.noreply.github.com
+          parents=()
+          if [[ -n "$HOURLY_PREVIOUS" ]]; then parents=(-p "$HOURLY_PREVIOUS"); fi
+          snapshot=$(git commit-tree "$tree" "${parents[@]}" -m "GFS hourly recovery")
+          git push --force-with-lease="$ref:$HOURLY_PREVIOUS" origin "$snapshot:$ref"
