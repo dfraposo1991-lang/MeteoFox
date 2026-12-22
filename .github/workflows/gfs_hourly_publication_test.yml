@@ -1,0 +1,46 @@
+name: GFS hourly publication test
+on:
+  push:
+    branches: [test/gfs-hourly-area-a]
+    paths:
+      - '.github/workflows/gfs_hourly_publication_test.yml'
+      - 'scripts/validate_pages_assets.py'
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          python - <<'PY'
+          import json, tempfile, io
+          from pathlib import Path
+          from datetime import datetime, timedelta, timezone
+          from unittest.mock import patch
+          from scripts import validate_pages_assets as p
+          cycle = datetime(2026,12,22,0,tzinfo=timezone.utc)
+          def index(c):
+              return dict(schema=1,model="gfs",area="A",resolution=.25,bounds=[[22.5,-49],[50.5,19]],interval_hours=1,units="mm",run_utc=c.isoformat(),frames=[dict(step=h,valid_utc=(c+timedelta(hours=h)).isoformat(),file=f"f{h:03d}.csv") for h in range(9,121)])
+          grid = ("latitude,longitude,value\n"+"".join(f"{22.5+i//273*.25},{-49+i%273*.25},0\n" for i in range(30849))).encode()
+          newer=index(cycle+timedelta(hours=6))
+          older=index(cycle)
+          def run(previous, broken=False, absent=False):
+              def fetch(req, **kwargs):
+                  url=req.full_url
+                  if url.endswith("index.json"):
+                      return io.BytesIO(json.dumps(newer).encode())
+                  if broken and "raw.githubusercontent" in url and url.endswith("f120.csv"):
+                      raise OSError("missing final frame")
+                  return io.BytesIO(grid)
+              with tempfile.TemporaryDirectory() as tmp:
+                  with patch.object(p,"remote",return_value=previous), patch.object(p,"urlopen",side_effect=fetch), patch("subprocess.check_output",return_value="" if absent else "abc refs/heads/test"):
+                      p.preserve_gfs_hourly(Path(tmp))
+                  target=Path(tmp)/"data/gfs-hourly"
+                  assert len(list(target.glob("*.csv")))==112
+                  assert json.loads((target/"index.json").read_text()) == (older if broken or absent else newer)
+          run(None)
+          run(older,broken=True)
+          run(older,absent=True)
+          print("PASS: complete publication, incomplete candidate fallback, independent republish; no NOAA downloads")
+          PY
