@@ -421,6 +421,21 @@ function regionalGeometry(){
 wx.point=async function(){
  const model=m,selected=wx.times[wx.index]??retainedTime;
  const api=await import('./meteofox_model_sources.js');
+ if(model==='g'&&product==='rain'){
+  const index=await read('./data/gfs-hourly/index.json');
+  const frame=index.frames.find(f=>Date.parse(f.valid_utc)===selected);
+  if(!frame)return null;
+  const rows=await api.csvRows('./data/gfs-hourly/'+frame.file+'?run='+Date.parse(index.run_utc));
+  const [[south,west],[north,east]]=areaA;
+  const merc=lat=>Math.asinh(Math.tan(lat*Math.PI/180));
+  const width=2040,height=Math.round(width*(merc(north)-merc(south))*180/Math.PI/(east-west));
+  const x=lon=>(lon-west)*width/(east-west),y=lat=>(merc(north)-merc(lat))*height/(merc(north)-merc(south));
+  const sample=regularSampler(rows,rows.map(r=>r.value),{width,height,x,y},1);
+  return {time:selected,at({lat,lng}){
+   if(!L.latLngBounds(areaA).contains([lat,lng]))return {};
+   return {rain:sample(Math.min(width-1,Math.max(0,Math.floor(x(lng)))),Math.min(height-1,Math.max(0,Math.floor(y(lat)))))};
+  }};
+ }
  sources??=api.loadModels();
  const entry=(await sources)[ids[model]];
  const steps=Object.values(entry.steps).sort((a,b)=>a.lead_hours-b.lead_hours);
