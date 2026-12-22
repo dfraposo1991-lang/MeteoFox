@@ -345,6 +345,73 @@ def preserve_fronts(public):
     (target / "index.json").unlink(missing_ok=True)
 
 
+def preserve_gfs_hourly(public):
+    """Package only complete, immutable hourly runs; retain the published fallback."""
+    import csv
+    import io
+    import tempfile
+    import shutil
+    import subprocess
+    prefix = "data/gfs-hourly/"
+    ref = "refs/heads/meteofox-model-data-gfs-hourly"
+    raw = "https://raw.githubusercontent.com/dfraposo1991-lang/MeteoFox/"
+    def read(url):
+        with urlopen(Request(url, headers={"User-Agent": "MeteoFox", "Cache-Control": "no-cache"}), timeout=45) as response:
+            return response.read()
+    candidates = []
+    previous = remote(prefix + "index.json")
+    if previous:
+        candidates.append((dt(previous["run_utc"]), previous, base + prefix))
+    try:
+        result = subprocess.check_output(["git", "ls-remote", "--heads", "origin", ref], text=True, timeout=30).split()
+        if result:
+            source = raw + result[0] + "/current/"
+            index = json.loads(read(source + "index.json"))
+            candidates.append((dt(index["run_utc"]), index, source))
+    except (OSError, ValueError, KeyError, subprocess.SubprocessError) as exc:
+        print("GFS hourly source unavailable:", exc)
+    for cycle, index, source in sorted(candidates, key=lambda item: item[0], reverse=True):
+        try:
+            assert index["schema"] == 1 and index["model"] == "gfs"
+            assert index["area"] == "A" and index["resolution"] == .25
+            assert index["bounds"] == [[22.5, -49], [50.5, 19]]
+            assert index["interval_hours"] == 1 and index["units"] == "mm"
+            assert [m["step"] for m in index["frames"]] == list(range(9, 121))
+            def frame(meta):
+                step = meta["step"]
+                name = f"f{step:03d}.csv"
+                assert meta["file"] == name
+                assert dt(meta["valid_utc"]) == cycle + timedelta(hours=step)
+                body = read(source + name)
+                rows = csv.reader(io.StringIO(body.decode("utf-8")))
+                assert next(rows) == ["latitude", "longitude", "value"]
+                count = 0
+                for i, row in enumerate(rows):
+                    lat, lon, value = map(float, row)
+                    assert lat == 22.5 + (i // 273) * .25
+                    assert lon == -49 + (i % 273) * .25
+                    assert math.isfinite(value) and value >= 0
+                    count += 1
+                assert count == 30849
+                return name, body
+            with tempfile.TemporaryDirectory() as tmp:
+                stage = Path(tmp)
+                with ThreadPoolExecutor(max_workers=8) as pool:
+                    for name, body in pool.map(frame, index["frames"]):
+                        (stage / name).write_bytes(body)
+                (stage / "index.json").write_text(json.dumps(index, separators=(",", ":")))
+                target = public / prefix
+                if target.exists():
+                    shutil.rmtree(target)
+                shutil.copytree(stage, target)
+            print("GFS hourly preserved:", cycle, "112/112")
+            return
+        except (OSError, ValueError, KeyError, TypeError, AssertionError, StopIteration) as exc:
+            print("GFS hourly candidate rejected:", exc)
+    if previous or candidates:
+        raise RuntimeError("Cannot preserve a complete GFS hourly publication")
+
+
 def main():
     public = Path(sys.argv[1] if len(sys.argv) > 1 else "public")
     public.mkdir(parents=True, exist_ok=True)
@@ -408,6 +475,7 @@ def main():
             manifest_path.write_text(json.dumps(previous_main))
     preserve_forecasts(public)
     preserve_fronts(public)
+    preserve_gfs_hourly(public)
     print(f"PASS: {len(REQUIRED)} essential MeteoFox files packaged and checked")
 
 if __name__ == "__main__":
