@@ -389,7 +389,8 @@ async function choose(switchTime,loadingNative=false){
  btn.title=btn.disabled?'Disponível apenas no IFS':'Traçado IFS';
  by('animateWind').disabled=m!=='f';
  by('rainHours').textContent=m==='a'?'6 h':'3 h';
- by('wxCloudModel').textContent='Nebulosidade · '+models[m];
+ by('wxCloudModel').textContent='Nebulosidade';
+ if(typeof sat!=='undefined'&&sat){sat.forecastBordersOn=m==='f'&&Object.hasOwn(names,product);sat.syncSatelliteBorders();}
  for(const b of by('modelSet').children)b.setAttribute('aria-pressed',String(m===b.dataset.m));
  for(const b of document.querySelectorAll('[data-cloud]'))b.checked=b.dataset.cloud===product;
  if(m!=='f'){
