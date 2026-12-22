@@ -132,11 +132,11 @@ try{
   document.querySelector('#cards').append(canvas);
   const event=new WheelEvent('wheel',{deltaY:-120,bubbles:true,cancelable:true});
   canvas.dispatchEvent(event);
-  return {prevented:event.defaultPrevented,width:getComputedStyle(document.querySelector('#chartBoard')).getPropertyValue('--chart-image-width'),zoom:window.meteofoxProductsMap.getZoom()};
+  return {prevented:event.defaultPrevented,width:getComputedStyle(document.querySelector('#chartBoard')).getPropertyValue('--chart-image-width').trim(),zoom:window.meteofoxProductsMap.getZoom()};
  });
  assert.equal(wheelOnImage.zoom,mapBefore,'A roda sobre uma carta não altera o zoom geográfico');
  assert.equal(wheelOnImage.prevented,true,'A roda sobre uma carta é capturada pelo zoom da imagem');
- assert.notEqual(wheelOnImage.width,initialImageWidth,'A roda sobre uma carta amplia a imagem');
+ assert.notEqual(wheelOnImage.width,beforeWheelImageWidth,'A roda sobre uma carta amplia a imagem');
  await page.locator('#productsBackdrop').evaluate(el=>el.dispatchEvent(new WheelEvent('wheel',{deltaY:-120,bubbles:true,cancelable:true,clientX:700,clientY:450})));
  await page.waitForTimeout(500);
  const mapAfter=await page.evaluate(()=>window.meteofoxProductsMap.getZoom());
