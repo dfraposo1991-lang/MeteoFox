@@ -97,9 +97,14 @@ const rainScale=scale(RAIN_LIMITS,RAIN_COLORS,"mm");
 const gustScale=scale(GUST_LIMITS,GUST_COLORS,"kt");
 const gustLabels=new Set([0,5,10,15,20,25,30,40,50,60,80,100]);
 gustScale.labels=GUST_LIMITS.map(value=>gustLabels.has(value)?String(value):"");
-const cloudScale=scale(CLOUD_LIMITS,CLOUD_COLORS,"%");
+const cloudScales={
+ lcc:scale(CLOUD_LIMITS,["#fff5ce","#fff5ce","#ffeaa0","#FFD64E","#d5a91c","#967000"],"%"),
+ mcc:scale(CLOUD_LIMITS,["#fff0fa","#fff0fa","#ffd5f0","#FFAEE6","#d87bbd","#a4478a"],"%"),
+ hcc:scale(CLOUD_LIMITS,["#FFF8DF","#FFF8DF","#eee7d0","#d3cbb6","#b2aa95","#8d8572"],"%"),
+ tcc:scale(CLOUD_LIMITS,CLOUD_COLORS,"%")
+};
 function productScale(product){
- return product==="precipitation_total"?rainScale:product===combinedWind?gustScale:cloudScale;
+ return product==="precipitation_total"?rainScale:product===combinedWind?gustScale:cloudScales[product]||cloudScales.tcc;
 }
 function gridAxis(positions, project, size, edgeCells){
  const coordinates=positions.map(project);
@@ -217,6 +222,7 @@ function iconSampler(rows,values,{x,y,width,height}){
 function drawField(ctx,rows,product,model,geometry){
  const {width,height}=geometry;
  const colors=productScale(product);
+ const isCloud=Object.hasOwn(cloudScales,product);
  const factor=product===combinedWind?KNOTS_PER_MS:1;
  const values=rows.map(row=>valueOf(row,product)*factor);
  // Coarse CSVs are cut at Area B. Hold the last row/column for up to one grid interval at the cut.
@@ -227,7 +233,7 @@ function drawField(ctx,rows,product,model,geometry){
  for(let line=0;line<height;line++)for(let col=0;col<width;col++){
   const value=sample(col,line);
   if(!Number.isFinite(value))continue;
-  if(colors===cloudScale&&value<=0)continue;
+  if(isCloud&&value<=0)continue;
   const rgb=palette[colors.limits.findLastIndex(limit=>value>=limit)];
   if(rgb===undefined)continue;
   const pixel=(line*width+col)*4;
@@ -236,7 +242,7 @@ function drawField(ctx,rows,product,model,geometry){
   pixels.data[pixel+2]=rgb&255;
   // Fade only the lowest cloud class, using interpolated coverage, not blurred imagery.
   const fraction=Math.max(0,Math.min(1,value/20));
-  pixels.data[pixel+3]=colors===cloudScale?Math.round(255*fraction*fraction*(3-2*fraction)):255;
+  pixels.data[pixel+3]=isCloud?Math.round(255*fraction*fraction*(3-2*fraction)):255;
  }
  ctx.putImageData(pixels,0,0);
 }
