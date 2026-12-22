@@ -19,10 +19,13 @@ jobs:
         run: |
           python - <<'PY'
           import datetime as dt, io, time, json, sys
+          from pathlib import Path
+          from unittest.mock import patch
           import numpy as np
           import eccodes as ec
           sys.path.insert(0,'scripts')
           from avisos_campos import gfs_precipitation_messages
+          from gfs_hourly_area_a import capture, recover_hourly
           now=dt.datetime.now(dt.timezone.utc)-dt.timedelta(hours=8)
           cycle=now.replace(hour=now.hour//6*6,minute=0,second=0,microsecond=0)
           leads=list(range(6,121))
@@ -36,6 +39,10 @@ jobs:
               t=time.monotonic()
               messages=list(gfs_precipitation_messages(cycle,lead))
               download=time.monotonic()-t
+              raw_path=Path('probe-apcp.grib2')
+              raw_path.write_bytes(b''.join(messages))
+              capture(raw_path, 'probe-cache', cycle, lead)
+              raw_path.unlink()
               for raw in messages:
                   gid=ec.codes_new_from_message(raw)
                   try:
@@ -97,6 +104,25 @@ jobs:
                   print('3H comparison Area B',end,'max abs error',float(np.max(np.abs(actual[b]-v[b]))))
           with open('gfs-hourly-probe.json','w') as f:
               json.dump(dict(cycle=cycle.isoformat(),records=report,hourly=hourly_report,failures=failures,elapsed_seconds=time.monotonic()-started,total_grib_bytes=sum(r['grib_bytes'] for r in report),published_grid_bytes=sum(r['grid_bytes'] for r in hourly_report if r['lead']>=9)),f,indent=2)
+          with patch('avisos_campos.gfs_precipitation_messages', side_effect=AssertionError('Unexpected repeated download')) as fetch:
+              first=recover_hourly('probe-cache','probe-output',cycle)
+              assert first['complete'], first['missing']
+              assert len(first['steps'])==112 and not first['downloaded_leads']
+              second=recover_hourly('probe-cache','probe-output',cycle)
+              assert second['complete'] and not second['downloaded_leads']
+              assert fetch.call_count==0
+          for lead in range(9,121):
+              step=first['steps'][str(lead)]
+              rows=np.loadtxt(step['file'],delimiter=',',skiprows=1)
+              assert rows.shape==(30849,3)
+              assert np.isfinite(rows).all()
+              assert (rows[:,2]>=0).all()
+              x,y,_=next(v for (a,b),v in records.items() if b==lead)
+              order=np.lexsort((x,y))
+              assert np.array_equal(rows[:,0],y[order])
+              assert np.array_equal(rows[:,1],x[order])
+              assert np.allclose(rows[:,2],np.maximum(hourly[lead][order],0),rtol=0,atol=1e-8)
+          print('INTEGRATION PASS: 112 grids, exact coordinates, zero repeated downloads',flush=True)
           print('FAILURES',failures,flush=True)
           assert not failures, failures
           PY
