@@ -108,12 +108,17 @@ export async function loadModels(previous = {}) {
 }
 
 async function readFrame(ifs, dataset, lead) {
-  const item = ifs.indexes[dataset]?.get(lead);
+  // TCC is the native total from the main map. Load it only on demand.
+  const total = dataset === "cloud_total";
+  const item = total ? {
+    file: `forecast_A_cloud_rgb_${String(lead).padStart(3, "0")}.json`,
+    valid_utc: new Date(ifs.run + lead * 3600000).toISOString()
+  } : ifs.indexes[dataset]?.get(lead);
   if (!item) throw new Error("Prazo IFS indisponível.");
   const key = `${ifs.cycle}/${item.file}`;
   if (!frameCache.has(key)) {
     const request = read(`${item.root || "./"}${item.file}?cycle=${ifs.run}`).then(payload => {
-      if (Date.parse(payload.run_utc) !== ifs.run || payload.frame?.step !== lead || payload.frame?.resolution !== 0.1 ||
+      if (Date.parse(payload.run_utc) !== ifs.run || payload.frame?.step !== lead || payload.frame?.resolution !== (total ? 0.25 : 0.1) ||
           Date.parse(payload.frame?.valid_utc) !== Date.parse(item.valid_utc)) {
         throw new Error("A carta IFS pertence a um ciclo diferente.");
       }
@@ -129,14 +134,15 @@ async function readFrame(ifs, dataset, lead) {
 
 export function ifsField(ifs, product, valid, rainHours = 3) {
   const step = ifs?.steps?.[valid];
-  if (!step || product === "cloud_total") return null;
+  if (!step) return null;
   const lead = step.lead_hours;
-  const cloudKey = {cloud_low: "lcc", cloud_medium: "mcc", cloud_high: "hcc"}[product];
+  const cloudKey = {cloud_low: "lcc", cloud_medium: "mcc", cloud_high: "hcc", cloud_total: "tcc"}[product];
   const rain = product === "precipitation_total";
   const gust = product === "wind_gust" || product === "wind_gust_combined";
   const needsEarlier = rain && rainHours === 6;
-  const dataset = cloudKey ? "cloud_rgb" : rain ? "rain" : "gust";
-  if (!ifs.indexes[dataset]?.has(lead) || needsEarlier && !ifs.indexes.rain?.has(lead - 3)) return null;
+  const total = cloudKey === "tcc";
+  const dataset = total ? "cloud_total" : cloudKey ? "cloud_rgb" : rain ? "rain" : "gust";
+  if ((!total && !ifs.indexes[dataset]?.has(lead)) || needsEarlier && !ifs.indexes.rain?.has(lead - 3)) return null;
   const interval_label = rain ? `${lead - rainHours}–${lead} h acumulados`
     : gust ? "Rajada máxima na última hora" : "";
   return {
@@ -152,9 +158,16 @@ export function ifsField(ifs, product, valid, rainHours = 3) {
         frame.x.length !== earlier.x.length || frame.y.length !== earlier.y.length ||
         frame.x.some((x, i) => x !== earlier.x[i]) || frame.y.some((y, i) => y !== earlier.y[i])
       )) throw new Error("Grelhas IFS incompatíveis para a precipitação de 6 h.");
+      if (total && (!Array.isArray(frame.tcc) || frame.tcc.length !== frame.y.length ||
+          !frame.tcc.every(row => row.length === frame.x.length && row.every(v => Number.isFinite(v) && v >= 0 && v <= 100)))) {
+        throw new Error("Nebulosidade total indisponível neste prazo.");
+      }
       const rows = [];
       for (const [y, latitude] of frame.y.entries()) {
+        // Include one grid cell around Area B for interpolation along the edges.
+        if (total && (latitude < 36.65 || latitude > 42.45)) continue;
         for (const [x, longitude] of frame.x.entries()) {
+          if (total && (longitude < -10.25 || longitude > -5.75)) continue;
           const row = {latitude, longitude};
           if (cloudKey) row.value = frame[cloudKey][y][x];
           else if (rain) row.value = frame.rain[y][x] + (earlier ? earlier.rain[y][x] : 0);
