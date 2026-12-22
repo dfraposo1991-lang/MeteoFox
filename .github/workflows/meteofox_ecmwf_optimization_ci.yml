@@ -17,6 +17,8 @@ on:
       - 'scripts/validate_pages_assets.py'
       - 'scripts/reuse_ecmwf.py'
       - 'meteofox_model_sources.js'
+      - 'meteofox_grid.js'
+      - 'tests/test_cloud_grid.mjs'
       - 'tests/test_synoptic*.py'
       - 'tests/test_ecmwf*.py'
       - 'tests/test_ifs_archive.mjs'
@@ -41,3 +43,4 @@ jobs:
           python -m unittest discover -s tests -p 'test_ecmwf*.py' -v
           python -m unittest discover -s tests -p 'test_synoptic*.py' -v
           node tests/test_ifs_archive.mjs
+          node tests/test_cloud_grid.mjs

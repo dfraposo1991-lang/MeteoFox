@@ -1,4 +1,4 @@
-import {csvRows, ifsField, loadModels} from "./meteofox_model_sources.js?v=produtos";
+import {csvRows, ifsField, loadModels} from "./meteofox_model_sources.js?v=clouds1";
 
 const MODELS=[["ifs","IFS 0,1°"],["aifs_single","AIFS Single"],["gfs","GFS 0,25°"],["icon_global","ICON Global"]];
 const combinedWind="wind_gust_combined";
@@ -113,7 +113,7 @@ function fieldFile(model,product){
  const interval=precipitationHours(model);
  if(model==="ifs"){
   const source=ifsField(entry,product,state.validTime,interval);
-  if(!source)return unavailable(product==="cloud_total"?"A Área B do IFS não publica nebulosidade total.":"Produto IFS indisponível nesta hora.");
+  if(!source)return unavailable("Produto IFS indisponível nesta hora.");
   return source;
  }
  if(!entry?.cycle)return unavailable("Ainda não há um ciclo validado para este modelo.");
@@ -143,154 +143,18 @@ const RAIN_LIMITS=[0.2,0.5,1,2,3,4,5,7,10,15,20,50];
 const RAIN_COLORS=["#48D0EF","#17BCCC","#19AA80","#21A54A","#57B913","#9AD90B","#DBF000","#FFE324","#FF9D1C","#EF482C","#C8131C","#710A0C"];
 const GUST_LIMITS=[0,5,8,10,12,14,15,16,17,18,19,20,21,22,23,24,25,26,28,30,32,34,36,38,40,45,50,55,60,70,80,90,100];
 const GUST_COLORS=["#ECECEC","#D7E7EE","#B9D4E4","#A4C6DA","#7FB3D7","#4CA3DC","#B5D9B8","#8FD58F","#57D84B","#24C914","#F2EDC6","#EEE7B0","#E7DEA1","#E4D88B","#E9D061","#E9C542","#F0BB1E","#F2D5D5","#E9A1A1","#EE7272","#FF4B4B","#FF2020","#D3B5E1","#C08ED4","#A567B6","#82428F","#C59A46","#B3822C","#996200","#7F5200","#B6B6B6","#9E9E9E","#7C7C7C"];
-const CLOUD_LIMITS=[0,20,40,60,80,100];
-const CLOUD_COLORS=["#f5f8fa","#cbdae6","#9eb9ce","#7896b3","#507395","#31516f"];
-function scale(limits,colors,units){
- return {limits,colors,units,labels:limits.map(n=>String(n).replace(".",","))};
-}
+const {scale,cloudScale,cloudOpacity}=window.MeteoFoxGrid;
 const rainScale=scale(RAIN_LIMITS,RAIN_COLORS,"mm");
 const gustScale=scale(GUST_LIMITS,GUST_COLORS,"kt");
 const gustLabels=new Set([0,5,10,15,20,25,30,40,50,60,80,100]);
 gustScale.labels=GUST_LIMITS.map(value=>gustLabels.has(value)?String(value):"");
-const cloudScale=scale(CLOUD_LIMITS,CLOUD_COLORS,"%");
 function productScale(product){
- return product==="precipitation_total"?rainScale:product===combinedWind?gustScale:cloudScale;
+ return product==="precipitation_total"?rainScale:product===combinedWind?gustScale:cloudScale(product);
 }
-function gridAxis(positions, project, size, edgeCells){
- const coordinates=positions.map(project);
- const spacing=Math.min(...positions.slice(1).map((value,index)=>Math.abs(value-positions[index])));
- const direction=Math.sign(coordinates.at(-1)-coordinates[0]);
- const first=coordinates[0]*direction,last=coordinates.at(-1)*direction;
- const before=Math.abs(project(positions[0]-spacing*edgeCells)-coordinates[0]);
- const after=Math.abs(project(positions.at(-1)+spacing*edgeCells)-coordinates.at(-1));
- return Array.from({length:size},(_,pixel)=>{
-  const center=(pixel+.5)*direction;
-  if(center<first-before||center>last+after)return null;
-  if(center<=first)return [0,0,0];
-  if(center>=last)return [positions.length-1,positions.length-1,0];
-  const upper=coordinates.findIndex(position=>position*direction>=center);
-  const lower=upper-1;
-  if(Math.abs(positions[upper]-positions[lower])>spacing+1e-6)return null;
-  return [lower,upper,(pixel+.5-coordinates[lower])/(coordinates[upper]-coordinates[lower])];
- });
-}
-
-function regularSampler(rows,values,{x,y,width,height},edgeCells){
- const longitudes=[...new Set(rows.map(row=>row.longitude).filter(Number.isFinite))].sort((a,b)=>a-b);
- const latitudes=[...new Set(rows.map(row=>row.latitude).filter(Number.isFinite))].sort((a,b)=>a-b);
- if(longitudes.length<2||latitudes.length<2)return ()=>NaN;
- const columns=new Map(longitudes.map((lon,i)=>[lon,i]));
- const lines=new Map(latitudes.map((lat,i)=>[lat,i]));
- const stride=longitudes.length;
- const grid=new Float64Array(stride*latitudes.length).fill(NaN);
- rows.forEach((row,i)=>{
-  grid[lines.get(row.latitude)*stride+columns.get(row.longitude)]=values[i];
- });
- const across=gridAxis(longitudes,x,width,edgeCells);
- const down=gridAxis(latitudes,y,height,edgeCells);
- const mix=(a,b,fraction)=>fraction===0?a:fraction===1?b:a+(b-a)*fraction;
- return (col,line)=>{
-  const horizontal=across[col],vertical=down[line];
-  if(!horizontal||!vertical)return NaN;
-  const [west,east,tx]=horizontal,[south,north,ty]=vertical;
-  return mix(
-   mix(grid[south*stride+west],grid[south*stride+east],tx),
-   mix(grid[north*stride+west],grid[north*stride+east],tx),ty
-  );
- };
-}
-
-let iconGrid=null;
-function nearestTree(points,depth=0){
- if(!points.length)return null;
- const axis=depth%2;
- points.sort((a,b)=>a[axis]-b[axis]);
- const middle=Math.floor(points.length/2);
- return {point:points[middle],axis,left:nearestTree(points.slice(0,middle),depth+1),right:nearestTree(points.slice(middle+1),depth+1)};
-}
-
-const ICON_NEIGHBORS=5;
-function nearestPoints(node,x,y,indices,distances){
- if(!node)return;
- const [px,py,index]=node.point;
- const dx=x-px,dy=y-py,score=dx*dx+dy*dy;
- for(let i=0;i<ICON_NEIGHBORS;i++){
-  if(score>=distances[i])continue;
-  for(let j=ICON_NEIGHBORS-1;j>i;j--){
-   distances[j]=distances[j-1];
-   indices[j]=indices[j-1];
-  }
-  distances[i]=score;
-  indices[i]=index;
-  break;
- }
- const delta=node.axis===0?dx:dy;
- nearestPoints(delta<0?node.left:node.right,x,y,indices,distances);
- if(delta*delta<distances[ICON_NEIGHBORS-1]){
-  nearestPoints(delta<0?node.right:node.left,x,y,indices,distances);
- }
-}
-function iconSampler(rows,values,{x,y,width,height}){
- const key=width+"x"+height+"|"+rows.map(({latitude,longitude})=>latitude+"/"+longitude).join("|");
- const count=ICON_NEIGHBORS-1;
- if(iconGrid?.key!==key){
-  const points=rows.map((row,index)=>[x(row.longitude),y(row.latitude),index])
-   .filter(([px,py])=>Number.isFinite(px)&&Number.isFinite(py));
-  if(points.length<ICON_NEIGHBORS)return ()=>NaN;
-  const tree=nearestTree(points);
-  const indices=new Uint32Array(width*height*count);
-  const weights=new Float32Array(indices.length);
-  const nearby=new Uint32Array(ICON_NEIGHBORS);
-  const distances=new Float64Array(ICON_NEIGHBORS);
-  for(let iy=0;iy<height;iy++)for(let ix=0;ix<width;ix++){
-   distances.fill(Infinity);
-   nearestPoints(tree,ix+.5,iy+.5,nearby,distances);
-   const offset=(iy*width+ix)*count;
-   // The fifth point defines the radius. A point enters or leaves with zero weight.
-   const radius=distances[count];
-   for(let j=0;j<count;j++){
-    indices[offset+j]=nearby[j];
-    weights[offset+j]=distances[0]===0?Number(j===0):1/distances[j]-1/radius;
-   }
-  }
-  iconGrid={key,indices,weights};
- }
- const {indices,weights}=iconGrid;
- return (col,line)=>{
-  const offset=(line*width+col)*count;
-  let sum=0,total=0;
-  for(let j=offset;j<offset+count;j++){
-   const weight=weights[j];
-   if(weight<=0)continue;
-   sum+=weight*values[indices[j]];
-   total+=weight;
-  }
-  return total?sum/total:NaN;
- };
-}
-
 function drawField(ctx,rows,product,model,geometry){
- const {width,height}=geometry;
- const colors=productScale(product);
  const factor=product===combinedWind?KNOTS_PER_MS:1;
  const values=rows.map(row=>valueOf(row,product)*factor);
- // Coarse CSVs are cut at Area B. Hold the last row/column for up to one grid interval at the cut.
- const edgeCells=mapView&&(model==="aifs_single"||model==="gfs")?1:.5;
- const sample=model==="icon_global"?iconSampler(rows,values,geometry):regularSampler(rows,values,geometry,edgeCells);
- const pixels=ctx.getImageData(0,0,width,height);
- const palette=colors.colors.map(color=>parseInt(color.slice(1),16));
- for(let line=0;line<height;line++)for(let col=0;col<width;col++){
-  const value=sample(col,line);
-  if(!Number.isFinite(value))continue;
-  const rgb=palette[colors.limits.findLastIndex(limit=>value>=limit)];
-  if(rgb===undefined)continue;
-  const pixel=(line*width+col)*4;
-  pixels.data[pixel]=rgb>>16;
-  pixels.data[pixel+1]=(rgb>>8)&255;
-  pixels.data[pixel+2]=rgb&255;
-  pixels.data[pixel+3]=255;
- }
- ctx.putImageData(pixels,0,0);
+ window.MeteoFoxGrid.drawField(ctx,rows,model,geometry,productScale(product),values,mapView,cloudScale(product)?cloudOpacity:1);
 }
 function drawWind(ctx,rows,{x,y,width,height,pixelRatio}){
  const step=48*pixelRatio;
@@ -380,7 +244,7 @@ function chartTimestamp(date,run){
 }
 function card(item,validTime){
  const {model,source,chart}=item;
- const label=MODELS.find(([id])=>id===model)[1];
+ const label=model==="ifs"&&item.product==="cloud_total"?"IFS 0,25°":MODELS.find(([id])=>id===model)[1];
  const title=`${item.label==="Visibilidade"?"ECMWF ENS":label} - ${item.label}`;
  const article=document.createElement("article");
  article.className="wx-card";
@@ -486,6 +350,7 @@ async function render(){
    }
    if(version===renderVersion&&item.chart)rememberRenderedChart(cacheKey,item.chart);
   }catch{
+   if(model==="ifs"&&product==="cloud_total")item.source=unavailable("Nebulosidade total indisponível nesta run e hora.");
    // Keep the displayed batch if any requested chart failed to load.
   }
  }));
