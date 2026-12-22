@@ -355,6 +355,14 @@ try{
  await firPaths.first().waitFor({state:'attached'});
  assert.equal(await firPaths.count(),2,'FIR com contorno e linha tracejada');
  assert.ok(await firPaths.last().evaluate(el=>el.getAttribute('d')?.length>10),'Geometria FIR desenhada');
+ const firToggle=page.locator('#firToggle');
+ await firToggle.click();
+ await page.evaluate(()=>appMap.fire('moveend').fire('zoomend'));
+ assert.equal(await firPaths.count(),0,'Os limites FIR permanecem ocultos ao navegar');
+ assert.equal(await firToggle.getAttribute('aria-pressed'),'false');
+ await firToggle.click();
+ assert.equal(await firPaths.count(),2,'O botão repõe os dois traços da FIR');
+ assert.equal(await firToggle.getAttribute('aria-pressed'),'true');
  const firMetar=page.getByLabel('METAR/TAF',{exact:true});
  const firMetarWasOn=await firMetar.isChecked();
  await firMetar.uncheck();
