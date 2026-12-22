@@ -143,7 +143,14 @@ def download(model,cycle,lead,field_key,target,attempts=3):
    if provider=="aifs" and not target.read_bytes()[:4]==b"GRIB":raise RuntimeError("AIFS não devolveu GRIB2")
    # Validar descodificação ecCodes antes de aceitar o ficheiro.
    grib_messages(target)
-   if field_key=="precipitation_total":share_precipitation(model,cycle,target)
+   if field_key=="precipitation_total":
+    share_precipitation(model,cycle,target)
+    if provider=="gfs" and SHARED_ROOT is not None:
+     try:
+      from gfs_hourly_area_a import capture
+      capture(target, SHARED_ROOT / "gfs_hourly_area_a", cycle, lead)
+     except Exception as exc:
+      print(f"GFS Area A cache +{lead}: {exc}", flush=True)
    return units,kind,param
   except Exception as exc:
    errors.append(f"tentativa {attempt}/3: {type(exc).__name__}: {exc}")
