@@ -3284,6 +3284,13 @@ window.addEventListener('pagehide',()=>{
 <script src="./meteofox_map_help.js?v=20261220-1"></script>
 <script>(()=>{const b=document.getElementById("mfMapHelpButton");if(b){b.textContent="?";b.setAttribute("aria-label","Ajuda");b.title="Ajuda";}})();</script>
 <style id="mf-mobile-menu-cleanup">
+@media (max-width:850px), (pointer:coarse) and (hover:none){
+#mfModelBar{top:calc(7px + env(safe-area-inset-top,0px));left:calc((170px + 100% - 42px)/2);transform:translateX(-50%);max-width:calc(100% - 212px);font-size:clamp(9px,2.7vw,12px);z-index:1061}
+#mfModelBar #modelSet{max-width:100%}#mfModelBar .mfrow{max-width:100%}#mfModelBar button{padding:0 clamp(3px,1vw,8px);min-height:32px}
+#mfMobileProductExtras #tracado[aria-pressed=true]{background:#07518b;color:white}#mfMobileProductExtras #tracado:disabled{opacity:.55}
+@media(min-width:411px){#mfModelBar{left:calc((260px + 100% - 42px)/2);max-width:calc(100% - 302px)}}
+}
+
 #mfMobileObservationExtras,#mfMobileProductExtras{display:flex;align-items:center;flex-wrap:wrap;gap:7px;margin-top:8px;pointer-events:auto}
 #mfMobileObservationExtras button,#mfMobileProductExtras button{pointer-events:auto}
 #mfMobileObservationExtras .mf-language-switch{position:static!important;inset:auto!important;margin:0!important;transform:none!important}
@@ -3301,7 +3308,7 @@ window.addEventListener('pagehide',()=>{
   const products=group('mfMobileProductExtras',by('fcBody'));
   for(const id of ['warningToggle','mapBaseToggle'])move(by(id),obs);
   move(document.querySelector('.mf-language-switch'),obs);
-  for(const id of ['animateWind','pointMeteogramToggle'])move(by(id),products);
+  for(const id of ['animateWind','pointMeteogramToggle','tracado'])move(by(id),products);
  }
  mq.addEventListener('change',sync);
  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',sync,{once:true});else sync();
