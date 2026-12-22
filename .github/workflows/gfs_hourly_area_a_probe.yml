@@ -39,7 +39,7 @@ jobs:
               for raw in messages:
                   gid=ec.codes_new_from_message(raw)
                   try:
-                      meta={k:ec.codes_get(gid,k) for k in ['dataDate','dataTime','startStep','endStep','stepType','units','packingError']}
+                      meta={k:ec.codes_get(gid,k) for k in ['dataDate','dataTime','startStep','endStep','stepType','units']}
                       assert meta['dataDate']==int(cycle.strftime('%Y%m%d')) and meta['dataTime']==cycle.hour*100 and meta['endStep']==lead and meta['stepType']=='accum'
                       x=(ec.codes_get_array(gid,'longitudes')+180)%360-180
                       y=ec.codes_get_array(gid,'latitudes')
@@ -48,7 +48,13 @@ jobs:
                       assert len(v)==30849 and np.isfinite(v).all()
                       key=(int(meta['startStep']),lead)
                       records[key]=(x[mask],y[mask],v)
-                      errors[key]=float(meta['packingError'])
+                      packing=ec.codes_get(gid,'packingType')
+                      binary=int(ec.codes_get(gid,'binaryScaleFactor'))
+                      decimal=int(ec.codes_get(gid,'decimalScaleFactor'))
+                      assert packing in ('grid_simple','grid_complex','grid_complex_spatial_differencing','grid_jpeg','grid_png'), packing
+                      quantum=2.0**binary*10.0**(-decimal)
+                      errors[key]=quantum
+                      meta.update(packingType=packing,binaryScaleFactor=binary,decimalScaleFactor=decimal,quantizationStep=quantum)
                       buf=io.BytesIO()
                       np.savez_compressed(buf,value=v.astype('float32'))
                       row=dict(lead=lead,metadata=meta,grib_bytes=len(raw),grid_bytes=buf.tell(),points=len(v),download_seconds=round(download,3),processing_seconds=round(time.monotonic()-t-download,3))
@@ -79,7 +85,7 @@ jobs:
                   failures.append(f'lead {lead}: minimum {minimum}, packing bound {tolerance}')
               buf=io.BytesIO()
               np.savez_compressed(buf,value=v.astype('float32'))
-              hourly_report.append(dict(lead=lead,method=method,minimum=minimum,negative_points=int(np.count_nonzero(v<0)),packing_bound=tolerance,grid_bytes=buf.tell()))
+              hourly_report.append(dict(lead=lead,method=method,minimum=minimum,negative_points=int(np.count_nonzero(v<0)),quantization_bound=tolerance,grid_bytes=buf.tell()))
               hourly[lead]=v
               print('HOURLY',lead,method,'min/max',float(v.min()),float(v.max()))
           for end in range(9,121,3):
