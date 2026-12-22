@@ -505,9 +505,10 @@ async function choose(switchTime,loadingNative=false){
  retainedTime=old??null;
  wx.pendingTime=switchTime??null;
  window.wxStop();resetLayer();wx.times=[];series=[];nativeTime=null;notice.hidden=true;
- for(const outline of [border,areaOutline]){
-  if(m==='f'||hourlyRain())outline.remove();else if(!map.hasLayer(outline))outline.addTo(map)
- }
+ if(m==='f'||hourlyRain())border.remove();
+ else if(!map.hasLayer(border))border.addTo(map);
+ if(m==='f')areaOutline.remove();
+ else areaOutline.setBounds(hourlyRain()?areaA:areaB).addTo(map);
  btn.disabled=m!=='f';btn.textContent='Traçado';btn.setAttribute('aria-pressed',String(chart));
  btn.title=btn.disabled?'Disponível apenas no IFS':'Traçado IFS';
  by('animateWind').disabled=m!=='f';
