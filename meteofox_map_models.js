@@ -227,14 +227,16 @@ function drawField(ctx,rows,product,model,geometry){
  for(let line=0;line<height;line++)for(let col=0;col<width;col++){
   const value=sample(col,line);
   if(!Number.isFinite(value))continue;
-  if(colors===cloudScale&&value===0)continue;
+  if(colors===cloudScale&&value<=0)continue;
   const rgb=palette[colors.limits.findLastIndex(limit=>value>=limit)];
   if(rgb===undefined)continue;
   const pixel=(line*width+col)*4;
   pixels.data[pixel]=rgb>>16;
   pixels.data[pixel+1]=(rgb>>8)&255;
   pixels.data[pixel+2]=rgb&255;
-  pixels.data[pixel+3]=255;
+  // Fade only the lowest cloud class, using interpolated coverage, not blurred imagery.
+  const fraction=Math.max(0,Math.min(1,value/20));
+  pixels.data[pixel+3]=colors===cloudScale?Math.round(255*fraction*fraction*(3-2*fraction)):255;
  }
  ctx.putImageData(pixels,0,0);
 }
@@ -267,7 +269,7 @@ function gridImage(frame,rows,key,model){
  const [[south,west],[north,east]]=zone;
  const merc=lat=>Math.asinh(Math.tan(lat*Math.PI/180));
  const cloud=Object.hasOwn(names,key);
- const image=document.createElement('canvas'),width=image.width=frame?1360:(model==='i'&&cloud?480:region.width);
+ const image=document.createElement('canvas'),width=image.width=frame?2040:(cloud?480:region.width);
  const height=image.height=Math.round(width*(merc(north)-merc(south))*180/Math.PI/(east-west));
  const x=lon=>(lon-west)*width/(east-west),y=lat=>(merc(north)-merc(lat))*height/(merc(north)-merc(south));
  const ctx=image.getContext('2d');
