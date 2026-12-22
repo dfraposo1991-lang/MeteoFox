@@ -364,7 +364,22 @@ body.mf-map-menus-hidden :is(.map-header,#toggleMapControls,#mapControlsPanel,#f
 .aviation-code{font:bold 12px/1.3 system-ui;color:#183c54;background:#edf3f7;border:1px solid #d5dee6;border-left:6px solid;padding:4px 7px;border-radius:6px}
 .metar-table [data-aviation-scale] :is(th,td){text-align:center;padding:3px 6px}
 .metar-table [data-aviation-scale] td:nth-child(2){font-weight:bold;width:4em}
-</style></head><body>
+</style><style id="mf-main-timeline-desktop-layout">
+@media (min-width:851px) and (hover:hover) and (pointer:fine){
+html:not(.mf-apk-webview) #mfUnifiedTime{display:grid;grid-template-columns:repeat(3,max-content) minmax(0,1fr);grid-template-rows:auto 36px;column-gap:7px;row-gap:2px;align-items:center;bottom:calc(3px + env(safe-area-inset-bottom,0px));left:18px;right:6px;padding:0}
+html:not(.mf-apk-webview) #mfUnifiedTime>div{display:contents}
+html:not(.mf-apk-webview) #mfUnifiedPlay{grid-area:2/1}
+html:not(.mf-apk-webview) #mfUnifiedBack{grid-area:2/2}
+html:not(.mf-apk-webview) #mfUnifiedNext{grid-area:2/3}
+html:not(.mf-apk-webview) #mfUnifiedSlider{grid-area:2/4;min-width:0;width:100%}
+html:not(.mf-apk-webview) #mfUnifiedStamp{grid-area:1/4;justify-self:end}
+html:not(.mf-apk-webview) #mfUnifiedRun{grid-area:1/4;justify-self:start}
+html:not(.mf-apk-webview) #mfUnifiedSource{grid-area:1/1/2/4;max-width:100%}
+}
+html.mf-apk-webview #mfUnifiedTime{bottom:calc(5px + env(safe-area-inset-bottom,0px))}
+</style>
+<script>if(/Android/i.test(navigator.userAgent)&&/\bwv\b/i.test(navigator.userAgent))document.documentElement.classList.add('mf-apk-webview');</script>
+</head><body>
 <header class="map-header"><a class="map-brand" href="./index.html" title="Abrir portal MeteoFox"><span class="map-brand-icon"><img class="map-brand-logo" src="./MeteoFox_icon_v1_solid.svg" onerror="this.onerror=null;this.src='./meteofox-logo.png'" width="44" height="44" alt=""></span><strong>MeteoFox</strong><span>Mapa meteorológico</span></a><nav class="header-buttons" aria-label="Regiões e ferramentas do mapa">
 <button id="mainland" type="button">Continente</button><button id="islands" type="button">Açores</button><button id="madeira" type="button">Madeira</button><button id="showLegends" type="button" aria-expanded="false" aria-controls="mapLegends">Legendas</button>
 </nav></header>
