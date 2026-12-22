@@ -379,9 +379,14 @@ html:not(.mf-apk-webview) #mfUnifiedSource{grid-area:1/1/2/4;max-width:100%}
 html.mf-apk-webview #mfUnifiedTime{bottom:calc(5px + env(safe-area-inset-bottom,0px))}
 </style>
 <script>if(/Android/i.test(navigator.userAgent)&&/\bwv\b/i.test(navigator.userAgent))document.documentElement.classList.add('mf-apk-webview');</script>
+<style id="mf-header-lens-style">
+.map-header .header-buttons button:is(#allPortugal,#mainland,#islands,#madeira,#showLegends,#mfMapHelpButton){display:grid;place-items:center;min-width:44px;height:44px;padding:0 3px;border:0;border-radius:6px;background:none;box-shadow:none;color:#153653;opacity:.72;filter:drop-shadow(0 0 2px white) drop-shadow(0 0 1px white);font:750 15px system-ui,sans-serif}
+.map-header .header-buttons button:is(#allPortugal,#mainland,#islands,#madeira,#showLegends,#mfMapHelpButton):hover,.map-header .header-buttons button[aria-expanded=true]{opacity:1;background:none}
+.map-header .header-buttons #mfMapHelpButton{font-size:27px}
+</style>
 </head><body>
 <header class="map-header"><a class="map-brand" href="./index.html" title="Abrir portal MeteoFox"><span class="map-brand-icon"><img class="map-brand-logo" src="./MeteoFox_icon_v1_solid.svg" onerror="this.onerror=null;this.src='./meteofox-logo.png'" width="44" height="44" alt=""></span><strong>MeteoFox</strong><span>Mapa meteorológico</span></a><nav class="header-buttons" aria-label="Regiões e ferramentas do mapa">
-<button id="mainland" type="button">Continente</button><button id="islands" type="button">Açores</button><button id="madeira" type="button">Madeira</button><button id="showLegends" type="button" aria-expanded="false" aria-controls="mapLegends">Legendas</button>
+<button id="allPortugal" type="button" title="Portugal e Ilhas" aria-label="Portugal e Ilhas">PT</button><button id="mainland" type="button" title="Portugal Continental" aria-label="Portugal Continental">ML PT</button><button id="islands" type="button" title="Açores" aria-label="Açores">AZ</button><button id="madeira" type="button" title="Madeira" aria-label="Madeira">MD</button><button id="showLegends" type="button" title="Legendas" aria-label="Legendas" aria-expanded="false" aria-controls="mapLegends"><svg width="25" height="25" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M8 5h13M8 12h13M8 19h13M3 5h.1M3 12h.1M3 19h.1"/></svg></button>
 </nav></header>
 <main id="mapMain">
 <style>
@@ -1377,6 +1382,7 @@ function initialize(){
  appMap.on('dragstart zoomstart',()=>{if(!fittingDomain)clearDomain();});
  let fittingDomain=false;
  function fitDomain(bounds){fittingDomain=true;try{selectDomain(bounds);}finally{fittingDomain=false;}}
+ $('allPortugal').addEventListener('click',()=>fitDomain([[22.5,-49],[50.5,19]]));
  $('mainland').addEventListener('click',()=>fitDomain([[36.9,-10],[42.2,-6]]));
  $('islands').addEventListener('click',()=>{clearDomain();appMap.setView([37.7,-25.5],7);});
  $('madeira').addEventListener('click',()=>{clearDomain();appMap.setView([32.8,-16.7],9);});
@@ -3276,6 +3282,7 @@ window.addEventListener('pagehide',()=>{
 </script>
 <script src="./meteofox_map_models.js?v=5"></script>
 <script src="./meteofox_map_help.js?v=20261220-1"></script>
+<script>(()=>{const b=document.getElementById("mfMapHelpButton");if(b){b.textContent="?";b.setAttribute("aria-label","Ajuda");b.title="Ajuda";}})();</script>
 </body></html>
 
 <!-- Republishing validated mobile panel layout after HTTP 503. -->
