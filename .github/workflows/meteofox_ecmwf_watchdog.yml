@@ -1,26 +1,16 @@
-name: MeteoFox | Vigia de agendamento ECMWF
+name: MeteoFox | Testar seleção IFS
 
-# Independente do processo de mapas. Nunca publica nem altera GitHub Pages.
-# Verifica a publicação mesmo fora das janelas do produtor.
 on:
-  schedule:
-    - cron: '8,23,38,53 * * * *'
-  workflow_dispatch:
-  push:
-    branches: [fix-ecmwf-watchdog-publication]
+  pull_request:
+    branches: [main]
     paths:
       - 'scripts/ecmwf_watchdog.py'
       - 'tests/test_ecmwf_watchdog.py'
+      - '.github/workflows/meteofox_multimodel_recovery.yml'
       - '.github/workflows/meteofox_ecmwf_watchdog.yml'
-      - '.github/workflows/meteofox_ecmwf.yml'
 
 permissions:
   contents: read
-  actions: write
-
-concurrency:
-  group: meteofox-ecmwf-watchdog
-  cancel-in-progress: false
 
 jobs:
   testes:
@@ -41,16 +31,3 @@ jobs:
           assert 'workflow_dispatch:' in text
           print('Validação estática aprovada')
           PY
-
-  vigiar:
-    name: Identificar e recuperar ciclos por publicar
-    needs: testes
-    if: github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@v4
-      - name: Verificar agendamento e disparar recuperação apenas se necessário
-        env:
-          GITHUB_TOKEN: ${{ github.token }}
-        run: python3 scripts/ecmwf_watchdog.py

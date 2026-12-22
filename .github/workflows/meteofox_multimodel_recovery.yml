@@ -63,6 +63,30 @@ jobs:
           echo "cycle=$CYCLE" >> "$GITHUB_OUTPUT"
           echo "models=$selected" >> "$GITHUB_OUTPUT"
 
+  # Independent of the pending model subset and the clock. IFS publishes
+  # later than the other sources and may still be completing a previous run.
+  ifs:
+    name: IFS · verificar Área A e complemento da Área B
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: write
+    concurrency:
+      group: meteofox-ecmwf-watchdog
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: scripts/ecmwf_watchdog.py
+          sparse-checkout-cone-mode: false
+      - name: Iniciar geração apenas para dados por publicar
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python3 scripts/ecmwf_watchdog.py
+
   schedule_next:
     needs: [plan, bundle]
     if: ${{ always() && !cancelled() && needs.plan.outputs.cycle != '' && (github.event_name == 'workflow_dispatch' || github.event_name == 'push') }}

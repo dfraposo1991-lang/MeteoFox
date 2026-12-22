@@ -1,5 +1,5 @@
 name: MeteoFox | ECMWF 48h
-run-name: ${{ (inputs.only_025 || github.event.schedule == '49 7,19 * * *' || github.event.schedule == '42 0,12 * * *') && 'MeteoFox | ECMWF antecipado 0,25°' || inputs.area_b_retry && format('MeteoFox | Completar Área B · {0}', inputs.cycle) || 'MeteoFox | ECMWF 48h' }}
+run-name: ${{ (inputs.only_025 || false) && 'MeteoFox | ECMWF antecipado 0,25°' || inputs.area_b_retry && format('MeteoFox | Completar Área B · {0}', inputs.cycle) || 'MeteoFox | ECMWF 48h' }}
 
 on:
   # Gerar imediatamente novo conjunto quando a configuração dos prazos é alterada.
@@ -32,17 +32,6 @@ on:
         description: 'Ciclo ECMWF UTC fixado pela recuperação automática (YYYY-MM-DDTHH:MM:SSZ)'
         required: false
         type: string
-  schedule:
-    # IFS Open Data 0p1: a resolução 0,1° chega ~2 h após a de 0,25°.
-    # Correspondência: 02:40 -> run 18 UTC anterior; 09:45 -> 00 UTC;
-    # 14:40 -> 06 UTC; 21:45 -> 12 UTC.
-    - cron: '40 2 * * *'
-    - cron: '45 9 * * *'
-    - cron: '40 14 * * *'
-    - cron: '45 21 * * *'
-    # 15 min após a disponibilização estimada do IFS Open Data 0,25°.
-    - cron: '49 7,19 * * *'
-    - cron: '42 0,12 * * *'
 
 permissions:
   contents: read
@@ -50,7 +39,7 @@ permissions:
 # A geração e a publicação têm filas independentes: a preparação/publicação
 # de um ciclo não pode bloquear a seleção e geração do ciclo seguinte.
 env:
-  ECMWF_ONLY_025: ${{ inputs.only_025 || github.event.schedule == '49 7,19 * * *' || github.event.schedule == '42 0,12 * * *' }}
+  ECMWF_ONLY_025: ${{ inputs.only_025 || false }}
 
 jobs:
   selecionar:
@@ -68,12 +57,6 @@ jobs:
           ECMWF_AREA_B_RETRY: ${{ inputs.area_b_retry || false }}
         shell: bash
         run: |
-          # During AUTO cutover retain the existing IFS schedules; do not launch
-          # an additional older-cycle IFS retrieval just because this PR merged.
-          if [[ "$GITHUB_EVENT_NAME" == push ]] && (( $(date -u +%s) < $(date -u -d '2026-12-22 00:42 UTC' +%s) )); then
-            echo "Transição V16D: manter os disparos IFS regulares; não repetir o RUN anterior por push."
-            exit 0
-          fi
           args=()
           if [[ -n "$ECMWF_REQUESTED_CYCLE" ]]; then
             args+=(--cycle "$ECMWF_REQUESTED_CYCLE")
@@ -81,7 +64,7 @@ jobs:
           if [[ "$ECMWF_AREA_B_RETRY" == "true" ]]; then
             args+=(--area-b-retry)
           fi
-          # O vigia volta a verificar a disponibilidade a cada 15 min.
+          # O multimodelo volta a verificar a disponibilidade a cada 15 min.
           # Não ocupar a fila durante a espera pela outra resolução.
           python3 verificar_ecmwf_48h.py --tries 1 "${args[@]}"
 
