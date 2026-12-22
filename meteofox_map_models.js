@@ -265,25 +265,23 @@ function gridImage(frame,rows,key,model){
  const zone=frame?areaA:areaB;
  const [[south,west],[north,east]]=zone;
  const merc=lat=>Math.asinh(Math.tan(lat*Math.PI/180));
- const image=document.createElement('canvas'),width=image.width=frame?680:region.width;
+ const cloud=Object.hasOwn(names,key);
+ const image=document.createElement('canvas'),width=image.width=frame?1360:(model==='i'&&cloud?480:region.width);
  const height=image.height=Math.round(width*(merc(north)-merc(south))*180/Math.PI/(east-west));
  const x=lon=>(lon-west)*width/(east-west),y=lat=>(merc(north)-merc(lat))*height/(merc(north)-merc(south));
  const ctx=image.getContext('2d');
+ const geometry={width,height,x,y};
  if(frame){
   const values=frame[key];
   if(!values)throw Error(key);
-  for(let j=0;j<frame.y.length;j++){
-   const start=Math.max(0,Math.round(y(frame.y[j]+.125))),end=Math.min(height,Math.round(y(frame.y[j]-.125)));
-   for(let i=0;i<frame.x.length;i++){
-    const value=values[j][i];if(value==null)continue;
-    ctx.fillStyle=CLOUD_COLORS[CLOUD_LIMITS.findLastIndex(v=>value>=v)];
-    const left=Math.round(x(frame.x[i]-.125));
-    ctx.fillRect(left,start,Math.round(x(frame.x[i]+.125))-left,end-start)
-   }
+  const nativeRows=[];
+  for(let j=0;j<frame.y.length;j++)for(let i=0;i<frame.x.length;i++){
+   nativeRows.push({latitude:frame.y[j],longitude:frame.x[i],value:values[j][i]==null?NaN:values[j][i]});
   }
+  drawField(ctx,nativeRows,key,'ifs',geometry);
  }else{
   if(!rows.some(r=>Number.isFinite(r.value)))throw Error(key);
-  drawField(ctx,rows,key==='rain'?'precipitation_total':key,ids[model],region)
+  drawField(ctx,rows,key==='rain'?'precipitation_total':key,ids[model],geometry)
  }
  return L.imageOverlay(image.toDataURL(),zone,{pane:'modelCloud',opacity:.8,interactive:false,attribution:model==='g'?'NOAA GFS':model==='i'?'DWD ICON':'ECMWF · CC BY 4.0'})
 }
