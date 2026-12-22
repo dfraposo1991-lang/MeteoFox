@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 
 const browser=await chromium.launch({headless:true,args:['--no-sandbox']});
 const page=await browser.newPage({viewport:{width:1440,height:900}});
+// The first-visit tour is outside these interaction tests.
+await page.addInitScript(()=>localStorage.setItem('mf-map-tour-completed','1'));
 const errors=[];
 page.on('pageerror',e=>errors.push(String(e)));
 const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGNwaPgPAALDAcBv0mA2AAAAAElFTkSuQmCC','base64');
@@ -38,6 +40,15 @@ await page.route('**/produtos_area_b/*/visibility/manifest.json',route=>route.fu
  valid_utc:new Date(Date.parse(mockCycleUTC)+step*3600000).toISOString(),file:`VIS_${String(step).padStart(3,'0')}.png`,sha256:'ok'}))
 }}));
 await page.route(/\/visibility\/.*\/VIS_\d{3}\.png(?:\?.*)?$/,respondPNG);
+// OPERA can extend the unified timeline before the first Meteosat image.
+// Keep two such readings to exercise keyboard navigation across that boundary.
+const opera=[-60,-50].map(minutes=>{
+ const time=new Date(current+minutes*60000).toISOString();
+ return {time,rate_start:time,rate_end:time,rate:'radar-'+time.slice(0,16).replace(/[-:]/g,'')+'Z-rate.bin.gz'};
+});
+const mockJSON=json=>r=>r.fulfill({headers:{'access-control-allow-origin':'*'},json});
+await page.route('**/observations-data/observations.json*',mockJSON({version:1,radar:{frames:opera,grid:{bounds:[[-82,-82],[82,82]]}}}));
+await page.route('**/data/satellite_archive_disk/manifest.json*',mockJSON({bbox:[-82,-82,82,82],layers:{geo:[],fog:[]}}));
 await page.route('**/api.rainviewer.com/**',r=>r.fulfill({status:200,contentType:'application/json',headers:{'access-control-allow-origin':'*'},body:JSON.stringify({host:'https://tilecache.rainviewer.com',radar:{past:frames.map((t,i)=>({time:Math.floor(t/1000),path:'/mock'+i}))}})}));
 await page.route('**/raw.githubusercontent.com/**/data/satellite_fog_status.json*',r=>r.fulfill({status:200,contentType:'application/json',headers:{'access-control-allow-origin':'*'},body:JSON.stringify({ready:true,checked_utc:new Date().toISOString(),geo_layer:'mtg_fd:rgb_geocolour',fog_layer:'mtg_fd:rgb_fog',matching_time_utc:new Date().toISOString()})}));
 await page.route('**/raw.githubusercontent.com/**/data/satellite_times.json*',r=>r.fulfill({status:200,contentType:'application/json',headers:{'access-control-allow-origin':'*'},body:JSON.stringify({layer:'mtg_fd:rgb_geocolour',checked_utc:new Date().toISOString(),times_utc:frames.map(t=>new Date(t).toISOString()),fog_times_utc:frames.map(t=>new Date(t).toISOString())})}));
@@ -130,13 +141,16 @@ try{
  const wheelOnImage=await page.evaluate(()=>{
   const canvas=document.createElement('canvas');canvas.className='published-chart';canvas.width=20;canvas.height=20;
   document.querySelector('#cards').append(canvas);
+  const width=()=>getComputedStyle(document.querySelector('#chartBoard')).getPropertyValue('--chart-image-width').trim();
+  const before=width();
   const event=new WheelEvent('wheel',{deltaY:-120,bubbles:true,cancelable:true});
   canvas.dispatchEvent(event);
-  return {prevented:event.defaultPrevented,width:getComputedStyle(document.querySelector('#chartBoard')).getPropertyValue('--chart-image-width').trim(),zoom:window.meteofoxProductsMap.getZoom()};
+  canvas.remove();
+  return {prevented:event.defaultPrevented,before,width:width(),zoom:window.meteofoxProductsMap.getZoom()};
  });
  assert.equal(wheelOnImage.zoom,mapBefore,'A roda sobre uma carta não altera o zoom geográfico');
  assert.equal(wheelOnImage.prevented,true,'A roda sobre uma carta é capturada pelo zoom da imagem');
- assert.notEqual(wheelOnImage.width,beforeWheelImageWidth,'A roda sobre uma carta amplia a imagem');
+ assert.notEqual(wheelOnImage.width,wheelOnImage.before,'A roda sobre uma carta amplia a imagem');
  await page.locator('#productsBackdrop').evaluate(el=>el.dispatchEvent(new WheelEvent('wheel',{deltaY:-120,bubbles:true,cancelable:true,clientX:700,clientY:450})));
  await page.waitForTimeout(500);
  const mapAfter=await page.evaluate(()=>window.meteofoxProductsMap.getZoom());
@@ -459,7 +473,9 @@ try{
  assert.equal(await mapTimeline.inputValue(),'1','Mapa com radar/Meteosat deve navegar pelo teclado sem cursor focado');
 
  // Sample every animation frame, including tile opacity and actual coverage.
- await page.waitForFunction(()=>!sat.transition&&!!sat.satLayer);
+ await page.waitForFunction(()=>!sat.transition);
+ assert.equal(await page.evaluate(()=>sat.nearestSat(sat.timeline[sat.index])),null,'O segundo instante OPERA não tem imagem Meteosat compatível');
+ assert.equal(await page.evaluate(()=>!!sat.satLayer),false,'Um instante exclusivo do radar não deve mostrar uma imagem Meteosat antiga');
  const audit=await page.evaluate(async()=>{
   const results=[];
   for(const mode of ['geo','fog']){
@@ -486,7 +502,9 @@ try{
     await new Promise(resolve=>requestAnimationFrame(resolve));
    }
    if(!coverage().length||!coverage().every(v=>v>=.99))throw Error('Initial opacity did not settle: '+mode+' '+JSON.stringify(coverage()));
-   for(let i=0;i<Math.min(4,sat.timeline.length);i++){
+   const paired=sat.timeline.map((time,i)=>({time,i})).filter(({time})=>sat.nearestSat(time)!==null);
+   if(paired.length!==5)throw Error('Esperados cinco instantes Meteosat para '+mode);
+   for(const {i} of paired.slice(0,4)){
     let running=true,blank=0,samples=0,dimmed=0;const diagnostics=[];
     const start=performance.now();
     const sample=()=>{
