@@ -136,5 +136,53 @@ class ModelRecoveryTests(unittest.TestCase):
         download.assert_called_once()
 
 
+    def test_icon_area_a_reuses_b_sources(self):
+        import gzip
+        import struct
+        import numpy as np
+        import icon_area_a as wide
+
+        series = recovery.series
+        folder = self.root / "pending"
+        folder.mkdir()
+        x, y = np.meshgrid(np.arange(-49, 19.01, .125), np.arange(22.5, 50.51, .125))
+        lat, lon = y.ravel(), x.ravel()
+        lead = 0
+
+        def metadata(path):
+            nonlocal lead
+            lead = int(path.name.split("_f")[1][:3])
+            return [dict(stepType="accum", dataDate=20261216, dataTime=1200,
+                         startStep=0, endStep=lead, units="mm")]
+
+        for h in wide.LEADS:
+            (folder / f"icon_global_2026121612_f{h:03}_precipitation_total.grib2").touch()
+        with patch.object(series, "OUT", folder), patch.object(series, "download") as download, \
+                patch.object(series, "grib_messages", side_effect=metadata), \
+                patch.object(series, "codes_grib_new_from_file", return_value=1), \
+                patch.object(series, "codes_release"), \
+                patch.object(series, "codes_get_array", side_effect=lambda *_: (lon+50)*lead):
+            for h in range(9, 55, 3):
+                result = series.collect_precipitation_3h("icon_global", self.cycle, h, (lat,lon), 1)
+                regional = series.read_csv_map(Path(result["file"]))
+                self.assertEqual(regional[(39., -8.)], 126.)
+                self.assertTrue(all(-10<=x<=-6 and 36.9<=y<=42.2 for y,x in regional))
+            download.assert_not_called()
+        wide.publish(folder, self.cycle)
+        path = self.root / wide.OUTPUT
+        original = path.read_bytes()
+        raw = gzip.decompress(original)
+        self.assertEqual(struct.unpack_from("<4sII", raw), (b"IC03", int(self.cycle.timestamp()), len(lat)))
+        data = np.frombuffer(raw, "<f4", offset=12).reshape(18, -1)
+        np.testing.assert_array_equal(data[0],lat)
+        np.testing.assert_array_equal(data[1],lon)
+        for rain in data[2:]:
+            np.testing.assert_array_equal(rain, (lon+50)*3)
+        (folder / "rainA-2026121612-006.npz").unlink()
+        with self.assertRaises(FileNotFoundError):
+            wide.publish(folder, self.cycle)
+        self.assertEqual(path.read_bytes(),original)
+
+
 if __name__ == "__main__":
     unittest.main()

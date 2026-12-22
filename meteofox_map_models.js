@@ -149,11 +149,11 @@ function resetLayer(keepImage=false){
  lines=[];render()
 }
 function gridImage(frame,rows,key,model){
- const zone=frame||hourlyRain()?areaA:areaB;
+ const zone=frame||wideRain()?areaA:areaB;
  const [[south,west],[north,east]]=zone;
  const merc=lat=>Math.asinh(Math.tan(lat*Math.PI/180));
  const cloud=Object.hasOwn(names,key);
- const image=document.createElement('canvas'),width=image.width=zone===areaA?2040:(cloud?480:region.width);
+ const image=document.createElement('canvas'),width=image.width=zone===areaA?(model==='i'?iconWidth:2040):(cloud?480:region.width);
  const height=image.height=Math.round(width*(merc(north)-merc(south))*180/Math.PI/(east-west));
  const x=lon=>(lon-west)*width/(east-west),y=lat=>(merc(north)-merc(lat))*height/(merc(north)-merc(south));
  const ctx=image.getContext('2d');
@@ -244,6 +244,41 @@ let sources;
 const interval=by('gfsInterval');
 const hourlyRain=()=>m==='g'&&product==='rain'&&interval.value==='1';
 interval.onchange=()=>{product='rain';choose()};
+const iconWide=()=>m==='i'&&product==='rain';
+const wideRain=()=>hourlyRain()||iconWide();
+const iconWidth=1020;
+let iconRequest,iconChecked=0,iconLatest;
+function decodeIcon(buffer){
+ const header=new DataView(buffer);
+ const run=header.getUint32(4,true)*1000,count=header.getUint32(8,true);
+ if(header.getUint32(0)!==0x49433033||!run||run%21600000||count<19040||
+    buffer.byteLength!==12+18*count*4)throw Error('ICON A');
+ const fields=new Float32Array(buffer,12);
+ if(!fields.every((v,i)=>Number.isFinite(v)&&(i<2*count||v>=0)))throw Error('ICON A');
+ const steps=Array.from({length:16},(_,j)=>({
+  time:run+(9+3*j)*3600000,
+  get rows(){
+   const offset=(j+2)*count;
+   return Array.from({length:count},(_,i)=>({
+    latitude:fields[i],longitude:fields[count+i],value:fields[offset+i]
+   }))
+  }
+ }));
+ return {run,steps}
+}
+async function loadIcon(){
+ if(!iconRequest||Date.now()-iconChecked>=300000){
+  iconChecked=Date.now();
+  iconRequest=fetch('https://raw.githubusercontent.com/dfraposo1991-lang/MeteoFox/meteofox-model-data-icon_global/icon-rain-3h.bin.gz',{cache:'no-cache',signal:AbortSignal.timeout(20000)})
+   .then(async response=>{
+    if(!response.ok)throw Error('ICON A');
+    const data=decodeIcon(await new Response(response.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
+    if(!iconLatest||data.run>iconLatest.run)iconLatest=data;
+    return iconLatest
+   }).catch(error=>{iconRequest=null;if(iconLatest)return iconLatest;throw error})
+ }
+ return iconRequest
+}
 const gfsRain=()=>m==='g'&&product==='rain';
 let hourlyRequest,checkedAt=0;
 function loadHourly(){
@@ -302,7 +337,7 @@ function regionalGeometry(zone=areaB,width=240){
 }
 wx.point=async function(){
  const model=m,selected=wx.times[wx.index]??retainedTime;
- const fromSeries=gfsRain(),hours=fromSeries?Number(interval.value):3,frame=series[wx.index];
+ const iconA=model==='i',fromSeries=gfsRain()||iconWide(),hours=gfsRain()?Number(interval.value):3,frame=series[wx.index];
  if(fromSeries&&(!frame||frame.missing))return null;
  const api=await import('./meteofox_model_sources.js');
  sources??=api.loadModels();
@@ -312,18 +347,22 @@ wx.point=async function(){
  const step=selected?steps.find(s=>stamp(s.valid_time)===selected):
   steps.find(s=>stamp(s.valid_time)>=Date.now())||steps.at(-1);
  if(!step&&!fromSeries)return null;
- const wide=regionalGeometry(areaA,2040);
+ const wide=regionalGeometry(areaA,iconA?iconWidth:2040);
  const wind=step?.fields.wind_speed_10m_derived;
  const fields=!step?{}:{wind:wind?.status==='success'?wind:null,
   gust:regional(step,'gust',model),rain:regional(step,'rain',model),
   clouds:regional(step,['lcc','mcc','hcc'].includes(product)?product:'tcc',model)};
  if(fromSeries)fields.rain=frame;
+ else if(iconA){
+  const rain=await loadIcon().catch(()=>null);
+  fields.rain=rain?.run===stamp(entry.cycle)?rain.steps.find(f=>f.time===stamp(step.valid_time)):null
+ }
  const sample={};
  await Promise.all(Object.entries(fields).map(async ([name,field])=>{
   if(!field||(!field.url&&!('rows' in field)))return;
   try{
    const rows=field.rows||await api.csvRows(field.url);
-   const geometry=name==='rain'&&hours===1?wide:region;
+   const geometry=name==='rain'&&(hours===1||iconA)?wide:region;
    const build=key=>{
     const values=rows.map(row=>row[key]);
     return model==='i'?iconSampler(rows,values,geometry):regularSampler(rows,values,geometry,1)
@@ -335,7 +374,7 @@ wx.point=async function(){
  return {hours,time:fromSeries?frame.time:stamp(step.valid_time),at({lat,lng}){
   const values={};
   for(const [key,read] of Object.entries(sample)){
-   const isWide=key==='rain'&&hours===1;
+   const isWide=key==='rain'&&(hours===1||iconA);
    if(!(isWide?L.latLngBounds(areaA):regionalBounds).contains([lat,lng]))continue;
    const {width,height,x,y}=isWide?wide:region;
    const col=Math.min(width-1,Math.max(0,Math.floor(x(lng))));
@@ -352,16 +391,16 @@ async function choose(switchTime,loadingNative=false){
  retainedTime=old??null;
  wx.pendingTime=switchTime??null;
  window.wxStop();resetLayer();wx.times=[];series=[];nativeTime=null;notice.hidden=true;
- if(m==='f'||hourlyRain())border.remove();
+ if(m==='f'||wideRain())border.remove();
  else if(!map.hasLayer(border))border.addTo(map);
  if(m==='f')areaOutline.remove();
- else areaOutline.setBounds(hourlyRain()?areaA:areaB).addTo(map);
+ else areaOutline.setBounds(wideRain()?areaA:areaB).addTo(map);
  btn.disabled=m!=='f';btn.textContent='Traçado';btn.setAttribute('aria-pressed',String(chart));
  btn.title=btn.disabled?'Disponível apenas no IFS':'Traçado IFS';
  by('animateWind').disabled=m!=='f';
  interval.hidden=m!=='g';
  by('rainHours').hidden=m==='g';
- by('rainHours').textContent=m==='a'?'6 h':'3 h';
+ by('rainHours').textContent=m==='a'?'6 h':m==='i'?'3 h · A':'3 h';
  by('wxCloudModel').textContent='Nebulosidade';
  if(typeof sat!=='undefined'&&sat){sat.forecastBordersOn=m==='f'&&Object.hasOwn(names,product);sat.syncSatelliteBorders();}
  for(const b of by('modelSet').children)b.setAttribute('aria-pressed',String(m===b.dataset.m));
@@ -386,6 +425,11 @@ async function choose(switchTime,loadingNative=false){
   }else if(chart){
    wx.run=Date.parse(charts.cycle_utc);
    series=charts.steps.map(h=>({time:wx.run+h*3600000}))
+  }else if(iconWide()){
+   const data=await loadIcon();
+   if(token!==selection)return;
+   series=data.steps.slice();
+   wx.run=data.run
   }else if(gfsRain()){
    const data=await loadHourly();
    if(token!==selection)return;
@@ -436,7 +480,16 @@ for(const b of document.querySelectorAll('[data-cloud]'))b.onchange=()=>{
  requested='';window.wxReset();choose()
 };
 setInterval(async()=>{
- if(document.hidden||!gfsRain())return;
+ if(document.hidden)return;
+ if(iconWide()){
+  const token=selection;
+  try{
+   const data=await loadIcon();
+   if(token===selection&&data.run>wx.run){sources=null;choose()}
+  }catch{}
+  return
+ }
+ if(!gfsRain())return;
  const token=selection;
  try{
   const data=await loadHourly();
