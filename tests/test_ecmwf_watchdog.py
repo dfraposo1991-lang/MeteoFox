@@ -28,7 +28,17 @@ class WatchdogTests(unittest.TestCase):
     def test_newest_available_cycle_wins(self):
         self.assertEqual(recovery_target(NOW, (OLDER, OLDER), ready(
             (CYCLE, "0p25"), (CYCLE, "0p1"), (NEWER, "0p25"), (NEWER, "0p1"),
-        )), (NEWER, True))
+        )), (NEWER, False))
+
+    def test_independent_phases(self):
+        def coarse_only(cycle, resolution):
+            self.assertEqual(resolution, "0p25")
+            return cycle == CYCLE
+
+        self.assertEqual(recovery_target(NOW, (OLDER, OLDER), coarse_only), (CYCLE, False))
+        fine = ready((CYCLE, "0p1"))
+        self.assertEqual(recovery_target(NOW, (CYCLE, OLDER), fine), (CYCLE, True))
+        self.assertIsNone(recovery_target(NOW, (CYCLE, CYCLE), fine))
 
     def test_recovers_area_b_even_when_area_a_is_ahead(self):
         self.assertEqual(recovery_target(NOW, (NEWER, OLDER), ready(

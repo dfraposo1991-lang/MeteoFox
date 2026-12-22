@@ -104,13 +104,17 @@ class ECMWFPreflightTests(unittest.TestCase):
     def test_production_workflow_keeps_satellite_and_map(self):
         yaml = (Path(__file__).resolve().parents[1] /
                 ".github/workflows/meteofox_ecmwf.yml").read_text()
-        for schedule in ("40 2 * * *", "45 9 * * *", "40 14 * * *", "45 21 * * *"):
-            self.assertIn(schedule, yaml)
+        workflows = Path(__file__).resolve().parents[1] / ".github/workflows"
+        monitor = (workflows / "meteofox_ecmwf_watchdog.yml").read_text()
+        shared = (workflows / "meteofox_multimodel_recovery.yml").read_text()
+        for workflow in (yaml, monitor):
+            self.assertNotIn("  schedule:", workflow)
+            self.assertNotIn("cron:", workflow)
+        self.assertNotIn("run: python3 scripts/ecmwf_watchdog.py", monitor)
+        self.assertEqual(shared.count("run: python3 scripts/ecmwf_watchdog.py"), 1)
+        self.assertIn("needs: [plan, bundle]", shared)
         self.assertIn("verificar_ecmwf_48h.py --tries 1", yaml)
-        self.assertIn("ECMWF_ONLY_025: ${{ inputs.only_025 ||", yaml)
-        monitor = (Path(__file__).resolve().parents[1] /
-                   ".github/workflows/meteofox_ecmwf_watchdog.yml").read_text()
-        self.assertIn("8,23,38,53 * * * *", monitor)
+        self.assertIn("ECMWF_ONLY_025: ${{ inputs.only_025", yaml)
         self.assertIn("if: needs.selecionar.outputs.cycle != ''", yaml)
         self.assertIn('"meteofox_map_help.js"', yaml)
         self.assertIn('"meteofox_map_help.js", "meteofox_fog_mask.js"', yaml)

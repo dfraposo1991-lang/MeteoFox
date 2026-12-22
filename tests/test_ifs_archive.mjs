@@ -30,3 +30,22 @@ rootCycle=run+6*3600000;models=await loadModels();assert.equal(models.ifs.cycle,
 partial=true;models=await loadModels();assert.equal(models.ifs.cycle,'2026-12-21T06Z');
 badArchive=true;rootCycle=null;models=await loadModels();assert.equal(models.ifs.cycle,undefined);
 console.log('PASS: archive fallback, validated 16 steps, no mixed cycles, newest complete cycle, bad archive rejected');
+
+// An open map must retry B after publishing A, including a stale previous run.
+{
+ const html = await readFile(new URL('../mapa.html',import.meta.url),'utf8');
+ const block = html.slice(html.indexOf('const localIndexes='),html.indexOf('const ForecastCanvas='));
+ let expire, calls=0;
+ const frame={resolution:.1,x:[1,2],y:[1,2],rain:[[1,2],[3,4]]};
+ const local = Function('fetch','setTimeout','ensureFrame',block+';return localFrame')(
+   async ()=>({ok:true,json:async()=>index('rain',++calls===1?run-21600000:run)}),
+   (fn,ms)=>{assert.equal(ms,60000);expire=fn;},async()=>frame);
+ const a=index('rain');
+ assert.deepEqual(await Promise.all(steps.map(step=>local(a,'rain',step))),steps.map(()=>null));
+ assert.equal(calls,1);
+ expire();
+ assert.equal(await local(a,'rain',9),frame);
+ assert.equal(await local(a,'rain',54),frame);
+ assert.equal(await local(a,'rain',57),null);
+ assert.equal(calls,2);
+}

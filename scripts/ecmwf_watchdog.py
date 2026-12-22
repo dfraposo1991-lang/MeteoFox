@@ -119,11 +119,14 @@ def recovery_target(now, published, is_complete=complete):
     for _ in range(16):
         if cycle <= min(main, regional):
             break
-        if is_complete(cycle, "0p25"):
-            if cycle > regional and is_complete(cycle, "0p1"):
-                return cycle, True
-            if cycle > main:
+        # Always publish A first, even when both grids arrive together.
+        # Once A is live, an outage of its source index must not block B.
+        if cycle > main:
+            if is_complete(cycle, "0p25"):
                 return cycle, False
+        elif cycle > regional and is_complete(cycle, "0p1"):
+            if cycle == main or is_complete(cycle, "0p25"):
+                return cycle, True
         cycle -= timedelta(hours=6)
     return None
 
