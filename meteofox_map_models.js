@@ -86,8 +86,8 @@ function valueOf(row,product){if(product==="wind_speed_10m_derived")return Numbe
 const KNOTS_PER_MS=1.9438444924406;
 const RAIN_LIMITS=[0.2,0.5,1,2,3,4,5,7,10,15,20,50];
 const RAIN_COLORS=["#48D0EF","#17BCCC","#19AA80","#21A54A","#57B913","#9AD90B","#DBF000","#FFE324","#FF9D1C","#EF482C","#C8131C","#710A0C"];
-const GUST_LIMITS=[0,5,8,10,12,14,15,16,17,18,19,20,21,22,23,24,25,26,28,30,32,34,36,38,40,45,50,55,60,70,80,90,100];
-const GUST_COLORS=["#ECECEC","#D7E7EE","#B9D4E4","#A4C6DA","#7FB3D7","#4CA3DC","#B5D9B8","#8FD58F","#57D84B","#24C914","#F2EDC6","#EEE7B0","#E7DEA1","#E4D88B","#E9D061","#E9C542","#F0BB1E","#F2D5D5","#E9A1A1","#EE7272","#FF4B4B","#FF2020","#D3B5E1","#C08ED4","#A567B6","#82428F","#C59A46","#B3822C","#996200","#7F5200","#B6B6B6","#9E9E9E","#7C7C7C"];
+const GUST_LIMITS=[22,23,24,25,26,28,30,32,34,36,38,40,45,50,55,60,70,80,90,100];
+const GUST_COLORS=["#E4D88B","#E9D061","#E9C542","#F0BB1E","#F2D5D5","#E9A1A1","#EE7272","#FF4B4B","#FF2020","#D3B5E1","#C08ED4","#A567B6","#82428F","#C59A46","#B3822C","#996200","#7F5200","#B6B6B6","#9E9E9E","#7C7C7C"];
 const CLOUD_LIMITS=[0,20,40,60,80,100];
 const CLOUD_COLORS=["#f5f8fa","#cbdae6","#9eb9ce","#7896b3","#507395","#31516f"];
 function scale(limits,colors,units){
@@ -274,7 +274,25 @@ function unavailable(key){
 }
 window.wxFail=unavailable;
 let pendingImage=null;
+let regionalWindRows=[],regionalBarbs=null;
+function clearWind(){regionalWindRows=[];regionalBarbs?.remove();regionalBarbs=null;}
+function refreshRegionalBarbs(){
+ if(m==='f'||product!=='gust'||!regionalWindRows.length){regionalBarbs?.remove();regionalBarbs=null;return;}
+ const pane=map.getPane('regionalForecastBarbs')||map.createPane('regionalForecastBarbs');pane.style.zIndex='620';pane.style.pointerEvents='none';
+ const group=L.layerGroup(),occupied=new Map(),bounds=map.getBounds().pad(.1);
+ for(const row of regionalWindRows){const lat=row.latitude,lon=row.longitude,u=row.u10_ms,v=row.v10_ms;if(![lat,lon,u,v].every(Number.isFinite)||!bounds.contains([lat,lon]))continue;
+ const pt=map.latLngToContainerPoint([lat,lon]),x=Math.floor(pt.x/52),y=Math.floor(pt.y/52);let close=false;
+ for(let dx=-1;dx<=1;dx++)for(let dy=-1;dy<=1;dy++){const p=occupied.get((x+dx)+','+(y+dy));if(p&&p.distanceTo(pt)<52)close=true;}
+ if(close||occupied.has(x+','+y))continue;occupied.set(x+','+y,pt);
+ let k=Math.round(Math.hypot(u,v)*KNOTS_PER_MS/5)*5;const angle=Math.atan2(-u,-v)*180/Math.PI;let paths=k===0?'<circle cx="0" cy="0" r="3" fill="none"/>':'<path d="M0 0V-25"/>',p=-25;
+ while(k>=50){paths+='<path d="M0 '+p+' L10 '+(p+4)+' L0 '+(p+8)+' Z" fill="#172B3D"/>';p+=8;k-=50;}while(k>=10){paths+='<path d="M0 '+p+' l10 -4"/>';p+=4;k-=10;}if(k===5){if(p===-25)p+=4;paths+='<path d="M0 '+p+' l5 -2"/>';}
+ const svg='<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="-32 -32 64 64"><g class="mf-wind-barb-symbol" transform="rotate('+angle+')" stroke="#172B3D" stroke-width="1.6" fill="none" stroke-linecap="round">'+paths+'</g></svg>';
+ L.marker([lat,lon],{pane:'regionalForecastBarbs',interactive:false,keyboard:false,icon:L.divIcon({className:'mf-wind-barb',html:svg,iconSize:[64,64],iconAnchor:[32,32]})}).addTo(group);
+ }group.addTo(map);regionalBarbs?.remove();regionalBarbs=group;
+}
+map.on('moveend zoomend',refreshRegionalBarbs);
 function clearImage(){
+ clearWind();
  if(layer){map.removeLayer(layer);layer=null}
 }
 function resetLayer(keepImage=false){
@@ -328,7 +346,7 @@ async function paint(time=wx.times[wx.index]){
  if(!product||!step){clearImage();return}
  if(step.missing){clearImage();unavailable(product);return}
  try{
-  let image;
+  let image,windRows=[];
   if(m==='f'){
    const data=await read('./'+step.file+'?run='+wx.run);
    if(token!==serial)return;
@@ -336,9 +354,18 @@ async function paint(time=wx.times[wx.index]){
    image=gridImage(data.frame,null,product,m)
   }else{
    const {csvRows}=await import('./meteofox_model_sources.js');
-   const rows=await csvRows(step.url);
-   if(token!==serial)return;
-   image=gridImage(null,rows,product,m)
+   if(product==='gust'){
+    const [gust,wind]=await Promise.all([step.url?csvRows(step.url).catch(()=>[]):[],step.windUrl?csvRows(step.windUrl).catch(()=>[]):[]]);
+    if(token!==serial)return;
+    windRows=wind.filter(r=>Number.isFinite(r.u10_ms)&&Number.isFinite(r.v10_ms));
+    if(gust.some(r=>Number.isFinite(r.value)))image=gridImage(null,gust,product,m);
+    if(!image&&!windRows.length)throw Error(product);
+    if(!image){clearImage();regionalWindRows=windRows;refreshRegionalBarbs();return;}
+   }else{
+    const rows=await csvRows(step.url);
+    if(token!==serial)return;
+    image=gridImage(null,rows,product,m);
+   }
   }
   // Decode the replacement before removing the currently visible forecast.
   const decoded=new Image();
@@ -353,6 +380,7 @@ async function paint(time=wx.times[wx.index]){
    pendingImage=null;
    image.setOpacity(.8);
    layer=image;
+   regionalWindRows=windRows;refreshRegionalBarbs();
    if(previous&&previous!==image)previous.remove();
   });
   image.once('error',()=>{
@@ -369,6 +397,11 @@ let sources;
 function regional(step,key,model){
  const hours=model==='a'?6:3;
  const field=step.fields[key==='rain'?(hours===6?'precipitation_total':'precipitation_3h'):key==='gust'?(model==='i'?'wind_max10':'wind_gust'):names[key]];
+ if(key==='gust'){
+  const wind=step.fields.wind_speed_10m_derived;
+  const url=field?.status==='success'?field.url:null,windUrl=wind?.status==='success'?wind.url:null;
+  return url||windUrl?{url,windUrl,time:stamp(step.valid_time)}:false;
+ }
  if(field?.status!=='success'||!field.url)return false;
  if(key==='rain'){
   const t=field.temporal;
