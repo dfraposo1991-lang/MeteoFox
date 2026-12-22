@@ -83,7 +83,7 @@ def grib_messages(path):
  if not out:raise RuntimeError("GRIB sem mensagens.")
  return out
 
-def export_message(path,index,csv_path,icon_coords=None,temperature=False,scale=1.0):
+def export_message(path,index,csv_path,icon_coords=None,temperature=False,scale=1.0,area_a=None):
  with path.open("rb") as f:
   gid=None
   for i in range(index+1):
@@ -97,6 +97,12 @@ def export_message(path,index,csv_path,icon_coords=None,temperature=False,scale=
  if not(len(vals)==len(lats)==len(lons)):raise RuntimeError("Dimensões de valores/coordenadas incompatíveis.")
  import numpy as np
  lats=np.asarray(lats);lons=(np.asarray(lons)+180)%360-180;vals=np.asarray(vals)*scale-(273.15 if temperature else 0.0)
+ if area_a is not None:
+  try:
+   import icon_area_a
+   icon_area_a.capture(csv_path.parent,*area_a,lats,lons,vals)
+  except Exception as exc:
+   print(f"::warning::ICON A {area_a}: {exc}")
  if icon_coords is not None and "_wind_max10_" in csv_path.name:
   # Extra subset of this same decoded VMAX message. Never retry a download for AUTO.
   islands=csv_path.with_name(csv_path.name.replace("_area_b.csv","_islands.csv"))
@@ -220,7 +226,11 @@ def precipitation_sources(model, cycle, lead, coords, attempts):
             continue
         raw = path.with_name(f"{path.stem}_{start:03d}_{lead:03d}_source.csv")
         scale = 1000.0 if str(meta.get("units", "")).strip() == "m" else 1.0
-        export_message(path, index, raw, coords, False, scale)
+        # This source is already checked against cycle, start and end above.
+        if model == "icon_global" and start == 0:
+            export_message(path, index, raw, coords, False, scale, area_a=(cycle, lead))
+        else:
+            export_message(path, index, raw, coords, False, scale)
         sources[start] = raw
     if sources:
         index_path.write_text(json.dumps({start: raw.name for start, raw in sources.items()}), encoding="utf-8")

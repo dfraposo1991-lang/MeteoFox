@@ -190,6 +190,13 @@ def recover(model, cycle, *, collect=collect_pending, sleep=time.sleep):
             entry = collect(model, cycle, pending)
             missing = list(missing_fields(model, cycle, entry))
             if not missing:
+                if model == "icon_global":
+                    # Never re-request a field or block B if A is incomplete.
+                    try:
+                        import icon_area_a
+                        icon_area_a.publish(pending, cycle)
+                    except Exception as exc:
+                        print(f"::warning::ICON A conservada — {exc}")
                 promote(directory, pending, entry)
                 status.update(valid_cycle=stamp, state="validated")
                 write_json(status_file, status)

@@ -10,6 +10,7 @@ on:
       - 'scripts/gust_terrain.json'
       - '.github/workflows/meteofox_multimodel_recovery.yml'
       - 'scripts/recover_model_series.py'
+      - 'scripts/icon_area_a.py'
       - 'scripts/avisos_shared.py'
       - 'scripts/avisos_recovery.py'
       - 'scripts/avisos_campos.py'
@@ -266,6 +267,7 @@ jobs:
         run: |
           python scripts/recover_model_series.py bundle
           node --check modelos-lab.js
+          node --check meteofox_map_models.js
       - uses: actions/upload-artifact@v4
         with:
           name: meteofox-model-access-probe
