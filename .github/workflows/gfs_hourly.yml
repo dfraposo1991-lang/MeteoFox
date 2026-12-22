@@ -1,0 +1,44 @@
+name: Precipitação horária GFS
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '25 4,5,10,11,16,17,22,23 * * *'
+  push:
+    branches: [main]
+    paths:
+      - scripts/gfs_hourly.py
+      - .github/workflows/gfs_hourly.yml
+concurrency: meteofox-gfs-hourly
+permissions:
+  contents: write
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install numpy eccodes
+      - run: python -m unittest discover -s tests -p test_gfs_hourly.py
+      - name: Publicar apenas uma série completa
+        shell: bash
+        run: |
+          set -euo pipefail
+          ref=refs/heads/meteofox-gfs-hourly
+          cycle=$(date -u -d "@$(( ($(date +%s) - 14400) / 21600 * 21600 ))" +%Y%m%d%H)
+          parents=()
+          if git ls-remote --exit-code origin "$ref"; then
+            git fetch --depth=1 origin "$ref"
+            previous=$(git show FETCH_HEAD:hourly.json | jq -r .cycle)
+            if [[ $(date -u -d "$previous" +%Y%m%d%H) -ge "$cycle" ]]; then exit 0; fi
+            parents=(-p FETCH_HEAD)
+          fi
+          python scripts/gfs_hourly.py "$cycle"
+          blob=$(git hash-object -w hourly.json)
+          tree=$(printf '100644 blob %s\thourly.json\n' "$blob" | git mktree)
+          git config user.name MeteoFox
+          git config user.email actions@users.noreply.github.com
+          commit=$(git commit-tree "$tree" "${parents[@]}" -m "GFS $cycle +001…+120")
+          git push origin "$commit:$ref"

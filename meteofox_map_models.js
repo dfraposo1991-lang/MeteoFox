@@ -362,7 +362,7 @@ async function paint(time=wx.times[wx.index]){
     if(!image&&!windRows.length)throw Error(product);
     if(!image){clearImage();regionalWindRows=windRows;refreshRegionalBarbs();return;}
    }else{
-    const rows=await csvRows(step.url);
+    const rows=step.rows||await csvRows(step.url);
     if(token!==serial)return;
     image=gridImage(null,rows,product,m);
    }
@@ -394,6 +394,19 @@ async function paint(time=wx.times[wx.index]){
  }catch(e){if(token===serial){clearImage();unavailable(product)}}
 }
 let sources;
+const interval=by('gfsInterval');
+const hourlyRain=()=>m==='g'&&product==='rain'&&interval.value==='1';
+interval.onchange=()=>{product='rain';choose()};
+function hourlySeries({cycle,grid,frames}){
+ const run=Date.parse(cycle);
+ if(!Number.isFinite(run)||grid.length!==357||frames.length!==120)throw Error('GFS 1 h');
+ return frames.map((values,i)=>{
+  if(values.length!==grid.length||!values.every(v=>Number.isFinite(v)&&v>=0))throw Error('GFS 1 h');
+  const rows=grid.map(([latitude,longitude],j)=>({latitude,longitude,value:values[j]}));
+  return {time:run+(i+1)*3600000,rows}
+ })
+}
+
 function regional(step,key,model){
  const hours=model==='a'?6:3;
  const field=step.fields[key==='rain'?(hours===6?'precipitation_total':'precipitation_3h'):key==='gust'?(model==='i'?'wind_max10':'wind_gust'):names[key]];
@@ -419,23 +432,27 @@ function regionalGeometry(){
 }
 wx.point=async function(){
  const model=m,selected=wx.times[wx.index]??retainedTime;
+ const hourly=hourlyRain(),frame=series[wx.index];
+ if(hourly&&!frame?.rows)return null;
  const api=await import('./meteofox_model_sources.js');
  sources??=api.loadModels();
- const entry=(await sources)[ids[model]];
- const steps=Object.values(entry.steps).sort((a,b)=>a.lead_hours-b.lead_hours);
+ const entry=(await sources.catch(error=>{sources=null;if(!hourly)throw error;return {}}))[ids[model]];
+ const sameRun=entry&&stamp(entry.cycle)===wx.run;
+ const steps=Object.values(hourly&&!sameRun?{}:entry.steps).sort((a,b)=>a.lead_hours-b.lead_hours);
  const step=selected?steps.find(s=>stamp(s.valid_time)===selected):
   steps.find(s=>stamp(s.valid_time)>=Date.now())||steps.at(-1);
- if(!step)return null;
+ if(!step&&!hourly)return null;
  const geometry=region,{width,height,x,y}=geometry;
- const wind=step.fields.wind_speed_10m_derived;
- const fields={wind:wind?.status==='success'?wind:null,
+ const wind=step?.fields.wind_speed_10m_derived;
+ const fields=!step?{}:{wind:wind?.status==='success'?wind:null,
   gust:regional(step,'gust',model),rain:regional(step,'rain',model),
   clouds:regional(step,['lcc','mcc','hcc'].includes(product)?product:'tcc',model)};
+ if(hourly)fields.rain=frame;
  const sample={};
  await Promise.all(Object.entries(fields).map(async ([name,field])=>{
-  if(!field?.url)return;
+  if(!field?.url&&!field?.rows)return;
   try{
-   const rows=await api.csvRows(field.url);
+   const rows=field.rows||await api.csvRows(field.url);
    const build=key=>{
     const values=rows.map(row=>row[key]);
     return model==='i'?iconSampler(rows,values,geometry):regularSampler(rows,values,geometry,1)
@@ -444,7 +461,7 @@ wx.point=async function(){
    else sample[name]=build('value')
   }catch{ /* Keep the other fields if one file is missing. */ }
  }));
- return {time:stamp(step.valid_time),at({lat,lng}){
+ return {hourly,time:hourly?frame.time:stamp(step.valid_time),at({lat,lng}){
   if(!regionalBounds.contains([lat,lng]))return {};
   const col=Math.min(width-1,Math.max(0,Math.floor(x(lng))));
   const line=Math.min(height-1,Math.max(0,Math.floor(y(lat))));
@@ -464,6 +481,8 @@ async function choose(switchTime,loadingNative=false){
  btn.disabled=m!=='f';btn.textContent='Traçado';btn.setAttribute('aria-pressed',String(chart));
  btn.title=btn.disabled?'Disponível apenas no IFS':'Traçado IFS';
  by('animateWind').disabled=m!=='f';
+ interval.hidden=m!=='g';
+ by('rainHours').hidden=m==='g';
  by('rainHours').textContent=m==='a'?'6 h':'3 h';
  by('wxCloudModel').textContent='Nebulosidade';
  if(typeof sat!=='undefined'&&sat){sat.forecastBordersOn=m==='f'&&Object.hasOwn(names,product);sat.syncSatelliteBorders();}
@@ -489,6 +508,11 @@ async function choose(switchTime,loadingNative=false){
   }else if(chart){
    wx.run=Date.parse(charts.cycle_utc);
    series=charts.steps.map(h=>({time:wx.run+h*3600000}))
+  }else if(hourlyRain()){
+   const data=await read('https://raw.githubusercontent.com/dfraposo1991-lang/MeteoFox/meteofox-gfs-hourly/hourly.json');
+   if(token!==selection)return;
+   series=hourlySeries(data);
+   wx.run=Date.parse(data.cycle)
   }else if(product){
    const api=await import('./meteofox_model_sources.js');
    sources??=api.loadModels();
