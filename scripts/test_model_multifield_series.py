@@ -97,6 +97,15 @@ def export_message(path,index,csv_path,icon_coords=None,temperature=False,scale=
  if not(len(vals)==len(lats)==len(lons)):raise RuntimeError("Dimensões de valores/coordenadas incompatíveis.")
  import numpy as np
  lats=np.asarray(lats);lons=(np.asarray(lons)+180)%360-180;vals=np.asarray(vals)*scale-(273.15 if temperature else 0.0)
+ if icon_coords is not None and "_wind_max10_" in csv_path.name:
+  # Extra subset of this same decoded VMAX message. Never retry a download for AUTO.
+  islands=csv_path.with_name(csv_path.name.replace("_area_b.csv","_islands.csv"))
+  try:
+   keep=((lons>=-32)&(lons<=-24.25)&(lats>=36.25)&(lats<=40.25))|((lons>=-18)&(lons<=-15.75)&(lats>=32)&(lats<=33.75))
+   np.savetxt(islands,np.column_stack((lats[keep],lons[keep],vals[keep])),delimiter=",",fmt="%.6f",header="latitude,longitude,value",comments="")
+  except OSError as exc:
+   print("Recorte de rajadas indisponível",exc)
+   islands.unlink(missing_ok=True)
  mask=(lats>=AREA["south"])&(lats<=AREA["north"])&(lons>=AREA["west"])&(lons<=AREA["east"])&np.isfinite(vals)
  lats,lons,vals=lats[mask],lons[mask],vals[mask]
  selected=[]
@@ -351,7 +360,7 @@ def populate_ifs(ifs_cycle,ifs_products,valid_times,manifest,frame_cache):
   if gust:
    add_ifs_field(step,valid,ifs_cycle,"wind_u10",gust,"u","m/s","Instantâneo")
    add_ifs_field(step,valid,ifs_cycle,"wind_v10",gust,"v","m/s","Instantâneo")
-   add_ifs_field(step,valid,ifs_cycle,"wind_gust",gust,"gust","m/s","Máximo no intervalo de 3 h",scale=1/1.9438444924406)
+   add_ifs_field(step,valid,ifs_cycle,"wind_gust",gust,"gust","m/s","Rajada máxima na última hora",scale=1/1.9438444924406)
   else:
    for key in ("wind_u10","wind_v10","wind_gust"):
     step["fields"][key]={"status":"unavailable","error":"Vento IFS não publicado para este prazo."}

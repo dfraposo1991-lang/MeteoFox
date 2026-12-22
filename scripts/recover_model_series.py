@@ -74,6 +74,8 @@ def promote(directory, pending, entry):
         for field in step["fields"].values():
             name = Path(field["file"]).name
             files.add(name)
+            if "_wind_max10_" in name:
+                files.add(name.replace("_area_b.csv", "_islands.csv"))
             field["file"] = str(current / name)
     for path in pending.iterdir():
         if path.name not in files:
@@ -166,6 +168,10 @@ def recover(model, cycle, *, collect=collect_pending, sleep=time.sleep):
                 destination = pending / source.name
                 if source.is_file():
                     shutil.copy2(source, destination)
+                    if "_wind_max10_" in source.name:
+                        islands = source.with_name(source.name.replace("_area_b.csv", "_islands.csv"))
+                        if islands.exists():
+                            shutil.copy2(islands, pending / islands.name)
                 field["file"] = str(destination)
         write_json(pending / "entry.json", current)
     status = {
