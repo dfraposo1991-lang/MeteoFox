@@ -1,0 +1,37 @@
+name: GFS hourly regression
+on:
+  push:
+    branches: [test/gfs-hourly-area-a]
+    paths:
+      - '.github/workflows/gfs_hourly_regression.yml'
+      - 'scripts/gfs_hourly_area_a.py'
+      - 'scripts/test_model_multifield_series.py'
+      - 'scripts/recover_model_series.py'
+      - 'scripts/avisos*.py'
+permissions:
+  contents: read
+jobs:
+  regression:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install numpy eccodes requests ecmwf-opendata scipy
+      - name: Model recovery and AUTO shared fields
+        run: |
+          python -m unittest discover -s tests -p test_model_recovery.py -v
+          python -m unittest discover -s tests -p test_avisos_recovery.py -v
+          python -m unittest discover -s tests -p test_avisos_shared.py -v
+      - name: Preserve native model horizons
+        run: |
+          PYTHONPATH=scripts python - <<'PY'
+          import datetime as dt
+          import recover_model_series as r
+          c=dt.datetime(2026,12,22,0,tzinfo=dt.timezone.utc)
+          for model,expected in [('gfs',range(9,55,3)),('icon_global',range(9,55,3)),('aifs_single',range(12,55,6))]:
+              assert [int((t-c).total_seconds()/3600) for t in r.forecast_hours(model,c)]==list(expected),model
+          print('Native model horizons preserved')
+          PY
