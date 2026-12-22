@@ -26,6 +26,7 @@ const wx=window.wxTime={
  get regional(){return m!=='f'},
  get missing(){return !!series[this.index]?.missing},
  get model(){return models[m]},
+ get hourlyRain(){return m==='g'&&product==='rain'},
  get active(){return this.times.length>0},
  get chart(){return chart},
  get chartRun(){return chart&&lines.length?Date.parse(charts.cycle_utc):null},
