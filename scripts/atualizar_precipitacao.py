@@ -154,6 +154,12 @@ def main():
     if args.budget_seconds<1:
         p.error("Orçamento de tempo inválido")
     status=run(args.cache,args.published,args.output,args.budget_seconds,args.cycle,args.aifs_reference,shared_roots=args.shared_root,not_before=args.not_before)
+    # Both maps read the pair from the existing leased AUTO snapshot.
+    try:
+        from convection26 import publish
+        publish(args.cache)
+    except Exception as exc:
+        print(f"V26: {exc}", flush=True)
     if status["state"]=="validation_error":
         sys.exit(1)
 

@@ -1623,12 +1623,51 @@ async function updateAnimatedWind(stamp=null){
   if(request===windRequest)windAnimationButton.title=error.message;
  }
 }
-const scales={k_index:{levels:[30,35,40],colors:["#f07843","#d6314a","#873993"],unit:""},snow:{levels:[0.1,0.5,1,2,5,10,20],colors:['#d8f3ff','#a6dcfa','#6cb7ee','#397fd4','#5550b8','#8739a5','#c02c88'],unit:'mm/3 h'},visibility_ecmwf:{levels:['0–100','100–500','500–1 000','1 000–5 000','5 000–10 000','10 000–20 000'],colors:['#FF0000','#FF8000','#FFFF00','#00FF00','#6666F3','#999999'],unit:'m'},cloud_rgb:{levels:[],colors:[],unit:"%"},vis_sim:{levels:[],colors:[],unit:""},ceiling:{levels:[0,200,500,1000,1500,3000,5000],colors:["#92204F","#D22D38","#E76A2F","#F6B13D","#E9E44A","#39AF69","#D7E7EE"],unit:"ft AGL (LCL)"},tcucb:{levels:[10,25,50,75],colors:["#f5e44d","#f6a13b","#e33e36","#a32dbe"],unit:"índice"},thetae:{levels:[0,270,280,290,300,310,320,330,340,350,360],colors:["#71389B","#4148B5","#2879D1","#31BBD4","#39AF69","#9BCD48","#E9E44A","#F6B13D","#E76A2F","#D22D38","#92204F"],unit:"K"},gust:{levels:[22,23,24,25,26,28,30,32,34,36,38,40,45,50,55,60,70,80,90,100],colors:["#E4D88B","#E9D061","#E9C542","#F0BB1E","#F2D5D5","#E9A1A1","#EE7272","#FF4B4B","#FF2020","#D3B5E1","#C08ED4","#A567B6","#82428F","#C59A46","#B3822C","#996200","#7F5200","#B6B6B6","#9E9E9E","#7C7C7C"],unit:'kt'},rain:{levels:[0.2,0.5,1,2,3,4,5,7,10,15,20,50],colors:["#48D0EF","#17BCCC","#19AA80","#21A54A","#57B913","#9AD90B","#DBF000","#FFE324","#FF9D1C","#EF482C","#C8131C","#710A0C"],unit:'mm / 3h'}};
+const convectionScale={levels:[25,45,65,85],colors:['#f5e44d','#f6a13b','#e33e36','#a32dbe'],unit:'índice',labels:['Moderado','Elevado','Muito elevado','Extremo']};
+const scales={k_index:convectionScale,snow:{levels:[0.1,0.5,1,2,5,10,20],colors:['#d8f3ff','#a6dcfa','#6cb7ee','#397fd4','#5550b8','#8739a5','#c02c88'],unit:'mm/3 h'},visibility_ecmwf:{levels:['0–100','100–500','500–1 000','1 000–5 000','5 000–10 000','10 000–20 000'],colors:['#FF0000','#FF8000','#FFFF00','#00FF00','#6666F3','#999999'],unit:'m'},cloud_rgb:{levels:[],colors:[],unit:"%"},vis_sim:{levels:[],colors:[],unit:""},ceiling:{levels:[0,200,500,1000,1500,3000,5000],colors:["#92204F","#D22D38","#E76A2F","#F6B13D","#E9E44A","#39AF69","#D7E7EE"],unit:"ft AGL (LCL)"},tcucb:convectionScale,thetae:{levels:[0,270,280,290,300,310,320,330,340,350,360],colors:["#71389B","#4148B5","#2879D1","#31BBD4","#39AF69","#9BCD48","#E9E44A","#F6B13D","#E76A2F","#D22D38","#92204F"],unit:"K"},gust:{levels:[22,23,24,25,26,28,30,32,34,36,38,40,45,50,55,60,70,80,90,100],colors:["#E4D88B","#E9D061","#E9C542","#F0BB1E","#F2D5D5","#E9A1A1","#EE7272","#FF4B4B","#FF2020","#D3B5E1","#C08ED4","#A567B6","#82428F","#C59A46","#B3822C","#996200","#7F5200","#B6B6B6","#9E9E9E","#7C7C7C"],unit:'kt'},rain:{levels:[0.2,0.5,1,2,3,4,5,7,10,15,20,50],colors:["#48D0EF","#17BCCC","#19AA80","#21A54A","#57B913","#9AD90B","#DBF000","#FFE324","#FF9D1C","#EF482C","#C8131C","#710A0C"],unit:'mm / 3h'}};
 toggle.onclick=()=>{body.hidden=!body.hidden;if(!body.hidden&& !mapControlsPanel.hidden&&true)toggleMapControls.click();el('forecastPanel').classList.toggle('is-collapsed',body.hidden);toggle.setAttribute('aria-expanded',String(!body.hidden));toggle.textContent=(body.hidden?'+':'−')+' Produtos';toggle.focus({preventScroll:true});};
 function stop(){clearInterval(timer);timer=null;el('fcPlay').textContent='▶ Animar';}
 const productCache=new Map(), productPending=new Map();
 const rasterProducts={vis_sim:'satellite_vis_europe',visibility_ecmwf:'visibility_ecmwf_europe'};
+// V26 is one atomic, cycle-locked pair. Keep the two existing product keys.
+let pairRequest, pairChecked=0, pairData;
+function decodePair(payload){
+ const run=Date.parse(payload.run_utc);
+ if(payload.version!==26||!Number.isFinite(run)||run%21600000||
+    payload.models?.join(',')!=='ifs,gfs,icon'||payload.frames?.length!==16)throw Error('Conjunto V26 inválido');
+ const x=Array.from({length:273},(_,i)=>-49+i/4),y=Array.from({length:113},(_,j)=>22.5+j/4);
+ const frames=payload.frames.map((frame,i)=>{
+  const step=9+i*3;
+  if(frame.step!==step)throw Error('Prazo V26 inválido');
+  const f={x,y,step,resolution:.25,valid_utc:new Date(run+step*3600000).toISOString()};
+  for(const key of ['k_index','tcucb']){
+   const raw=atob(frame[key]);
+   if(raw.length!==x.length*y.length||/[^\x00-\x64]/.test(raw))throw Error('Grelha V26 inválida');
+   f[key]=y.map((_,j)=>Array.from(raw.slice(j*x.length,(j+1)*x.length),c=>c.charCodeAt(0)));
+  }
+  return f;
+ });
+ return {run_utc:payload.run_utc,frames};
+}
+async function convectionPair(){
+ if(!pairRequest&&Date.now()-pairChecked>300000){
+  pairRequest=fetch('https://raw.githubusercontent.com/dfraposo1991-lang/MeteoFox/meteofox-auto-v16d-data/convection-v26.json',{cache:'no-cache',signal:AbortSignal.timeout(20000)})
+   .then(async r=>{
+    if(!r.ok)throw Error('A aguardar IFS, GFS e ICON');
+    const next=decodePair(await r.json());
+    if(!pairData||Date.parse(next.run_utc)>Date.parse(pairData.run_utc)){
+     pairData=next;
+     for(const key of ['k_index','tcucb'])if(selectedProducts.has(key))selectedProducts.set(key,next);
+    }
+    pairChecked=Date.now();
+   }).catch(()=>{pairChecked=Date.now()-270000}).finally(()=>{pairRequest=null});
+ }
+ await pairRequest;
+ if(!pairData||Date.parse(pairData.frames.at(-1).valid_utc)<Date.now())throw Error('Sem ciclo completo válido');
+ return pairData;
+}
 async function load(product){
+ if(product==='k_index'||product==='tcucb')return convectionPair();
  if(rasterProducts[product]){
  const root='./data/'+rasterProducts[product]+'/';
  const response=await fetch(root+'manifest.json',{cache:'no-store'});
@@ -3022,7 +3061,7 @@ async function select(m,validTime=null){if(window.wxHandle?.(m,validTime))return
  }
  if(!stackOrder.includes(m)||[...selectedProducts.keys()].some(p=>!stackOrder.includes(p)))selectedProducts.clear();
  syncForecastChecks(m);
- try{status.textContent='A carregar '+productNames[m]+'…';const d=await load(m);if(seq!==selectionSequence)return;selectedProducts.set(m,d);}catch(e){if(seq===selectionSequence)window.wxFail?.(m);}}if(seq!==selectionSequence)return;gustFrame=null;gustLocal=null;removeMulti();mode=[...selectedProducts.keys()].at(-1)||'';grid=selectedProducts.get(mode)||null;forecastOpacitySlider.disabled=!mode;forecastOpacitySlider.value=String((forecastOpacity.get(mode)??1)*100);syncForecastChecks();el('fcLegend').replaceChildren();for(const p of selectedProducts.keys()){const z=scales[p],label=document.createElement('strong');label.dataset.forecastProduct=p;label.textContent=productNames[p]+((p==='gust'&&selectedProducts.has('thetae')||selectedProducts.has('rain')&&['gust','tcucb'].includes(p))?' (contornos)':'');el('fcLegend').append(label);if(p==='k_index'||p==='tcucb'){const source=document.createElement('a');source.target='_blank';source.rel='noopener noreferrer';source.href=p==='k_index'?'https://forecast.weather.gov/glossary.php?word=k-index':'https://www.mdpi.com/2072-4292/17/9/1627';source.textContent=p==='k_index'?'Método NOAA/NWS · Dados ECMWF IFS':'IndexCON (referência científica)';el('fcLegend').append(source);}if(p==='cloud_rgb')appendCloudLegend(el('fcLegend'));for(let i=0;i<z.colors.length;i++){const a=document.createElement('span');a.style.cssText='background:'+z.colors[i]+';color:#172b3d;padding:2px 4px;border-radius:2px';a.textContent=z.levels[i]+' '+z.unit;el('fcLegend').append(a);}}if(sat){sat.forecastBordersOn=!!mode&&!selectedProducts.has('vis_sim');sat.syncSatelliteBorders();}if(!grid){if(window.wxTime)window.wxTime.pendingTime=null;if(forecastPoint&&!pointObservationActive())refreshPointQuery(oldStamp??NaN,NaN);valid.textContent='';status.textContent='';if(warningsOn)setupWarningTime();updateAnimatedWind();return;}
+ try{status.textContent='A carregar '+productNames[m]+'…';const d=await load(m);if(seq!==selectionSequence)return;selectedProducts.set(m,d);}catch(e){if(seq===selectionSequence)window.wxFail?.(m);}}if(seq!==selectionSequence)return;gustFrame=null;gustLocal=null;removeMulti();mode=[...selectedProducts.keys()].at(-1)||'';grid=selectedProducts.get(mode)||null;forecastOpacitySlider.disabled=!mode;forecastOpacitySlider.value=String((forecastOpacity.get(mode)??1)*100);syncForecastChecks();el('fcLegend').replaceChildren();for(const p of selectedProducts.keys()){const z=scales[p],label=document.createElement('strong');label.dataset.forecastProduct=p;label.textContent=productNames[p]+((p==='gust'&&selectedProducts.has('thetae')||selectedProducts.has('rain')&&['gust','tcucb'].includes(p))?' (contornos)':'');el('fcLegend').append(label);if(p==='cloud_rgb')appendCloudLegend(el('fcLegend'));for(let i=0;i<z.colors.length;i++){const a=document.createElement('span');a.style.cssText='background:'+z.colors[i]+';color:#172b3d;padding:2px 4px;border-radius:2px';a.textContent=z.labels?.[i]??(z.levels[i]+' '+z.unit);if(z.labels&&i>=2)a.style.color='white';el('fcLegend').append(a);}}if(sat){sat.forecastBordersOn=!!mode&&!selectedProducts.has('vis_sim');sat.syncSatelliteBorders();}if(!grid){if(window.wxTime)window.wxTime.pendingTime=null;if(forecastPoint&&!pointObservationActive())refreshPointQuery(oldStamp??NaN,NaN);valid.textContent='';status.textContent='';if(warningsOn)setupWarningTime();updateAnimatedWind();return;}
  if(Number.isFinite(validTime)&&!grid.frames.some(f=>frameStamp(grid,f)===validTime)){
   const placeholder={valid_utc:new Date(validTime).toISOString(),missing:true};
   grid={...grid,frames:[...grid.frames,placeholder].sort((a,b)=>frameStamp(grid,a)-frameStamp(grid,b))};

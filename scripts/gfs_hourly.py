@@ -128,6 +128,15 @@ def export(cycle, data, root):
     shared.prune(folder, cycle)
     grid = np.asarray(data["grid"])
     hourly_mm = np.asarray(data["frames"])
+    try:
+        from convection26 import regular, save
+        total = np.zeros(len(grid))
+        for h in range(3,55,3):
+            total += hourly_mm[h-3:h].sum(axis=0)
+            if h >= 6:
+                save(folder,cycle,"APCP",h,regular(grid[:,1],grid[:,0],total))
+    except Exception as exc:
+        print(f"V26 GFS: {exc}",flush=True)
     for area in ("B", "acores", "madeira"):
         mask = select("gfs", area, grid[:, 1], grid[:, 0])
         points = grid[mask]

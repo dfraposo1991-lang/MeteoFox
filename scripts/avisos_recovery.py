@@ -44,7 +44,7 @@ ICON_REGIONS = ("B", "acores", "madeira")
 
 
 def icon_indices(x, y):
-    mask = np.zeros(len(x), dtype=bool)
+    mask = (x >= -49.5) & (x <= 19.5) & (y >= 22) & (y <= 51)
     for area in ICON_REGIONS:
         mask |= select("icon", area, x, y)
     return np.flatnonzero(mask)
@@ -346,6 +346,13 @@ def save_handle(root, task, g, missing=None, *, allow_icon_download=True):
         for area in missing:
             mask = select(task.model, area, x, y)
             outputs[area] = (x[mask], y[mask], z[mask])
+    # Optional projection from this very message. Never retry a GRIB for V26.
+    if task.name in ("RAIN_CON", "TOT_PREC", "ACPCP", "tp", "mucape"):
+        try:
+            from convection26 import capture
+            capture(root, task, x, y, z if uuid is None else z[idx], meta.get("packingError", 0.))
+        except Exception as exc:
+            print(f"V26 {task.key}: {exc}", flush=True)
     for area in missing:
         x, y, value = outputs[area]
         value = value.astype("f4")

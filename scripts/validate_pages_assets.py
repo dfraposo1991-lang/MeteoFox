@@ -129,8 +129,9 @@ def preserve_forecasts(public):
     for region in ("A","B"):
         for path in public.glob(f"forecast_{region}_visibility*.json"):
             path.unlink()
-    report = {}
-    for product in ("rain","gust","thetae","ceiling","tcucb","cloud_rgb","temperature","k_index","snow"):
+    # These two keys now share an independently versioned atomic snapshot.
+    report = {name: {"status": "external-v26"} for name in ("k_index", "tcucb")}
+    for product in ("rain","gust","thetae","ceiling","cloud_rgb","temperature","snow"):
         regions = ("A","B") if product in ("rain","gust","ceiling","cloud_rgb","temperature") else ("A",)
         chosen = {}
         for region in regions:
@@ -149,7 +150,7 @@ def preserve_forecasts(public):
                               if regional is not None and candidate[0] == regional[0]]
             if candidates:
                 chosen[region] = max(candidates,key=lambda v:(v[4],v[3]==0,v[0],-v[3]))
-            elif region == "B" or product in ("cloud_rgb","temperature","k_index","snow"):
+            elif region == "B" or product in ("cloud_rgb","temperature","snow"):
                 # Omit incomplete optional grids when no complete fallback exists.
                 for path in public.glob(prefix + "_*.json"):
                     path.unlink()

@@ -33,6 +33,9 @@ def check(candidate, live):
         if cycle(candidate[key]) < cycle(live[key]):
             raise ValueError(f"{key}: ciclo anterior ao publicado")
     for name, old in live["products"].items():
+        if name in ("k_index", "tcucb") and candidate["products"].get(name, {}).get("status") == "external-v26":
+            # Pair publication is monotonic under the AUTO snapshot lease.
+            continue
         new = candidate["products"].get(name, {})
         if old.get("status") == "unavailable":
             continue
