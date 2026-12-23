@@ -143,6 +143,10 @@ def series(area,ids,runs,signals,footprints=None):
     view=dict(runs={m:t.isoformat() for m,t in runs.items()},
                 times=[(start+(9+3*i)*HOUR).isoformat() for i in range(length)],
                 values={str(k):row.astype(int).tolist() for k,row in zip(ids,result.T)})
+    # Peaks in the existing evaluation neighbourhood. Never derive a level from these.
+    for i, field in enumerate(("mm1", "mm6")):
+        peak=np.maximum.reduce([s[0][3+i] if area=="B" else s[i] for s in aligned.values()])
+        view[field]={str(k):row.astype(float).round(1).tolist() for k,row in zip(ids,peak.T)}
     if footprints is not None:
         district.apply(view,REGIONS[area],[(footprints[m],int((start-t)/HOUR)//3) for m,t in runs.items()])
     return view
@@ -201,6 +205,9 @@ def publish(root,cycles,old,status):
                         footprints[model]=land
                         signals[model]=[data[:6],data[6:]] if area=="B" else data
                         runs[model]=t
+                        if "mm1" not in views[model]:
+                            views[model]=series(area,ids,{model:t},{model:signals[model]},{model:land})
+                            changed=True
                 except r.CACHE_ERRORS:
                     pass
             for t in sorted(cycles,reverse=True):
@@ -225,7 +232,7 @@ def publish(root,cycles,old,status):
         previous=views.get("combined",{}).get("runs",{})
         if selected and (not previous or max(selected.values())>=max(map(parse,previous.values()))):
             stamps={m:t.isoformat() for m,t in selected.items()}
-            if (stamps!=previous or views.get("combined",{}).get("districtPolicy")!=21) and (not previous or max(stamps.values())>max(previous.values())
+            if (stamps!=previous or "mm1" not in views.get("combined",{}) or views.get("combined",{}).get("districtPolicy")!=21) and (not previous or max(stamps.values())>max(previous.values())
                                      or all(m in stamps and stamps[m]>=t for m,t in previous.items())):
                 views["combined"]=series(area,ids,selected,signals,footprints)
                 changed=True

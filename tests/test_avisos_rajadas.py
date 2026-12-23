@@ -34,6 +34,7 @@ class Alerts(unittest.TestCase):
         b[6:8] = [[1, 1, 0.91, 0, 0]] * 2
         result = gust.view({"IFS": item(RUN, a), "ICON": item(RUN + 2 * gust.STEP, b)})
         self.assertEqual(len(result["times"]), 14)
+        self.assertEqual(result["kmh"]["1"][:2], [130, 0])
         self.assertEqual(result["values"]["1"][:3], [2, 2, 0])
         self.assertEqual(result["values"]["1"][6:8], [2, 2])
         self.assertEqual(result["divergence"]["1"], [0])

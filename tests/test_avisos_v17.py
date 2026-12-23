@@ -35,6 +35,8 @@ class Dynamic(unittest.TestCase):
         self.assertEqual(len(view["times"]),13)
         self.assertEqual(view["times"][2],(CYCLE+21*a.HOUR).isoformat())
         self.assertEqual(view["values"]["10"][2],2)
+        self.assertEqual(view["mm1"]["10"][2],25)
+        self.assertEqual(len(view["mm6"]["10"]),13)
 
     def test_continental_progression(self):
         def signal():

@@ -85,9 +85,13 @@ def affected(series, i, level):
     return sh.union_all(pieces)
 
 
-def cap(zone, original, series):
+def cap(zone, original, series, coverage=None):
     result = []
     for i, level in enumerate(original):
+        if coverage is not None:
+            target = level or 1
+            fraction = sh.intersection(zone, affected(series, i, target)).area / zone.area
+            coverage.append([int(target), round(100 * fraction, 2)])
         while level:
             land = sh.intersection(zone, affected(series, i, level))
             if land.area / zone.area + 1e-10 >= level / 10:
@@ -105,6 +109,6 @@ def apply(view, region, sources):
         ]
         if not rows or any(len(row) != len(view["times"]) for row in rows):
             raise ValueError("Incomplete district coverage")
-        view["values"][key] = cap(zone, view["values"][key], rows)
+        view["values"][key] = cap(zone, view["values"][key], rows, view.setdefault("coverage", {}).setdefault(key, []))
     view["districtPolicy"] = 21
     return view

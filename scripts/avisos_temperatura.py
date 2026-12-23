@@ -204,6 +204,8 @@ def build(folder):
                     times=[d[1] for d in dates],
                     ends=[d[2] for d in dates],
                     values=values,
+                    celsius={key: reduce(extreme[:, idx], axis=1).round(1).tolist()
+                             for key, idx in groups.items()},
                 )
             }
     return output

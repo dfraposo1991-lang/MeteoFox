@@ -90,6 +90,7 @@ class TemperatureTests(unittest.TestCase):
             fixture(folder)
             d = t.build(folder)
             self.assertTrue(d["fine"])
+            self.assertEqual(d["heat"]["PT"]["IFS"]["celsius"]["6"], [45, 45, 45])
             for reg, n in [("PT", 296), ("Açores", 20), ("Madeira", 12)]:
                 self.assertEqual(len(d["cold"][reg]["IFS"]["values"]), n)
                 self.assertEqual(set(d["heat"][reg]), {"IFS"})
