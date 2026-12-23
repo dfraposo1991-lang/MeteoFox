@@ -120,6 +120,15 @@ def capture_ifs_tp(root, data):
 def import_fields(root, sources, cycles):
     """Revalidate all handoffs; missing producer fields are never downloaded by AUTO."""
     for source in sources:
+        for cycle in cycles:
+            relative = Path("fields") / r.stamp(cycle) / "v26"
+            for item in (source / relative).glob("*.npz"):
+                try:
+                    dest = root / relative / item.name
+                    dest.parent.mkdir(parents=True, exist_ok=True)
+                    shutil.copyfile(item, dest)
+                except OSError as exc:
+                    print(f"V26 {item.name}: {exc}")
         for path in (source/"coordinates").glob("*.npz"):
             try:
                 with np.load(path, allow_pickle=False) as data:

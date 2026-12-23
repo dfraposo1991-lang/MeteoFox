@@ -226,9 +226,12 @@ jobs:
       - name: Gerar perfis verticais dos meteogramas (opcional)
         continue-on-error: true
         timeout-minutes: 8
+        env:
+          METEOFOX_V16D_SHARED: ${{ runner.temp }}/v16d-ifs-mucape
         run: .venv/bin/python gerar_perfis_meteograma.py
 
-      - name: Gerar índices experimentais de convecção
+      - name: Partilhar MUCAPE da área A com AUTO e V26
+        if: ${{ !inputs.area_b_retry }}
         continue-on-error: true
         timeout-minutes: 20
         env:
@@ -237,7 +240,7 @@ jobs:
         run: .venv/bin/python gerar_indices_conveccao.py
 
       - uses: actions/upload-artifact@v4
-        if: always() && !cancelled() && steps.share_tp.outputs.stamp != ''
+        if: always() && !cancelled() && !inputs.area_b_retry && steps.share_tp.outputs.stamp != ''
         timeout-minutes: 3
         continue-on-error: true
         with:
@@ -287,7 +290,7 @@ jobs:
                   shutil.copy2(frame_file, out / frame_file.name)
           for frame_file in folder.glob("forecast_A_thetae_*.json"):
               shutil.copy2(frame_file, out / frame_file.name)
-          for product in ("ceiling", "tcucb", "cloud_rgb", "temperature", "snow", "k_index", "cloud_profile"):
+          for product in ("ceiling", "cloud_rgb", "temperature", "snow", "cloud_profile"):
               for frame_file in folder.glob(f"forecast_A_{product}_*.json"):
                   shutil.copy2(frame_file, out / frame_file.name)
           for frame_file in folder.glob("forecast_B_*.json"):
@@ -359,7 +362,7 @@ jobs:
                   shutil.copy2(frame_file, out / frame_file.name)
           for frame_file in source.glob("forecast_A_thetae_*.json"):
               shutil.copy2(frame_file, out / frame_file.name)
-          for product in ("ceiling", "tcucb", "cloud_rgb", "temperature", "snow", "k_index", "cloud_profile"):
+          for product in ("ceiling", "cloud_rgb", "temperature", "snow", "cloud_profile"):
               for frame_file in source.glob(f"forecast_A_{product}_*.json"):
                   shutil.copy2(frame_file, out / frame_file.name)
           for frame_file in source.glob("forecast_B_*.json"):
