@@ -290,7 +290,7 @@ document.body.insertAdjacentHTML('beforeend',`<style>
 <div id="waMenu" hidden><button id="waCimfa">Avisos CIMFA</button><button id="waAuto">Avisos AUTO</button></div>
 <dialog id="waDialog"><div id="waMap"></div></dialog>
 <section id="waBox" hidden>
-<div class="waHeading"><strong>Avisos AUTO</strong><select id="waKind" aria-label="Fenómeno"><option value="rain">Precipitação</option><option value="gust">Rajadas</option><option value="heat">Temperatura elevada</option><option value="cold">Temperatura baixa</option><option value="snow">Neve</option></select><button id="waClose" aria-label="Fechar avisos">×</button></div>
+<div class="waHeading"><strong>Avisos AUTO</strong><select id="waKind" aria-label="Fenómeno"><option value="rain">Precipitação</option><option value="gust">Rajadas</option><option value="heat">Temperatura elevada</option><option value="cold">Temperatura baixa</option><option value="snow">Neve</option><option value="thunder">Trovoada</option></select><button id="waClose" aria-label="Fechar avisos">×</button></div>
 <div class="waRow"><select id="waArea" aria-label="Divisão administrativa"><option value="municipalities">Municípios</option><option value="districts">Distritos</option></select></div>
 <small>Experimental · Sem valor oficial · <a id="waIpma" href="https://www.ipma.pt/pt/otempo/prev-sam/?p=rain" target="_blank" rel="noopener">IPMA</a></small>
 <div id="waModels" role="group" aria-label="Modelo dos avisos AUTO" hidden></div><small id="waRun"></small>
@@ -300,7 +300,7 @@ document.body.insertAdjacentHTML('beforeend',`<style>
 <details id="waHigher" hidden><summary></summary><div></div></details>
 <small id="waLand" hidden></small>
 
-<details><summary>Dados e cobertura</summary><small id="waSnowHelp" hidden>Neve · Apenas IFS 0,25° no combinado. Equivalente em água nas 6 h e 24 h até ao fim do intervalo. Limiares experimentais de 2/5/10 e 5/10/20 mm. Cobertura municipal de 5/10/15%. Relevo pouco detalhado nas ilhas.</small><small id="waTempHelp" hidden>IFS a 2 m, amostras de 3 em 3 h até +93 h. Dias locais completos. O IPMA indica duração ≥ 48 h. O MeteoFox estima persistência pelo nível comum a dois dias consecutivos, com cobertura terrestre de 10%, 20% ou 30% para amarelo, laranja ou vermelho. Limiares do distrito ou região. Na Madeira, costas aproximadas por município, montanha a partir de 800 m e −2 °C classificado como laranja. Resolução limitada nas ilhas e no relevo. <a href="https://www.ipma.pt/pt/enciclopedia/otempo/sam/index.html?page=criterios.xml" target="_blank" rel="noopener">Critérios IPMA</a> · <a href="https://github.com/tilezen/joerd/blob/master/docs/attribution.md" target="_blank" rel="noopener">Relevo Mapzen</a>.</small><small id="waGustHelp" hidden>Amostras de 3 em 3 h, de +9 a +54 h. IFS e ICON mostram o máximo da última hora e GFS a rajada instantânea, apenas no continente. Combinado com pelo menos dois modelos, até 6 h entre ciclos e confirmação até ±3 h. Limiares amarelo/laranja em km/h — 70/91, terras altas a partir de 800 m 90/111, Açores 85/101. Vermelho acima de 130. Suporte espacial e persistência podem ajustar o nível. Limites DGT via E-REDES. <a href="https://github.com/tilezen/joerd/blob/master/docs/attribution.md" target="_blank" rel="noopener">Relevo Mapzen</a>.</small><small id="waRainHelp">O combinado usa 3 ou 4 modelos no continente e 2 ou 3 entre IFS, GFS e ICON nos Açores e na Madeira, em períodos comuns e com até 6 h entre ciclos. Cada modelo mantém a última previsão válida. O AIFS usa acumulados de 6 h em dois intervalos de 3 h. Os limites das células e as margens de previsão podem abranger zonas vizinhas. Limites administrativos simplificados da DGT via E-REDES.</small></details>
+<details><summary>Dados e cobertura</summary><small id="waStormHelp" hidden>Trovoada · Combinado IFS, GFS e ICON do mesmo ciclo. Índices de convecção e trovoada ≥45/65/85. Chuva ≥10/20/40 mm em 1 h ou ≥15/30/60 mm em 3 h. Amarelo também com índice de trovoada ≥65. Vermelho exige dois modelos. Cobertura municipal de 5/10/15%. Índices e limiares de 3 h experimentais. Sem observação de descargas.</small><small id="waSnowHelp" hidden>Neve · Apenas IFS 0,25° no combinado. Equivalente em água nas 6 h e 24 h até ao fim do intervalo. Limiares experimentais de 2/5/10 e 5/10/20 mm. Cobertura municipal de 5/10/15%. Relevo pouco detalhado nas ilhas.</small><small id="waTempHelp" hidden>IFS a 2 m, amostras de 3 em 3 h até +93 h. Dias locais completos. O IPMA indica duração ≥ 48 h. O MeteoFox exige pelo menos 48 h de dias completos consecutivos no nível indicado, com cobertura terrestre de 10%, 20% ou 30% para amarelo, laranja ou vermelho. Limiares do distrito ou região. Na Madeira, costas aproximadas por município, montanha a partir de 800 m e −2 °C classificado como laranja. Resolução limitada nas ilhas e no relevo. <a href="https://www.ipma.pt/pt/enciclopedia/otempo/sam/index.html?page=criterios.xml" target="_blank" rel="noopener">Critérios IPMA</a> · <a href="https://github.com/tilezen/joerd/blob/master/docs/attribution.md" target="_blank" rel="noopener">Relevo Mapzen</a>.</small><small id="waGustHelp" hidden>Amostras de 3 em 3 h, de +9 a +54 h. IFS e ICON mostram o máximo da última hora e GFS a rajada instantânea, apenas no continente. Combinado com pelo menos dois modelos, até 6 h entre ciclos e confirmação até ±3 h. Limiares amarelo/laranja em km/h — 70/91, terras altas a partir de 800 m 90/111, Açores 85/101. Vermelho acima de 130. Suporte espacial e persistência podem ajustar o nível. Limites DGT via E-REDES. <a href="https://github.com/tilezen/joerd/blob/master/docs/attribution.md" target="_blank" rel="noopener">Relevo Mapzen</a>.</small><small id="waRainHelp">O combinado usa 3 ou 4 modelos no continente e 2 ou 3 entre IFS, GFS e ICON nos Açores e na Madeira, em períodos comuns e com até 6 h entre ciclos. Cada modelo mantém a última previsão válida. O AIFS usa acumulados de 6 h em dois intervalos de 3 h. Os limites das células e as margens de previsão podem abranger zonas vizinhas. Limites administrativos simplificados da DGT via E-REDES.</small></details>
 </section>`);
 const menu=el('waMenu'),box=el('waBox'),dialog=el('waDialog'),area=el('waArea'),info=el('waInfo');
 if(!trigger)return;
@@ -367,7 +367,7 @@ const labelFor=k=>kind.querySelector('option[value="'+k+'"]').textContent;
 // One shared snapshot per existing AUTO product, including both IFS extremes.
 const snapshots={},pending={},checked={};
 function loadForecast(k){
- const source=thermal(k)||k==='snow'?'heat':k;
+ const source=thermal(k)||k==='snow'?'heat':k==='thunder'?'rain':k;
  if(!pending[source]&&(!checked[source]||Date.now()-checked[source]>=300000)){
   pending[source]=readForecast(source).then(data=>{
    const save=(key,item)=>{
@@ -378,13 +378,16 @@ function loadForecast(k){
     if(data.version===20&&Number.isFinite(Date.parse(data.run))){
      for(const key of ['heat','cold'])save(key,{version:20,key,run:data.run,fine:data.fine,regions:data[key]})
     }
-   }else save(source,data);
+   }else{
+    save(source,data);
+    if(source==='rain'&&data.thunder?.version===27&&Number.isFinite(Date.parse(data.thunder.run)))save('thunder',data.thunder)
+   }
    checked[source]=Date.now()
   }).finally(()=>delete pending[source])
  }
  return Promise.resolve(pending[source]).then(()=>{if(!snapshots[k])throw Error();return snapshots[k]})
 }
-const kinds=['rain','gust','heat','cold','snow'];
+const kinds=['rain','gust','heat','cold','snow','thunder'];
 const step=10800000;
 const regions=['PT','Açores','Madeira'];
 function territory(f){
@@ -412,7 +415,7 @@ function warningRows(f,model,start,now){
   const v=snapshots[k]?.regions?.[territory(f)]?.[source];
   const values=v?.values?.[f.pos];
   if(!values)continue;
-  const fields=thermal(k)?['celsius']:k==='gust'?['kmh']:k==='snow'?['mm6','mm24']:['mm1','mm6'];
+  const fields=k==='thunder'?['score','mm1','mm3']:thermal(k)?['celsius']:k==='gust'?['kmh']:k==='snow'?['mm6','mm24']:['mm1','mm6'];
   let row;
   for(let i=0;i<v.times.length;i++){
    const n=values[i];
@@ -439,6 +442,8 @@ function warningRows(f,model,start,now){
 }
 function intensity({k,peak}){
  const num=x=>x.toLocaleString('pt-PT',{maximumFractionDigits:1});
+ if(k==='thunder')return ['Índice '+num(peak.score)+'/100',...[1,3].filter(h=>peak['mm'+h]>0)
+  .map(h=>num(peak['mm'+h])+' mm/'+h+'h')].join(' · ');
  if(k==='gust')return peak.kmh==null?'—':Math.round(peak.kmh/1.852)+' kt ('+num(peak.kmh)+' km/h)';
  if(k==='snow')return [6,24].filter(h=>peak['mm'+h]!=null)
   .map(h=>num(peak['mm'+h])+' mm/'+h+'h').join(' · ')+' (eq. água)';
@@ -517,12 +522,13 @@ async function readForecast(key){
 function showKind(){
  const wind=forecast?.version===18;
  const temp=forecast?.version===20;
- const snow=forecast?.version===25;
+ const snow=forecast?.version===25,storm=forecast?.version===27;
+ el('waStormHelp').hidden=!storm;
  el('waSnowHelp').hidden=!snow;
- kind.value=snow?'snow':temp?forecast.key:wind?'gust':'rain';
+ kind.value=storm?'thunder':snow?'snow':temp?forecast.key:wind?'gust':'rain';
  el('waTempHelp').hidden=!temp;
- el('waGustHelp').hidden=!wind;el('waRainHelp').hidden=wind||temp||snow;
- el('waIpma').href=temp||snow?'https://www.ipma.pt/pt/otempo/prev-sam/':'https://www.ipma.pt/pt/otempo/prev-sam/?p='+(wind?'wind':'rain');
+ el('waGustHelp').hidden=!wind;el('waRainHelp').hidden=wind||temp||snow||storm;
+ el('waIpma').href=temp||snow||storm?'https://www.ipma.pt/pt/otempo/prev-sam/':'https://www.ipma.pt/pt/otempo/prev-sam/?p='+(wind?'wind':'rain');
 }
 kind.onchange=async()=>{
  const selected=kind.value,request=++version;

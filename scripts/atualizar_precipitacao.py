@@ -160,6 +160,8 @@ def main():
         publish(args.cache)
     except Exception as exc:
         print(f"V26: {exc}", flush=True)
+    from avisos_trovoada import attach
+    attach(args.cache, args.published, args.output)
     if status["state"]=="validation_error":
         sys.exit(1)
 

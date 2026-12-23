@@ -14,6 +14,10 @@ X = np.arange(-49, 19.01, 0.25)
 Y = np.arange(22.5, 50.51, 0.25)
 SHAPE = len(Y), len(X)
 FILE = "convection-v26.json"
+# Retain only the cells near AUTO territories for late hourly handoffs.
+STORM_MASK = (((X >= -11) & (X <= -5) & (Y[:, None] >= 36) & (Y[:, None] <= 43))
+              | ((X >= -33) & (X <= -23) & (Y[:, None] >= 36) & (Y[:, None] <= 41))
+              | ((X >= -19) & (X <= -15) & (Y[:, None] >= 29) & (Y[:, None] <= 34)))
 FIELDS = {
     "ifs": ("tp", "mucape", "profile"),
     "icon": ("TOT_PREC", "RAIN_CON"),
@@ -190,7 +194,7 @@ def remap(lon, lat):
     return lambda v: np.bincount(dst, v[src] * weights).reshape(SHAPE)
 
 
-def build(folder):
+def build(folder, storm_rain=None):
     stamp = folder.parent.name
     cycle = datetime.strptime(stamp, "%Y%m%d%H").replace(tzinfo=timezone.utc)
     if cycle.hour % 6:
@@ -249,6 +253,8 @@ def build(folder):
                 interpolate(delta.clip(0)) if n in FIELDS["icon"] else delta.clip(0)
             )
             prior[n] = current
+        if storm_rain is not None:
+            storm_rain.append(np.stack([rain[n][STORM_MASK] for n in ("tp", "APCP", "TOT_PREC")]))
         pc, pt = indices(
             read("mucape", h),
             *read("profile", h),
@@ -290,7 +296,10 @@ def publish(root):
             print("V26 pending", stamp, len(missing), sorted(missing)[:3])
             continue
         try:
-            pair = build(folder)
+            rain = []
+            pair = build(folder, rain)
+            from avisos_recovery import atomic_npz
+            atomic_npz(folder.parent / "storm-rain.npz", rain=np.asarray(rain))
         except Exception as exc:
             print("V26 rejected", stamp, exc)
             continue
