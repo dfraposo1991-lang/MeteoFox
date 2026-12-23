@@ -160,12 +160,18 @@ jobs:
               except (OSError,ValueError,IndexError):
                   marker.unlink(missing_ok=True)
           PYCODE
-          for model in aifs_single gfs icon_global; do
+          for model in aifs_single icon_global gfs; do
             branch="meteofox-model-data-$model"
             if [[ "$model" == gfs ]]; then branch=meteofox-gfs-hourly; fi
             sha=$(git ls-remote --heads origin "refs/heads/$branch" | cut -f1) || continue
             [[ -n "$sha" ]] || continue
-            if [[ -f "$CACHE/imported/$model" && $(head -1 "$CACHE/imported/$model") == "$sha" ]]; then continue; fi
+            receipt=$sha
+            if [[ "$model" == gfs ]]; then
+              # A pending lead or a +120 extension does not change the shared fields.
+              shared_tree=$(gh api "repos/$GITHUB_REPOSITORY/git/trees/$sha" --jq '.tree[] | select(.path=="shared") | .sha') || shared_tree=""
+              receipt=${shared_tree:-$sha}
+            fi
+            if [[ -f "$CACHE/imported/$model" && $(head -1 "$CACHE/imported/$model") == "$receipt" ]]; then continue; fi
             if git fetch --no-tags --depth=1 origin "$sha" &&
                git cat-file -e FETCH_HEAD:shared; then
               mkdir -p "$SHARED/$model"
@@ -173,7 +179,7 @@ jobs:
               if [[ "$model" == aifs_single ]]; then
                 git archive "$sha" current | tar -xf - -C "$REFERENCE" || true
               fi
-              echo "$sha" > "$RUNNER_TEMP/markers/$model"
+              echo "$receipt" > "$RUNNER_TEMP/markers/$model"
             fi
           done
           # Each IFS phase exports independently; keep distinct partial snapshots.
