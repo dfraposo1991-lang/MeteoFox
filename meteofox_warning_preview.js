@@ -255,6 +255,10 @@ document.body.insertAdjacentHTML('beforeend',`<style>
 #waBox .waKey{display:flex;gap:9px;font-size:12px;padding:6px 0}
 .waKey i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:3px}
 #waBox b{color:#8e4117}#waBox #waInfo{margin:5px 0}
+#waHigher{font-size:12px;border-top:1px solid #bfd1df;margin:6px 0;padding-top:4px}
+#waHigher summary{color:#15476e}
+#waHigher div,.waHigherPopup{margin-top:5px;line-height:1.45;white-space:pre-line}
+.waHigherPopup{max-height:160px;overflow:auto}
 @media(max-width:650px){#waBox,#waDialog #waBox{top:auto;bottom:94px;max-height:30vh;left:6px;width:calc(100vw - 38px)}#waDialog #waBox{bottom:9px;width:calc(100% - 32px)}}
 </style>
 <div id="waMenu" hidden><button id="waCimfa">Avisos CIMFA</button><button id="waAuto">Avisos AUTO</button></div>
@@ -267,6 +271,8 @@ document.body.insertAdjacentHTML('beforeend',`<style>
 <div id="waClock" class="waRow"><input aria-label="Hora" type="range" min="0" max="15" id="waRange"><strong id="waTime"></strong></div>
 <div class="waKey"><span><i style="background:#ffdb00"></i>Amarelo</span><span><i style="background:#ff8700"></i>Laranja</span><span><i style="background:#dc2637"></i>Vermelho</span></div>
 <small id="waInfo" role="status"></small>
+<details id="waHigher" hidden><summary></summary><div></div></details>
+<small id="waLand" hidden></small>
 
 <details><summary>Dados e cobertura</summary><small id="waTempHelp" hidden>IFS a 2 m, amostras de 3 em 3 h até +93 h. Dias locais completos. O IPMA indica duração ≥ 48 h. O MeteoFox estima persistência pelo nível comum a dois dias consecutivos, com cobertura terrestre de 10%, 20% ou 30% para amarelo, laranja ou vermelho. Limiares do distrito ou região. Na Madeira, costas aproximadas por município, montanha a partir de 800 m e −2 °C classificado como laranja. Resolução limitada nas ilhas e no relevo. <a href="https://www.ipma.pt/pt/enciclopedia/otempo/sam/index.html?page=criterios.xml" target="_blank" rel="noopener">Critérios IPMA</a> · <a href="https://github.com/tilezen/joerd/blob/master/docs/attribution.md" target="_blank" rel="noopener">Relevo Mapzen</a>.</small><small id="waGustHelp" hidden>Amostras de 3 em 3 h, de +9 a +54 h. IFS e ICON mostram o máximo da última hora e GFS a rajada instantânea, apenas no continente. Combinado com pelo menos dois modelos, até 6 h entre ciclos e confirmação até ±3 h. Limiares amarelo/laranja em km/h — 70/91, terras altas a partir de 800 m 90/111, Açores 85/101. Vermelho acima de 130. Suporte espacial e persistência podem ajustar o nível. Limites DGT via E-REDES. <a href="https://github.com/tilezen/joerd/blob/master/docs/attribution.md" target="_blank" rel="noopener">Relevo Mapzen</a>.</small><small id="waRainHelp">O combinado usa 3 ou 4 modelos no continente e 2 ou 3 entre IFS, GFS e ICON nos Açores e na Madeira, em períodos comuns e com até 6 h entre ciclos. Cada modelo mantém a última previsão válida. O AIFS usa acumulados de 6 h em dois intervalos de 3 h. Os limites das células e as margens de previsão podem abranger zonas vizinhas. Limites administrativos simplificados da DGT via E-REDES.</small></details>
 </section>`);
@@ -387,8 +393,22 @@ const fetchData=async file=>{
  if(!response.ok)throw Error(file);
  return response.json()
 };
+function higherWarnings(f,series,index){
+ const groups=[[],[],[],[]],districtLevel=series[f.pos][index];
+ for(const m of db.municipalities){
+  if(m.properties.district!==f.properties.name)continue;
+  const level=series[m.pos]?.[index];
+  if(level>districtLevel&&level<=3)groups[level].push(m.properties.name)
+ }
+ return [3,2,1].filter(k=>groups[k].length).map(k=>
+  levels[k]+' ('+groups[k].length+') · '+groups[k].sort((a,b)=>a.localeCompare(b,'pt')).join(', ')
+ ).join('\n')
+}
 function render(){
  if(!auto.active)return;
+ const higher=el('waHigher'),land=el('waLand');
+ higher.hidden=land.hidden=true;
+ higher.querySelector('div').textContent='';
  const wind=forecast.version===18,temp=forecast.version===20;
  const oldDate=auto.date;
  auto.dayLabel=auto.date=null;
@@ -441,12 +461,34 @@ function render(){
  if(features.some(f=>![0,1,2,3].includes(series?.[f.pos]?.[auto.i]))){
   info.textContent=name+' indisponível para esta hora.';return
  }
+ const districts=area.value==='districts'&&!temp;
+ const summaries=[];
+ if(districts){
+  land.hidden=false;
+  land.textContent=view?.districtPolicy===21?
+   'V21 · Área terrestre mínima de 10% para amarelo, 20% para laranja e 30% para vermelho. Tracejado indica municípios com aviso superior.':
+   'Última previsão disponível com a regra distrital anterior.'
+ }
  layer=L.geoJSON(features,{pane:'waOverlay',bubblingMouseEvents:false,onEachFeature:(f,l)=>{
  const n=series[f.pos][auto.i];
  counts[n]++;
- l.setStyle({color:'#24425d',opacity:.8,weight:area.value==='districts'?1.5:.75,fillColor:palette[n],fillOpacity:n>0?.51:0});
- l.bindPopup(()=>{const node=document.createElement('div');node.textContent=f.properties.name+' · '+levels[n]+' · '+name+' · '+labelFor(forecast.key||(wind?'gust':'rain'))+' · '+stamp+(view?.divergence?.[f.pos]?.includes(auto.i)?' · Rajada acima de 130 km/h num único modelo':'')+' · Experimental';return node})
+ const detail=districts?higherWarnings(f,series,auto.i):'';
+ if(detail)summaries.push(f.properties.name+' · '+levels[n]+'\n'+detail);
+ l.setStyle({color:'#24425d',opacity:.8,weight:detail?2.5:area.value==='districts'?1.5:.75,dashArray:detail?'5 4':null,fillColor:palette[n],fillOpacity:n>0?.51:0});
+ l.bindPopup(()=>{const node=document.createElement('div');node.textContent=f.properties.name+' · '+levels[n]+' · '+name+' · '+labelFor(forecast.key||(wind?'gust':'rain'))+' · '+stamp+(view?.divergence?.[f.pos]?.includes(auto.i)?' · Rajada acima de 130 km/h num único modelo':'')+' · Experimental';
+  if(detail){
+   const list=document.createElement('div');
+   list.className='waHigherPopup';
+   list.textContent='Municípios com aviso superior\n'+detail;
+   node.append(list)
+  }
+  return node})
  }}).addTo(map);
+ if(summaries.length){
+  higher.querySelector('summary').textContent='Municípios com aviso superior';
+  higher.querySelector('div').textContent=summaries.sort((a,b)=>a.localeCompare(b,'pt')).join('\n\n');
+  higher.hidden=false
+ }
  info.textContent=counts[1]+' amarelo · '+counts[2]+' laranja · '+counts[3]+' vermelho';
 }
 function focusRegion(){render();if(layer)map.fitBounds(layer.getBounds(),{padding:[25,30],animate:false})}
@@ -457,7 +499,7 @@ el('waAuto').onclick=async()=>{
  auto.date=auto.dayLabel=null;forecast=null;showKind();kind.disabled=true;
  const request=++version;
  if(!home&&trigger.getAttribute('aria-pressed')==='true')original();
- box.hidden=false;info.textContent='A carregar avisos…';el('waRun').textContent=el('waTime').textContent='';el('waRange').hidden=true;
+ el('waHigher').hidden=el('waLand').hidden=true;box.hidden=false;info.textContent='A carregar avisos…';el('waRun').textContent=el('waTime').textContent='';el('waRange').hidden=true;
  try{
  if(home){dialog.showModal();dialog.append(box);
  if(!map){map=L.map('waMap',{zoomControl:false,zoomSnap:0});L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}',{attribution:'Esri'}).addTo(map)}

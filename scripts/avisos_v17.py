@@ -8,6 +8,7 @@ import numpy as np
 import shapely as sh
 import avisos_recovery as r
 import avisos_v16d as v
+import avisos_distritos as district
 
 MODELS = {"IFS":"ifs", "GFS":"gfs", "ICON":"icon", "AIFS":"aifs-single"}
 ISLAND_MODELS = ("IFS", "GFS", "ICON")
@@ -16,7 +17,7 @@ HOUR = dt.timedelta(hours=1)
 parse = dt.datetime.fromisoformat
 
 
-def island_signals(model, area):
+def island_signals(model, area, footprints=None):
     if model == "IFS":
         f, p, q = v.ifs(area)
         def conv(h):
@@ -51,14 +52,28 @@ def island_signals(model, area):
     # Spatial support at 80% in at least two cells within the existing buffer.
     def supported(a, threshold):
         return np.stack([(a[:,mask] >= .8*threshold).sum(1)>=2 for mask in masks],1)
-    return (peak(p),peak(q),peak(np.stack([conv(h) for h in v.H])),
+    convection=np.stack([conv(h) for h in v.H])
+    if footprints is not None:
+        x,y=f["x"],f["y"]
+        if model=="ICON":
+            cells=sh.get_parts(sh.voronoi_polygons(sh.multipoints(points),ordered=True))
+            cells=sh.intersection(cells,sh.buffer(points,10500))
+        else:
+            cells=v.proj(sh.box(x-.125,y-.125,x+.125,y+.125))
+        footprints.update(district.rain(REGIONS[area],cells,rain_hits(p,q,area=="acores"),convection))
+    return (peak(p),peak(q),peak(convection),
             supported(p,21),supported(q,41),supported(p,40),supported(q,60))
+
+
+def rain_hits(p,q,az):
+    limit=25 if az else 30
+    return np.maximum((p>=10)*1+(p>=21)+(p>40), (q>=limit)*1+(q>=41)+(q>60))
 
 
 def island_levels(signals, az):
     p,q,votes,*support = [np.stack(column) for column in zip(*signals)]
     limit = 25 if az else 30
-    hits = np.maximum((p>=10)*1+(p>=21)+(p>40), (q>=limit)*1+(q>=41)+(q>60))
+    hits = rain_hits(p,q,az)
     if len(signals)==1:
         return v.final(np.maximum(hits[0],votes[0]),p,q,True,az)
     if len(signals)==3:
@@ -107,7 +122,7 @@ def cohort(runs, area):
     return selected if len(selected)>=(3 if area=="B" else 2) else {}
 
 
-def series(area,ids,runs,signals):
+def series(area,ids,runs,signals,footprints=None):
     start,end=max(runs.values()),min(runs.values())
     if not set(runs).issubset(signals):
         raise ValueError("Sinais ausentes")
@@ -125,12 +140,15 @@ def series(area,ids,runs,signals):
     result=levels(area,aligned)
     if result.shape!=(length,len(ids)) or not np.isin(result,[0,1,2,3]).all():
         raise ValueError("Níveis ou cobertura inválidos")
-    return dict(runs={m:t.isoformat() for m,t in runs.items()},
+    view=dict(runs={m:t.isoformat() for m,t in runs.items()},
                 times=[(start+(9+3*i)*HOUR).isoformat() for i in range(length)],
                 values={str(k):row.astype(int).tolist() for k,row in zip(ids,result.T)})
+    if footprints is not None:
+        district.apply(view,REGIONS[area],[(footprints[m],int((start-t)/HOUR)//3) for m,t in runs.items()])
+    return view
 
 
-def signals_for(root,cycle,model,area,features):
+def signals_for(root,cycle,model,area,features,footprints):
     name=MODELS[model]
     res=next(res for m,res,_ in r.MODELS if m==name and
              (m!="ifs" or area in r.areas(m,res)))
@@ -141,8 +159,8 @@ def signals_for(root,cycle,model,area,features):
         r.assemble(root,Path(tmp),cycle,(name,res,area))
         v.configure(tmp,r.stamp(cycle),area,features)
         if area=="B":
-            return [v.calc(radius,model) for radius in (20000,30000)]
-        return island_signals(model,area)
+            return [v.calc(20000,model,footprints),v.calc(30000,model)]
+        return island_signals(model,area,footprints)
 
 
 def previous_views(old,area,ids):
@@ -169,16 +187,18 @@ def publish(root,cycles,old,status):
     for area,label in REGIONS.items():
         ids=[i for i,f in enumerate(features) if v.region(f)==area]
         views=regions[label]=previous_views(old,area,ids)
-        signals,runs={},{}
+        signals,runs,footprints={},{},{}
         for model in MODELS if area=="B" else ISLAND_MODELS:
             prior=views.get(model,{}).get("runs",{}).get(model)
-            cache=root/"signals17"/f"{area}-{model}.npz"
+            cache=root/"signals21"/f"{area}-{model}.npz"
             if cache.exists():
                 try:
                     with np.load(cache,allow_pickle=False) as z:
                         t=parse(z["run"].item())
-                        data=tuple(z[str(i)] for i in range(len(z.files)-1))
-                    if t.isoformat()==prior:
+                        data=tuple(z[str(i)] for i in range(len(z.files)-2))
+                        land=json.loads(z["land"].item())
+                    if t.isoformat()==prior and views[model].get("districtPolicy")==21:
+                        footprints[model]=land
                         signals[model]=[data[:6],data[6:]] if area=="B" else data
                         runs[model]=t
                 except r.CACHE_ERRORS:
@@ -187,14 +207,15 @@ def publish(root,cycles,old,status):
                 if prior and (t<parse(prior) or (model in runs and t==parse(prior))):
                     break
                 try:
-                    data=signals_for(root,t,model,area,features)
+                    land={}
+                    data=signals_for(root,t,model,area,features,land)
                     if data is None:
                         status.setdefault("incomplete",{}).setdefault(label,{}).setdefault(model,[]).append(t.isoformat())
                         continue
-                    entry=series(area,ids,{model:t},{model:data})
+                    entry=series(area,ids,{model:t},{model:data},{model:land})
                     flat=[a for radius in data for a in radius] if area=="B" else data
-                    r.atomic_npz(cache,run=t.isoformat(),**{str(i):a for i,a in enumerate(flat)})
-                    signals[model],runs[model]=data,t
+                    r.atomic_npz(cache,run=t.isoformat(),land=json.dumps(land),**{str(i):a for i,a in enumerate(flat)})
+                    signals[model],runs[model],footprints[model]=data,t,land
                     changed |= views.get(model)!=entry
                     views[model]=entry
                     break
@@ -204,9 +225,9 @@ def publish(root,cycles,old,status):
         previous=views.get("combined",{}).get("runs",{})
         if selected and (not previous or max(selected.values())>=max(map(parse,previous.values()))):
             stamps={m:t.isoformat() for m,t in selected.items()}
-            if stamps!=previous and (not previous or max(stamps.values())>max(previous.values())
+            if (stamps!=previous or views.get("combined",{}).get("districtPolicy")!=21) and (not previous or max(stamps.values())>max(previous.values())
                                      or all(m in stamps and stamps[m]>=t for m,t in previous.items())):
-                views["combined"]=series(area,ids,selected,signals)
+                views["combined"]=series(area,ids,selected,signals,footprints)
                 changed=True
         status.setdefault("coverage",{})[label]={k:v["runs"] for k,v in views.items()}
     if changed:

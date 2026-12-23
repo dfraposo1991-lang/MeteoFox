@@ -24,6 +24,7 @@ on:
       - 'scripts/avisos_campos.py'
       - 'scripts/avisos_v16d.py'
       - 'scripts/avisos_v17.py'
+      - 'scripts/avisos_distritos.py'
   pull_request:
     paths:
       - '.github/workflows/avisos_precipitacao.yml'
@@ -33,9 +34,13 @@ on:
       - 'scripts/avisos_campos.py'
       - 'scripts/avisos_v16d.py'
       - 'scripts/avisos_v17.py'
+      - 'scripts/avisos_distritos.py'
       - 'scripts/avisos_auto_status.py'
       - 'tests/test_avisos_recovery.py'
       - 'tests/test_avisos_v17.py'
+      - 'tests/test_avisos_distritos.py'
+      - 'tests/test_avisos_rajadas.py'
+      - 'scripts/avisos_rajadas.py'
       - 'tests/test_avisos_shared.py'
       - 'tests/test_model_recovery.py'
       - 'tests/test_gfs_hourly.py'
@@ -265,7 +270,7 @@ jobs:
               echo 'Publicação AUTO entretanto alterada. Recalcular na próxima passagem.'
               exit 1
             fi
-            for path in scripts/avisos_v17.py avisos_limites.json scripts/avisos_v16d.py scripts/avisos_recovery.py scripts/avisos_shared.py scripts/avisos_campos.py scripts/atualizar_precipitacao.py; do
+            for path in scripts/avisos_distritos.py scripts/avisos_v17.py avisos_limites.json scripts/avisos_v16d.py scripts/avisos_recovery.py scripts/avisos_shared.py scripts/avisos_campos.py scripts/atualizar_precipitacao.py; do
               [[ "$(git rev-parse "HEAD:$path")" == "$(git rev-parse "$base:$path")" ]] || { echo "Código/limites alterados durante a recolha: $path"; exit 1; }
             done
             export GIT_INDEX_FILE="$RUNNER_TEMP/auto-publish-index"
@@ -274,7 +279,7 @@ jobs:
             blob=$(git hash-object -w "$CANDIDATE")
             git update-index --add --cacheinfo "100644,$blob,avisos_precipitacao.json"
             tree=$(git write-tree)
-            commit=$(git commit-tree "$tree" -p "$base" -m 'Atualizar precipitação AUTO V19')
+            commit=$(git commit-tree "$tree" -p "$base" -m 'Atualizar precipitação AUTO V21')
             unset GIT_INDEX_FILE
             if git push origin "$commit:refs/heads/main"; then
               cp "$CANDIDATE" "$RUNNER_TEMP/avisos_published.json"
@@ -317,7 +322,7 @@ jobs:
           git add --all --force
           tree=$(git write-tree)
           # Snapshot only: do not accumulate all historical binary fields in Git.
-          snapshot=$(git commit-tree "$tree" -m 'Guardar recuperação AUTO V19')
+          snapshot=$(git commit-tree "$tree" -m 'Guardar recuperação AUTO V21')
           git push --force-with-lease="$ref:$PREVIOUS" origin "$snapshot:$ref"
 
   schedule_next:
