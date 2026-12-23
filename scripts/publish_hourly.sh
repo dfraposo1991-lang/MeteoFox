@@ -3,37 +3,57 @@ set -euo pipefail
 ref=refs/heads/meteofox-gfs-hourly
 cycle=$(date -u -d "${CYCLE%Z}:00Z" +%Y%m%d%H)
 root="$RUNNER_TEMP/hourly"
+horizon=${1:-120}
+[[ "$horizon" == 54 || "$horizon" == 120 ]]
 mkdir -p "$root"
+# Both steps run on the same runner. Restore once and keep the exact local SHA
+# even if the intervening regional workflow has since changed FETCH_HEAD.
+state="$RUNNER_TEMP/gfs-base"
+if [[ ! -f "$state" ]]; then
+  remote=$(git ls-remote --heads origin "$ref")
+  if [[ -n "$remote" ]]; then
+    git fetch --depth=1 origin "$ref"
+    git archive FETCH_HEAD | tar -xf - -C "$root"
+    git rev-parse FETCH_HEAD > "$state"
+  else
+    : > "$state"
+  fi
+fi
+base=$(cat "$state")
 parents=()
-remote=$(git ls-remote --heads origin "$ref")
-if [[ -n "$remote" ]]; then
-  git fetch --depth=1 origin "$ref"
-  git archive FETCH_HEAD | tar -xf - -C "$root"
-  if [[ -f "$root/cycle" && $(cat "$root/cycle") -ge "$cycle" ]]; then
+if [[ -n "$base" ]]; then parents=(-p "$base"); fi
+if [[ -f "$root/cycle" && $(cat "$root/cycle") -ge "$cycle" ]]; then
+  test -s "$root/B-$cycle.json"
+  exit 0
+fi
+if [[ -f "$root/cycle54" ]]; then
+  short=$(cat "$root/cycle54")
+  [[ "$short" -le "$cycle" ]] || exit 1
+  if [[ "$short" == "$cycle" && "$horizon" == 54 ]]; then
     test -s "$root/B-$cycle.json"
     exit 0
   fi
-  parents=(-p FETCH_HEAD)
 fi
 mkdir -p "$root/pending"
 find "$root/pending" -name '*.npy' ! -name "$cycle-*.npy" -delete
 status=0
-python scripts/gfs_hourly.py "$cycle" "$root" || status=$?
-if (( status == 0 )); then
+python scripts/gfs_hourly.py "$cycle" "$root" "$horizon" || status=$?
+if (( status == 0 && horizon == 120 )); then
   find "$root/pending" -name '*.npy' -delete
 fi
-export GIT_INDEX_FILE="$RUNNER_TEMP/gfs-index"
-if (( status != 0 )) && (( ${#parents[@]} )); then git read-tree FETCH_HEAD; fi
-# Never publish partially generated products on failure.
+export GIT_INDEX_FILE="$RUNNER_TEMP/gfs-index-$horizon"
+if [[ -n "$base" ]]; then git read-tree "$base"; fi
+# If any lead fails, preserve every published blob, including the +54 handoff.
 if (( status )); then
   git --work-tree="$root" add -f -A -- pending
 else
   git --work-tree="$root" add -f -A
 fi
 tree=$(git write-tree)
-if (( ${#parents[@]} )) && [[ "$tree" == "$(git rev-parse 'FETCH_HEAD^{tree}')" ]]; then exit "$status"; fi
+if [[ -n "$base" && "$tree" == "$(git rev-parse "$base^{tree}")" ]]; then exit "$status"; fi
 git config user.name MeteoFox
 git config user.email actions@users.noreply.github.com
-commit=$(git commit-tree "$tree" "${parents[@]}" -m "GFS $cycle · status $status")
+commit=$(git commit-tree "$tree" "${parents[@]}" -m "GFS $cycle +$horizon · status $status")
 git push origin "$commit:$ref"
+echo "$commit" > "$state"
 exit "$status"

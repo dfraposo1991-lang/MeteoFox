@@ -44,14 +44,32 @@ class Hourly(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as tmp, patch.object(gfs, "retry", side_effect=fetch) as source:
             root = Path(tmp)
+            import gzip
+            import json
+            short = gfs.collect(cycle, root, 54)
+            self.assertEqual(source.call_count, 54)
+            (root/"cycle").write_text("2026122200")
+            (root/"hourly.json.gz").write_bytes(b"previous")
+            gfs.export(cycle, short, root)
+            self.assertEqual((root/"cycle54").read_text(), "2026122206")
+            self.assertEqual((root/"cycle").read_text(), "2026122200")
+            self.assertEqual((root/"hourly.json.gz").read_bytes(), b"previous")
+            def regional_count():
+                return len(json.loads(gzip.decompress((root/"regional.json.gz").read_bytes()))["frames"])
+            self.assertEqual(regional_count(), 54)
+            self.assertTrue((root/"shared/fields/2026122206/v26/APCP-054.npz").is_file())
+            self.assertEqual(shared.import_fields(root/"early", [root/"shared"], [cycle]), {"2026122206":49})
             gfs.collect(cycle, root)
+            self.assertEqual(sorted(c.args[1] for c in source.call_args_list), list(range(1,121)))
             self.assertEqual(source.call_count, 120)
             (root/"2026122206-072.npy").unlink()
             source.reset_mock()
             data = gfs.collect(cycle, root)
             source.assert_called_once_with(cycle, 72)
             self.assertEqual(len(data["grid"]), 30849)
-            gfs.export(cycle, data, root)
+            with patch.object(gfs, "share", side_effect=AssertionError("duplicate export")):
+                gfs.export(cycle, data, root)
+            self.assertEqual(regional_count(), 120)
             imported = shared.import_fields(root/"auto", [root/"shared"], [cycle])
             self.assertEqual(imported, {"2026122206":49})
             for h in range(6,55):

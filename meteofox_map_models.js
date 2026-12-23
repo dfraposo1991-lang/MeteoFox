@@ -295,26 +295,33 @@ async function loadIcon(){
  return iconRequest
 }
 const gfsRain=()=>m==='g'&&product==='rain';
-let hourlyRequest,checkedAt=0;
-function loadHourly(){
- if(!hourlyRequest||Date.now()-checkedAt>300000){
-  checkedAt=Date.now();
-  hourlyRequest=fetch('https://raw.githubusercontent.com/dfraposo1991-lang/MeteoFox/meteofox-gfs-hourly/hourly.json.gz',{cache:'no-cache'})
-   .then(response=>{
-    if(!response.ok)throw Error('GFS');
-    return new Response(response.body.pipeThrough(new DecompressionStream('gzip'))).json()
-   }).catch(error=>{hourlyRequest=null;throw error})
- }
- return hourlyRequest
+const rainCache=new Map();
+function loadHourly(regional=interval.value!=='1'){
+ const name=regional?'regional':'hourly';
+ const cached=rainCache.get(name);
+ if(cached&&Date.now()-cached.at<300000)return cached.request;
+ const request=fetch('https://raw.githubusercontent.com/dfraposo1991-lang/MeteoFox/meteofox-gfs-hourly/'+name+'.json.gz',{cache:'no-cache'})
+  .then(response=>{
+   if(!response.ok)throw Error('GFS');
+   return new Response(response.body.pipeThrough(new DecompressionStream('gzip'))).json()
+  }).catch(error=>{
+   rainCache.delete(name);
+   if(regional)return loadHourly(false); // transition from pre-54h releases
+   throw error
+  });
+ rainCache.set(name,{at:Date.now(),request});
+ return request
 }
 function hourlySeries({cycle,grid,frames},hours){
  const run=Date.parse(cycle);
- if(!Number.isFinite(run)||grid.length!==30849||frames.length!==120||![1,3,6].includes(hours))throw Error('GFS');
+ const full=grid.length===30849&&frames.length===120;
+ const short=grid.length===357&&[54,120].includes(frames.length)&&hours!==1;
+ if(!Number.isFinite(run)||!(full||short)||![1,3,6].includes(hours))throw Error('GFS');
  if(!frames.every(v=>v.length===grid.length&&v.every(n=>Number.isFinite(n)&&n>=0)))throw Error('GFS');
  const indices=grid.map((_,i)=>i).filter(i=>hours===1||regionalBounds.contains(grid[i]));
  if(hours!==1&&indices.length!==357)throw Error('GFS B');
  const steps=[];
- for(let lead=hours;lead<=120;lead+=hours){
+ for(let lead=hours;lead<=frames.length;lead+=hours){
   // Allocate row objects only for the displayed frame.
   steps.push({time:run+lead*3600000, get rows(){
    return indices.map(i=>{
@@ -513,7 +520,7 @@ setInterval(async()=>{
  const token=selection;
  try{
   const data=await loadHourly();
-  if(token===selection&&Date.parse(data.cycle)>wx.run){
+  if(token===selection&&(Date.parse(data.cycle)>wx.run||(Date.parse(data.cycle)===wx.run&&data.frames.length>series.length*Number(interval.value)))){
    sources=null;choose()
   }
  }catch{ /* Keep the last complete cycle visible. */ }
