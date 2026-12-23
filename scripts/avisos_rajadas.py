@@ -228,13 +228,15 @@ def view(group, region=None):
     start = max(map(utc, runs.values())) + 3 * STEP
     end = min(map(utc, runs.values())) + 18 * STEP
     times = [start + i * STEP for i in range((end - start) // STEP + 1)]
-    values, divergence = {}, {}
+    values, divergence, kmh = {}, {}, {}
     for key in next(iter(group.values()))["data"]:
         rows = []
         for s in group.values():
             offset = (start - utc(s["run"])) // STEP - 3
             rows.append(s["data"][key][offset : offset + len(times)])
         a = np.array(rows)
+        # Last cached ratio uses a fixed 130 km/h denominator for all cells.
+        kmh[key] = (130 * a[:, :, 4].max(axis=0)).round(1).tolist()
         levels = a[:, :, 0].astype(int)
         if len(rows) == 1:
             values[key] = levels[0].tolist()
@@ -274,6 +276,7 @@ def view(group, region=None):
         times=[t.isoformat() for t in times],
         values=values,
         divergence=divergence,
+        kmh=kmh,
     )
 
     if region is not None:
@@ -322,6 +325,13 @@ def main(directory, mode):
     cache = read(state) if state.exists() else {}
     published = read(path)["regions"] if path.exists() else {}
     for region in REGIONS:
+        for name, old in list(published.get(region, {}).items()):
+            group = {m: s for m, s in cache.get(region, {}).items()
+                     if s["run"] == old["runs"].get(m) and "land" in s}
+            if "kmh" not in old and group and group.keys() == old["runs"].keys():
+                enriched = view(group, region)
+                if old["values"] == enriched["values"]:
+                    old.update(kmh=enriched["kmh"], coverage=enriched["coverage"])
         for model in (
             ["IFS"]
             if mode == "ifs"

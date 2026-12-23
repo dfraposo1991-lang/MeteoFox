@@ -255,6 +255,24 @@ document.body.insertAdjacentHTML('beforeend',`<style>
 #waBox .waKey{display:flex;gap:9px;font-size:12px;padding:6px 0}
 .waKey i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:3px}
 #waBox b{color:#8e4117}#waBox #waInfo{margin:5px 0}
+.mf-warning-popup .leaflet-popup-content{margin:0!important;width:min(360px,calc(100vw - 76px))!important}
+.mf-warning-popup .leaflet-popup-content-wrapper{padding:0;overflow:hidden;border-radius:12px}
+.mf-warning-popup .leaflet-popup-close-button{color:white!important;z-index:2}
+.mf-warning-card{color:#16466f;font:14px/1.45 system-ui,sans-serif;max-height:65vh;overflow:auto}
+.mf-warning-head{background:#16466f;color:white;padding:12px 30px 12px 15px}
+.mf-warning-head strong{display:block;font-size:21px}
+.mf-warning-head small{display:block;color:#e0edf8}
+.mf-warning-body{padding:14px;border-bottom:1px solid #dce7ef}
+.mf-warning-level{display:block;font-size:17px;margin-bottom:10px}
+.mf-warning-phen{display:flex;flex-wrap:wrap;gap:12px;margin-bottom:12px}
+.mf-warning-phen span{display:flex;flex-direction:column;align-items:center;flex:1;min-width:65px}
+.mf-warning-phen b{font-size:25px}
+.mf-warning-dates{display:grid;grid-template-columns:1fr 1fr;gap:8px;border-block:1px solid #dce7ef;padding:10px 0;margin-bottom:12px}
+.mf-warning-dates small,.mf-warning-dates strong{display:block}
+.mf-warning-dates small{color:#52677a;font-size:11px}
+.mf-warning-note{white-space:pre-wrap;overflow-wrap:anywhere;color:#253b4d;margin-top:5px}
+.mf-warning-popup .leaflet-popup-content{max-height: min(65dvh, 480px);overflow-y:auto;overscroll-behavior:contain}
+.mf-warning-popup .leaflet-popup-close-button{z-index:10!important}
 #waHigher{font-size:12px;border-top:1px solid #bfd1df;margin:6px 0;padding-top:4px}
 #waHigher summary{color:#15476e}
 #waHigher div,.waHigherPopup{margin-top:5px;line-height:1.45;white-space:pre-line}
@@ -281,7 +299,7 @@ if(!trigger)return;
 const root='https://raw.githubusercontent.com/dfraposo1991-lang/MeteoFox/main/';
 const fmt=t=>new Date(t).toISOString().slice(5,13).replace(/(\d\d)-(\d\d)T/,'$2/$1 ')+'Z';
 let map,layer,db,previous,forecast,version=0;
-const auto=window.mfAuto={active:false,i:0,times:[],set(i){this.i=i;render()}};
+const auto=window.mfAuto={active:false,i:0,times:[],set(i){this.i=i;this.date=null;render()}};
 const choices={combined:'Combinado',f:'IFS',a:'AIFS',g:'GFS',i:'ICON'};
 const buttons=el(home?'waModels':'modelSet'),bar=el('mfModelBar');
 let chosen='combined',saved=null;
@@ -338,10 +356,139 @@ const gustUrl=root.replace('/main/','/meteofox-auto-gust/')+'avisos_rajadas.json
 const thermal=k=>k==='heat'||k==='cold';
 const labelFor=k=>kind.querySelector('option[value="'+k+'"]').textContent;
 let temperatures,checkedTemperature=0;
-async function loadForecast(key){
+// One shared snapshot per existing AUTO product, including both IFS extremes.
+const snapshots={},pending={},checked={};
+function loadForecast(k){
+ const source=thermal(k)?'heat':k;
+ if(!pending[source]&&(!snapshots[source]||Date.now()-checked[source]>=300000)){
+  pending[source]=readForecast(source).then(data=>{
+   if(!snapshots[source]||Date.parse(data.run)>=Date.parse(snapshots[source].run)){
+    snapshots[source]=data;
+    if(source==='heat')snapshots.cold={...data,key:'cold',regions:temperatures.cold}
+   }
+   checked[source]=Date.now()
+  }).finally(()=>delete pending[source])
+ }
+ return Promise.resolve(pending[source]).then(()=>snapshots[k])
+}
+const kinds=['rain','gust','heat','cold'];
+const step=10800000;
+function warningRows(f,model,start,end){
+ const rows=[];
+ for(const k of kinds){
+  const source=thermal(k)?'IFS':model;
+  const v=snapshots[k]?.regions?.[region.value]?.[source];
+  const values=v?.values?.[f.pos];
+  const indices=[];
+  v?.times.forEach((time,i)=>{
+   const a=Date.parse(time),b=thermal(k)?Date.parse(v.ends[i]):a+(k==='rain'?step:1);
+   if(a<end&&b>start&&[0,1,2,3].includes(values?.[i]))indices.push(i)
+  });
+  const title=labelFor(k)+' · '+(source==='combined'?'Combinado':source);
+  if(!indices.length){rows.push({title,n:-1});continue}
+
+  const details=i=>area.value==='districts'?higherWarnings(f,v.values,i):'';
+  const display=indices.filter(i=>values[i]||details(i));
+  if(!display.length){
+   const peak=i=>v.kmh?.[f.pos]?.[i]??v.mm1?.[f.pos]?.[i]??0;
+   display.push(indices.reduce((a,b)=>peak(b)>peak(a)?b:a))
+  }
+  // Daily views can intersect several distinct three-hour warnings.
+  for(const i of display){
+   const n=values[i],a=Date.parse(v.times[i]);
+   const b=thermal(k)?Date.parse(v.ends[i]):a+(k==='rain'?step:0);
+   const detail=details(i);
+   const metrics=[];
+   for(const [field,unit] of k==='rain'?[['mm1','mm/1 h (est.)'],['mm6','mm/6 h']]:
+       k==='gust'?[['kmh','km/h']]:[['celsius','°C']]){
+    const x=v[field]?.[f.pos]?.[i];
+    if(Number.isFinite(x))metrics.push([x,unit])
+   }
+   const notes=[];
+   if(!metrics.length)notes.push('Valor previsto indisponível.');
+   if(thermal(k))notes.push('Extremo diário · limiares locais em pelo menos '+Math.max(n,1)*10+'% da área durante dois dias consecutivos.'+
+     (n?'':' Critério não atingido.'));
+   else{
+    notes.push((source==='combined'?'Picos dos modelos':'Picos')+' na zona de avaliação'+
+      (k==='rain'?' · inclui zonas próximas e avaliação convectiva.':' · suporte espacial e persistência.'));
+    const level=Math.max(1,n);
+    const rainLimit=['','10 ou '+(region.value==='Açores'?25:30),'21 ou 41','>40 ou >60'][level];
+    const gustLimit=['',region.value==='Açores'?'85':'70',region.value==='Açores'?'101':'91','>130'][level];
+    notes.push('Referência '+levels[level].toLowerCase()+' · '+(k==='rain'?
+      rainLimit.replace(' ou ',' mm/1 h ou ')+' mm/6 h · a persistência pode prolongar o aviso.':
+      gustLimit+' km/h'+(level<3?' · terras altas '+(level===1?90:111)+' km/h':'')));
+    const coverage=v.coverage?.[f.pos]?.[i];
+    if(coverage){
+     const [level,pct]=coverage;
+     notes.push(levels[level]+' · '+pct.toLocaleString('pt-PT')+'% de área terrestre · mínimo '+level*10+'%'+
+       (level>n?' · cobertura insuficiente.':'.'))
+    }
+    if(v.divergence?.[f.pos]?.includes(i))notes.push('Rajada acima de 130 km/h num único modelo.')
+   }
+   if(v.retained)notes.push('Último combinado válido.');
+   rows.push({title,n,a,b,metrics,notes,detail,k})
+  }
+ }
+ return rows.sort((a,b)=>b.n-a.n||a.a-b.a)
+}
+function autoCard(f,model,start,end){
+ const make=(tag,cls,txt)=>{
+  const e=document.createElement(tag);e.className=cls;if(txt!=null)e.textContent=txt;return e
+ };
+ const div=(cls,txt)=>make('div',cls,txt);
+ const root=div('mf-warning-card'),head=div('mf-warning-head');
+ const rows=warningRows(f,model,start,end);
+ const status=rows[0].n>0?'Avisos ativos':rows.every(r=>r.n===0)?'Sem avisos ativos':
+   rows[0].n<0?'Sem dados disponíveis':'Sem avisos nos dados disponíveis';
+ head.append(make('strong','',f.properties.name),make('small','','AUTO · '+status+' · Experimental'));
+ root.append(head);
+ for(const r of rows){
+  const body=div('mf-warning-body');
+  const level=make('strong','mf-warning-level',r.title+' · '+(r.n<0?'Sem dados disponíveis':levels[r.n]));
+  level.style.color=['#16466f','#856000','#ae4900','#c52222'][r.n]||'#52677a';
+  body.append(level);root.append(body);
+  if(r.n<0)continue;
+  const phen=div('mf-warning-phen');
+  for(const [x,unit] of r.metrics){
+   const item=make('span','');
+   item.append(make('b','',x.toLocaleString('pt-PT')),make('small','',unit));phen.append(item)
+  }
+  if(phen.childElementCount)body.append(phen);
+  const dates=div('mf-warning-dates');
+  for(const [label,t] of r.a===r.b?[['Hora da previsão',r.a]]:[['Início da validade',r.a],['Fim da validade',r.b]]){
+   const cell=div('');cell.append(make('small','',label),make('strong','',fmt(t)));dates.append(cell)
+  }
+  body.append(dates,div('mf-warning-note',r.notes.join('\n')));
+  if(r.detail)body.append(div('waHigherPopup','Municípios com aviso superior\n'+r.detail))
+ }
+ return root
+}
+function bindAutoCard(l,f,model,start,end){
+ l.bindPopup(()=>autoCard(f,model,start,end),{className:'mf-warning-popup',maxWidth:360,autoPan:false});
+ let timer;
+ const cancel=()=>clearTimeout(timer);
+ l.on('mouseover',e=>{
+  cancel();
+  if(matchMedia('(hover: hover)').matches&&!l.isPopupOpen()&&e.originalEvent?.pointerType!=='touch')l.openPopup(e.latlng)
+ });
+ l.on('mouseout',()=>{timer=setTimeout(()=>l.closePopup(),300)});
+ l.on('popupopen',()=>{
+  const popup=l.getPopup().getElement();
+  popup.onmouseenter=cancel;
+  popup.onmouseleave=()=>l.closePopup();
+  const bounds=map.getContainer().getBoundingClientRect();
+  popup.style.translate='';
+  const rect=popup.getBoundingClientRect();
+  const shift=(min,max,left,right)=>Math.max(min+6-left,Math.min(0,max-6-right));
+  popup.style.translate=shift(bounds.left,bounds.right,rect.left,rect.right)+'px '+shift(bounds.top,bounds.bottom,rect.top,rect.bottom)+'px'
+ });
+ l.on('remove',cancel)
+}
+
+async function readForecast(key){
  if(thermal(key)){
   if(!temperatures||Date.now()-checkedTemperature>=300000){
-   const response=await fetch('./avisos_temperatura.json',{cache:'no-cache'});
+   const response=await fetch('./avisos_temperatura.json',{cache:'no-cache',signal:AbortSignal.timeout(15000)});
    if(!response.ok)throw Error();
    const data=await response.json();
    if(data.version!==20||!Number.isFinite(Date.parse(data.run)))throw Error();
@@ -355,7 +502,7 @@ async function loadForecast(key){
   return {version:20,key,run:temperatures.run,fine:temperatures.fine,regions:temperatures[key]}
  }
  const wind=key==='gust';
- const response=await fetch(wind?gustUrl:root+'avisos_precipitacao.json',{cache:'no-store'});
+ const response=await fetch(wind?gustUrl:root+'avisos_precipitacao.json',{cache:'no-store',signal:AbortSignal.timeout(15000)});
  if(!response.ok)throw Error();
  const data=await response.json();
  if(wind&&data.version!==18)throw Error();
@@ -475,14 +622,7 @@ function render(){
  const detail=districts?higherWarnings(f,series,auto.i):'';
  if(detail)summaries.push(f.properties.name+' · '+levels[n]+'\n'+detail);
  l.setStyle({color:'#24425d',opacity:.8,weight:detail?2.5:area.value==='districts'?1.5:.75,dashArray:detail?'5 4':null,fillColor:palette[n],fillOpacity:n>0?.51:0});
- l.bindPopup(()=>{const node=document.createElement('div');node.textContent=f.properties.name+' · '+levels[n]+' · '+name+' · '+labelFor(forecast.key||(wind?'gust':'rain'))+' · '+stamp+(view?.divergence?.[f.pos]?.includes(auto.i)?' · Rajada acima de 130 km/h num único modelo':'')+' · Experimental';
-  if(detail){
-   const list=document.createElement('div');
-   list.className='waHigherPopup';
-   list.textContent='Municípios com aviso superior\n'+detail;
-   node.append(list)
-  }
-  return node})
+ bindAutoCard(l,f,key==='combined'?key:name,t,temp?Date.parse(view.ends[auto.i]):t+(wind?1:step))
  }}).addTo(map);
  if(summaries.length){
   higher.querySelector('summary').textContent='Municípios com aviso superior';
@@ -505,7 +645,7 @@ el('waAuto').onclick=async()=>{
  if(!map){map=L.map('waMap',{zoomControl:false,zoomSnap:0});L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}',{attribution:'Esri'}).addTo(map)}
  map.invalidateSize()
  }else{map=appMap;previous={center:map.getCenter(),zoom:map.getZoom()};window.wxStop()}
- const [geo,fc]=await Promise.all([db||fetchData('avisos_limites'),fetchData('avisos_precipitacao')]);
+ const [geo,fc]=await Promise.all([db||fetchData('avisos_limites'),loadForecast('rain'),Promise.allSettled([loadForecast('gust'),loadForecast('heat')])]);
  if(request!==version)return;
  db=geo;forecast=fc;kind.disabled=false;
  const features=db.districts.concat(db.municipalities);
@@ -526,7 +666,8 @@ setInterval(async()=>{
  if(!auto.active)return;
  const request=version;
  try{
-  const next=await loadForecast(forecast.key||(forecast.version===18?'gust':'rain'));
+  await Promise.allSettled(['rain','gust','heat'].map(loadForecast));
+  const next=snapshots[kind.value];
   if(request===version&&auto.active&&(next.version===forecast.version||(forecast.version===17&&next.version===19))&&Date.parse(next.run)>=Date.parse(forecast.run)){
    if(next.fine!==forecast.fine||JSON.stringify(next.regions)!==JSON.stringify(forecast.regions)){forecast=next;render();return}
   }
