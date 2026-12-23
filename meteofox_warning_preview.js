@@ -275,8 +275,16 @@ document.body.insertAdjacentHTML('beforeend',`<style>
 .mf-warning-popup .leaflet-popup-close-button{z-index:10!important}
 #waHigher{font-size:12px;border-top:1px solid #bfd1df;margin:6px 0;padding-top:4px}
 #waHigher summary{color:#15476e}
-#waHigher div,.waHigherPopup{margin-top:5px;line-height:1.45;white-space:pre-line}
-.waHigherPopup{max-height:160px;overflow:auto}
+#waHigher div{margin-top:5px;line-height:1.45;white-space:pre-line}
+.mf-warning-popup.waCompact .leaflet-popup-content{width:min(268px,calc(100vw - 50px))!important;max-height:min(58dvh,410px)}
+.waCompact .mf-warning-card{font:12px/1.32 system-ui,sans-serif;max-height:none;overflow:visible}
+.waCompact .mf-warning-head{padding:7px 26px 7px 11px}
+.waCompact .mf-warning-head strong{font-size:15px}
+.waCompact .mf-warning-body{padding:7px 11px}
+.waCompact .mf-warning-level{font-size:13px;margin:0}
+.waCompact .mf-warning-body small{color:#516579;font-size:11px}
+.waCompact .waIntensity{display:block;font-size:13px;margin:2px 0}
+.waCompact .waPeriod{font-size:11px;font-variant-numeric:tabular-nums}
 @media(max-width:650px){#waBox,#waDialog #waBox{top:auto;bottom:94px;max-height:30vh;left:6px;width:calc(100vw - 38px)}#waDialog #waBox{bottom:9px;width:calc(100% - 32px)}}
 </style>
 <div id="waMenu" hidden><button id="waCimfa">Avisos CIMFA</button><button id="waAuto">Avisos AUTO</button></div>
@@ -373,116 +381,93 @@ function loadForecast(k){
 }
 const kinds=['rain','gust','heat','cold'];
 const step=10800000;
-function warningRows(f,model,start,end){
+function warningRows(f,model,start,now){
  const rows=[];
  for(const k of kinds){
   const source=thermal(k)?'IFS':model;
   const v=snapshots[k]?.regions?.[region.value]?.[source];
   const values=v?.values?.[f.pos];
-  const indices=[];
-  v?.times.forEach((time,i)=>{
-   const a=Date.parse(time),b=thermal(k)?Date.parse(v.ends[i]):a+(k==='rain'?step:1);
-   if(a<end&&b>start&&[0,1,2,3].includes(values?.[i]))indices.push(i)
-  });
-  const title=labelFor(k)+' · '+(source==='combined'?'Combinado':source);
-  if(!indices.length){rows.push({title,n:-1});continue}
-
-  const details=i=>area.value==='districts'?higherWarnings(f,v.values,i):'';
-  const display=indices.filter(i=>values[i]||details(i));
-  if(!display.length){
-   const peak=i=>v.kmh?.[f.pos]?.[i]??v.mm1?.[f.pos]?.[i]??0;
-   display.push(indices.reduce((a,b)=>peak(b)>peak(a)?b:a))
-  }
-  // Daily views can intersect several distinct three-hour warnings.
-  for(const i of display){
-   const n=values[i],a=Date.parse(v.times[i]);
-   const b=thermal(k)?Date.parse(v.ends[i]):a+(k==='rain'?step:0);
-   const detail=details(i);
-   const metrics=[];
-   for(const [field,unit] of k==='rain'?[['mm1','mm/1 h (est.)'],['mm6','mm/6 h']]:
-       k==='gust'?[['kmh','km/h']]:[['celsius','°C']]){
-    const x=v[field]?.[f.pos]?.[i];
-    if(Number.isFinite(x))metrics.push([x,unit])
+  if(!values)continue;
+  const fields=thermal(k)?['celsius']:k==='gust'?['kmh']:['mm1','mm6'];
+  let row;
+  for(let i=0;i<v.times.length;i++){
+   const n=values[i];
+   if(![1,2,3].includes(n)){row=null;continue}
+   const a=Date.parse(v.times[i]);
+   // Daily boundaries follow the region's local calendar, including DST.
+   // Gust samples have no explicit end. Mark their 3-hour display window as estimated.
+   const b=thermal(k)?Date.parse(v.ends[i]):a+step;
+   if(!(b>a)){row=null;continue}
+   if(!row||row.n!==n||row.b!==a){
+    row={k,n,a,b,source,peak:{}};
+    rows.push(row)
    }
-   const notes=[];
-   if(!metrics.length)notes.push('Valor previsto indisponível.');
-   if(thermal(k))notes.push('Extremo diário · limiares locais em pelo menos '+Math.max(n,1)*10+'% da área durante dois dias consecutivos.'+
-     (n?'':' Critério não atingido.'));
-   else{
-    notes.push((source==='combined'?'Picos dos modelos':'Picos')+' na zona de avaliação'+
-      (k==='rain'?' · inclui zonas próximas e avaliação convectiva.':' · suporte espacial e persistência.'));
-    const level=Math.max(1,n);
-    const rainLimit=['','10 ou '+(region.value==='Açores'?25:30),'21 ou 41','>40 ou >60'][level];
-    const gustLimit=['',region.value==='Açores'?'85':'70',region.value==='Açores'?'101':'91','>130'][level];
-    notes.push('Referência '+levels[level].toLowerCase()+' · '+(k==='rain'?
-      rainLimit.replace(' ou ',' mm/1 h ou ')+' mm/6 h · a persistência pode prolongar o aviso.':
-      gustLimit+' km/h'+(level<3?' · terras altas '+(level===1?90:111)+' km/h':'')));
-    const coverage=v.coverage?.[f.pos]?.[i];
-    if(coverage){
-     const [level,pct]=coverage;
-     notes.push(levels[level]+' · '+pct.toLocaleString('pt-PT')+'% de área terrestre · mínimo '+level*10+'%'+
-       (level>n?' · cobertura insuficiente.':'.'))
-    }
-    if(v.divergence?.[f.pos]?.includes(i))notes.push('Rajada acima de 130 km/h num único modelo.')
+   row.b=b;
+   for(const field of fields){
+    const value=v[field]?.[f.pos]?.[i];
+    if(!Number.isFinite(value))continue;
+    const reduce=k==='cold'?Math.min:Math.max;
+    row.peak[field]=reduce(row.peak[field]??value,value)
    }
-   if(v.retained)notes.push('Último combinado válido.');
-   rows.push({title,n,a,b,metrics,notes,detail,k})
   }
  }
- return rows.sort((a,b)=>b.n-a.n||a.a-b.a)
+ return rows.filter(r=>r.b>Math.max(start,now)).sort((a,b)=>b.n-a.n||a.a-b.a)
 }
-function autoCard(f,model,start,end){
+function intensity({k,peak}){
+ const num=x=>x.toLocaleString('pt-PT',{maximumFractionDigits:1});
+ if(k==='gust')return peak.kmh==null?'—':Math.round(peak.kmh/1.852)+' kt ('+num(peak.kmh)+' km/h)';
+ if(thermal(k))return peak.celsius==null?'—':num(peak.celsius)+' °C';
+ return [['mm1','mm/1h'],['mm6','mm/6h']].filter(([field])=>peak[field]!=null)
+  .map(([field,unit])=>num(peak[field])+' '+unit).join(' · ')||'—'
+}
+function autoCard(f,rows,now){
  const make=(tag,cls,txt)=>{
   const e=document.createElement(tag);e.className=cls;if(txt!=null)e.textContent=txt;return e
  };
- const div=(cls,txt)=>make('div',cls,txt);
- const root=div('mf-warning-card'),head=div('mf-warning-head');
- const rows=warningRows(f,model,start,end);
- const status=rows[0].n>0?'Avisos ativos':rows.every(r=>r.n===0)?'Sem avisos ativos':
-   rows[0].n<0?'Sem dados disponíveis':'Sem avisos nos dados disponíveis';
- head.append(make('strong','',f.properties.name),make('small','','AUTO · '+status+' · Experimental'));
+ const root=make('div','mf-warning-card'),head=make('div','mf-warning-head');
+ const type=area.value==='municipalities'?'Município':region.value==='PT'?'Distrito':'Região';
+ head.append(make('strong','',f.properties.name),make('small','',type+' · AUTO'));
  root.append(head);
  for(const r of rows){
-  const body=div('mf-warning-body');
-  const level=make('strong','mf-warning-level',r.title+' · '+(r.n<0?'Sem dados disponíveis':levels[r.n]));
-  level.style.color=['#16466f','#856000','#ae4900','#c52222'][r.n]||'#52677a';
-  body.append(level);root.append(body);
-  if(r.n<0)continue;
-  const phen=div('mf-warning-phen');
-  for(const [x,unit] of r.metrics){
-   const item=make('span','');
-   item.append(make('b','',x.toLocaleString('pt-PT')),make('small','',unit));phen.append(item)
-  }
-  if(phen.childElementCount)body.append(phen);
-  const dates=div('mf-warning-dates');
-  for(const [label,t] of r.a===r.b?[['Hora da previsão',r.a]]:[['Início da validade',r.a],['Fim da validade',r.b]]){
-   const cell=div('');cell.append(make('small','',label),make('strong','',fmt(t)));dates.append(cell)
-  }
-  body.append(dates,div('mf-warning-note',r.notes.join('\n')));
-  if(r.detail)body.append(div('waHigherPopup','Municípios com aviso superior\n'+r.detail))
+  const body=make('div','mf-warning-body');
+  const level=make('strong','mf-warning-level',labelFor(r.k)+' · '+levels[r.n]);
+  level.style.color=r.n===1?'#806000':r.n===2?'#a44700':'#bb202c';
+  const state=r.a>now?'Planeado':'Em vigor';
+  const source=r.source==='combined'?'Combinado':r.source;
+  body.append(level,make('small','',state+' · '+source),make('strong','waIntensity',intensity(r)),
+   make('div','waPeriod',fmt(r.a)+' — '+(r.k==='gust'?'≈ ':'')+fmt(r.b)));
+  root.append(body)
  }
  return root
 }
-function bindAutoCard(l,f,model,start,end){
- l.bindPopup(()=>autoCard(f,model,start,end),{className:'mf-warning-popup',maxWidth:360,autoPan:false});
- let timer;
+let activeCard;
+function bindAutoCard(l,f,model,start){
+ let popup,timer;
  const cancel=()=>clearTimeout(timer);
- l.on('mouseover',e=>{
+ const close=()=>{cancel();if(activeCard===popup)activeCard=null;popup?.remove();popup=null};
+ function open(e){
   cancel();
-  if(matchMedia('(hover: hover)').matches&&!l.isPopupOpen()&&e.originalEvent?.pointerType!=='touch')l.openPopup(e.latlng)
- });
- l.on('mouseout',()=>{timer=setTimeout(()=>l.closePopup(),300)});
- l.on('popupopen',()=>{
-  const popup=l.getPopup().getElement();
-  popup.onmouseenter=cancel;
-  popup.onmouseleave=()=>l.closePopup();
+  const now=Date.now();
+  const rows=warningRows(f,model,start,now);
+  if(!rows.length){activeCard?.remove();activeCard=null;return}
+  if(popup?.isOpen())return;
+  popup=L.popup({className:'mf-warning-popup waCompact',maxWidth:268,autoPan:false})
+   .setLatLng(e.latlng).setContent(autoCard(f,rows,now)).openOn(map);
+  activeCard=popup;
+  const el=popup.getElement();
+  el.onmouseenter=cancel;
+  el.onmouseleave=close;
   const bounds=map.getContainer().getBoundingClientRect();
-  popup.style.translate='';
-  const rect=popup.getBoundingClientRect();
+  const rect=el.getBoundingClientRect();
   const shift=(min,max,left,right)=>Math.max(min+6-left,Math.min(0,max-6-right));
-  popup.style.translate=shift(bounds.left,bounds.right,rect.left,rect.right)+'px '+shift(bounds.top,bounds.bottom,rect.top,rect.bottom)+'px'
+  el.style.translate=shift(bounds.left,bounds.right,rect.left,rect.right)+'px '+shift(bounds.top,bounds.bottom,rect.top,rect.bottom)+'px'
+ }
+ l.on('mouseover',e=>{
+  if(matchMedia('(hover: hover)').matches&&e.originalEvent?.pointerType!=='touch')open(e)
  });
- l.on('remove',cancel)
+ l.on('click',open);
+ l.on('mouseout',()=>{cancel();timer=setTimeout(close,300)});
+ l.on('remove',close)
 }
 
 async function readForecast(key){
@@ -622,7 +607,7 @@ function render(){
  const detail=districts?higherWarnings(f,series,auto.i):'';
  if(detail)summaries.push(f.properties.name+' · '+levels[n]+'\n'+detail);
  l.setStyle({color:'#24425d',opacity:.8,weight:detail?2.5:area.value==='districts'?1.5:.75,dashArray:detail?'5 4':null,fillColor:palette[n],fillOpacity:n>0?.51:0});
- bindAutoCard(l,f,key==='combined'?key:name,t,temp?Date.parse(view.ends[auto.i]):t+(wind?1:step))
+ bindAutoCard(l,f,key==='combined'?key:name,t)
  }}).addTo(map);
  if(summaries.length){
   higher.querySelector('summary').textContent='Municípios com aviso superior';
