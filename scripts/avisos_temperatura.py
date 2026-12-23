@@ -168,13 +168,20 @@ def frame(folder, area, run, h):
     return f
 
 
-def build(folder):
+def land_grids():
+    db = read(Path("avisos_limites.json"))
+    offset = len(db["districts"])
+    features = db["districts"] + db["municipalities"]
+    grids = {region: land(region, features, offset) for region in TZ}
+    return grids, offset
+
+
+def build(folder, grids=None):
     run = utc(read(folder / "forecast_A_temperature_index.json")["run_utc"])
     b = folder / "forecast_B_temperature_index.json"
     fine = b.exists() and utc(read(b)["run_utc"]) == run
-    db = read(Path("avisos_limites.json"))
-    features = db["districts"] + db["municipalities"]
-    grids = {region: land(region, features, len(db["districts"])) for region in TZ}
+    if grids is None:
+        grids, _ = land_grids()
     temperatures = {region: {} for region in TZ}
     for h in range(9, 94, 3):
         coarse = frame(folder, "A", run, h)
@@ -213,9 +220,22 @@ def build(folder):
 
 if __name__ == "__main__":
     folder = Path(sys.argv[1])
+    from avisos_neve import build_snow
+
+    grids, offset = land_grids()
+    data = {}
     if (folder / "forecast_A_temperature_index.json").exists():
-        data = build(folder)
+        data = build(folder, grids)
+        print("AUTO V20", data["run"], "B", data["fine"])
+    if (folder / "forecast_A_snow_index.json").exists():
+        try:
+            snow = build_snow(folder, grids, offset)
+            if snow:
+                data["snow"] = snow
+                print("AUTO V25", snow["run"])
+        except (OSError, ValueError, KeyError, TypeError, AttributeError, IndexError) as exc:
+            print("AUTO V25 unavailable", exc)
+    if data:
         (folder / "avisos_temperatura.json").write_text(
             json.dumps(data, separators=(",", ":"), allow_nan=False)
         )
-        print("AUTO V20", data["run"], "B", data["fine"])
