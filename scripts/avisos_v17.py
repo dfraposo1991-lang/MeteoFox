@@ -10,6 +10,7 @@ import avisos_recovery as r
 import avisos_v16d as v
 
 MODELS = {"IFS":"ifs", "GFS":"gfs", "ICON":"icon", "AIFS":"aifs-single"}
+ISLAND_MODELS = ("IFS", "GFS", "ICON")
 REGIONS = {"B":"PT", "acores":"Açores", "madeira":"Madeira"}
 HOUR = dt.timedelta(hours=1)
 parse = dt.datetime.fromisoformat
@@ -22,7 +23,16 @@ def island_signals(model, area):
             a, b = v.load("ifs",h,area), v.load("ifs",h+3,area)
             return ((a["mucape"] >= 200) & (b["tp"]-a["tp"] >= 2)
                     & (np.maximum(a["tprate"],b["tprate"]) >= 2))
-    else:
+    elif model == "ICON":
+        def icon(h):
+            return v.load("icon", h, area)
+        f = icon(6)
+        p, q = v.hourly(f["x"], np.diff([icon(h)["TOT_PREC"] for h in range(6,55)], axis=0))
+        def conv(h):
+            # Same three-hour convective test as mainland ICON.
+            rain = np.diff([icon(i)["RAIN_CON"] for i in range(h,h+4)], axis=0).clip(0)
+            return (icon(h)["CAPE_ML"] >= 200) & (rain.sum(0) >= 2) & (rain.max(0) >= 1)
+    elif model == "GFS":
         def g(h):
             return v.load("gfs",h,area)
         f = g(6)
@@ -30,6 +40,8 @@ def island_signals(model, area):
         def conv(h):
             return ((g(h)["CAPE"] >= 200) & (g(h+3)["ACPCP"]-g(h)["ACPCP"] >= 2)
                     & (np.max([g(i)["PRATE"] for i in range(h,h+4)],0) >= 1))
+    else:
+        raise ValueError("Modelo insular inválido")
     points = sh.points(*v.project(f["x"],f["y"]))
     masks = [sh.distance(zone,points) <= 20000 for zone in v.zones.values()]
     if not all(mask.any() for mask in masks):
@@ -49,8 +61,13 @@ def island_levels(signals, az):
     hits = np.maximum((p>=10)*1+(p>=21)+(p>40), (q>=limit)*1+(q>=41)+(q>60))
     if len(signals)==1:
         return v.final(np.maximum(hits[0],votes[0]),p,q,True,az)
+    if len(signals)==3:
+        # Apply the existing pair rule before taking the strongest confirmed
+        # result. Persistence and spatial support must hold for the same pair.
+        return np.maximum.reduce([island_levels([signals[i], signals[j]], az)
+                                  for i,j in ((0,1),(0,2),(1,2))])
     if len(signals)!=2:
-        raise ValueError("São necessários IFS e GFS")
+        raise ValueError("Número inválido de modelos insulares")
     # Match the weaker vote within one neighbouring 3h interval.
     base = np.maximum(hits.max(0)>0, np.maximum(np.minimum(hits[0],v.ext(hits[1])),
                                               np.minimum(hits[1],v.ext(hits[0]))))
@@ -129,7 +146,7 @@ def signals_for(root,cycle,model,area,features):
 
 
 def previous_views(old,area,ids):
-    if old.get("version")==17:
+    if old.get("version") in (17,19):
         return dict(old["regions"][REGIONS[area]])
     result={}
     for model,rows in old["models"].items():
@@ -153,7 +170,7 @@ def publish(root,cycles,old,status):
         ids=[i for i,f in enumerate(features) if v.region(f)==area]
         views=regions[label]=previous_views(old,area,ids)
         signals,runs={},{}
-        for model in MODELS if area=="B" else ("IFS","GFS"):
+        for model in MODELS if area=="B" else ISLAND_MODELS:
             prior=views.get(model,{}).get("runs",{}).get(model)
             cache=root/"signals17"/f"{area}-{model}.npz"
             if cache.exists():
@@ -194,7 +211,7 @@ def publish(root,cycles,old,status):
         status.setdefault("coverage",{})[label]={k:v["runs"] for k,v in views.items()}
     if changed:
         latest=max(t for views in regions.values() for entry in views.values() for t in entry["runs"].values())
-        return dict(version=17,run=latest,regions=regions,
+        return dict(version=19,run=latest,regions=regions,
                     recovery_floor=old.get("recovery_floor",old["run"]))
 
 
@@ -213,8 +230,10 @@ def validate(data,old):
             runs={m:parse(t) for m,t in item["runs"].items()}
             if not runs or any(t.utcoffset()!=dt.timedelta(0) or t.hour%6 or t.minute or t.second or t.microsecond for t in runs.values()):
                 raise ValueError("Ciclo inválido")
+            if not set(runs).issubset(MODELS if area=="B" else ISLAND_MODELS):
+                raise ValueError("Modelo fora da região")
             if model=="combined":
-                if cohort(runs,area)!=runs or (area!="B" and set(runs)!={"IFS","GFS"}):
+                if cohort(runs,area)!=runs:
                     raise ValueError("Consenso inválido")
             elif set(runs)!={model}:
                 raise ValueError("Modelo incoerente")

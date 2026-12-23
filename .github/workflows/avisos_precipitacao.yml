@@ -274,7 +274,7 @@ jobs:
             blob=$(git hash-object -w "$CANDIDATE")
             git update-index --add --cacheinfo "100644,$blob,avisos_precipitacao.json"
             tree=$(git write-tree)
-            commit=$(git commit-tree "$tree" -p "$base" -m 'Atualizar precipitação AUTO V17')
+            commit=$(git commit-tree "$tree" -p "$base" -m 'Atualizar precipitação AUTO V19')
             unset GIT_INDEX_FILE
             if git push origin "$commit:refs/heads/main"; then
               cp "$CANDIDATE" "$RUNNER_TEMP/avisos_published.json"
@@ -317,7 +317,7 @@ jobs:
           git add --all --force
           tree=$(git write-tree)
           # Snapshot only: do not accumulate all historical binary fields in Git.
-          snapshot=$(git commit-tree "$tree" -m 'Guardar recuperação AUTO V17')
+          snapshot=$(git commit-tree "$tree" -m 'Guardar recuperação AUTO V19')
           git push --force-with-lease="$ref:$PREVIOUS" origin "$snapshot:$ref"
 
   schedule_next:

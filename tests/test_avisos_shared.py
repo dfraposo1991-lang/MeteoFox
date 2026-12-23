@@ -79,6 +79,30 @@ class SharedTests(unittest.TestCase):
         self.assertEqual(status["candidates"][r.stamp(CYCLE)]["shared_pending"],[missing.key])
         self.assertEqual(update.read_run(published),CYCLE-dt.timedelta(hours=6))
 
+    def test_icon_shared_islands_upgrade_without_refetch(self):
+        from test_avisos_recovery import grib
+        task=r.Task(CYCLE,"icon","native",6,"TOT_PREC")
+        uuid="a27b8de618c411e4820ab5b098c6a5c0"
+        grids=[field(task,area) for area in r.ICON_REGIONS]
+        x,y,z=[np.concatenate(values) for values in zip(*grids)]
+        for root,n in ((self.auto,len(grids[0][0])),(self.producer,len(x))):
+            r.atomic_npz(root/"coordinates"/(uuid+".npz"),indices=np.arange(n),x=x[:n],y=y[:n],count=len(x))
+        self.assertFalse(r.icon_ready(self.auto))
+        meta=dict(grib(task),uuidOfHGrid=uuid,bitmapPresent=0)
+        with patch.object(r,"dwd",side_effect=AssertionError("network")), \
+             patch.object(r,"messages",side_effect=AssertionError("refetch")), \
+             patch.object(r.ec,"codes_get",side_effect=lambda g,k:meta.get(k,0)), \
+             patch.object(r.ec,"codes_get_values",return_value=z) as decode:
+            r.save_handle(self.producer,task,1,allow_icon_download=False)
+            shared.import_fields(self.auto,[self.producer],[CYCLE])
+            self.assertTrue(r.icon_ready(self.auto))
+            for area,expected in zip(r.ICON_REGIONS,grids):
+                for actual,want in zip(r.load_field(self.auto,task,area)[:3],expected):
+                    np.testing.assert_array_equal(actual,want)
+            task.path(self.auto,"madeira").unlink()
+            r.collect_field(self.auto,task,allow_icon_download=False)
+            decode.assert_called_once()
+
     def test_icon_coordinates_reused_by_uuid_without_provider(self):
         task=r.Task(CYCLE,"icon","native",6,"TOT_PREC")
         x,y,_=field(task,"B")

@@ -13,7 +13,7 @@ def diagnose(published, recovery, now=None):
     run=dt.datetime.fromisoformat(published["run"])
     age=(now-run).total_seconds()/3600
     details={"published_run":run.isoformat(),"age_hours":round(age,2),"checked_utc":now.isoformat()}
-    if published.get("version")==17:
+    if published.get("version") in (17,19):
         details["regions"]={name:{key:view["runs"] for key,view in views.items()}
                             for name,views in published["regions"].items()}
         details["incomplete"]=(recovery or {}).get("incomplete",{})
