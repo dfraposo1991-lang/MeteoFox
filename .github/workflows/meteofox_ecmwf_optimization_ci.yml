@@ -15,6 +15,7 @@ on:
       - 'gerar_sinotica_area_a.py'
       - 'scripts/synoptic_*.py'
       - 'scripts/validate_pages_assets.py'
+      - 'scripts/avisos_temperatura.py'
       - 'scripts/reuse_ecmwf.py'
       - 'meteofox_model_sources.js'
       - 'meteofox_grid.js'
@@ -37,7 +38,7 @@ jobs:
         with:
           python-version: '3.12'
       - name: Instalar dependências dos testes offline
-        run: python -m pip install 'PyYAML>=6,<7' 'eccodes>=2.40,<3'
+        run: python -m pip install 'PyYAML>=6,<7' 'eccodes>=2.40,<3' 'shapely>=2.1,<3' pyproj numpy
       - name: Validar os quatro ciclos, recuperação, GRIB e comparador sem acesso aos modelos
         run: |
           python -m unittest discover -s tests -p 'test_ecmwf*.py' -v

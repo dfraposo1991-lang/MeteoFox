@@ -248,7 +248,7 @@ document.body.insertAdjacentHTML('beforeend',`<style>
 #waBox .waHeading,#waBox .waRow{display:flex;align-items:center;justify-content:space-between;gap:4px;margin:3px 0 6px}
 #waBox .waHeading{background:none;color:#153a59;position:static;padding:0;box-shadow:none;height:auto}
 #waBox strong{font:750 14px system-ui}#waBox small{display:block;font:12px/1.35 system-ui;color:#465d71}
-#waBox select{min-width:0;max-width:100%;width:100%}#waBox #waKind{width:auto}#waBox summary{cursor:pointer;margin-top:5px;font-weight:650}
+#waBox select{min-width:0;max-width:100%;width:100%}#waBox #waKind{width:100%}#waBox .waHeading{flex-wrap:wrap}#waBox #waKind{order:3}#waBox small[hidden]{display:none}#waBox summary{cursor:pointer;margin-top:5px;font-weight:650}
 #waDialog{padding:0;width:min(1000px,96vw);height:90dvh;max-width:96vw;max-height:94dvh;overflow:hidden}
 #waDialog::backdrop{background:#09233999}#waMap{height:100%;width:100%}
 #waDialog #waBox{position:absolute;top:10px;left:10px;max-height:80%}
@@ -260,7 +260,7 @@ document.body.insertAdjacentHTML('beforeend',`<style>
 <div id="waMenu" hidden><button id="waCimfa">Avisos CIMFA</button><button id="waAuto">Avisos AUTO</button></div>
 <dialog id="waDialog"><div id="waMap"></div></dialog>
 <section id="waBox" hidden>
-<div class="waHeading"><strong>Avisos AUTO</strong><select id="waKind" aria-label="Fenómeno"><option value="rain">Precipitação</option><option value="gust">Rajadas</option></select><button id="waClose" aria-label="Fechar avisos">×</button></div>
+<div class="waHeading"><strong>Avisos AUTO</strong><select id="waKind" aria-label="Fenómeno"><option value="rain">Precipitação</option><option value="gust">Rajadas</option><option value="heat">Temperatura elevada</option><option value="cold">Temperatura baixa</option></select><button id="waClose" aria-label="Fechar avisos">×</button></div>
 <div class="waRow"><select id="waArea" aria-label="Divisão administrativa"><option value="municipalities">Municípios</option><option value="districts">Distritos</option></select><select id="waRegion" aria-label="Região"><option value="PT">Continente</option><option>Açores</option><option>Madeira</option></select></div>
 <small>Experimental · Sem valor oficial · <a id="waIpma" href="https://www.ipma.pt/pt/otempo/prev-sam/?p=rain" target="_blank" rel="noopener">IPMA</a></small>
 <div id="waModels" role="group" aria-label="Modelo dos avisos AUTO" hidden></div><small id="waRun"></small>
@@ -268,7 +268,7 @@ document.body.insertAdjacentHTML('beforeend',`<style>
 <div class="waKey"><span><i style="background:#ffdb00"></i>Amarelo</span><span><i style="background:#ff8700"></i>Laranja</span><span><i style="background:#dc2637"></i>Vermelho</span></div>
 <small id="waInfo" role="status"></small>
 
-<details><summary>Dados e cobertura</summary><small id="waGustHelp" hidden>Amostras de 3 em 3 h, de +9 a +54 h. IFS e ICON mostram o máximo da última hora e GFS a rajada instantânea, apenas no continente. Combinado com pelo menos dois modelos, até 6 h entre ciclos e confirmação até ±3 h. Limiares amarelo/laranja em km/h — 70/91, terras altas a partir de 800 m 90/111, Açores 85/101. Vermelho acima de 130. Suporte espacial e persistência podem ajustar o nível. Limites DGT via E-REDES. <a href="https://github.com/tilezen/joerd/blob/master/docs/attribution.md" target="_blank" rel="noopener">Relevo Mapzen</a>.</small><small id="waRainHelp">O combinado usa 3 ou 4 modelos no continente e 2 ou 3 entre IFS, GFS e ICON nos Açores e na Madeira, em períodos comuns e com até 6 h entre ciclos. Cada modelo mantém a última previsão válida. O AIFS usa acumulados de 6 h em dois intervalos de 3 h. Os limites das células e as margens de previsão podem abranger zonas vizinhas. Limites administrativos simplificados da DGT via E-REDES.</small></details>
+<details><summary>Dados e cobertura</summary><small id="waTempHelp" hidden>IFS a 2 m, amostras de 3 em 3 h até +93 h. Dias locais completos. O IPMA indica duração ≥ 48 h. O MeteoFox estima persistência pelo nível comum a dois dias consecutivos, com cobertura terrestre de 10%, 20% ou 30% para amarelo, laranja ou vermelho. Limiares do distrito ou região. Na Madeira, costas aproximadas por município, montanha a partir de 800 m e −2 °C classificado como laranja. Resolução limitada nas ilhas e no relevo. <a href="https://www.ipma.pt/pt/enciclopedia/otempo/sam/index.html?page=criterios.xml" target="_blank" rel="noopener">Critérios IPMA</a> · <a href="https://github.com/tilezen/joerd/blob/master/docs/attribution.md" target="_blank" rel="noopener">Relevo Mapzen</a>.</small><small id="waGustHelp" hidden>Amostras de 3 em 3 h, de +9 a +54 h. IFS e ICON mostram o máximo da última hora e GFS a rajada instantânea, apenas no continente. Combinado com pelo menos dois modelos, até 6 h entre ciclos e confirmação até ±3 h. Limiares amarelo/laranja em km/h — 70/91, terras altas a partir de 800 m 90/111, Açores 85/101. Vermelho acima de 130. Suporte espacial e persistência podem ajustar o nível. Limites DGT via E-REDES. <a href="https://github.com/tilezen/joerd/blob/master/docs/attribution.md" target="_blank" rel="noopener">Relevo Mapzen</a>.</small><small id="waRainHelp">O combinado usa 3 ou 4 modelos no continente e 2 ou 3 entre IFS, GFS e ICON nos Açores e na Madeira, em períodos comuns e com até 6 h entre ciclos. Cada modelo mantém a última previsão válida. O AIFS usa acumulados de 6 h em dois intervalos de 3 h. Os limites das células e as margens de previsão podem abranger zonas vizinhas. Limites administrativos simplificados da DGT via E-REDES.</small></details>
 </section>`);
 const menu=el('waMenu'),box=el('waBox'),dialog=el('waDialog'),area=el('waArea'),region=el('waRegion'),info=el('waInfo');
 if(!trigger)return;
@@ -329,7 +329,26 @@ el('waCimfa').onclick=()=>{menu.hidden=true;close();original()};
 
 const kind=el('waKind');
 const gustUrl=root.replace('/main/','/meteofox-auto-gust/')+'avisos_rajadas.json';
-async function loadForecast(wind){
+const thermal=k=>k==='heat'||k==='cold';
+const labelFor=k=>kind.querySelector('option[value="'+k+'"]').textContent;
+let temperatures,checkedTemperature=0;
+async function loadForecast(key){
+ if(thermal(key)){
+  if(!temperatures||Date.now()-checkedTemperature>=300000){
+   const response=await fetch('./avisos_temperatura.json',{cache:'no-cache'});
+   if(!response.ok)throw Error();
+   const data=await response.json();
+   if(data.version!==20||!Number.isFinite(Date.parse(data.run)))throw Error();
+   for(const k of ['heat','cold'])for(const reg of ['PT','Açores','Madeira']){
+    const v=data[k]?.[reg]?.IFS;
+    if(!v||v.times.length<2||v.ends.length!==v.times.length||v.dates.length!==v.times.length)throw Error();
+   }
+   if(!temperatures||Date.parse(data.run)>=Date.parse(temperatures.run))temperatures=data;
+   checkedTemperature=Date.now();
+  }
+  return {version:20,key,run:temperatures.run,fine:temperatures.fine,regions:temperatures[key]}
+ }
+ const wind=key==='gust';
  const response=await fetch(wind?gustUrl:root+'avisos_precipitacao.json',{cache:'no-store'});
  if(!response.ok)throw Error();
  const data=await response.json();
@@ -338,15 +357,17 @@ async function loadForecast(wind){
 }
 function showKind(){
  const wind=forecast?.version===18;
- kind.value=wind?'gust':'rain';
- el('waGustHelp').hidden=!wind;el('waRainHelp').hidden=wind;
- el('waIpma').href='https://www.ipma.pt/pt/otempo/prev-sam/?p='+(wind?'wind':'rain');
+ const temp=forecast?.version===20;
+ kind.value=temp?forecast.key:wind?'gust':'rain';
+ el('waTempHelp').hidden=!temp;
+ el('waGustHelp').hidden=!wind;el('waRainHelp').hidden=wind||temp;
+ el('waIpma').href=temp?'https://www.ipma.pt/pt/otempo/prev-sam/':'https://www.ipma.pt/pt/otempo/prev-sam/?p='+(wind?'wind':'rain');
 }
 kind.onchange=async()=>{
- const wind=kind.value==='gust',request=++version;
+ const selected=kind.value,request=++version;
  kind.disabled=true;
  try{
-  const [geo,next]=await Promise.all([db||fetchData('avisos_limites'),loadForecast(wind)]);
+  const [geo,next]=await Promise.all([db||fetchData('avisos_limites'),loadForecast(selected)]);
   if(request!==version)return;
   db=geo;db.districts.concat(db.municipalities).forEach((f,i)=>f.pos=i);
   forecast=next;chosen='combined';
@@ -355,7 +376,7 @@ kind.onchange=async()=>{
  }catch{
   if(request===version){
    showKind();
-   info.textContent=(wind?'Rajadas':'Precipitação')+' indisponíveis. '+(auto.active?'Mantém-se a vista anterior.':'')
+   info.textContent=labelFor(selected)+' — dados indisponíveis. '+(auto.active?'Mantém-se a vista anterior.':'')
   }
  }finally{if(request===version)kind.disabled=false}
 };
@@ -368,7 +389,9 @@ const fetchData=async file=>{
 };
 function render(){
  if(!auto.active)return;
- const wind=forecast.version===18;
+ const wind=forecast.version===18,temp=forecast.version===20;
+ const oldDate=auto.date;
+ auto.dayLabel=auto.date=null;
  const views=forecast.regions?.[region.value];
  if(wind&&(!views||!Object.keys(views).length)){
   if(layer)layer.remove();layer=null;
@@ -384,9 +407,14 @@ function render(){
  const series=view?.values??(key==='combined'?forecast.values:forecast.models?.[name]);
  const times=(view?.times??forecast.times).map(Date.parse);
  auto.times=times;
- auto.i=times.findIndex(t=>wind?t>=current:t+10800000>current);
+ auto.i=temp&&oldDate&&view.dates.includes(oldDate)?view.dates.indexOf(oldDate):
+  times.findIndex((t,i)=>temp?Date.parse(view.ends[i])>current:wind?t>=current:t+10800000>current);
  if(auto.i<0)auto.i=times.length-1;
- const t=times[auto.i],stamp=wind?fmt(t):fmt(t)+' – '+fmt(t+10800000);
+ if(temp){
+  auto.date=view.dates[auto.i];
+  auto.dayLabel=auto.date.split('-').reverse().join('/')+' · local';
+ }
+ const t=times[auto.i],stamp=temp?auto.dayLabel:wind?fmt(t):fmt(t)+' – '+fmt(t+10800000);
  el('waTime').textContent=stamp;
  el('waRange').max=times.length-1;
  el('waRange').value=auto.i;
@@ -401,11 +429,12 @@ function render(){
    m!=='combined'&&Date.parse(item.runs[m])>auto.run);
  el('waRun').textContent=(retained?'Último combinado válido':name)+' · '+
    (runs.length===1?fmt(auto.run):runs.map(([m,run])=>m+' '+fmt(run)).join(' · '));
+ if(temp)el('waRun').textContent+=region.value==='PT'&&forecast.fine?' · 0,1° até +54 h, depois 0,25°':' · 0,25°';
  if(!home)window.wxSync();
  const counts=[0,0,0,0];
  if(layer)layer.remove();layer=null;
  const pane=map.getPane('waOverlay')||map.createPane('waOverlay');pane.style.zIndex=590;
- if(times.at(-1)+(wind?0:10800000)<=Date.now()){
+ if((temp?Date.parse(view.ends.at(-1)):times.at(-1)+(wind?0:10800000))<=Date.now()){
   info.textContent='Previsão expirada. Consulte o IPMA.';return
  }
  const features=db[area.value].filter(f=>region.value==='PT'?!['Açores','Madeira'].includes(f.properties.district):region.value===f.properties.district);
@@ -416,7 +445,7 @@ function render(){
  const n=series[f.pos][auto.i];
  counts[n]++;
  l.setStyle({color:'#24425d',opacity:.8,weight:area.value==='districts'?1.5:.75,fillColor:palette[n],fillOpacity:n>0?.51:0});
- l.bindPopup(()=>{const node=document.createElement('div');node.textContent=f.properties.name+' · '+levels[n]+' · '+name+(wind?' · Rajadas · ':' · Precipitação · ')+stamp+(view?.divergence?.[f.pos]?.includes(auto.i)?' · Rajada acima de 130 km/h num único modelo':'')+' · Experimental';return node})
+ l.bindPopup(()=>{const node=document.createElement('div');node.textContent=f.properties.name+' · '+levels[n]+' · '+name+' · '+labelFor(forecast.key||(wind?'gust':'rain'))+' · '+stamp+(view?.divergence?.[f.pos]?.includes(auto.i)?' · Rajada acima de 130 km/h num único modelo':'')+' · Experimental';return node})
  }}).addTo(map);
  info.textContent=counts[1]+' amarelo · '+counts[2]+' laranja · '+counts[3]+' vermelho';
 }
@@ -425,7 +454,7 @@ area.onchange=render;region.onchange=focusRegion;
 el('waRange').oninput=e=>auto.set(+e.target.value);
 el('waAuto').onclick=async()=>{
  menu.hidden=true;if(!box.hidden){close();return}
- forecast=null;showKind();kind.disabled=true;
+ auto.date=auto.dayLabel=null;forecast=null;showKind();kind.disabled=true;
  const request=++version;
  if(!home&&trigger.getAttribute('aria-pressed')==='true')original();
  box.hidden=false;info.textContent='A carregar avisos…';el('waRun').textContent=el('waTime').textContent='';el('waRange').hidden=true;
@@ -455,9 +484,9 @@ setInterval(async()=>{
  if(!auto.active)return;
  const request=version;
  try{
-  const next=await loadForecast(forecast.version===18);
+  const next=await loadForecast(forecast.key||(forecast.version===18?'gust':'rain'));
   if(request===version&&auto.active&&(next.version===forecast.version||(forecast.version===17&&next.version===19))&&Date.parse(next.run)>=Date.parse(forecast.run)){
-   if(JSON.stringify(next.regions)!==JSON.stringify(forecast.regions)){forecast=next;render();return}
+   if(next.fine!==forecast.fine||JSON.stringify(next.regions)!==JSON.stringify(forecast.regions)){forecast=next;render();return}
   }
  }catch{}
  if(auto.active&&layer&&Date.now()>=auto.times.at(-1)+(forecast.version===18?0:10800000))render()
