@@ -78,7 +78,8 @@ def hourly(x, r):
     return p, mobile
 
 
-def calc(radius, only=None):
+def calc(radius, only=None, footprints=None):
+    native = {}
     results = {}
     raw = {}
     spatial = {}
@@ -134,6 +135,9 @@ def calc(radius, only=None):
         else:
             h = 0.05 if m == "IFS" else 0.125
             cells = proj(sh.box(x - h, y - h, x + h, y + h))
+        if footprints is not None:
+            # Bound outer Voronoi cells to the ICON grid footprint.
+            native[m] = (sh.intersection(cells, sh.buffer(pts,10500)) if m=="ICON" else cells, hits)
         ii, jj = sh.STRtree(cells).query(cells, predicate="touches")
         keep = ii < jj
         ii, jj = ii[keep], jj[keep]
@@ -264,6 +268,7 @@ def calc(radius, only=None):
             ]
         )
         vv = []
+        convection = []
         for h in H:
             if m == "aifs-single":
                 j = h // 6 * 6
@@ -290,6 +295,12 @@ def calc(radius, only=None):
                 ).clip(0)
                 ok = (load(m, h)["CAPE_ML"] >= 200) & (w.sum(0) >= 2) & (w.max(0) >= 1)
             vv.append((mask & ok).any(1))
+            if footprints is not None:
+                convection.append(ok)
+        if footprints is not None:
+            import avisos_distritos
+            cells, hits = native[model]
+            footprints.update(avisos_distritos.rain("PT",cells,hits,np.stack(convection)))
         votes[model] = np.asarray(vv)
     signals = {m: (P[i], votes[m], gates[m,d][1], ph[i], qh[i], spatial[m,d])
                for i,m in enumerate(ms)}

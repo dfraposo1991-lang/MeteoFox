@@ -98,10 +98,15 @@ class Dynamic(unittest.TestCase):
             old=json.loads((root/"old").read_text())
             new=a.publish(root,[CYCLE],old,{})
             a.validate(new,old)
+            nd=len(json.loads(Path("avisos_limites.json").read_text())["districts"])
             for key,view in new["regions"]["PT"].items():
                 for i,row in view["values"].items():
                     expected=old["values"][int(i)] if key=="combined" else old["models"][key][i]
-                    self.assertEqual(row,expected)
+                    if int(i)<nd:
+                        self.assertTrue(all(x<=y for x,y in zip(row,expected)))
+                        self.assertEqual(view["districtPolicy"],21)
+                    else:
+                        self.assertEqual(row,expected)
             for label in ("Açores","Madeira"):
                 self.assertEqual(set(new["regions"][label]),{"combined","GFS","IFS","ICON"})
                 self.assertEqual(set(new["regions"][label]["combined"]["runs"]),set(a.ISLAND_MODELS))
