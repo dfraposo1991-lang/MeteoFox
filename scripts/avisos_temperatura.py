@@ -65,12 +65,25 @@ def days(run, region):
     return result
 
 
-def persistence(levels):
-    pairs = np.minimum(levels[1:], levels[:-1])
-    return np.maximum(np.r_[0, pairs], np.r_[pairs, 0]).tolist()
+def persistence(levels, dates=None):
+    """Keep contiguous runs at each severity lasting at least 48 elapsed hours."""
+    result = np.zeros(len(levels), dtype=int)
+    for level in (1, 2, 3):
+        start = 0
+        for i in range(len(levels)):
+            if levels[i] < level:
+                start = i + 1
+                continue
+            if dates and i and utc(dates[i][1]) != utc(dates[i-1][2]):
+                start = i
+            duration = (utc(dates[i][2]) - utc(dates[start][1]) if dates
+                        else (i - start + 1) * 24 * HOUR)
+            if duration >= 48 * HOUR:
+                result[start:i+1] = level
+    return result.tolist()
 
 
-def alerts(extreme, limits, heat):
+def alerts(extreme, limits, heat, dates=None):
     yellow, orange, red = limits[:, 3:].T if heat else limits[:, :3].T
     hits = (
         (extreme >= yellow, extreme >= orange, extreme > red)
@@ -80,7 +93,7 @@ def alerts(extreme, limits, heat):
     daily = np.zeros(len(extreme), dtype=int)
     for level, mask in enumerate(hits, 1):
         daily[mask.sum(axis=1) * 10 >= level * mask.shape[1]] = level
-    return persistence(daily)
+    return persistence(daily, dates)
 
 
 def land(region, features, offset):
@@ -201,7 +214,7 @@ def build(folder, grids=None):
         for kind, reduce in (("heat", np.max), ("cold", np.min)):
             extreme = np.stack([reduce(day, axis=0) for day in samples])
             values = {
-                key: alerts(extreme[:, idx], limits[idx], kind == "heat")
+                key: alerts(extreme[:, idx], limits[idx], kind == "heat", dates)
                 for key, idx in groups.items()
             }
             output[kind][region] = {

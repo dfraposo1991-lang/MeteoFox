@@ -55,6 +55,15 @@ class TemperatureTests(unittest.TestCase):
         self.assertEqual(t.days(RUN, "Açores")[0][3][0], 27)
         self.assertEqual(t.days(RUN, "PT")[0][3][0], 24)
 
+    def test_elapsed_hours(self):
+        spring = t.days(RUN.replace(month=3, day=28, hour=0), "PT")
+        self.assertEqual(t.persistence([3,3], spring[:2]), [0,0])
+        self.assertEqual(t.persistence([3,3,2], spring), [2,2,2])
+        self.assertEqual(t.persistence([3,3], spring[1:]), [3,3])
+        self.assertEqual(t.persistence([2,2], spring[::2]), [0,0])
+        autumn = t.days(RUN.replace(month=10, day=24, hour=0), "PT")
+        self.assertEqual(t.persistence([1,1], autumn[:2]), [1,1])
+
     def test_levels(self):
         def level(zone, value, heat=True, count=10):
             data = np.full((2, 10), 15.0, float)
