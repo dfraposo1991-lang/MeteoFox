@@ -1,6 +1,7 @@
 """GFS 0.25 degree APCP for Area A, in mm per preceding hour."""
 import datetime as dt
 import json
+import os
 import sys
 import time
 from concurrent.futures import ThreadPoolExecutor
@@ -144,8 +145,14 @@ def regional_fields(cycle, pending, entry):
     import test_model_multifield_series as series
     stamp = cycle.strftime("%Y%m%d%H")
     path = pending/f"B-{stamp}.json"
-    raw = path.read_bytes() if path.exists() else read(
-        f"https://raw.githubusercontent.com/dfraposo1991-lang/MeteoFox/meteofox-gfs-hourly/{path.name}")
+    local = os.environ.get("GFS_HOURLY_DIR")
+    if local:
+        # The coordinator has already validated and staged this exact cycle.
+        raw = (Path(local) / path.name).read_bytes()
+    elif path.exists():
+        raw = path.read_bytes()
+    else:
+        raw = read(f"https://raw.githubusercontent.com/dfraposo1991-lang/MeteoFox/meteofox-gfs-hourly/{path.name}")
     data = json.loads(raw)
     if data["cycle"] != stamp:
         raise ValueError("Ciclo GFS incorreto")

@@ -337,6 +337,8 @@ def main(directory, mode):
             if mode == "ifs"
             else ["ICON", "GFS"] if region == "PT" else ["ICON"]
         ):
+            if mode in ("icon_global", "gfs") and model != {"icon_global":"ICON","gfs":"GFS"}[mode]:
+                continue
             try:
                 if model == "IFS":
                     run = utc(
@@ -361,9 +363,12 @@ def main(directory, mode):
                     )
                 else:
                     icon = model == "ICON"
-                    entry = read(Path("model_probe/series/manifest.json"))["models"][
-                        "icon_global" if icon else "gfs"
-                    ]
+                    if mode in ("icon_global", "gfs"):
+                        entry = read(Path("model_probe/recovery") / mode / "current/entry.json")
+                    else:
+                        entry = read(Path("model_probe/series/manifest.json"))["models"][
+                            "icon_global" if icon else "gfs"
+                        ]
                     run = utc(entry["cycle"])
                     update(
                         cache,
