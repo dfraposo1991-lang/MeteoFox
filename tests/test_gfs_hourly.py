@@ -77,3 +77,24 @@ class Hourly(unittest.TestCase):
                         values = series.read_csv_map(Path(field["file"]))
                         self.assertEqual(len(values),357)
                         self.assertEqual(set(values.values()),{float(hours)})
+
+
+class Mirror(unittest.TestCase):
+    def test_only_missing_leads_use_mirror(self):
+        import datetime as dt
+        from urllib.error import HTTPError
+        from unittest.mock import patch
+        import gfs_hourly as gfs
+        cycle = dt.datetime(2026, 12, 23, 12)
+        missing = HTTPError("url", 404, "missing", {}, None)
+        with patch.object(gfs, "fetch_field", side_effect=["ok", missing, "recovered", ValueError("invalid")]) as field:
+            self.assertEqual(gfs.fetch(cycle, 102), "ok")
+            self.assertEqual(field.call_count, 1)
+            self.assertEqual(gfs.fetch(cycle, 103), "recovered")
+            primary, mirror = field.call_args_list[1:3]
+            self.assertEqual(primary.args[1:], mirror.args[1:])
+            self.assertEqual(mirror.args[0], "https://storage.googleapis.com/global-forecast-system/"
+                             "gfs.20261223/12/atmos/gfs.t12z.pgrb2.0p25.f103")
+            with self.assertRaises(ValueError):
+                gfs.fetch(cycle, 104)
+            self.assertEqual(field.call_count, 4)
