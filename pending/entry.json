@@ -4104,35 +4104,270 @@
       "lead_hours": 54,
       "fields": {
         "wind_u10": {
-          "status": "failed",
-          "error": "RuntimeError: gfs wind_u10 falhou após 1 tentativa(s) no ciclo 2026-12-23 00Z: tentativa 1/3: HTTPError: 404 Client Error: Not Found for url: https://nomads.ncep.noaa.gov/cgi-bin/filter_gfs_0p25.pl?file=gfs.t00z.pgrb2.0p25.f054&lev_10_m_above_ground=on&var_UGRD=on&subregion=&leftlon=350&rightlon=354&toplat=42.2&bottomlat=36.9&dir=%2Fgfs.20261223%2F00%2Fatmos"
+          "status": "success",
+          "file": "model_probe/recovery/gfs/pending/gfs_2026122300_f054_wind_u10_2026122506_area_b.csv",
+          "units": "m/s",
+          "parameter": "UGRD",
+          "grib_message_index": 1,
+          "grib_message_count": 1,
+          "grib_metadata": {
+            "shortName": "10u",
+            "name": "10 metre U wind component",
+            "units": "m s**-1",
+            "typeOfLevel": "heightAboveGround",
+            "level": 10,
+            "stepType": "instant",
+            "startStep": 54,
+            "endStep": 54,
+            "stepRange": "54",
+            "forecastTime": 54,
+            "dataDate": 20261223,
+            "dataTime": 0,
+            "numberOfPoints": 357
+          },
+          "source_units": "m s**-1",
+          "temporal": {
+            "step_type": "instant",
+            "start_step": 54,
+            "end_step": 54,
+            "step_range": "54",
+            "label": "Instantâneo"
+          },
+          "download_seconds": 0.87,
+          "points": 357,
+          "minimum": -10.1073,
+          "maximum": 0.4627,
+          "mean": -2.6801
         },
         "wind_v10": {
-          "status": "failed",
-          "error": "RuntimeError: gfs wind_v10 falhou após 1 tentativa(s) no ciclo 2026-12-23 00Z: tentativa 1/3: HTTPError: 404 Client Error: Not Found for url: https://nomads.ncep.noaa.gov/cgi-bin/filter_gfs_0p25.pl?file=gfs.t00z.pgrb2.0p25.f054&lev_10_m_above_ground=on&var_VGRD=on&subregion=&leftlon=350&rightlon=354&toplat=42.2&bottomlat=36.9&dir=%2Fgfs.20261223%2F00%2Fatmos"
+          "status": "success",
+          "file": "model_probe/recovery/gfs/pending/gfs_2026122300_f054_wind_v10_2026122506_area_b.csv",
+          "units": "m/s",
+          "parameter": "VGRD",
+          "grib_message_index": 1,
+          "grib_message_count": 1,
+          "grib_metadata": {
+            "shortName": "10v",
+            "name": "10 metre V wind component",
+            "units": "m s**-1",
+            "typeOfLevel": "heightAboveGround",
+            "level": 10,
+            "stepType": "instant",
+            "startStep": 54,
+            "endStep": 54,
+            "stepRange": "54",
+            "forecastTime": 54,
+            "dataDate": 20261223,
+            "dataTime": 0,
+            "numberOfPoints": 357
+          },
+          "source_units": "m s**-1",
+          "temporal": {
+            "step_type": "instant",
+            "start_step": 54,
+            "end_step": 54,
+            "step_range": "54",
+            "label": "Instantâneo"
+          },
+          "download_seconds": 0.53,
+          "points": 357,
+          "minimum": -3.5539,
+          "maximum": 4.3261,
+          "mean": 0.0086
         },
         "wind_gust": {
-          "status": "failed",
-          "error": "RuntimeError: gfs wind_gust falhou após 1 tentativa(s) no ciclo 2026-12-23 00Z: tentativa 1/3: HTTPError: 404 Client Error: Not Found for url: https://nomads.ncep.noaa.gov/cgi-bin/filter_gfs_0p25.pl?file=gfs.t00z.pgrb2.0p25.f054&lev_surface=on&var_GUST=on&subregion=&leftlon=350&rightlon=354&toplat=42.2&bottomlat=36.9&dir=%2Fgfs.20261223%2F00%2Fatmos"
+          "status": "success",
+          "file": "model_probe/recovery/gfs/pending/gfs_2026122300_f054_wind_gust_2026122506_area_b.csv",
+          "units": "m/s",
+          "parameter": "GUST",
+          "grib_message_index": 1,
+          "grib_message_count": 1,
+          "grib_metadata": {
+            "shortName": "gust",
+            "name": "Wind speed (gust)",
+            "units": "m s**-1",
+            "typeOfLevel": "surface",
+            "level": 0,
+            "stepType": "instant",
+            "startStep": 54,
+            "endStep": 54,
+            "stepRange": "54",
+            "forecastTime": 54,
+            "dataDate": 20261223,
+            "dataTime": 0,
+            "numberOfPoints": 357
+          },
+          "source_units": "m s**-1",
+          "temporal": {
+            "step_type": "instant",
+            "start_step": 54,
+            "end_step": 54,
+            "step_range": "54",
+            "label": "Instantâneo"
+          },
+          "download_seconds": 0.88,
+          "points": 357,
+          "minimum": 0.3047,
+          "maximum": 14.0047,
+          "mean": 3.8736
         },
         "cloud_total": {
-          "status": "failed",
-          "error": "RuntimeError: gfs cloud_total falhou após 1 tentativa(s) no ciclo 2026-12-23 00Z: tentativa 1/3: HTTPError: 404 Client Error: Not Found for url: https://nomads.ncep.noaa.gov/cgi-bin/filter_gfs_0p25.pl?file=gfs.t00z.pgrb2.0p25.f054&lev_entire_atmosphere=on&var_TCDC=on&subregion=&leftlon=350&rightlon=354&toplat=42.2&bottomlat=36.9&dir=%2Fgfs.20261223%2F00%2Fatmos"
+          "status": "success",
+          "file": "model_probe/recovery/gfs/pending/gfs_2026122300_f054_cloud_total_2026122506_area_b.csv",
+          "units": "%",
+          "parameter": "TCDC",
+          "grib_message_index": 1,
+          "grib_message_count": 2,
+          "grib_metadata": {
+            "shortName": "tcc",
+            "name": "Total Cloud Cover",
+            "units": "%",
+            "typeOfLevel": "atmosphere",
+            "level": 0,
+            "stepType": "instant",
+            "startStep": 54,
+            "endStep": 54,
+            "stepRange": "54",
+            "forecastTime": 54,
+            "dataDate": 20261223,
+            "dataTime": 0,
+            "numberOfPoints": 357
+          },
+          "source_units": "%",
+          "temporal": {
+            "step_type": "instant",
+            "start_step": 54,
+            "end_step": 54,
+            "step_range": "54",
+            "label": "Instantâneo"
+          },
+          "download_seconds": 0.45,
+          "points": 357,
+          "minimum": 0.0,
+          "maximum": 100.0,
+          "mean": 9.9924
         },
         "cloud_low": {
-          "status": "failed",
-          "error": "RuntimeError: gfs cloud_low falhou após 1 tentativa(s) no ciclo 2026-12-23 00Z: tentativa 1/3: HTTPError: 404 Client Error: Not Found for url: https://nomads.ncep.noaa.gov/cgi-bin/filter_gfs_0p25.pl?file=gfs.t00z.pgrb2.0p25.f054&lev_low_cloud_layer=on&var_LCDC=on&subregion=&leftlon=350&rightlon=354&toplat=42.2&bottomlat=36.9&dir=%2Fgfs.20261223%2F00%2Fatmos"
+          "status": "success",
+          "file": "model_probe/recovery/gfs/pending/gfs_2026122300_f054_cloud_low_2026122506_area_b.csv",
+          "units": "%",
+          "parameter": "LCDC",
+          "grib_message_index": 1,
+          "grib_message_count": 2,
+          "grib_metadata": {
+            "shortName": "lcc",
+            "name": "Low cloud cover",
+            "units": "%",
+            "typeOfLevel": "lowCloudLayer",
+            "level": 0,
+            "stepType": "instant",
+            "startStep": 54,
+            "endStep": 54,
+            "stepRange": "54",
+            "forecastTime": 54,
+            "dataDate": 20261223,
+            "dataTime": 0,
+            "numberOfPoints": 357
+          },
+          "source_units": "%",
+          "temporal": {
+            "step_type": "instant",
+            "start_step": 54,
+            "end_step": 54,
+            "step_range": "54",
+            "label": "Instantâneo"
+          },
+          "download_seconds": 0.57,
+          "points": 357,
+          "minimum": 0.0,
+          "maximum": 0.4,
+          "mean": 0.002
         },
         "cloud_medium": {
-          "status": "failed",
-          "error": "RuntimeError: gfs cloud_medium falhou após 1 tentativa(s) no ciclo 2026-12-23 00Z: tentativa 1/3: HTTPError: 404 Client Error: Not Found for url: https://nomads.ncep.noaa.gov/cgi-bin/filter_gfs_0p25.pl?file=gfs.t00z.pgrb2.0p25.f054&lev_middle_cloud_layer=on&var_MCDC=on&subregion=&leftlon=350&rightlon=354&toplat=42.2&bottomlat=36.9&dir=%2Fgfs.20261223%2F00%2Fatmos"
+          "status": "success",
+          "file": "model_probe/recovery/gfs/pending/gfs_2026122300_f054_cloud_medium_2026122506_area_b.csv",
+          "units": "%",
+          "parameter": "MCDC",
+          "grib_message_index": 1,
+          "grib_message_count": 2,
+          "grib_metadata": {
+            "shortName": "mcc",
+            "name": "Medium cloud cover",
+            "units": "%",
+            "typeOfLevel": "middleCloudLayer",
+            "level": 0,
+            "stepType": "instant",
+            "startStep": 54,
+            "endStep": 54,
+            "stepRange": "54",
+            "forecastTime": 54,
+            "dataDate": 20261223,
+            "dataTime": 0,
+            "numberOfPoints": 357
+          },
+          "source_units": "%",
+          "temporal": {
+            "step_type": "instant",
+            "start_step": 54,
+            "end_step": 54,
+            "step_range": "54",
+            "label": "Instantâneo"
+          },
+          "download_seconds": 0.65,
+          "points": 357,
+          "minimum": 0.0,
+          "maximum": 0.0,
+          "mean": 0.0
         },
         "cloud_high": {
-          "status": "failed",
-          "error": "RuntimeError: gfs cloud_high falhou após 1 tentativa(s) no ciclo 2026-12-23 00Z: tentativa 1/3: HTTPError: 404 Client Error: Not Found for url: https://nomads.ncep.noaa.gov/cgi-bin/filter_gfs_0p25.pl?file=gfs.t00z.pgrb2.0p25.f054&lev_high_cloud_layer=on&var_HCDC=on&subregion=&leftlon=350&rightlon=354&toplat=42.2&bottomlat=36.9&dir=%2Fgfs.20261223%2F00%2Fatmos"
+          "status": "success",
+          "file": "model_probe/recovery/gfs/pending/gfs_2026122300_f054_cloud_high_2026122506_area_b.csv",
+          "units": "%",
+          "parameter": "HCDC",
+          "grib_message_index": 1,
+          "grib_message_count": 2,
+          "grib_metadata": {
+            "shortName": "hcc",
+            "name": "High cloud cover",
+            "units": "%",
+            "typeOfLevel": "highCloudLayer",
+            "level": 0,
+            "stepType": "instant",
+            "startStep": 54,
+            "endStep": 54,
+            "stepRange": "54",
+            "forecastTime": 54,
+            "dataDate": 20261223,
+            "dataTime": 0,
+            "numberOfPoints": 357
+          },
+          "source_units": "%",
+          "temporal": {
+            "step_type": "instant",
+            "start_step": 54,
+            "end_step": 54,
+            "step_range": "54",
+            "label": "Instantâneo"
+          },
+          "download_seconds": 0.81,
+          "points": 357,
+          "minimum": 0.0,
+          "maximum": 100.0,
+          "mean": 9.9919
+        },
+        "wind_speed_10m_derived": {
+          "status": "success",
+          "file": "model_probe/recovery/gfs/pending/gfs_2026122506_wind_speed_10m_area_b.csv",
+          "points": 357,
+          "minimum": 0.2229,
+          "maximum": 10.7757,
+          "mean": 3.067,
+          "units": "m/s",
+          "method": "sqrt(U10² + V10²)",
+          "temporal_type": "instant"
         }
       },
-      "core_products_success": 0,
+      "core_products_success": 5,
       "core_products_total": 6
     }
   }
