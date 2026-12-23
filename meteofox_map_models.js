@@ -153,11 +153,12 @@ function gridImage(frame,rows,key,model){
  const [[south,west],[north,east]]=zone;
  const merc=lat=>Math.asinh(Math.tan(lat*Math.PI/180));
  const cloud=Object.hasOwn(names,key);
- const image=document.createElement('canvas'),width=image.width=zone===areaA?(model==='i'?iconWidth:2040):(cloud?480:region.width);
+ const image=document.createElement('canvas'),width=image.width=zone===areaA?2040:(cloud?480:region.width);
  const height=image.height=Math.round(width*(merc(north)-merc(south))*180/Math.PI/(east-west));
  const x=lon=>(lon-west)*width/(east-west),y=lat=>(merc(north)-merc(lat))*height/(merc(north)-merc(south));
  const ctx=image.getContext('2d');
  const geometry={width,height,x,y};
+ if(model==='i'&&key==='rain'&&zone===areaA)geometry.iconRainWidth=iconWidth;
  if(frame){
   const values=frame[key];
   if(!values)throw Error(key);
@@ -391,7 +392,8 @@ async function choose(switchTime,loadingNative=false){
  retainedTime=old??null;
  wx.pendingTime=switchTime??null;
  window.wxStop();resetLayer();wx.times=[];series=[];nativeTime=null;notice.hidden=true;
- if(m==='f'||wideRain())border.remove();
+ const countries=(m==='g'||m==='i')&&!!product;
+ if(m==='f'||countries)border.remove();
  else if(!map.hasLayer(border))border.addTo(map);
  if(m==='f')areaOutline.remove();
  else areaOutline.setBounds(wideRain()?areaA:areaB).addTo(map);
@@ -402,7 +404,7 @@ async function choose(switchTime,loadingNative=false){
  by('rainHours').hidden=m==='g';
  by('rainHours').textContent=m==='a'?'6 h':m==='i'?'3 h · A':'3 h';
  by('wxCloudModel').textContent='Nebulosidade';
- if(typeof sat!=='undefined'&&sat){sat.forecastBordersOn=m==='f'&&Object.hasOwn(names,product);sat.syncSatelliteBorders();}
+ if(typeof sat!=='undefined'&&sat){sat.forecastBordersOn=countries||(m==='f'&&Object.hasOwn(names,product));sat.syncSatelliteBorders();}
  for(const b of by('modelSet').children)b.setAttribute('aria-pressed',String(m===b.dataset.m));
  for(const b of document.querySelectorAll('[data-cloud]'))b.checked=b.dataset.cloud===product;
  if(m!=='f'){

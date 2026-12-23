@@ -127,12 +127,44 @@ function iconSampler(rows,values,{x,y,width,height}){
  };
 }
 
+// Resample the scalar field before applying the same discrete scale as GFS.
+// Reuse the point-query neighbour table instead of allocating four times as many weights.
+function iconRainSampler(rows,values,{x,y,width,height},nx){
+ const ny=Math.round(height*nx/width);
+ const native=iconSampler(rows,values,{width:nx,height:ny,x:v=>x(v)*nx/width,y:v=>y(v)*ny/height});
+ const field=new Float64Array(nx*ny);
+ for(let j=0;j<ny;j++)for(let i=0;i<nx;i++)field[j*nx+i]=native(i,j);
+ // Suppress alternating dots from the triangular mesh at colour thresholds.
+ // Symmetric 1-2-1 passes on the display buffer only, leaving point values intact.
+ for(const stride of [1,nx]){
+  const original=field.slice();
+  for(let j=0;j<ny;j++)for(let i=0;i<nx;i++){
+   if(stride===1?(i===0||i===nx-1):(j===0||j===ny-1))continue;
+   const k=j*nx+i;
+   field[k]=(original[k-stride]+2*original[k]+original[k+stride])/4
+  }
+ }
+ const axis=(size,count)=>Array.from({length:size},(_,i)=>{
+  const p=Math.max(0,Math.min(count-1,(i+.5)*count/size-.5));
+  const lo=Math.floor(p);
+  return [lo,Math.min(count-1,lo+1),p-lo]
+ });
+ const xs=axis(width,nx),ys=axis(height,ny);
+ const mix=(a,b,t)=>a+(b-a)*t;
+ return (col,line)=>{
+  const [left,right,u]=xs[col],[top,bottom,v]=ys[line];
+  return mix(mix(field[top*nx+left],field[top*nx+right],u),
+             mix(field[bottom*nx+left],field[bottom*nx+right],u),v)
+ }
+}
+
 function drawField(ctx,rows,model,geometry,colors,values,mapView,opacity=1){
  const {width,height}=geometry;
  const isCloud=colors.units==="%";
  // Coarse CSVs are cut at Area B. Hold the last row/column for up to one grid interval at the cut.
  const edgeCells=mapView&&(model==="aifs_single"||model==="gfs")?1:.5;
- const sample=model==="icon_global"?iconSampler(rows,values,geometry):regularSampler(rows,values,geometry,edgeCells);
+ const sample=model!=="icon_global"?regularSampler(rows,values,geometry,edgeCells):
+  geometry.iconRainWidth?iconRainSampler(rows,values,geometry,geometry.iconRainWidth):iconSampler(rows,values,geometry);
  const pixels=ctx.getImageData(0,0,width,height);
  const palette=colors.colors.map(color=>parseInt(color.slice(1),16));
  for(let line=0;line<height;line++)for(let col=0;col<width;col++){
