@@ -43,3 +43,13 @@ await assert.rejects(total.rows(),/ciclo diferente/);
 assert.deepEqual((await total.rows()).map(row=>row.value),[13,70,70,100]);
 await total.rows();
 assert.equal(calls,2);
+
+// Native 3x2 ICON mesh, rendered at twice the resolution. Interpolate mm, not RGB.
+const raster={width:6,height:4,x:n=>2*n+1,y:n=>2*n+1,iconRainWidth:3};
+const pixelsA=new Uint8ClampedArray(6*4*4);
+const ctx={getImageData:()=>({data:pixelsA}),putImageData(){}};
+const rain=grid.scale([0.2,1,2],['#010000','#020000','#030000'],'mm');
+grid.drawField(ctx,rows,'icon_global',raster,rain,[0,2,2,0,2,2],true);
+assert.deepEqual([...pixelsA.filter((_,i)=>i%4===0)],Array(4).fill([0,1,2,2,2,3]).flat());
+grid.drawField(ctx,rows,'icon_global',raster,rain,rows.map(()=>1),true);
+assert.ok(pixelsA.every((n,i)=>i%4!==0||n===2));
