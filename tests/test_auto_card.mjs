@@ -65,3 +65,8 @@ fixture.window.wxFollowAuto(t+3*h);
 fixture.window.wxEndAuto();
 assert.equal(fixture.time.value,'1');
 assert.ok(!js.includes('waRegion'));
+snapshots.snow={regions:{PT:{IFS:{times,values:[[2,2,0,0,0]],mm6:[[5,7]],mm24:[[null,12]]}}}};
+const snow=rows().find(r=>r.k==='snow');
+assert.equal(snow.source,'IFS');
+assert.equal(snow.b,t+6*h);
+assert.equal(intensity(snow),'7 mm/6h · 12 mm/24h (eq. água)');
