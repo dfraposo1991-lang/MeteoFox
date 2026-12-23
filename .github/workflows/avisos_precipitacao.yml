@@ -1,34 +1,13 @@
 name: MeteoFox | Precipitação AUTO
-run-name: MeteoFox AUTO · ${{ inputs.auto_tick || github.event_name }}
 on:
-  workflow_dispatch:
-    inputs:
-      auto_tick:
-        description: Identificador UTC do disparo automático
-        type: string
-        default: ''
-      cycle:
-        description: RUN UTC YYYYMMDDHH (vazio para recuperar ciclos recentes)
-        type: string
-        default: ''
-  # Cron de segurança; o relógio de produção usa dispatch a cada quarto de hora.
-  schedule:
-    - cron: '24 * * * *'
-  push:
-    branches: [main]
-    paths:
-      - '.github/workflows/avisos_precipitacao.yml'
-      - 'scripts/atualizar_precipitacao.py'
-      - 'scripts/avisos_recovery.py'
-      - 'scripts/avisos_shared.py'
-      - 'scripts/avisos_campos.py'
-      - 'scripts/avisos_v16d.py'
-      - 'scripts/avisos_v17.py'
-      - 'scripts/avisos_distritos.py'
+  workflow_call:
   pull_request:
     paths:
       - '.github/workflows/avisos_precipitacao.yml'
       - 'scripts/atualizar_precipitacao.py'
+      - 'scripts/publish_hourly.sh'
+      - 'tests/test_coordinator.py'
+      - '.github/workflows/meteofox_model_run_watch_supervisor.yml'
       - 'scripts/avisos_recovery.py'
       - 'scripts/avisos_shared.py'
       - 'scripts/avisos_campos.py'
@@ -66,9 +45,10 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - run: python -m pip install numpy 'shapely>=2.1' pyproj eccodes requests ecmwf-opendata
+      - run: python -m pip install PyYAML numpy 'shapely>=2.1' pyproj eccodes requests ecmwf-opendata
       - run: |
           python -m unittest discover -s tests -p 'test_avisos*.py' -v
+          python -m unittest discover -s tests -p test_coordinator.py -v
           python -m unittest discover -s tests -p test_model_recovery.py -v
           python -m unittest discover -s tests -p test_gfs_hourly.py -v
       - name: Preparar snapshot de teste do produtor IFS
@@ -126,7 +106,7 @@ jobs:
       contents: write
       actions: read
     env:
-      REQUESTED_CYCLE: ${{ inputs.cycle }}
+      REQUESTED_CYCLE: ""
       # Cutover: old producer GRIBs were discarded. Do not fetch old candidates.
       AUTO_MIN_CYCLE: "2026122118"
     steps:
@@ -324,40 +304,3 @@ jobs:
           # Snapshot only: do not accumulate all historical binary fields in Git.
           snapshot=$(git commit-tree "$tree" -m 'Guardar recuperação AUTO V21')
           git push --force-with-lease="$ref:$PREVIOUS" origin "$snapshot:$ref"
-
-  schedule_next:
-    needs: avisos
-    if: always() && !cancelled() && github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
-    name: Disparar o próximo quarto de hora UTC
-    concurrency:
-      group: meteofox-auto-v16d-clock
-      cancel-in-progress: false
-    runs-on: ubuntu-24.04
-    timeout-minutes: 20
-    permissions:
-      actions: write
-      contents: read
-    steps:
-      - name: Aguardar e chamar o workflow AUTO de produção
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          workflow="repos/$GITHUB_REPOSITORY/actions/workflows/avisos_precipitacao.yml"
-          now=$(date -u +%s)
-          tick=$(( (now / 900 + 1) * 900 ))
-          title="MeteoFox AUTO · $tick"
-          existing_run() {
-            gh api --method GET "$workflow/runs" -f branch=main -f event=workflow_dispatch -f per_page=30 |
-              jq -r --arg title "$title" '[.workflow_runs[] | select(.display_title == $title)][0].html_url // empty'
-          }
-          if [[ -n "$(existing_run)" ]]; then exit 0; fi
-          now=$(date -u +%s)
-          if (( tick > now )); then sleep "$(( tick - now ))"; fi
-          for delay in 0 10 30; do
-            if (( delay )); then sleep "$delay"; fi
-            if [[ -n "$(existing_run)" ]]; then exit 0; fi
-            if gh api --method POST "$workflow/dispatches" -f ref=main -f "inputs[auto_tick]=$tick"; then exit 0; fi
-          done
-          exit 1
