@@ -4,6 +4,7 @@ import json
 import os
 import sys
 import time
+from urllib.error import HTTPError
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -15,8 +16,19 @@ from avisos_campos import index, read, select
 
 def fetch(cycle, lead):
     start = (lead - 1) // 6 * 6
-    url = (f"https://noaa-gfs-bdp-pds.s3.amazonaws.com/gfs.{cycle:%Y%m%d}/"
-           f"{cycle:%H}/atmos/gfs.t{cycle:%H}z.pgrb2.0p25.f{lead:03d}")
+    path = (f"gfs.{cycle:%Y%m%d}/{cycle:%H}/atmos/"
+            f"gfs.t{cycle:%H}z.pgrb2.0p25.f{lead:03d}")
+    try:
+        return fetch_field("https://noaa-gfs-bdp-pds.s3.amazonaws.com/" + path, cycle, lead, start)
+    except HTTPError as exc:
+        if exc.code != 404:
+            raise
+    # Same NOAA product, only for missing objects. Offsets belong to the mirror's index.
+    print(f"GFS +{lead:03}: HTTP 404 no S3, consultar cópia GCS", flush=True)
+    return fetch_field("https://storage.googleapis.com/global-forecast-system/" + path, cycle, lead, start)
+
+
+def fetch_field(url, cycle, lead, start):
     lines = index(url + ".idx")
     key = f":APCP:surface:{start}-{lead} hour acc fcst:"
     pos = next((i for i, line in enumerate(lines) if key in line), None)
