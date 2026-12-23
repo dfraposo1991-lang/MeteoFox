@@ -87,7 +87,7 @@ def run(root, published, output, budget, explicit=None, reference=None, now=None
     producer_tasks = {t for c in cycles for t in shared.shared_tasks(c)}
     imported = shared.import_fields(root, shared_roots, cycles) if cycles else {}
     deferred = set(producer_tasks)
-    if not any((root/"coordinates").glob("*.npz")):
+    if not recovery.icon_ready(root):
         deferred.update(t for c in cycles for t in recovery.tasks(c) if t.model == "icon")
     errors = recovery.recover(root, cycles, budget, exclude=deferred,
                               collect=partial(recovery.collect_field, allow_icon_download=False))

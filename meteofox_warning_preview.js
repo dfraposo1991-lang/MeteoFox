@@ -268,7 +268,7 @@ document.body.insertAdjacentHTML('beforeend',`<style>
 <div class="waKey"><span><i style="background:#ffdb00"></i>Amarelo</span><span><i style="background:#ff8700"></i>Laranja</span><span><i style="background:#dc2637"></i>Vermelho</span></div>
 <small id="waInfo" role="status"></small>
 
-<details><summary>Dados e cobertura</summary><small id="waGustHelp" hidden>Amostras de 3 em 3 h, de +9 a +54 h. IFS e ICON mostram o máximo da última hora e GFS a rajada instantânea, apenas no continente. Combinado com pelo menos dois modelos, até 6 h entre ciclos e confirmação até ±3 h. Limiares amarelo/laranja em km/h — 70/91, terras altas a partir de 800 m 90/111, Açores 85/101. Vermelho acima de 130. Suporte espacial e persistência podem ajustar o nível. Limites DGT via E-REDES. <a href="https://github.com/tilezen/joerd/blob/master/docs/attribution.md" target="_blank" rel="noopener">Relevo Mapzen</a>.</small><small id="waRainHelp">O combinado usa 3 ou 4 modelos no continente e IFS + GFS nas ilhas, em períodos comuns e com até 6 h entre ciclos. Cada modelo mantém a última previsão válida. O AIFS usa acumulados de 6 h em dois intervalos de 3 h. Os limites das células e as margens de previsão podem abranger zonas vizinhas. Limites administrativos simplificados da DGT via E-REDES.</small></details>
+<details><summary>Dados e cobertura</summary><small id="waGustHelp" hidden>Amostras de 3 em 3 h, de +9 a +54 h. IFS e ICON mostram o máximo da última hora e GFS a rajada instantânea, apenas no continente. Combinado com pelo menos dois modelos, até 6 h entre ciclos e confirmação até ±3 h. Limiares amarelo/laranja em km/h — 70/91, terras altas a partir de 800 m 90/111, Açores 85/101. Vermelho acima de 130. Suporte espacial e persistência podem ajustar o nível. Limites DGT via E-REDES. <a href="https://github.com/tilezen/joerd/blob/master/docs/attribution.md" target="_blank" rel="noopener">Relevo Mapzen</a>.</small><small id="waRainHelp">O combinado usa 3 ou 4 modelos no continente e 2 ou 3 entre IFS, GFS e ICON nos Açores e na Madeira, em períodos comuns e com até 6 h entre ciclos. Cada modelo mantém a última previsão válida. O AIFS usa acumulados de 6 h em dois intervalos de 3 h. Os limites das células e as margens de previsão podem abranger zonas vizinhas. Limites administrativos simplificados da DGT via E-REDES.</small></details>
 </section>`);
 const menu=el('waMenu'),box=el('waBox'),dialog=el('waDialog'),area=el('waArea'),region=el('waRegion'),info=el('waInfo');
 if(!trigger)return;
@@ -438,7 +438,7 @@ el('waAuto').onclick=async()=>{
  if(request!==version)return;
  db=geo;forecast=fc;kind.disabled=false;
  const features=db.districts.concat(db.municipalities);
- if(fc.version===17){
+ if([17,19].includes(fc.version)){
   for(const reg of ['PT','Açores','Madeira']){
    const entries=Object.values(fc.regions[reg]);
    if(!entries.length||entries.some(v=>!v.times.length||!Object.keys(v.runs).length||
@@ -456,7 +456,7 @@ setInterval(async()=>{
  const request=version;
  try{
   const next=await loadForecast(forecast.version===18);
-  if(request===version&&auto.active&&next.version===forecast.version&&Date.parse(next.run)>=Date.parse(forecast.run)){
+  if(request===version&&auto.active&&(next.version===forecast.version||(forecast.version===17&&next.version===19))&&Date.parse(next.run)>=Date.parse(forecast.run)){
    if(JSON.stringify(next.regions)!==JSON.stringify(forecast.regions)){forecast=next;render();return}
   }
  }catch{}

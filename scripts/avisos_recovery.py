@@ -40,7 +40,32 @@ def cycle_iso(cycle):
     return cycle.astimezone(UTC).isoformat()
 
 
+ICON_REGIONS = ("B", "acores", "madeira")
+
+
+def icon_indices(x, y):
+    mask = np.zeros(len(x), dtype=bool)
+    for area in ICON_REGIONS:
+        mask |= select("icon", area, x, y)
+    return np.flatnonzero(mask)
+
+
+def icon_ready(root):
+    # Old mainland-only coordinates cannot crop a new global message for AUTO.
+    for path in (root / "coordinates").glob("*.npz"):
+        try:
+            with np.load(path, allow_pickle=False) as data:
+                count = int(data["count"].item())
+            _, x, y = icon_subset(root, None, path.stem, count, allow_download=False)
+            if all(select("icon", area, x, y).any() for area in ICON_REGIONS):
+                return True
+        except CACHE_ERRORS:
+            pass
+    return False
+
+
 def areas(model, res):
+    # Required provider tasks stay unchanged. Island subsets are opportunistic.
     return ("acores", "madeira") if (model, res) == ("ifs", "0p25") else ("B",)
 
 
@@ -155,7 +180,7 @@ def check_grid(task, area, x, y, z):
     if task.name in ACCUM | RATE | CAPE and np.min(z) < -1e-5:
         raise ValueError("Campo fisicamente negativo")
     if task.res == "native":
-        if len(x) < 500 or len(set(zip(x, y))) != len(x):
+        if len(x) < {"B":500, "acores":500, "madeira":60}[area] or len(set(zip(x, y))) != len(x):
             raise ValueError("Cobertura ICON insuficiente ou repetida")
         return
     step = float(task.res.replace("p", "."))
@@ -218,7 +243,10 @@ def icon_subset(root, cycle, uuid, count, *, allow_download=True):
             with np.load(path, allow_pickle=False) as data:
                 idx, x, y = [data[k] for k in ("indices", "x", "y")]
                 if data["count"].item() == count and len(idx) == len(x) == len(y) and len(idx) >= 500 and np.all(np.diff(idx)>0) and idx[0]>=0 and idx[-1]<count:
-                    if select("icon", "B", x, y).all():
+                    if (len(icon_indices(x, y)) == len(x) and select("icon", "B", x, y).sum() >= 500
+                            and (select("icon", "B", x, y).all() or all(
+                                select("icon", area, x, y).sum() >= minimum
+                                for area, minimum in (("acores", 500), ("madeira", 60))))):
                         return idx, x, y
         except CACHE_ERRORS:
             pass
@@ -249,7 +277,7 @@ def icon_subset(root, cycle, uuid, count, *, allow_download=True):
                         ec.codes_release(g)
                 x, y = vectors
                 x = (x + 180) % 360 - 180
-                idx = np.flatnonzero(select("icon", "B", x, y))
+                idx = icon_indices(x, y)
                 if len(idx) < 500:
                     raise ValueError("Cobertura ICON insuficiente")
                 atomic_npz(path, indices=idx, x=x[idx], y=y[idx], count=count)
@@ -286,7 +314,8 @@ def collect_field(root, task, *, allow_icon_download=True):
 def save_handle(root, task, g, missing=None, *, allow_icon_download=True):
     """Same lossless decoder for both existing producer GRIBs and extra fields."""
     if missing is None:
-        missing = [a for a in areas(task.model, task.res) if not complete_area(root, task, a)]
+        regions = ICON_REGIONS if task.model == "icon" else areas(task.model, task.res)
+        missing = [a for a in regions if not complete_area(root, task, a)]
     if not missing:
         return
     get = lambda key: ec.codes_get(g, key)
@@ -302,7 +331,12 @@ def save_handle(root, task, g, missing=None, *, allow_icon_download=True):
     if task.res == "native":
         uuid = get("uuidOfHGrid")
         idx, x, y = icon_subset(root, task.cycle, uuid, len(z), allow_download=allow_icon_download)
-        outputs = {"B": (x, y, z[idx])}
+        outputs = {}
+        for region in ICON_REGIONS:
+            mask = select("icon", region, x, y)
+            if mask.any() and (region in missing or not complete_area(root, task, region)):
+                outputs[region] = (x[mask], y[mask], z[idx[mask]])
+        missing = list(outputs)
     else:
         if abs(float(get("iDirectionIncrementInDegrees"))-float(task.res.replace("p", "."))) > 1e-6:
             raise ValueError("Resolução GRIB incorreta")

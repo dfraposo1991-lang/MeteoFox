@@ -50,6 +50,21 @@ class Dynamic(unittest.TestCase):
         runs["ICON"]=CYCLE
         self.assertEqual(len(a.series("B",[0],runs,raw)["times"]),15)
 
+    def test_three_models_and_late_ifs(self):
+        for area in ("acores","madeira"):
+            runs={"IFS":CYCLE-12*a.HOUR,"GFS":CYCLE,"ICON":CYCLE-6*a.HOUR}
+            selected=a.cohort(runs,area)
+            self.assertEqual(set(selected),{"GFS","ICON"})
+            signals={"GFS":island(41),"ICON":island(41),"IFS":island()}
+            pair=a.series(area,[0],selected,signals)
+            self.assertEqual(pair["values"]["0"],[3]*13)
+            runs["IFS"]=CYCLE
+            self.assertEqual(a.series(area,[0],runs,signals)["values"],pair["values"])
+            signals["ICON"]=island()
+            self.assertEqual(a.series(area,[0],runs,signals)["values"]["0"],[1]*13)
+            signals["IFS"]=island(21)
+            self.assertEqual(a.series(area,[0],runs,signals)["values"]["0"],[2]*13)
+
     def test_island_thresholds(self):
         def level(x,y,az=False):
             return a.island_levels([x,y],az)[0,0]
@@ -71,10 +86,10 @@ class Dynamic(unittest.TestCase):
             root=Path(tmp)
             for task in r.tasks(CYCLE):
                 fixture(root,task)
-                if task.model=="gfs":
+                if task.model in ("gfs","icon"):
                     for area in ("acores","madeira"):
                         x,y,z=field(task,area)
-                        meta=dict(identity=task.identity(area),grib=grib(task),grid_uuid=None)
+                        meta=dict(identity=task.identity(area),grib=grib(task),grid_uuid="a27b8de618c411e4820ab5b098c6a5c0" if task.model=="icon" else None)
                         r.atomic_npz(task.path(root,area),x=x,y=y,value=z,metadata=json.dumps(meta))
             r.assemble(root,root/"inputs",CYCLE)
             import subprocess,sys
@@ -88,7 +103,9 @@ class Dynamic(unittest.TestCase):
                     expected=old["values"][int(i)] if key=="combined" else old["models"][key][i]
                     self.assertEqual(row,expected)
             for label in ("Açores","Madeira"):
-                self.assertEqual(set(new["regions"][label]),{"combined","GFS","IFS"})
+                self.assertEqual(set(new["regions"][label]),{"combined","GFS","IFS","ICON"})
+                self.assertEqual(set(new["regions"][label]["combined"]["runs"]),set(a.ISLAND_MODELS))
+            self.assertEqual(new["version"],19)
             with patch.object(a,"signals_for",side_effect=AssertionError("repeated")) as compute:
                 self.assertIsNone(a.publish(root,[CYCLE],new,{}))
                 compute.assert_not_called()
