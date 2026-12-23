@@ -291,7 +291,7 @@ document.body.insertAdjacentHTML('beforeend',`<style>
 <dialog id="waDialog"><div id="waMap"></div></dialog>
 <section id="waBox" hidden>
 <div class="waHeading"><strong>Avisos AUTO</strong><select id="waKind" aria-label="Fenómeno"><option value="rain">Precipitação</option><option value="gust">Rajadas</option><option value="heat">Temperatura elevada</option><option value="cold">Temperatura baixa</option></select><button id="waClose" aria-label="Fechar avisos">×</button></div>
-<div class="waRow"><select id="waArea" aria-label="Divisão administrativa"><option value="municipalities">Municípios</option><option value="districts">Distritos</option></select><select id="waRegion" aria-label="Região"><option value="PT">Continente</option><option>Açores</option><option>Madeira</option></select></div>
+<div class="waRow"><select id="waArea" aria-label="Divisão administrativa"><option value="municipalities">Municípios</option><option value="districts">Distritos</option></select></div>
 <small>Experimental · Sem valor oficial · <a id="waIpma" href="https://www.ipma.pt/pt/otempo/prev-sam/?p=rain" target="_blank" rel="noopener">IPMA</a></small>
 <div id="waModels" role="group" aria-label="Modelo dos avisos AUTO" hidden></div><small id="waRun"></small>
 <div id="waClock" class="waRow"><input aria-label="Hora" type="range" min="0" max="15" id="waRange"><strong id="waTime"></strong></div>
@@ -302,11 +302,11 @@ document.body.insertAdjacentHTML('beforeend',`<style>
 
 <details><summary>Dados e cobertura</summary><small id="waTempHelp" hidden>IFS a 2 m, amostras de 3 em 3 h até +93 h. Dias locais completos. O IPMA indica duração ≥ 48 h. O MeteoFox estima persistência pelo nível comum a dois dias consecutivos, com cobertura terrestre de 10%, 20% ou 30% para amarelo, laranja ou vermelho. Limiares do distrito ou região. Na Madeira, costas aproximadas por município, montanha a partir de 800 m e −2 °C classificado como laranja. Resolução limitada nas ilhas e no relevo. <a href="https://www.ipma.pt/pt/enciclopedia/otempo/sam/index.html?page=criterios.xml" target="_blank" rel="noopener">Critérios IPMA</a> · <a href="https://github.com/tilezen/joerd/blob/master/docs/attribution.md" target="_blank" rel="noopener">Relevo Mapzen</a>.</small><small id="waGustHelp" hidden>Amostras de 3 em 3 h, de +9 a +54 h. IFS e ICON mostram o máximo da última hora e GFS a rajada instantânea, apenas no continente. Combinado com pelo menos dois modelos, até 6 h entre ciclos e confirmação até ±3 h. Limiares amarelo/laranja em km/h — 70/91, terras altas a partir de 800 m 90/111, Açores 85/101. Vermelho acima de 130. Suporte espacial e persistência podem ajustar o nível. Limites DGT via E-REDES. <a href="https://github.com/tilezen/joerd/blob/master/docs/attribution.md" target="_blank" rel="noopener">Relevo Mapzen</a>.</small><small id="waRainHelp">O combinado usa 3 ou 4 modelos no continente e 2 ou 3 entre IFS, GFS e ICON nos Açores e na Madeira, em períodos comuns e com até 6 h entre ciclos. Cada modelo mantém a última previsão válida. O AIFS usa acumulados de 6 h em dois intervalos de 3 h. Os limites das células e as margens de previsão podem abranger zonas vizinhas. Limites administrativos simplificados da DGT via E-REDES.</small></details>
 </section>`);
-const menu=el('waMenu'),box=el('waBox'),dialog=el('waDialog'),area=el('waArea'),region=el('waRegion'),info=el('waInfo');
+const menu=el('waMenu'),box=el('waBox'),dialog=el('waDialog'),area=el('waArea'),info=el('waInfo');
 if(!trigger)return;
 const root='https://raw.githubusercontent.com/dfraposo1991-lang/MeteoFox/main/';
 const fmt=t=>new Date(t).toISOString().slice(5,13).replace(/(\d\d)-(\d\d)T/,'$2/$1 ')+'Z';
-let map,layer,db,previous,forecast,version=0;
+let map,layer,db,forecast,version=0;
 const auto=window.mfAuto={active:false,i:0,times:[],set(i){this.i=i;this.date=null;render()}};
 const choices={combined:'Combinado',f:'IFS',a:'AIFS',g:'GFS',i:'ICON'};
 const buttons=el(home?'waModels':'modelSet'),bar=el('mfModelBar');
@@ -353,7 +353,7 @@ function original(){bypass=true;try{trigger.click()}finally{bypass=false}}
 function close(){
  version++;auto.active=false;box.hidden=true;restoreModels();
  if(layer)layer.remove();layer=null;
- if(home){dialog.close()}else if(previous){window.wxStop();window.wxSync();map.setView(previous.center,previous.zoom,{animate:false});previous=null}
+ if(home){dialog.close()}else if(map){window.wxStop();window.wxEndAuto?.();window.wxSync()}
 }
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!home&&auto.active)close()});
 el('waClose').onclick=close;dialog.oncancel=close;
@@ -381,11 +381,30 @@ function loadForecast(k){
 }
 const kinds=['rain','gust','heat','cold'];
 const step=10800000;
+const regions=['PT','Açores','Madeira'];
+function territory(f){
+ const district=f.properties?.district||f.properties?.name;
+ return regions.includes(district)?district:'PT'
+}
+function indexAt(view,t,daily){
+ if(!view)return -1;
+ return view.times.findIndex((a,i)=>daily?Date.parse(a)<=t&&t<Date.parse(view.ends[i]):Date.parse(a)===t)
+}
+function nationalClock(views,daily,productTimes){
+ const times=new Set(views.flatMap(v=>v.times.map(Date.parse)));
+ if(daily){
+  // Include local midnight changes and chart times inside a published day.
+  for(const t of [...productTimes,...views.flatMap(v=>v.ends.map(Date.parse))]){
+   if(views.some(v=>indexAt(v,t,true)>=0))times.add(t)
+  }
+ }
+ return [...times].sort((a,b)=>a-b)
+}
 function warningRows(f,model,start,now){
  const rows=[];
  for(const k of kinds){
   const source=thermal(k)?'IFS':model;
-  const v=snapshots[k]?.regions?.[region.value]?.[source];
+  const v=snapshots[k]?.regions?.[territory(f)]?.[source];
   const values=v?.values?.[f.pos];
   if(!values)continue;
   const fields=thermal(k)?['celsius']:k==='gust'?['kmh']:['mm1','mm6'];
@@ -425,7 +444,7 @@ function autoCard(f,rows,now){
   const e=document.createElement(tag);e.className=cls;if(txt!=null)e.textContent=txt;return e
  };
  const root=make('div','mf-warning-card'),head=make('div','mf-warning-head');
- const type=area.value==='municipalities'?'Município':region.value==='PT'?'Distrito':'Região';
+ const type=area.value==='municipalities'?'Município':territory(f)==='PT'?'Distrito':'Região';
  head.append(make('strong','',f.properties.name),make('small','',type+' · AUTO'));
  root.append(head);
  for(const r of rows){
@@ -479,7 +498,8 @@ async function readForecast(key){
    if(data.version!==20||!Number.isFinite(Date.parse(data.run)))throw Error();
    for(const k of ['heat','cold'])for(const reg of ['PT','Açores','Madeira']){
     const v=data[k]?.[reg]?.IFS;
-    if(!v||v.times.length<2||v.ends.length!==v.times.length||v.dates.length!==v.times.length)throw Error();
+    if(!v)continue;
+    if(v.times.length<2||v.ends.length!==v.times.length||v.dates.length!==v.times.length)throw Error();
    }
    if(!temperatures||Date.parse(data.run)>=Date.parse(temperatures.run))temperatures=data;
    checkedTemperature=Date.now();
@@ -510,7 +530,7 @@ kind.onchange=async()=>{
   db=geo;db.districts.concat(db.municipalities).forEach((f,i)=>f.pos=i);
   forecast=next;chosen='combined';
   if(!auto.active){setupModels();auto.active=true;auto.times=[];el('waRange').hidden=!home}
-  showKind();focusRegion()
+  showKind();render()
  }catch{
   if(request===version){
    showKind();
@@ -542,82 +562,92 @@ function render(){
  higher.hidden=land.hidden=true;
  higher.querySelector('div').textContent='';
  const wind=forecast.version===18,temp=forecast.version===20;
- const oldDate=auto.date;
  auto.dayLabel=auto.date=null;
- const views=forecast.regions?.[region.value];
- if(wind&&(!views||!Object.keys(views).length)){
-  if(layer)layer.remove();layer=null;
-  for(const b of buttons.children)b.hidden=true;
-  el('waRun').textContent=el('waTime').textContent='';
-  info.textContent='Rajadas indisponíveis nesta região.';return
- }
- const supported=k=>views?!!views[k==='combined'?k:choices[k]]:region.value==='PT'||k==='f';
- const current=auto.times[auto.i]??Date.now();
+ const source=k=>k==='combined'?k:choices[k];
+ const lookup=(r,k)=>forecast.regions?.[r]?.[source(k)];
+ const supported=k=>regions.some(r=>lookup(r,k)?.times?.length);
+ const current=auto.times[auto.i]??(!home?window.wxProductStamp?.():null)??Date.now();
  if(!supported(chosen))chosen=Object.keys(choices).find(supported);
- const key=chosen,name=choices[key];
- const view=views?.[key==='combined'?key:name];
- const series=view?.values??(key==='combined'?forecast.values:forecast.models?.[name]);
- const times=(view?.times??forecast.times).map(Date.parse);
+ if(layer)layer.remove();layer=null;
+ if(!chosen){info.textContent='Sem previsão disponível.';return}
+ const key=chosen;
+ const views=regions.map(r=>lookup(r,key)).filter(v=>v?.times?.length);
+ const productTimes=home?[]:window.wxProductTimes?.()||[];
+ const times=nationalClock(views,temp,productTimes);
  auto.times=times;
- auto.i=temp&&oldDate&&view.dates.includes(oldDate)?view.dates.indexOf(oldDate):
-  times.findIndex((t,i)=>temp?Date.parse(view.ends[i])>current:wind?t>=current:t+10800000>current);
- if(auto.i<0)auto.i=times.length-1;
- if(temp){
-  auto.date=view.dates[auto.i];
-  auto.dayLabel=auto.date.split('-').reverse().join('/')+' · local';
+ auto.i=temp?times.findLastIndex(t=>t<=current):times.findIndex(t=>wind?t>=current:t+step>current);
+ if(auto.i<0)auto.i=temp?0:times.length-1;
+ if(current<times[0]){
+  const common=t=>views.every(v=>indexAt(v,t,temp)>=0);
+  const match=times.findIndex(t=>common(t)&&productTimes.includes(t));
+  const first=match>=0?match:times.findIndex(common);
+  if(first>=0)auto.i=first
  }
- const t=times[auto.i],stamp=temp?auto.dayLabel:wind?fmt(t):fmt(t)+' – '+fmt(t+10800000);
- el('waTime').textContent=stamp;
+ const t=times[auto.i];
+ el('waTime').textContent=wind||temp?fmt(t):fmt(t)+' – '+fmt(t+step);
  el('waRange').max=times.length-1;
  el('waRange').value=auto.i;
  for(const b of buttons.children){
   b.hidden=!supported(b.dataset.m);
   b.setAttribute('aria-pressed',String(b.dataset.m===key));
  }
- const runs=Object.entries(view?.runs??{[name]:forecast.run});
- auto.run=Math.max(...runs.map(([,run])=>Date.parse(run)));
- auto.runLabel=[...new Set(runs.map(([,run])=>fmt(run)))].join(' / ');
- const retained=view?.retained||views&&key==='combined'&&Object.entries(views).some(([m,item])=>
-   m!=='combined'&&Date.parse(item.runs[m])>auto.run);
- el('waRun').textContent=(retained?'Último combinado válido':name)+' · '+
-   (runs.length===1?fmt(auto.run):runs.map(([m,run])=>m+' '+fmt(run)).join(' · '));
- if(temp)el('waRun').textContent+=region.value==='PT'&&forecast.fine?' · 0,1° até +54 h, depois 0,25°':' · 0,25°';
- if(!home)window.wxSync();
+ const frames=new Map(),missing=[],labels=new Map(),runs=new Set();
+ for(const r of regions){
+  const v=lookup(r,key),i=indexAt(v,t,temp);
+  const end=i<0?0:temp?Date.parse(v.ends.at(-1)):Date.parse(v.times.at(-1))+step;
+  if(i<0||end<=Date.now()){missing.push(r);continue}
+  frames.set(r,{v,i});
+  const entries=Object.entries(v.runs);
+  for(const [,run] of entries)runs.add(Date.parse(run));
+  const latest=Math.max(...entries.map(([,run])=>Date.parse(run)));
+  const retained=v.retained||key==='combined'&&Object.entries(forecast.regions[r]).some(([m,item])=>
+   m!=='combined'&&Date.parse(item.runs[m])>latest);
+  const label=(retained?'Último combinado válido':'')+' '+entries.map(([m,run])=>m+' '+fmt(run)).join(' · ');
+  if(!labels.has(label))labels.set(label,[]);
+  labels.get(label).push(r)
+ }
+ auto.run=runs.size?Math.max(...runs):NaN;
+ auto.runLabel=[...runs].map(fmt).join(' / ')||'Sem dados';
+ el('waRun').textContent=[...labels].map(([label,rs])=>(labels.size>1?rs.join(', ')+' · ':'')+label.trim()).join(' | ');
+ if(temp)el('waRun').textContent+=forecast.fine?' · PT 0,1° até +54 h · restantes 0,25°':' · 0,25°';
+ if(!home){
+  auto.pending=window.wxFollowAuto?.(t);
+  const pending=auto.pending;
+  const done=()=>{if(auto.pending===pending)auto.pending=null};
+  pending?.then(done,done);
+  window.wxSync()
+ }
  const counts=[0,0,0,0];
- if(layer)layer.remove();layer=null;
- const pane=map.getPane('waOverlay')||map.createPane('waOverlay');pane.style.zIndex=590;
- if((temp?Date.parse(view.ends.at(-1)):times.at(-1)+(wind?0:10800000))<=Date.now()){
-  info.textContent='Previsão expirada. Consulte o IPMA.';return
- }
- const features=db[area.value].filter(f=>region.value==='PT'?!['Açores','Madeira'].includes(f.properties.district):region.value===f.properties.district);
- if(features.some(f=>![0,1,2,3].includes(series?.[f.pos]?.[auto.i]))){
-  info.textContent=name+' indisponível para esta hora.';return
- }
+ const pane=map.getPane('waOverlay')||map.createPane('waOverlay');pane.style.zIndex=635;
+ const features=db[area.value].filter(f=>{
+  const frame=frames.get(territory(f));
+  return frame&&[0,1,2,3].includes(frame.v.values?.[f.pos]?.[frame.i])
+ });
  const districts=area.value==='districts'&&!temp;
  const summaries=[];
  if(districts){
   land.hidden=false;
-  land.textContent=view?.districtPolicy===21?
+  land.textContent=views.every(v=>v.districtPolicy===21)?
    'V21 · Área terrestre mínima de 10% para amarelo, 20% para laranja e 30% para vermelho. Tracejado indica municípios com aviso superior.':
    'Última previsão disponível com a regra distrital anterior.'
  }
  layer=L.geoJSON(features,{pane:'waOverlay',bubblingMouseEvents:false,onEachFeature:(f,l)=>{
- const n=series[f.pos][auto.i];
+ const {v,i}=frames.get(territory(f));
+ const n=v.values[f.pos][i];
  counts[n]++;
- const detail=districts?higherWarnings(f,series,auto.i):'';
+ const detail=districts?higherWarnings(f,v.values,i):'';
  if(detail)summaries.push(f.properties.name+' · '+levels[n]+'\n'+detail);
  l.setStyle({color:'#24425d',opacity:.8,weight:detail?2.5:area.value==='districts'?1.5:.75,dashArray:detail?'5 4':null,fillColor:palette[n],fillOpacity:n>0?.51:0});
- bindAutoCard(l,f,key==='combined'?key:name,t)
+ bindAutoCard(l,f,source(key),t)
  }}).addTo(map);
  if(summaries.length){
   higher.querySelector('summary').textContent='Municípios com aviso superior';
   higher.querySelector('div').textContent=summaries.sort((a,b)=>a.localeCompare(b,'pt')).join('\n\n');
   higher.hidden=false
  }
- info.textContent=counts[1]+' amarelo · '+counts[2]+' laranja · '+counts[3]+' vermelho';
+ info.textContent=counts[1]+' amarelo · '+counts[2]+' laranja · '+counts[3]+' vermelho'+(missing.length?' · Sem dados · '+missing.join(', '):'');
 }
-function focusRegion(){render();if(layer)map.fitBounds(layer.getBounds(),{padding:[25,30],animate:false})}
-area.onchange=render;region.onchange=focusRegion;
+area.onchange=render;
 el('waRange').oninput=e=>auto.set(+e.target.value);
 el('waAuto').onclick=async()=>{
  menu.hidden=true;if(!box.hidden){close();return}
@@ -629,22 +659,27 @@ el('waAuto').onclick=async()=>{
  if(home){dialog.showModal();dialog.append(box);
  if(!map){map=L.map('waMap',{zoomControl:false,zoomSnap:0});L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}',{attribution:'Esri'}).addTo(map)}
  map.invalidateSize()
- }else{map=appMap;previous={center:map.getCenter(),zoom:map.getZoom()};window.wxStop()}
+ }else{map=appMap;window.wxStop()}
  const [geo,fc]=await Promise.all([db||fetchData('avisos_limites'),loadForecast('rain'),Promise.allSettled([loadForecast('gust'),loadForecast('heat')])]);
  if(request!==version)return;
  db=geo;forecast=fc;kind.disabled=false;
  const features=db.districts.concat(db.municipalities);
  if([17,19].includes(fc.version)){
   for(const reg of ['PT','Açores','Madeira']){
-   const entries=Object.values(fc.regions[reg]);
-   if(!entries.length||entries.some(v=>!v.times.length||!Object.keys(v.runs).length||
+   const entries=Object.values(fc.regions[reg]||{});
+   if(entries.some(v=>!v.times.length||!Object.keys(v.runs).length||
       v.times.some(t=>!Number.isFinite(Date.parse(t)))))throw Error();
   }
  }else if(features.length!==fc.values.length||fc.values.some(row=>row.length!==fc.times.length))throw Error();
  features.forEach((f,i)=>f.pos=i);
  auto.times=[];auto.i=0;
  el('waRange').hidden=!home;
- setupModels();auto.active=true;focusRegion()
+ setupModels();auto.active=true;render();
+ if(home){
+  const bounds=L.geoJSON(db.districts).getBounds();
+  const narrow=map.getSize().x<=650;
+  map.fitBounds(bounds,{paddingTopLeft:narrow?[16,16]:[270,24],paddingBottomRight:narrow?[16,box.offsetHeight+22]:[24,24],animate:false})
+ }
  }catch(err){if(request===version){kind.disabled=false;restoreModels();auto.active=false;info.textContent='Avisos AUTO indisponíveis. Consulte o IPMA.'}}
 };
 setInterval(async()=>{

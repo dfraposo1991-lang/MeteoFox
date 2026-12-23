@@ -29,8 +29,22 @@ const wx=window.wxTime={
  get active(){return this.times.length>0},
  get chart(){return chart},
  get chartRun(){return chart&&lines.length?Date.parse(charts.cycle_utc):null},
- set(index){if(this.times[index]){this.index=index;window.wxRefreshPoint();paint();window.wxSync()}},
+ set(index){if(this.times[index]){this.index=index;window.wxRefreshPoint();const ready=paint();window.wxSync();return ready}},
  match(t){if(chart&&charts&&nativeTime!==t){nativeTime=t;if(t===null)resetLayer();else paint(t)}}
+};
+let regionalGap=false;
+wx.follow=t=>{
+ const i=wx.times.indexOf(t);
+ if(i===wx.index&&i>=0&&!regionalGap&&!series[i]?.missing&&(layer||pendingImage||regionalWindRows.length))return;
+ resetLayer();
+ regionalGap=i<0||!!series[i]?.missing;
+ if(regionalGap){unavailable(product||'chart');window.wxRefreshPoint(true);return}
+ return wx.set(i)
+};
+wx.endFollow=()=>{
+ const restore=regionalGap&&wx.active;
+ regionalGap=false;
+ if(restore)wx.set(wx.index)
 };
 let nativeTime=null;
 const pane=map.createPane('synopticIFS');pane.style.cssText='z-index:675;pointer-events:none';
@@ -339,7 +353,7 @@ function regionalGeometry(zone=areaB,width=240){
 wx.point=async function(){
  const model=m,selected=wx.times[wx.index]??retainedTime;
  const iconA=model==='i',fromSeries=gfsRain()||iconWide(),hours=gfsRain()?Number(interval.value):3,frame=series[wx.index];
- if(fromSeries&&(!frame||frame.missing))return null;
+ if(regionalGap||fromSeries&&(!frame||frame.missing))return null;
  const api=await import('./meteofox_model_sources.js');
  sources??=api.loadModels();
  const entry=(await sources.catch(error=>{sources=null;if(!fromSeries)throw error;return {}}))[ids[model]];
@@ -388,6 +402,7 @@ wx.point=async function(){
 wx.cloudKey=()=>['lcc','mcc','hcc'].includes(product)?product:'tcc';
 let retainedTime=null;
 async function choose(switchTime,loadingNative=false){
+ regionalGap=false;
  const token=++selection,old=switchTime??wx.times[wx.index];
  retainedTime=old??null;
  wx.pendingTime=switchTime??null;
@@ -456,8 +471,11 @@ async function choose(switchTime,loadingNative=false){
   wx.index=old?wx.times.reduce((best,t,i)=>Math.abs(t-old)<Math.abs(wx.times[best]-old)?i:best,0):0;
   wx.pendingTime=null;
   retainedTime=wx.times[wx.index];
-  window.wxRefreshPoint();
-  if(!window.wxCurrent())paint();
+  if(window.mfAuto?.active&&!window.wxCurrent())wx.follow(mfAuto.times[mfAuto.i]);
+  else{
+   window.wxRefreshPoint();
+   if(!window.wxCurrent())paint()
+  }
   window.wxSync()
  }catch(e){if(token===selection){wx.pendingTime=null;unavailable(product||'chart');window.wxRefreshPoint()}}
 }
