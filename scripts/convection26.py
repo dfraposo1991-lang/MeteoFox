@@ -1,0 +1,342 @@
+"""Experimental Area A indices. All inputs are local producer handoffs."""
+
+from base64 import b64encode
+from datetime import datetime, timezone, timedelta
+from pathlib import Path
+from itertools import product
+import json
+from hashlib import sha256
+import tempfile
+
+import numpy as np
+
+STEPS = range(9, 55, 3)
+X = np.arange(-49, 19.01, 0.25)
+Y = np.arange(22.5, 50.51, 0.25)
+SHAPE = len(Y), len(X)
+FILE = "convection-v26.json"
+# Retain only the cells near AUTO territories for late hourly handoffs.
+STORM_MASK = (((X >= -11) & (X <= -5) & (Y[:, None] >= 36) & (Y[:, None] <= 43))
+              | ((X >= -33) & (X <= -23) & (Y[:, None] >= 36) & (Y[:, None] <= 41))
+              | ((X >= -19) & (X <= -15) & (Y[:, None] >= 29) & (Y[:, None] <= 34)))
+FIELDS = {
+    "ifs": ("tp", "mucape", "profile"),
+    "icon": ("TOT_PREC", "RAIN_CON"),
+    "gfs": ("APCP", "ACPCP"),
+}
+
+
+def clip(x):
+    return np.clip(x, 0, 1)
+
+
+def evidence(total, conv):
+    fraction = np.divide(
+        conv, total, out=np.zeros_like(total, dtype=float), where=total >= 0.2
+    )
+    return -np.expm1(-conv * np.sqrt(clip(fraction)) / 2)
+
+
+def indices(cape, humidity, mixed, rain, gfs, icon):
+    base = 100 * -np.expm1(-cape / 400) * clip((humidity - 35) / 40)
+    c = np.sqrt((1 + evidence(*gfs)) * (1 + evidence(*icon))) - 1
+    development = 0.2 + 0.8 * np.sqrt(-np.expm1(-rain / 3) * c)
+    return base * (0.85 + 0.15 * c), base * development * (
+        0.6 + 0.4 * clip((mixed - 50) / 40)
+    )
+
+
+def humidity_layers(sp, levels, thermo):
+    """Pressure-weighted means. Integrate linear segments clipped to each layer.
+    thermo contains surface then pressure samples from the existing meteogram.
+    """
+    t, rh = thermo
+    p0, t0, r0 = sp, t[0], rh[0]
+    h = np.zeros_like(sp, float)
+    m = h.copy()
+    thickness = h.copy()
+    for j, p in enumerate(levels, 1):
+        above = p < p0
+        dp = np.where(above, p0 - p, 0.0)
+        den = np.where(above, dp, 1.0)
+        dr = rh[j] - r0
+        if p >= 500:
+            start = clip((p0 - 850) / den)
+            h += dp * (1 - start) * (r0 + dr * (1 + start) / 2)
+        # Intersections with -20 and -10 C, including inversions/isothermal layers.
+        dt = t[j] - t0
+        slope = np.where(dt == 0, 1.0, dt)
+        a, b = clip((-20 - t0) / slope), clip((-10 - t0) / slope)
+        part = np.where(dt == 0, ((t0 >= -20) & (t0 <= -10)).astype(float), abs(b - a))
+        weight = dp * part
+        m += weight * (r0 + dr * (a + b) / 2)
+        thickness += weight
+        p0, t0, r0 = (
+            np.where(above, p, p0),
+            np.where(above, t[j], t0),
+            np.where(above, rh[j], r0),
+        )
+    if np.any(sp <= 500):
+        raise ValueError("Insufficient profile depth")
+    return h / (np.minimum(850, sp) - 500), np.divide(
+        m, thickness, out=np.zeros_like(m), where=thickness > 0
+    )
+
+
+def save(root, cycle, name, lead, values, grid="", error=0.0):
+    stamp = cycle.strftime("%Y%m%d%H")
+    folder = Path(root) / "fields" / stamp / "v26"
+    folder.mkdir(parents=True, exist_ok=True)
+    a = np.asarray(values, dtype="f4")
+    if not np.isfinite(a).all() or a.min() < -0.001:
+        raise ValueError(f"Invalid {name} +{lead}")
+    with tempfile.NamedTemporaryFile(dir=folder, delete=False) as f:
+        np.savez_compressed(
+            f,
+            value=a.clip(0),
+            cycle=stamp,
+            lead=lead,
+            name=name,
+            grid=grid,
+            error=error,
+        )
+    Path(f.name).replace(folder / f"{name}-{lead:03}.npz")
+
+
+def profile(root, run, step, sp, levels, packed, thermo):
+    if step not in STEPS:
+        return
+    required = np.stack([np.ones_like(sp, bool)] + [sp >= p * 100 for p in levels])
+    if not np.all((packed[required] & 2047) > 0):
+        raise ValueError("Missing IFS profile samples")
+    t = (thermo[..., 0].astype("u2") + 256 * thermo[..., 1].astype("u2")).view(
+        "i2"
+    ) / 10.0
+    save(
+        root,
+        run,
+        "profile",
+        step,
+        humidity_layers(sp / 100, levels, (t, thermo[..., 2].astype(float))),
+    )
+
+
+def regular(x, y, z):
+    keep = (x >= X[0]) & (x <= X[-1]) & (y >= Y[0]) & (y <= Y[-1])
+    i, j = np.rint((x[keep] - X[0]) * 4).astype(int), np.rint(
+        (y[keep] - Y[0]) * 4
+    ).astype(int)
+    a = np.full(SHAPE, np.nan)
+    a[j, i] = z[keep]
+    if not (
+        np.allclose(X[i], x[keep])
+        and np.allclose(Y[j], y[keep])
+        and np.isfinite(a).all()
+    ):
+        raise ValueError("Incomplete Area A")
+    return a
+
+
+def capture(root, task, x, y, z, packing_error=0.0):
+    if (
+        task.lead not in range(6, 55, 3)
+        or task.name not in FIELDS.get(task.model, ())
+        or (task.model == "ifs" and task.res != "0p25")
+    ):
+        return
+    if task.model == "icon":
+        # Native points plus a margin for the boundary cells.
+        mask = (x >= -49.5) & (x <= 19.5) & (y >= 22) & (y <= 51)
+        mesh = np.stack((x[mask], y[mask])).astype("<f4")
+        if mesh.shape[1] < 50000:
+            raise ValueError("Waiting for full ICON coordinates")
+        # Only the mesh digest travels with each field. Coordinates are already
+        # shared by the ICON producer and checked against the native GRIB UUID.
+        save(root, task.cycle, task.name, task.lead, z[mask], sha256(mesh).hexdigest())
+        return
+    else:
+        a = regular(x, y, z)
+        if task.name == "tp":
+            a *= 1000
+    save(root, task.cycle, task.name, task.lead, a, error=1000 * packing_error)
+
+
+def remap(lon, lat):
+    """Conservative overlap of native Voronoi polygons and IFS pixel boxes.
+    Build polygons in a local metric projection and measure in equal area.
+    """
+    import shapely as sh
+    from pyproj import Transformer
+
+    x, y = np.meshgrid(X, Y)
+    if (
+        np.histogram2d(lat, lon, bins=(28, 68), range=((22.5, 50.5), (-49, 19)))[
+            0
+        ].min()
+        < 10
+    ):
+        raise ValueError("Incomplete ICON mesh")
+    # Mercator is locally conformal. Use cylindrical equal area for weights.
+    project = Transformer.from_crs(4326, 3857, always_xy=True).transform
+    equal = Transformer.from_crs(3857, 6933, always_xy=True).transform
+    points = sh.points(*project(lon, lat))
+    cells = sh.get_parts(sh.voronoi_polygons(sh.multipoints(points), ordered=True))
+    boxes = sh.box(
+        *project(x.ravel() - 0.125, y.ravel() - 0.125),
+        *project(x.ravel() + 0.125, y.ravel() + 0.125),
+    )
+    dst, src = sh.STRtree(cells).query(boxes, predicate="intersects")
+    intersections = sh.intersection(boxes[dst], cells[src])
+    areas = sh.area(sh.transform(intersections, equal, interleaved=False))
+    expected = sh.area(sh.transform(boxes, equal, interleaved=False))
+    if not np.allclose(np.bincount(dst, areas), expected, rtol=1e-5):
+        raise ValueError("Incomplete remapping")
+    weights = areas / expected[dst]
+    return lambda v: np.bincount(dst, v[src] * weights).reshape(SHAPE)
+
+
+def alignment(runs):
+    if set(runs) != set(FIELDS):
+        raise ValueError("IFS, GFS and ICON required")
+    latest = max(runs.values())
+    if any(t.utcoffset() != timedelta(0) or t.hour % 6 or t.minute or t.second or t.microsecond
+           for t in runs.values()) or latest - min(runs.values()) > timedelta(hours=6):
+        raise ValueError("Incompatible V29 cycles")
+    offsets = {m: (latest-t)//timedelta(hours=1) for m,t in runs.items()}
+    return latest, offsets, range(9, 55-max(offsets.values()), 3)
+
+
+def cycles(pair):
+    return {m: datetime.fromisoformat(t) for m,t in
+            pair.get("runs", dict.fromkeys(FIELDS, pair["run_utc"])).items()}
+
+
+def build(folder, storm_rain=None, runs=None):
+    if runs is None:
+        runs = dict.fromkeys(FIELDS, datetime.strptime(folder.parent.name, "%Y%m%d%H").replace(tzinfo=timezone.utc))
+    cycle, offsets, steps = alignment(runs)
+    folders = {m: folder.parents[1] / t.strftime("%Y%m%d%H") / "v26" for m,t in runs.items()}
+    owners = {name:m for m,names in FIELDS.items() for name in names}
+    with np.load(folders["icon"] / f"TOT_PREC-{6+offsets['icon']:03}.npz", allow_pickle=False) as baseline:
+        digest = baseline["grid"].item()
+    for path in (folder.parents[2] / "coordinates").glob("*.npz"):
+        with np.load(path, allow_pickle=False) as data:
+            x, y = data["x"], data["y"]
+            mask = (x >= -49.5) & (x <= 19.5) & (y >= 22) & (y <= 51)
+            mesh = np.stack((x[mask], y[mask])).astype("<f4")
+            if sha256(mesh).hexdigest() == digest:
+                break
+    else:
+        raise ValueError("No matching ICON coordinates")
+
+    errors = {}
+
+    def read(name, h):
+        model = owners[name]
+        lead = h + offsets[model]
+        stamp = folders[model].parent.name
+        with np.load(folders[model] / f"{name}-{lead:03}.npz", allow_pickle=False) as f:
+            a = f["value"].astype(float)
+            if (
+                f["cycle"].item() != stamp
+                or f["name"].item() != name
+                or f["lead"].item() != lead
+                or not np.isfinite(a).all()
+                or a.min() < 0
+            ):
+                raise ValueError("Field mismatch")
+            if name in FIELDS["icon"]:
+                if a.shape != mesh[0].shape or f["grid"].item() != digest:
+                    raise ValueError("ICON grid")
+            elif a.shape != ((2, *SHAPE) if name == "profile" else SHAPE):
+                raise ValueError("IFS/GFS grid")
+            if name == "tp":
+                errors[h] = float(f["error"])
+                if not 0 <= errors[h] <= 0.5:
+                    raise ValueError("Invalid IFS packing")
+            return a
+
+    interpolate = remap(*mesh)
+    names = ("tp", "APCP", "ACPCP", "TOT_PREC", "RAIN_CON")
+    prior = {n: read(n, 6) for n in names}
+    frames = []
+    for h in steps:
+        rain = {}
+        for n in names:
+            current = read(n, h)
+            delta = current - prior[n]
+            tolerance = (
+                min(0.5, max(0.1, errors[h] + errors[h - 3])) if n == "tp" else 0.11
+            )
+            if delta.min() < -tolerance - 1e-5:
+                raise ValueError(f"Reset {n} +{h} {delta.min()}")
+            rain[n] = (
+                interpolate(delta.clip(0)) if n in FIELDS["icon"] else delta.clip(0)
+            )
+            prior[n] = current
+        if storm_rain is not None:
+            storm_rain.append(np.stack([rain[n][STORM_MASK] for n in ("tp", "APCP", "TOT_PREC")]))
+        pc, pt = indices(
+            read("mucape", h),
+            *read("profile", h),
+            rain["tp"],
+            (rain["APCP"], rain["ACPCP"]),
+            (rain["TOT_PREC"], rain["RAIN_CON"]),
+        )
+
+        def pack(a):
+            if not np.isfinite(a).all() or a.min() < 0 or a.max() > 100.001:
+                raise ValueError("Invalid score")
+            return b64encode(a.astype("u1").tobytes()).decode("ascii")
+
+        frames.append(dict(step=h, k_index=pack(pc), tcucb=pack(pt)))
+    return dict(
+        version=26,
+        run_utc=cycle.isoformat(),
+        runs={m:t.isoformat() for m,t in runs.items()},
+        models=["ifs", "gfs", "icon"],
+        frames=frames,
+    )
+
+
+def publish(root):
+    target = root / FILE
+    prior = cycles(json.loads(target.read_text())) if target.exists() else {}
+    folders = {datetime.strptime(p.parent.name, "%Y%m%d%H").replace(tzinfo=timezone.utc):p
+               for p in (root/"fields").glob("??????????/v26")}
+    available = {t:{f.name for f in p.glob("*.npz")} for t,p in folders.items()}
+    # Prefer the newest cohort, then the most up-to-date inputs. Never roll back
+    # a model when a newer cycle is incomplete, including same-reference upgrades.
+    options = sorted(product(folders, repeat=3), key=lambda ts:(max(ts),sorted(ts),ts), reverse=True)
+    for times in options:
+        runs = dict(zip(FIELDS, times))
+        if runs == prior or any(runs[m] < t for m,t in prior.items()):
+            continue
+        try:
+            latest, offsets, steps = alignment(runs)
+        except ValueError:
+            continue
+        missing = [f"{name}-{h+offsets[m]:03}.npz"
+                   for m,names in FIELDS.items() for name in names
+                   for h in range(6, steps.stop, 3)
+                   if (h >= 9 or name not in ("profile","mucape"))
+                   and f"{name}-{h+offsets[m]:03}.npz" not in available[runs[m]]]
+        stamp = [t.strftime("%Y%m%d%H") for t in times]
+        if missing:
+            print("V29 pending", stamp, len(missing), missing[:3])
+            continue
+        folder = folders[latest]
+        try:
+            rain = []
+            pair = build(folder, rain, runs)
+            from avisos_recovery import atomic_npz
+            atomic_npz(folder.parent / "storm-rain.npz", rain=np.asarray(rain),
+                       runs=json.dumps(pair["runs"], sort_keys=True))
+        except Exception as exc:
+            print("V29 rejected", stamp, exc)
+            continue
+        tmp = target.with_suffix(".tmp")
+        tmp.write_text(json.dumps(pair, separators=(",", ":"), allow_nan=False))
+        tmp.replace(target)
+        print("V26 published", stamp)
+        return

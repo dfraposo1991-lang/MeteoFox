@@ -10,7 +10,7 @@ def main():
     out=Path("MeteoFox_48h_"+run[:10].replace("-","")+"_"+run[11:13]+"UTC")
     from datetime import datetime
     report={"run_utc":run,"products":{}}
-    for product in ("ceiling","tcucb","snow"):
+    for product in ("ceiling","snow"):
         for region in (("A","B") if product=="ceiling" else ("A",)):
             expected=list(range(9,55 if region=="B" else 94,3))
             valid=[];errors={};coverage={}
@@ -24,7 +24,6 @@ def main():
                     assert f["step"]==step and f["resolution"]==h,"step or resolution"
                     assert a.shape==(len(y),len(x)),"invalid shape"
                     mask=np.isfinite(a)&(a>=0)
-                    if product in ("tcucb","lightning"): mask &= a<=100
                     coverage[str(step)]=round(float(mask.mean())*100,3)
                     if product != "ceiling":
                         assert mask.any(), "no valid cells"

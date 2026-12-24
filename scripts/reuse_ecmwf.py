@@ -7,7 +7,7 @@ from pathlib import Path
 from scripts.validate_pages_assets import collect, remote
 
 PRODUCTS = {
-    "A": ("rain", "gust", "cloud_rgb", "ceiling", "temperature", "tcucb", "k_index", "snow", "thetae"),
+    "A": ("rain", "gust", "cloud_rgb", "ceiling", "temperature", "snow", "thetae"),
     "B": ("rain", "gust", "cloud_rgb", "ceiling", "temperature"),
 }
 

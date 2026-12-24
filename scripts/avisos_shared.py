@@ -34,7 +34,10 @@ def shared_tasks(cycle):
 
 def capture(root, task, path):
     """Select the same raw message as V16D (GFS +6: last duplicate)."""
-    if not owned(task) or r.complete(root, task):
+    if not owned(task):
+        return False
+    if r.complete(root, task) and (task.model != "icon" or all(
+            r.complete_area(root, task, a) for a in r.ICON_REGIONS)):
         return False
     matches = []
     with Path(path).open("rb") as stream:
@@ -83,7 +86,7 @@ def capture_icon_coordinates(root, coordinate_files):
     if len(x) != len(y) or not np.isfinite(x).all() or not np.isfinite(y).all():
         raise ValueError("Coordenadas ICON inválidas")
     x = (x + 180) % 360 - 180
-    idx = np.flatnonzero(r.select("icon", "B", x, y))
+    idx = r.icon_indices(x, y)
     if len(idx) < 500:
         raise ValueError("Grelha ICON incompleta")
     r.atomic_npz(root/"coordinates"/f"{uuids[0]}.npz", indices=idx, x=x[idx], y=y[idx], count=len(x))
@@ -117,6 +120,15 @@ def capture_ifs_tp(root, data):
 def import_fields(root, sources, cycles):
     """Revalidate all handoffs; missing producer fields are never downloaded by AUTO."""
     for source in sources:
+        for cycle in cycles:
+            relative = Path("fields") / r.stamp(cycle) / "v26"
+            for item in (source / relative).glob("*.npz"):
+                try:
+                    dest = root / relative / item.name
+                    dest.parent.mkdir(parents=True, exist_ok=True)
+                    shutil.copyfile(item, dest)
+                except OSError as exc:
+                    print(f"V26 {item.name}: {exc}")
         for path in (source/"coordinates").glob("*.npz"):
             try:
                 with np.load(path, allow_pickle=False) as data:
@@ -124,7 +136,9 @@ def import_fields(root, sources, cycles):
                     idx, x, y = r.icon_subset(source, cycles[0], path.stem, count, allow_download=False)
                 dest = root/"coordinates"/path.name
                 try:
-                    r.icon_subset(root, cycles[0], path.stem, count, allow_download=False)
+                    cached, _, _ = r.icon_subset(root, cycles[0], path.stem, count, allow_download=False)
+                    if len(idx) > len(cached):
+                        r.atomic_npz(dest, indices=idx, x=x, y=y, count=count)
                 except (ValueError, OSError):
                     r.atomic_npz(dest, indices=idx, x=x, y=y, count=count)
             except Exception as exc:
@@ -132,7 +146,7 @@ def import_fields(root, sources, cycles):
     imported = {}
     for cycle in cycles:
         for task in shared_tasks(cycle):
-            for area in (("B", "acores", "madeira") if task.model == "gfs" else r.areas(task.model, task.res)):
+            for area in (("B", "acores", "madeira") if task.model in ("gfs","icon") else r.areas(task.model, task.res)):
                 if r.complete_area(root, task, area):
                     continue
                 for source in sources:

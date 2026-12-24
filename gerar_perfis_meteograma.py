@@ -175,6 +175,14 @@ def write_frame(client, run, step, scratch, out, visibility_available):
                 and all(frame[key] == values for key, values in axis.items())):
             coverage = {key: np.asarray(frame[key], dtype=float) for key in coverage}
     packed, thermodynamics, bases = cloud_levels(surface, pressure, coverage, levels)
+    import os
+    shared = os.getenv("METEOFOX_V16D_SHARED")
+    if shared and step <= 54:
+        try:
+            from scripts.convection26 import profile
+            profile(shared, run, step, surface["sp", None], levels, packed, thermodynamics)
+        except Exception as exc:
+            print(f"V26 perfil +{step}: {exc}", flush=True)
     if not packed.any():
         raise ValueError("Perfil sem níveis válidos")
     frame = dict(step=step, resolution=.25, valid_utc=valid, **axis,

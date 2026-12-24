@@ -34,6 +34,7 @@ class Alerts(unittest.TestCase):
         b[6:8] = [[1, 1, 0.91, 0, 0]] * 2
         result = gust.view({"IFS": item(RUN, a), "ICON": item(RUN + 2 * gust.STEP, b)})
         self.assertEqual(len(result["times"]), 14)
+        self.assertEqual(result["kmh"]["1"][:2], [130, 0])
         self.assertEqual(result["values"]["1"][:3], [2, 2, 0])
         self.assertEqual(result["values"]["1"][6:8], [2, 2])
         self.assertEqual(result["divergence"]["1"], [0])
@@ -45,6 +46,7 @@ class Alerts(unittest.TestCase):
             1,
         )
 
+    @patch.object(gust.district, "districts", lambda region: {})
     @patch.object(gust, "classify", return_value={"1": [signal(1)] * 16})
     def test_hold_upgrade_and_no_regression(self, classify):
         state, public = {}, {}
@@ -78,7 +80,17 @@ class Alerts(unittest.TestCase):
                 np.column_stack((y.ravel(), x.ravel(), np.full(x.size, v)))
                 for v in [69, 70, 85, 130, 131] + [0] * 11
             ]
-            data = gust.classify(region, frames, 0.25)
+            land = {}
+            data = gust.classify(region, frames, 0.25, land)
+            item = dict(run=RUN.isoformat(), data=data, land=land)
+            original = gust.view({"IFS":item})
+            new = gust.view({"IFS":item},region)
+            self.assertEqual(new["districtPolicy"],21)
+            for key, row in new["values"].items():
+                if key not in land:
+                    self.assertEqual(row,original["values"][key])
+                else:
+                    self.assertEqual(row[3:5],[2,3])
             self.assertEqual(len(data), count)
             for rows in data.values():
                 self.assertEqual(rows[0][0], 0)

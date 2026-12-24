@@ -2,13 +2,6 @@ name: MeteoFox | Supervisor do monitor experimental de RUN
 # Executa sempre a versão atual de test/model-run-monitor; sem escrita na produção.
 
 on:
-  push:
-    branches: [main]
-    paths:
-      - '.github/workflows/meteofox_model_run_watch_supervisor.yml'
-  schedule:
-    # Desfasado dos minutos de maior carga do GitHub Actions.
-    - cron: '3,13,23,33,43,53 * * * *'
   workflow_dispatch:
 
 permissions:
@@ -79,35 +72,3 @@ jobs:
           path: monitor-source/model_run_watch.json
           if-no-files-found: error
           retention-days: 14
-
-  recover_models:
-    name: Iniciar recolha multimodelo do ciclo seguinte
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    permissions:
-      contents: read
-      actions: write
-    steps:
-      - name: Verificar ciclos publicados e iniciar apenas modelos desatualizados
-        env:
-          GH_TOKEN: ${{ github.token }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          branch=test/model-access-probe-v2-20261216
-          workflow="repos/$GITHUB_REPOSITORY/actions/workflows/test-model-access-probe-v2.yml"
-          now=$(date -u +%s)
-          cycle=$(date -u -d "@$(( (now - 10800) / 21600 * 21600 ))" +%Y-%m-%dT%HZ)
-          active=$(gh api --method GET "$workflow/runs" -f branch="$branch" -f per_page=30 | jq '[.workflow_runs[] | select(.status != "completed")] | length')
-          if (( active > 0 )); then echo "Recolha em curso"; exit 0; fi
-          pending='[]'
-          for model in aifs_single gfs icon_global; do
-            ref="$branch-data-$model"
-            valid=$(gh api --method GET "repos/$GITHUB_REPOSITORY/contents/status.json" -f ref="$ref" --jq .content | base64 -d | jq -r '.valid_cycle // ""')
-            if [[ "$valid" < "$cycle" ]]; then
-              pending=$(jq -c --arg model "$model" '. + [$model]' <<< "$pending")
-            fi
-          done
-          echo "Ciclo $cycle; pendentes $pending"
-          if [[ "$pending" == '[]' ]]; then exit 0; fi
-          gh api --method POST "$workflow/dispatches" -f ref="$branch" -f "inputs[cycle]=$cycle" -f "inputs[models]=$pending"

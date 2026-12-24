@@ -1,41 +1,31 @@
 name: MeteoFox | Precipitação AUTO
-run-name: MeteoFox AUTO · ${{ inputs.auto_tick || github.event_name }}
 on:
-  workflow_dispatch:
-    inputs:
-      auto_tick:
-        description: Identificador UTC do disparo automático
-        type: string
-        default: ''
-      cycle:
-        description: RUN UTC YYYYMMDDHH (vazio para recuperar ciclos recentes)
-        type: string
-        default: ''
-  # Cron de segurança; o relógio de produção usa dispatch a cada quarto de hora.
-  schedule:
-    - cron: '24 * * * *'
-  push:
-    branches: [main]
-    paths:
-      - '.github/workflows/avisos_precipitacao.yml'
-      - 'scripts/atualizar_precipitacao.py'
-      - 'scripts/avisos_recovery.py'
-      - 'scripts/avisos_shared.py'
-      - 'scripts/avisos_campos.py'
-      - 'scripts/avisos_v16d.py'
-      - 'scripts/avisos_v17.py'
+  workflow_call:
   pull_request:
     paths:
       - '.github/workflows/avisos_precipitacao.yml'
       - 'scripts/atualizar_precipitacao.py'
+      - 'scripts/import_ifs_auto.sh'
+      - 'scripts/ifs_priority.py'
+      - 'scripts/convection26.py'
+      - 'scripts/avisos_trovoada.py'
+      - 'tests/test_avisos_convection26.py'
+      - 'tests/test_avisos_trovoada.py'
+      - 'scripts/publish_hourly.sh'
+      - 'tests/test_coordinator.py'
+      - '.github/workflows/meteofox_model_run_watch_supervisor.yml'
       - 'scripts/avisos_recovery.py'
       - 'scripts/avisos_shared.py'
       - 'scripts/avisos_campos.py'
       - 'scripts/avisos_v16d.py'
       - 'scripts/avisos_v17.py'
+      - 'scripts/avisos_distritos.py'
       - 'scripts/avisos_auto_status.py'
       - 'tests/test_avisos_recovery.py'
       - 'tests/test_avisos_v17.py'
+      - 'tests/test_avisos_distritos.py'
+      - 'tests/test_avisos_rajadas.py'
+      - 'scripts/avisos_rajadas.py'
       - 'tests/test_avisos_shared.py'
       - 'tests/test_model_recovery.py'
       - 'tests/test_gfs_hourly.py'
@@ -61,9 +51,10 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - run: python -m pip install numpy 'shapely>=2.1' pyproj eccodes requests ecmwf-opendata
+      - run: python -m pip install PyYAML numpy 'shapely>=2.1' pyproj eccodes requests ecmwf-opendata
       - run: |
           python -m unittest discover -s tests -p 'test_avisos*.py' -v
+          python -m unittest discover -s tests -p test_coordinator.py -v
           python -m unittest discover -s tests -p test_model_recovery.py -v
           python -m unittest discover -s tests -p test_gfs_hourly.py -v
       - name: Preparar snapshot de teste do produtor IFS
@@ -121,7 +112,7 @@ jobs:
       contents: write
       actions: read
     env:
-      REQUESTED_CYCLE: ${{ inputs.cycle }}
+      REQUESTED_CYCLE: ""
       # Cutover: old producer GRIBs were discarded. Do not fetch old candidates.
       AUTO_MIN_CYCLE: "2026122118"
     steps:
@@ -175,12 +166,18 @@ jobs:
               except (OSError,ValueError,IndexError):
                   marker.unlink(missing_ok=True)
           PYCODE
-          for model in aifs_single gfs icon_global; do
+          for model in aifs_single icon_global gfs; do
             branch="meteofox-model-data-$model"
             if [[ "$model" == gfs ]]; then branch=meteofox-gfs-hourly; fi
             sha=$(git ls-remote --heads origin "refs/heads/$branch" | cut -f1) || continue
             [[ -n "$sha" ]] || continue
-            if [[ -f "$CACHE/imported/$model" && $(head -1 "$CACHE/imported/$model") == "$sha" ]]; then continue; fi
+            receipt=$sha
+            if [[ "$model" == gfs ]]; then
+              # A pending lead or a +120 extension does not change the shared fields.
+              shared_tree=$(gh api "repos/$GITHUB_REPOSITORY/git/trees/$sha" --jq '.tree[] | select(.path=="shared") | .sha') || shared_tree=""
+              receipt=${shared_tree:-$sha}
+            fi
+            if [[ -f "$CACHE/imported/$model" && $(head -1 "$CACHE/imported/$model") == "$receipt" ]]; then continue; fi
             if git fetch --no-tags --depth=1 origin "$sha" &&
                git cat-file -e FETCH_HEAD:shared; then
               mkdir -p "$SHARED/$model"
@@ -188,7 +185,7 @@ jobs:
               if [[ "$model" == aifs_single ]]; then
                 git archive "$sha" current | tar -xf - -C "$REFERENCE" || true
               fi
-              echo "$sha" > "$RUNNER_TEMP/markers/$model"
+              echo "$receipt" > "$RUNNER_TEMP/markers/$model"
             fi
           done
           # Each IFS phase exports independently; keep distinct partial snapshots.
@@ -201,28 +198,12 @@ jobs:
             latest=$(( (now - 10800) / 21600 * 21600 ))
             cycles=("$(date -u -d "@$latest" +%Y%m%d%H)" "$(date -u -d "@$((latest-21600))" +%Y%m%d%H)")
           fi
-          for cycle in "${cycles[@]}"; do
-            if [[ "$cycle" < "$AUTO_MIN_CYCLE" ]]; then continue; fi
-            for field in tp mucape; do
-              name="meteofox-v16d-ifs-$cycle-$field"
-              ids=$(gh api --paginate -X GET "repos/$GITHUB_REPOSITORY/actions/artifacts" -f name="$name" -f per_page=100 --jq '.artifacts[] | select(.expired==false) | .id') || { echo "Artefactos IFS indisponíveis: $name"; continue; }
-              for id in $ids; do
-                [[ ! -f "$CACHE/imported/$cycle-$id" ]] || continue
-                path="$SHARED/ifs-$id"
-                mkdir -p "$path"
-                if gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > "$path.zip"; then
-                  if unzip -oq "$path.zip" -d "$path"; then
-                    touch "$RUNNER_TEMP/markers/$cycle-$id"
-                  else
-                    rm -rf "$path"
-                  fi
-                fi
-                rm -f "$path.zip"
-              done
-            done
-          done
+          bash scripts/import_ifs_auto.sh "${cycles[@]}"
       - name: Recuperar campos em falta e validar por modelo e região
         id: recover
+        env:
+          GH_TOKEN: ${{ github.token }}
+          IFS_LATE_IMPORT: '1'
         shell: bash
         run: |
           set -euo pipefail
@@ -265,7 +246,7 @@ jobs:
               echo 'Publicação AUTO entretanto alterada. Recalcular na próxima passagem.'
               exit 1
             fi
-            for path in scripts/avisos_v17.py avisos_limites.json scripts/avisos_v16d.py scripts/avisos_recovery.py scripts/avisos_shared.py scripts/avisos_campos.py scripts/atualizar_precipitacao.py; do
+            for path in scripts/avisos_trovoada.py scripts/convection26.py scripts/avisos_temperatura.py scripts/avisos_distritos.py scripts/avisos_v17.py avisos_limites.json scripts/avisos_v16d.py scripts/avisos_recovery.py scripts/avisos_shared.py scripts/avisos_campos.py scripts/atualizar_precipitacao.py; do
               [[ "$(git rev-parse "HEAD:$path")" == "$(git rev-parse "$base:$path")" ]] || { echo "Código/limites alterados durante a recolha: $path"; exit 1; }
             done
             export GIT_INDEX_FILE="$RUNNER_TEMP/auto-publish-index"
@@ -274,7 +255,7 @@ jobs:
             blob=$(git hash-object -w "$CANDIDATE")
             git update-index --add --cacheinfo "100644,$blob,avisos_precipitacao.json"
             tree=$(git write-tree)
-            commit=$(git commit-tree "$tree" -p "$base" -m 'Atualizar precipitação AUTO V17')
+            commit=$(git commit-tree "$tree" -p "$base" -m 'Atualizar precipitação e trovoada AUTO')
             unset GIT_INDEX_FILE
             if git push origin "$commit:refs/heads/main"; then
               cp "$CANDIDATE" "$RUNNER_TEMP/avisos_published.json"
@@ -317,42 +298,5 @@ jobs:
           git add --all --force
           tree=$(git write-tree)
           # Snapshot only: do not accumulate all historical binary fields in Git.
-          snapshot=$(git commit-tree "$tree" -m 'Guardar recuperação AUTO V17')
+          snapshot=$(git commit-tree "$tree" -m 'Guardar recuperação AUTO V21')
           git push --force-with-lease="$ref:$PREVIOUS" origin "$snapshot:$ref"
-
-  schedule_next:
-    needs: avisos
-    if: always() && !cancelled() && github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
-    name: Disparar o próximo quarto de hora UTC
-    concurrency:
-      group: meteofox-auto-v16d-clock
-      cancel-in-progress: false
-    runs-on: ubuntu-24.04
-    timeout-minutes: 20
-    permissions:
-      actions: write
-      contents: read
-    steps:
-      - name: Aguardar e chamar o workflow AUTO de produção
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          workflow="repos/$GITHUB_REPOSITORY/actions/workflows/avisos_precipitacao.yml"
-          now=$(date -u +%s)
-          tick=$(( (now / 900 + 1) * 900 ))
-          title="MeteoFox AUTO · $tick"
-          existing_run() {
-            gh api --method GET "$workflow/runs" -f branch=main -f event=workflow_dispatch -f per_page=30 |
-              jq -r --arg title "$title" '[.workflow_runs[] | select(.display_title == $title)][0].html_url // empty'
-          }
-          if [[ -n "$(existing_run)" ]]; then exit 0; fi
-          now=$(date -u +%s)
-          if (( tick > now )); then sleep "$(( tick - now ))"; fi
-          for delay in 0 10 30; do
-            if (( delay )); then sleep "$delay"; fi
-            if [[ -n "$(existing_run)" ]]; then exit 0; fi
-            if gh api --method POST "$workflow/dispatches" -f ref=main -f "inputs[auto_tick]=$tick"; then exit 0; fi
-          done
-          exit 1

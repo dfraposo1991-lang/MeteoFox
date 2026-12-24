@@ -10,6 +10,7 @@ from pathlib import Path
 
 import numpy as np
 import shapely as sh
+import avisos_distritos as district
 from pyproj import Transformer
 from shapely.geometry import shape
 
@@ -132,7 +133,7 @@ def highland(region, points):
     return bits[: rows * cols].reshape(rows, cols)[row, col].astype(bool)
 
 
-def classify(region, frames, spacing):
+def classify(region, frames, spacing, footprints=None):
     if len(frames) != 16 or any(
         not np.array_equal(a[:, :2], frames[0][:, :2]) for a in frames
     ):
@@ -179,6 +180,7 @@ def classify(region, frames, spacing):
         ]
     )
     result = {}
+    districts = district.districts(region)
     for i, key in enumerate(ids):
         mask = z == i
         indices = c[mask]
@@ -189,6 +191,11 @@ def classify(region, frames, spacing):
         # Red is strictly above 130. Retain the exact boundary through serialization.
         ratios[2] = np.where(values <= 130, np.minimum(ratios[2], 0.9999), ratios[2])
         local = ratios * land[mask]
+        if footprints is not None and key in districts:
+            on_land = land[mask]
+            footprints[key] = district.pack(
+                cells[indices[on_land]], (local[:, :, on_land] >= 1).sum(axis=0)
+            )
         near = sh.distance(centers[indices, None], centers[indices]) <= (
             spacing * 151000 if spacing else 18000
         )
@@ -216,18 +223,20 @@ def classify(region, frames, spacing):
     return result
 
 
-def view(group):
+def view(group, region=None):
     runs = {m: s["run"] for m, s in group.items()}
     start = max(map(utc, runs.values())) + 3 * STEP
     end = min(map(utc, runs.values())) + 18 * STEP
     times = [start + i * STEP for i in range((end - start) // STEP + 1)]
-    values, divergence = {}, {}
+    values, divergence, kmh = {}, {}, {}
     for key in next(iter(group.values()))["data"]:
         rows = []
         for s in group.values():
             offset = (start - utc(s["run"])) // STEP - 3
             rows.append(s["data"][key][offset : offset + len(times)])
         a = np.array(rows)
+        # Last cached ratio uses a fixed 130 km/h denominator for all cells.
+        kmh[key] = (130 * a[:, :, 4].max(axis=0)).round(1).tolist()
         levels = a[:, :, 0].astype(int)
         if len(rows) == 1:
             values[key] = levels[0].tolist()
@@ -262,27 +271,41 @@ def view(group):
         lone = np.flatnonzero(((a[:, :, 4] >= 1).sum(axis=0) == 1) & (out < 3))
         if len(lone):
             divergence[key] = lone.tolist()
-    return dict(
+    result = dict(
         runs=runs,
         times=[t.isoformat() for t in times],
         values=values,
         divergence=divergence,
+        kmh=kmh,
     )
+
+    if region is not None:
+        district.apply(
+            result,
+            region,
+            [(s["land"], (start - utc(s["run"])) // STEP - 3) for s in group.values()],
+        )
+    return result
 
 
 def update(cache, published, model, region, run, source, loader):
     state = cache.setdefault(region, {})
     old = state.get(model)
-    if old and (
-        run < utc(old["run"])
-        or (run == utc(old["run"]) and (source != "B" or old["source"] == "B"))
-    ):
-        return
+    if old:
+        previous = utc(old["run"])
+        upgrade = source == "B" and old["source"] != "B"
+        downgrade = source != "B" and old["source"] == "B"
+        # Recompute the same run once from local charts when migrating V18.
+        if run < previous or (
+            run == previous and (downgrade or ("land" in old and not upgrade))
+        ):
+            return
+    land = {}
     data = classify(
-        region, loader(), {"A": 0.25, "B": 0.1, "GFS": 0.25, "ICON": None}[source]
+        region, loader(), {"A": 0.25, "B": 0.1, "GFS": 0.25, "ICON": None}[source], land
     )
-    item = dict(run=run.isoformat(), source=source, data=data)
-    single = view({model: item})
+    item = dict(run=run.isoformat(), source=source, data=data, land=land)
+    single = view({model: item}, region)
     views = published.setdefault(region, {})
     state[model] = item
     views[model] = single
@@ -290,8 +313,8 @@ def update(cache, published, model, region, run, source, loader):
     group = {
         m: s for m, s in sorted(state.items()) if newest - utc(s["run"]) <= 2 * STEP
     }
-    if len(group) >= 2:
-        views["combined"] = view(group)
+    if len(group) >= 2 and all("land" in s for s in group.values()):
+        views["combined"] = view(group, region)
     elif "combined" in views:
         views["combined"]["retained"] = True
 
@@ -302,11 +325,20 @@ def main(directory, mode):
     cache = read(state) if state.exists() else {}
     published = read(path)["regions"] if path.exists() else {}
     for region in REGIONS:
+        for name, old in list(published.get(region, {}).items()):
+            group = {m: s for m, s in cache.get(region, {}).items()
+                     if s["run"] == old["runs"].get(m) and "land" in s}
+            if "kmh" not in old and group and group.keys() == old["runs"].keys():
+                enriched = view(group, region)
+                if old["values"] == enriched["values"]:
+                    old.update(kmh=enriched["kmh"], coverage=enriched["coverage"])
         for model in (
             ["IFS"]
             if mode == "ifs"
             else ["ICON", "GFS"] if region == "PT" else ["ICON"]
         ):
+            if mode in ("icon_global", "gfs") and model != {"icon_global":"ICON","gfs":"GFS"}[mode]:
+                continue
             try:
                 if model == "IFS":
                     run = utc(
@@ -331,9 +363,12 @@ def main(directory, mode):
                     )
                 else:
                     icon = model == "ICON"
-                    entry = read(Path("model_probe/series/manifest.json"))["models"][
-                        "icon_global" if icon else "gfs"
-                    ]
+                    if mode in ("icon_global", "gfs"):
+                        entry = read(Path("model_probe/recovery") / mode / "current/entry.json")
+                    else:
+                        entry = read(Path("model_probe/series/manifest.json"))["models"][
+                            "icon_global" if icon else "gfs"
+                        ]
                     run = utc(entry["cycle"])
                     update(
                         cache,

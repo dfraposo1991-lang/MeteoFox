@@ -10,7 +10,7 @@ import os
 from pathlib import Path
 import time
 
-from scripts.ecmwf_watchdog import complete, cycle_time, public_json, published_cycles
+from scripts.ecmwf_watchdog import complete, short_ready, cycle_time, public_json, published_cycles
 
 UTC = timezone.utc
 
@@ -91,7 +91,8 @@ def main():
         try:
             published, regional = published_reference()
             cycle = select_cycle(now, published, regional, early=early, requested=args.cycle,
-                                 regional_retry=args.area_b_retry)
+                                 regional_retry=args.area_b_retry,
+                                 is_complete=short_ready if early and not args.area_b_retry else complete)
         except (OSError, ValueError) as error:
             print(f"Falha na verificação ECMWF: {error}", flush=True)
             if attempt == args.tries:
