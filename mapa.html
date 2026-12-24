@@ -1629,12 +1629,16 @@ toggle.onclick=()=>{body.hidden=!body.hidden;if(!body.hidden&& !mapControlsPanel
 function stop(){clearInterval(timer);timer=null;el('fcPlay').textContent='▶ Animar';}
 const productCache=new Map(), productPending=new Map();
 const rasterProducts={vis_sim:'satellite_vis_europe',visibility_ecmwf:'visibility_ecmwf_europe'};
-// V26 is one atomic, cycle-locked pair. Keep the two existing product keys.
+// V26 is one atomic, validity-aligned pair. Keep the two existing product keys.
 let pairRequest, pairChecked=0, pairData;
 function decodePair(payload){
  const run=Date.parse(payload.run_utc);
- if(payload.version!==26||!Number.isFinite(run)||run%21600000||
-    payload.models?.join(',')!=='ifs,gfs,icon'||payload.frames?.length!==16)throw Error('Conjunto V26 inválido');
+ const models=['ifs','gfs','icon'];
+ const runs=models.map(m=>Date.parse(payload.runs?payload.runs[m]:payload.run_utc));
+ const gap=run-Math.min(...runs);
+ if(runs.some(t=>!Number.isFinite(t)||t%21600000)||Math.max(...runs)!==run||gap>21600000||
+    payload.version!==26||!Number.isFinite(run)||run%21600000||
+    payload.models?.join(',')!=='ifs,gfs,icon'||payload.frames?.length!==(gap?14:16))throw Error('Conjunto V26 inválido');
  const x=Array.from({length:273},(_,i)=>-49+i/4),y=Array.from({length:113},(_,j)=>22.5+j/4);
  const frames=payload.frames.map((frame,i)=>{
   const step=9+i*3;
@@ -1647,7 +1651,7 @@ function decodePair(payload){
   }
   return f;
  });
- return {run_utc:payload.run_utc,frames};
+ return {run_utc:payload.run_utc,frames,runs};
 }
 async function convectionPair(){
  if(!pairRequest&&Date.now()-pairChecked>300000){
@@ -1655,7 +1659,7 @@ async function convectionPair(){
    .then(async r=>{
     if(!r.ok)throw Error('A aguardar IFS, GFS e ICON');
     const next=decodePair(await r.json());
-    if(!pairData||Date.parse(next.run_utc)>Date.parse(pairData.run_utc)){
+    if(!pairData||next.runs.every((t,i)=>t>=pairData.runs[i])&&next.runs.some((t,i)=>t>pairData.runs[i])){
      pairData=next;
      for(const key of ['k_index','tcucb'])if(selectedProducts.has(key))selectedProducts.set(key,next);
     }
@@ -3020,7 +3024,7 @@ async function draw(){const seq=++drawSequence;if(warningOnly()){const dt=new Da
   window.wxFail(mode);window.wxRefreshPoint();window.wxSync();return
  }
  el('wxUnavailable').hidden=true;
- const entries=[...selectedProducts];const result=await Promise.all(entries.map(async ([p,d])=>{try{const i=d.frames.findIndex(f=>frameStamp(d,f)===stamp);if(i<0)throw Error('sem validade comum');if(rasterProducts[p])return {p,d,f:d.frames[i],img:await visImage(d.frames[i].url)};const f=regionalFrame(await ensureFrame(d,i),p),local=await localFrame(d,p,f.step);if(!Array.isArray(f[p])&&!Array.isArray(local?.[p])&&p!=='gust')throw Error('campo ausente');return {p,d,f,local};}catch(e){return {p,error:true};}}));if(seq!==drawSequence)return;removeMulti();const errors=[];for(const item of result){const {p,d,f,local,img}=item;if(item.error){errors.push(productNames[p]);continue;}const name='forecastMulti_'+p,pane=appMap.getPane(name)||appMap.createPane(name);pane.style.zIndex=String(540+Math.max(0,stackOrder.indexOf(p))*10);pane.style.pointerEvents='none';try{let l;if(img)l=L.imageOverlay(img,p==='visibility_ecmwf'?d.bounds:[[25,-40],[50,0]],{pane:name,opacity:1,interactive:false,...(p==='visibility_ecmwf'?{attribution:'ECMWF OpenCharts · CC BY 4.0',className:'mf-visibility-classes'}:{})}).addTo(appMap);else if(Array.isArray(f[p])||Array.isArray(local?.[p])){l=new ForecastCanvas();l.paneName=name;l.addTo(appMap);l.setRaster(makeRaster(d,p,f,local,(p==='gust'&&selectedProducts.has('thetae')||selectedProducts.has('rain')&&['gust','tcucb'].includes(p))));}if(l){l.setOpacity(forecastOpacity.get(p)??1);multiLayers.set(p,l);}if(p==='gust'){renderedLocal=local;gustFrame=f;gustLocal=local;refreshBarbs();} }catch(e){errors.push(productNames[p]);}}const pointUpdate=forecastPoint&&!pointObservationActive()?refreshPointQuery(stamp,Date.parse(grid.run_utc)):null;if(errors.length&&window.mfAuto?.active)window.wxFail(result.find(item=>item.error).p);if(multiLayers.size)outlineForecastAreas();const legend=el('fcLegend');legend.querySelector('[data-gust-period]')?.remove();const gustResult=result.find(item=>item.p==='gust'&&!item.error);if(gustResult){const note=document.createElement('span');note.dataset.gustPeriod='';note.textContent=Number(gustResult.f.step)===93?'Rajada máxima: últimas 3 h':'Rajada máxima: última 1 h';legend.append(note);} renderedFrame={...target,valid_utc:new Date(stamp).toISOString()};valid.textContent=new Date(stamp).toISOString().slice(0,16)+' UTC';status.textContent=entries.map(([p,d])=>productNames[p]+' ('+d.run_utc.slice(0,16)+'Z)').join(' · ')+(errors.length?' | Indisponível: '+errors.join(', '):'');refreshWarnings();updateAnimatedWind(stamp);await pointUpdate;}
+ const entries=[...selectedProducts];const result=await Promise.all(entries.map(async ([p,d])=>{try{const i=d.frames.findIndex(f=>frameStamp(d,f)===stamp);if(i<0)throw Error('sem validade comum');if(rasterProducts[p])return {p,d,f:d.frames[i],img:await visImage(d.frames[i].url)};const f=regionalFrame(await ensureFrame(d,i),p),local=await localFrame(d,p,f.step);if(!Array.isArray(f[p])&&!Array.isArray(local?.[p])&&p!=='gust')throw Error('campo ausente');return {p,d,f,local};}catch(e){return {p,error:true};}}));if(seq!==drawSequence)return;removeMulti();const errors=[];for(const item of result){const {p,d,f,local,img}=item;if(item.error){errors.push(productNames[p]);continue;}const name='forecastMulti_'+p,pane=appMap.getPane(name)||appMap.createPane(name);pane.style.zIndex=String(540+Math.max(0,stackOrder.indexOf(p))*10);pane.style.pointerEvents='none';try{let l;if(img)l=L.imageOverlay(img,p==='visibility_ecmwf'?d.bounds:[[25,-40],[50,0]],{pane:name,opacity:1,interactive:false,...(p==='visibility_ecmwf'?{attribution:'ECMWF OpenCharts · CC BY 4.0',className:'mf-visibility-classes'}:{})}).addTo(appMap);else if(Array.isArray(f[p])||Array.isArray(local?.[p])){l=new ForecastCanvas();l.paneName=name;l.addTo(appMap);l.setRaster(makeRaster(d,p,f,local,(p==='gust'&&selectedProducts.has('thetae')||selectedProducts.has('rain')&&['gust','tcucb'].includes(p))));}if(l){l.setOpacity(forecastOpacity.get(p)??1);multiLayers.set(p,l);}if(p==='gust'){renderedLocal=local;gustFrame=f;gustLocal=local;refreshBarbs();} }catch(e){errors.push(productNames[p]);}}const pointUpdate=forecastPoint&&!pointObservationActive()?refreshPointQuery(stamp,Date.parse(grid.run_utc)):null;if(errors.length&&window.mfAuto?.active)window.wxFail(result.find(item=>item.error).p);if(multiLayers.size)outlineForecastAreas();const legend=el('fcLegend');legend.querySelector('[data-gust-period]')?.remove();const gustResult=result.find(item=>item.p==='gust'&&!item.error);if(gustResult){const note=document.createElement('span');note.dataset.gustPeriod='';note.textContent=Number(gustResult.f.step)===93?'Rajada máxima: últimas 3 h':'Rajada máxima: última 1 h';legend.append(note);} renderedFrame={...target,valid_utc:new Date(stamp).toISOString()};valid.textContent=new Date(stamp).toISOString().slice(0,16)+' UTC';status.textContent=entries.map(([p,d])=>productNames[p]+' ('+(d.runs?.length===3&&new Set(d.runs).size>1?d.runs.map((r,j)=>['IFS','GFS','ICON'][j]+' '+new Date(r).toISOString().slice(0,13)+'Z').join(' · '):d.run_utc.slice(0,16)+'Z')+')').join(' · ')+(errors.length?' | Indisponível: '+errors.join(', '):'');refreshWarnings();updateAnimatedWind(stamp);await pointUpdate;}
 let gustFrame=null,gustLocal=null,selectionSequence=0;
 const incompatibleForecasts={thetae:'vis_sim',vis_sim:'thetae'};
 function syncForecastChecks(pending=null){
@@ -3228,6 +3232,9 @@ function syncUnified(){
  const missingStep=isFc&&(extra?wx.missing:grid?.frames?.[+time.value]?.missing);
  const chartRun=isFc?wx?.chartRun:null;
  if(missingStep)el('mfUnifiedRun').textContent='Indisponível';
+ else if(isFc&&grid?.runs?.length===3&&new Set(grid.runs).size>1){
+  el('mfUnifiedRun').textContent=grid.runs.map((r,i)=>['IFS','GFS','ICON'][i]+' '+new Date(r).toISOString().slice(8,13).replace('T','/')+'Z').join(' · ');
+ }
  else if(Number.isFinite(chartRun)&&runs.length===1&&chartRun!==runs[0]){
   const brief=value=>new Date(value).toISOString().slice(8,13).replace('T','/')+'Z';
   el('mfUnifiedRun').textContent='IFS '+brief(runs[0])+' · Traçado '+brief(chartRun);
@@ -3405,7 +3412,7 @@ window.addEventListener('pagehide',()=>{
 });
 })();
 </script>
-<script src="./meteofox_warning_preview.js?v=auto28"></script>
+<script src="./meteofox_warning_preview.js?v=auto29"></script>
 <script>
 (()=>{
  const button=document.getElementById('mfMapMenusToggle');

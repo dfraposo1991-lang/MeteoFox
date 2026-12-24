@@ -1,8 +1,9 @@
 """Experimental Area A indices. All inputs are local producer handoffs."""
 
 from base64 import b64encode
-from datetime import datetime, timezone
+from datetime import datetime, timezone, timedelta
 from pathlib import Path
+from itertools import product
 import json
 from hashlib import sha256
 import tempfile
@@ -194,12 +195,29 @@ def remap(lon, lat):
     return lambda v: np.bincount(dst, v[src] * weights).reshape(SHAPE)
 
 
-def build(folder, storm_rain=None):
-    stamp = folder.parent.name
-    cycle = datetime.strptime(stamp, "%Y%m%d%H").replace(tzinfo=timezone.utc)
-    if cycle.hour % 6:
-        raise ValueError("Invalid run")
-    with np.load(folder / "TOT_PREC-006.npz", allow_pickle=False) as baseline:
+def alignment(runs):
+    if set(runs) != set(FIELDS):
+        raise ValueError("IFS, GFS and ICON required")
+    latest = max(runs.values())
+    if any(t.utcoffset() != timedelta(0) or t.hour % 6 or t.minute or t.second or t.microsecond
+           for t in runs.values()) or latest - min(runs.values()) > timedelta(hours=6):
+        raise ValueError("Incompatible V29 cycles")
+    offsets = {m: (latest-t)//timedelta(hours=1) for m,t in runs.items()}
+    return latest, offsets, range(9, 55-max(offsets.values()), 3)
+
+
+def cycles(pair):
+    return {m: datetime.fromisoformat(t) for m,t in
+            pair.get("runs", dict.fromkeys(FIELDS, pair["run_utc"])).items()}
+
+
+def build(folder, storm_rain=None, runs=None):
+    if runs is None:
+        runs = dict.fromkeys(FIELDS, datetime.strptime(folder.parent.name, "%Y%m%d%H").replace(tzinfo=timezone.utc))
+    cycle, offsets, steps = alignment(runs)
+    folders = {m: folder.parents[1] / t.strftime("%Y%m%d%H") / "v26" for m,t in runs.items()}
+    owners = {name:m for m,names in FIELDS.items() for name in names}
+    with np.load(folders["icon"] / f"TOT_PREC-{6+offsets['icon']:03}.npz", allow_pickle=False) as baseline:
         digest = baseline["grid"].item()
     for path in (folder.parents[2] / "coordinates").glob("*.npz"):
         with np.load(path, allow_pickle=False) as data:
@@ -214,12 +232,15 @@ def build(folder, storm_rain=None):
     errors = {}
 
     def read(name, h):
-        with np.load(folder / f"{name}-{h:03}.npz", allow_pickle=False) as f:
+        model = owners[name]
+        lead = h + offsets[model]
+        stamp = folders[model].parent.name
+        with np.load(folders[model] / f"{name}-{lead:03}.npz", allow_pickle=False) as f:
             a = f["value"].astype(float)
             if (
                 f["cycle"].item() != stamp
                 or f["name"].item() != name
-                or f["lead"].item() != h
+                or f["lead"].item() != lead
                 or not np.isfinite(a).all()
                 or a.min() < 0
             ):
@@ -239,7 +260,7 @@ def build(folder, storm_rain=None):
     names = ("tp", "APCP", "ACPCP", "TOT_PREC", "RAIN_CON")
     prior = {n: read(n, 6) for n in names}
     frames = []
-    for h in STEPS:
+    for h in steps:
         rain = {}
         for n in names:
             current = read(n, h)
@@ -272,6 +293,7 @@ def build(folder, storm_rain=None):
     return dict(
         version=26,
         run_utc=cycle.isoformat(),
+        runs={m:t.isoformat() for m,t in runs.items()},
         models=["ifs", "gfs", "icon"],
         frames=frames,
     )
@@ -279,29 +301,39 @@ def build(folder, storm_rain=None):
 
 def publish(root):
     target = root / FILE
-    previous = json.loads(target.read_text())["run_utc"] if target.exists() else ""
-    for folder in sorted((root / "fields").glob("??????????/v26"), reverse=True):
-        stamp = folder.parent.name
-        if previous and stamp <= datetime.fromisoformat(previous).strftime("%Y%m%d%H"):
-            continue
-        required = {
-            f"{n}-{h:03}.npz"
-            for fields in FIELDS.values()
-            for n in fields
-            for h in range(6, 55, 3)
-            if h >= 9 or n not in ("profile", "mucape")
-        }
-        missing = required - {p.name for p in folder.iterdir()}
-        if missing:
-            print("V26 pending", stamp, len(missing), sorted(missing)[:3])
+    prior = cycles(json.loads(target.read_text())) if target.exists() else {}
+    folders = {datetime.strptime(p.parent.name, "%Y%m%d%H").replace(tzinfo=timezone.utc):p
+               for p in (root/"fields").glob("??????????/v26")}
+    available = {t:{f.name for f in p.glob("*.npz")} for t,p in folders.items()}
+    # Prefer the newest cohort, then the most up-to-date inputs. Never roll back
+    # a model when a newer cycle is incomplete, including same-reference upgrades.
+    options = sorted(product(folders, repeat=3), key=lambda ts:(max(ts),sorted(ts),ts), reverse=True)
+    for times in options:
+        runs = dict(zip(FIELDS, times))
+        if runs == prior or any(runs[m] < t for m,t in prior.items()):
             continue
         try:
+            latest, offsets, steps = alignment(runs)
+        except ValueError:
+            continue
+        missing = [f"{name}-{h+offsets[m]:03}.npz"
+                   for m,names in FIELDS.items() for name in names
+                   for h in range(6, steps.stop, 3)
+                   if (h >= 9 or name not in ("profile","mucape"))
+                   and f"{name}-{h+offsets[m]:03}.npz" not in available[runs[m]]]
+        stamp = [t.strftime("%Y%m%d%H") for t in times]
+        if missing:
+            print("V29 pending", stamp, len(missing), missing[:3])
+            continue
+        folder = folders[latest]
+        try:
             rain = []
-            pair = build(folder, rain)
+            pair = build(folder, rain, runs)
             from avisos_recovery import atomic_npz
-            atomic_npz(folder.parent / "storm-rain.npz", rain=np.asarray(rain))
+            atomic_npz(folder.parent / "storm-rain.npz", rain=np.asarray(rain),
+                       runs=json.dumps(pair["runs"], sort_keys=True))
         except Exception as exc:
-            print("V26 rejected", stamp, exc)
+            print("V29 rejected", stamp, exc)
             continue
         tmp = target.with_suffix(".tmp")
         tmp.write_text(json.dumps(pair, separators=(",", ":"), allow_nan=False))

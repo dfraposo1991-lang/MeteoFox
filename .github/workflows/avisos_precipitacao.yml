@@ -5,6 +5,10 @@ on:
     paths:
       - '.github/workflows/avisos_precipitacao.yml'
       - 'scripts/atualizar_precipitacao.py'
+      - 'scripts/convection26.py'
+      - 'scripts/avisos_trovoada.py'
+      - 'tests/test_avisos_convection26.py'
+      - 'tests/test_avisos_trovoada.py'
       - 'scripts/publish_hourly.sh'
       - 'tests/test_coordinator.py'
       - '.github/workflows/meteofox_model_run_watch_supervisor.yml'
