@@ -138,10 +138,13 @@ function warningAxis(axis,lo,hi,days,format){
   labelResize?.disconnect();
   const now=Date.now(),lo=Math.floor(now/hour)*hour,hi=lo+48*hour;
   const rows=previewRows(records,now,lo,hi);
-  const position=ms=>(ms-lo)/(hi-lo)*100+'%';
   body.replaceChildren();
   if(!rows.length){body.textContent='Sem avisos em vigor ou planeados nas próximas 48 horas.';return;}
   body.append(renderCards(rows,now),make('h2','Cronograma temporal · UTC','mf-wp-chart-title'));
+  labelResize=timeline(body,rows,now,lo,hi);
+ }
+ function timeline(body,rows,now,lo,hi){
+  const position=ms=>(ms-lo)/(hi-lo)*100+'%';
   const scroller=make('div','','mf-wp-scroll');
   const chart=make('div','','mf-wp-chart');
   const axisRow=make('div','','mf-wp-row'),axis=make('div','','mf-wp-axis');
@@ -161,11 +164,19 @@ function warningAxis(axis,lo,hi,days,format){
    bar.title=description;
    bar.setAttribute('role','img');
    bar.setAttribute('aria-label',description);
-   if(planned)bar.dataset.planned='';
+   if(r.color){
+    bar.style.background=r.color;
+    bar.style.border=planned?'1px dashed #153e62':'none';
+    bar.title=description+' · '+r.detail;
+    bar.setAttribute('aria-label',bar.title);
+    bar.tabIndex=0;
+   }else if(planned)bar.dataset.planned='';
    bar.style.left=position(start);
    bar.style.width=(end-start)/(hi-lo)*100+'%';
    track.append(bar);
-   row.append(make('strong',r.id===previousUnit?'':r.id),track);
+   const label=make('strong',r.id===previousUnit?'':r.id);
+   if(r.color)label.append(make('small',r.symbols[0]+' '+r.phen));
+   row.append(label,track);
    rowGroup.append(row);
    previousUnit=r.id;
   }
@@ -198,8 +209,9 @@ function warningAxis(axis,lo,hi,days,format){
    footer.style.height=5+count*16+'px';
   }
   alignLabels();
-  labelResize=new ResizeObserver(alignLabels);
-  labelResize.observe(footer,{box:'border-box'});
+  const observer=new ResizeObserver(alignLabels);
+  observer.observe(footer,{box:'border-box'});
+  return observer;
  }
  async function mfCentralWarnings(){
  const response=await fetch('https://raw.githubusercontent.com/dfraposo1991-lang/MeteoFox/main/data/avisos.json',{cache:'no-store',signal:AbortSignal.timeout(10000)});
@@ -222,7 +234,7 @@ function warningAxis(axis,lo,hi,days,format){
    if(dialog.open)render(records);
   }catch{if(dialog.open)body.textContent='Não foi possível carregar os avisos.';}
  }
- window.MeteoFoxWarningPreview={open};
+ window.MeteoFoxWarningPreview={open,timeline};
  trigger?.addEventListener('click',()=>open());
  dialog.addEventListener('close',()=>labelResize?.disconnect());
  dialog.querySelector('button').addEventListener('click',()=>dialog.close());
@@ -234,7 +246,7 @@ const el=id=>document.getElementById(id),home=!!el('openAvisos'),trigger=el(home
 document.body.insertAdjacentHTML('beforeend',`<style>
 #waModels:not([hidden]){display:flex;flex-wrap:wrap;justify-content:center;gap:3px;margin:6px 0}
 #waBox #waModels button{padding:6px 7px;border-radius:20px;font-size:12px}
-#waModels button[aria-pressed=true]{background:#dc9200;color:white;border-color:#dc9200}
+#waModels button[aria-pressed=true]{background:#12689a;color:white;border-color:#12689a}
 @media(min-width:1181px) and (max-width:1600px){#mfModelBar.waChoosing{top:56px}}
 #mfModelBar.waChoosing #tracado{display:none!important}
 #mapMain #mfModelBar.waChoosing{visibility:visible!important}
@@ -244,7 +256,7 @@ document.body.insertAdjacentHTML('beforeend',`<style>
 #waMenu button,#waBox button,#waBox select{font:600 13px system-ui;border:1px solid #bfd1df;background:white;color:#133b5e;border-radius:8px;padding:7px;cursor:pointer}
 #waMenu button:hover,#waBox button:hover{background:#e2eefb}
 #waMenu button{display:block;width:100%;text-align:left;margin:3px 0}
-#waBox{left:10px;top:118px;width:min(254px,calc(100vw - 38px));max-height:48vh;overflow:auto;box-sizing:content-box}
+#waBox{right:14px;left:auto;top:118px;width:min(254px,calc(100vw - 38px));max-height:48vh;overflow:auto;box-sizing:content-box}
 #waBox .waHeading,#waBox .waRow{display:flex;align-items:center;justify-content:space-between;gap:4px;margin:3px 0 6px}
 #waBox .waHeading{background:none;color:#153a59;position:static;padding:0;box-shadow:none;height:auto}
 #waBox strong{font:750 14px system-ui}#waBox small{display:block;font:12px/1.35 system-ui;color:#465d71}
@@ -276,9 +288,9 @@ document.body.insertAdjacentHTML('beforeend',`<style>
 #waHigher{font-size:12px;border-top:1px solid #bfd1df;margin:6px 0;padding-top:4px}
 #waHigher summary{color:#15476e}
 #waHigher div{margin-top:5px;line-height:1.45;white-space:pre-line}
-.mf-warning-popup.waCompact .leaflet-popup-content{width:min(268px,calc(100vw - 50px))!important;max-height:min(58dvh,410px)}
-.waCompact .mf-warning-card{font:12px/1.32 system-ui,sans-serif;max-height:none;overflow:visible}
-.waCompact .mf-warning-head{padding:7px 26px 7px 11px}
+.mf-warning-popup.waCompact .leaflet-popup-content{width:max-content!important;padding:0!important;max-width:min(290px,calc(100vw - 50px),var(--mf-popup-width,290px))!important;min-width:0!important;max-height:min(58dvh,410px)}
+.waCompact .mf-warning-card{display:block!important;width:100%!important;box-sizing:border-box;overflow-wrap:anywhere;font:12px/1.32 system-ui,sans-serif;max-height:none;overflow:visible}
+.waCompact .mf-warning-head{display:block;width:100%;box-sizing:border-box;padding:7px 26px 7px 11px}
 .waCompact .mf-warning-head strong{font-size:15px}
 .waCompact .mf-warning-body{padding:7px 11px}
 .waCompact .mf-warning-level{font-size:13px;margin:0}
@@ -286,21 +298,64 @@ document.body.insertAdjacentHTML('beforeend',`<style>
 .waCompact .waIntensity{display:block;font-size:13px;margin:2px 0}
 .waCompact .waPeriod{font-size:11px;font-variant-numeric:tabular-nums}
 @media(max-width:650px){#waBox,#waDialog #waBox{top:auto;bottom:94px;max-height:30vh;left:6px;width:calc(100vw - 38px)}#waDialog #waBox{bottom:9px;width:calc(100% - 32px)}}
+#waSummary,#waDialog{padding:0;margin:auto;box-sizing:border-box;background:white;border:1px solid #c4d6e5;border-radius:13px;font:14px/1.4 system-ui;color:#16466f;overflow:auto;overscroll-behavior:contain}
+#waSummary{width:min(1120px,96vw);max-height:90dvh}
+#waSummary::backdrop{background:#09233999}
+#waDialog{width:100vw;height:100dvh;max-height:100dvh;max-width:100vw;border:0;border-radius:0}
+#waSummary .mf-wp-header,#waDialog .mf-wp-header{position:sticky;top:0;background:white;z-index:100001;padding:9px 16px}
+#waMore,#waDialog #waBack{width:auto;height:auto;background:#edf5fa;color:#124c78;font:600 13px system-ui;text-decoration:none;padding:8px 12px;border-radius:7px;cursor:pointer}
+#waDialog #waClose{display:none}
+#waDialog #waBox{top:68px;right:auto;left:12px;max-height:calc(59dvh - 26px)}
+#waMap{height:59dvh;min-height:320px}
+#waBrief,#waDetail{padding:14px 18px 22px;text-align:left}
+.waToolbar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-bottom:12px}
+.waToolbar strong{margin-right:auto;font-size:16px}
+.waToolbar input,.waToolbar select{font:13px system-ui;min-width:0;max-width:100%;padding:7px;border-radius:7px;border:1px solid #bfd1df;background:white;color:#16466f}
+.waChron .mf-wp-chart{min-width:780px}
+.waChron .mf-wp-row{grid-template-columns:166px minmax(0,1fr);min-height:43px}
+.waChron .mf-wp-row strong{font:650 13px system-ui}
+.waChron .mf-wp-row small{display:block;font:12px system-ui;color:#46627c}
+.waChron .mf-wp-lines,.waChron .mf-wp-day-lines{left:174px}
+.waChron .mf-wp-footer{margin-left:174px}
+.waChron .mf-wp-bar{font-size:14px;cursor:help}
+.waChron .mf-wp-scroll{padding:0}
+.waLegend{font-size:12px;color:#496580;margin-bottom:10px}
+.waLegend i{display:inline-block;width:10px;height:10px;border-radius:3px;margin:0 4px 0 9px}
+#waClock{flex-wrap:wrap}
+#waRange{flex:1;min-width:75px}
+#waTime{white-space:nowrap}
+@media(max-width:650px){
+ body>#waBox{right:7px;left:auto;max-width:230px;max-height:39dvh}
+ #waDialog #waBox{bottom:auto;left:7px;position:static;margin:5px auto;width:calc(100% - 32px);max-height:40dvh}
+ #waMap{height:42dvh;min-height:250px}
+ #waDialog #waBox .waHeading{margin:0}
+ #waDialog #waBox .waHeading strong{display:none}
+ #waDialog #waBox #waKind,#waDialog #waArea{padding:5px}
+ #waBrief,#waDetail{padding:10px}
+ #waSummary .mf-wp-header,#waDialog .mf-wp-header{padding:6px;gap:3px;font-size:12px}
+ #waMore{padding:6px}
+}
 </style>
 <div id="waMenu" hidden><button id="waCimfa">Avisos CIMFA</button><button id="waAuto">Avisos AUTO</button></div>
-<dialog id="waDialog"><div id="waMap"></div></dialog>
+<dialog id="waSummary" aria-label="Síntese de avisos AUTO">
+ <div class="mf-wp-header"><strong>Avisos AUTO · Combinado</strong><div class="mf-wp-actions"><a id="waMore" href="?avisos=auto">Mais informações</a><button type="button" aria-label="Fechar">×</button></div></div>
+ <div id="waBrief"></div>
+</dialog>
+<dialog id="waDialog" aria-label="Avisos AUTO">
+ <div class="mf-wp-header"><strong>Avisos AUTO</strong><div class="mf-wp-actions"><button id="waBack">Voltar à síntese</button><button id="waExit" aria-label="Fechar">×</button></div></div>
+ <div id="waMap"></div><div id="waDetail"></div>
+</dialog>
 <section id="waBox" hidden>
 <div class="waHeading"><strong>Avisos AUTO</strong><select id="waKind" aria-label="Fenómeno"><option value="rain">Precipitação</option><option value="gust">Rajadas</option><option value="heat">Temperatura elevada</option><option value="cold">Temperatura baixa</option><option value="snow">Neve</option><option value="thunder">Trovoada</option></select><button id="waClose" aria-label="Fechar avisos">×</button></div>
 <div class="waRow"><select id="waArea" aria-label="Divisão administrativa"><option value="municipalities">Municípios</option><option value="districts">Distritos</option></select></div>
-<small>Experimental · Sem valor oficial · <a id="waIpma" href="https://www.ipma.pt/pt/otempo/prev-sam/?p=rain" target="_blank" rel="noopener">IPMA</a></small>
-<div id="waModels" role="group" aria-label="Modelo dos avisos AUTO" hidden></div><small id="waRun"></small>
+
+<div id="waModels" role="group" aria-label="Modelo dos avisos AUTO" hidden></div><small id="waRun" hidden></small>
 <div id="waClock" class="waRow"><input aria-label="Hora" type="range" min="0" max="15" id="waRange"><strong id="waTime"></strong></div>
 <div class="waKey"><span><i style="background:#ffdb00"></i>Amarelo</span><span><i style="background:#ff8700"></i>Laranja</span><span><i style="background:#dc2637"></i>Vermelho</span></div>
 <small id="waInfo" role="status"></small>
 <details id="waHigher" hidden><summary></summary><div></div></details>
 <small id="waLand" hidden></small>
 
-<details><summary>Dados e cobertura</summary><small id="waStormHelp" hidden>Trovoada · Combinado IFS, GFS e ICON do mesmo ciclo. Índices de convecção e trovoada ≥45/65/85. Chuva ≥10/20/40 mm em 1 h ou ≥15/30/60 mm em 3 h. Amarelo também com índice de trovoada ≥65. Vermelho exige dois modelos. Cobertura municipal de 5/10/15%. Índices e limiares de 3 h experimentais. Sem observação de descargas.</small><small id="waSnowHelp" hidden>Neve · Apenas IFS 0,25° no combinado. Equivalente em água nas 6 h e 24 h até ao fim do intervalo. Limiares experimentais de 2/5/10 e 5/10/20 mm. Cobertura municipal de 5/10/15%. Relevo pouco detalhado nas ilhas.</small><small id="waTempHelp" hidden>IFS a 2 m, amostras de 3 em 3 h até +93 h. Dias locais completos. O IPMA indica duração ≥ 48 h. O MeteoFox exige pelo menos 48 h de dias completos consecutivos no nível indicado, com cobertura terrestre de 10%, 20% ou 30% para amarelo, laranja ou vermelho. Limiares do distrito ou região. Na Madeira, costas aproximadas por município, montanha a partir de 800 m e −2 °C classificado como laranja. Resolução limitada nas ilhas e no relevo. <a href="https://www.ipma.pt/pt/enciclopedia/otempo/sam/index.html?page=criterios.xml" target="_blank" rel="noopener">Critérios IPMA</a> · <a href="https://github.com/tilezen/joerd/blob/master/docs/attribution.md" target="_blank" rel="noopener">Relevo Mapzen</a>.</small><small id="waGustHelp" hidden>Amostras de 3 em 3 h, de +9 a +54 h. IFS e ICON mostram o máximo da última hora e GFS a rajada instantânea, apenas no continente. Combinado com pelo menos dois modelos, até 6 h entre ciclos e confirmação até ±3 h. Limiares amarelo/laranja em km/h — 70/91, terras altas a partir de 800 m 90/111, Açores 85/101. Vermelho acima de 130. Suporte espacial e persistência podem ajustar o nível. Limites DGT via E-REDES. <a href="https://github.com/tilezen/joerd/blob/master/docs/attribution.md" target="_blank" rel="noopener">Relevo Mapzen</a>.</small><small id="waRainHelp">O combinado usa 3 ou 4 modelos no continente e 2 ou 3 entre IFS, GFS e ICON nos Açores e na Madeira, em períodos comuns e com até 6 h entre ciclos. Cada modelo mantém a última previsão válida. O AIFS usa acumulados de 6 h em dois intervalos de 3 h. Os limites das células e as margens de previsão podem abranger zonas vizinhas. Limites administrativos simplificados da DGT via E-REDES.</small></details>
 </section>`);
 const menu=el('waMenu'),box=el('waBox'),dialog=el('waDialog'),area=el('waArea'),info=el('waInfo');
 if(!trigger)return;
@@ -353,7 +408,7 @@ function original(){bypass=true;try{trigger.click()}finally{bypass=false}}
 function close(){
  version++;auto.active=false;box.hidden=true;restoreModels();
  if(layer)layer.remove();layer=null;
- if(home){dialog.close()}else if(map){window.wxStop();window.wxEndAuto?.();window.wxSync()}
+ if(home){dialog.close();chartObserver?.disconnect();if(onPage())route(false,true)}else if(map){window.wxStop();window.wxEndAuto?.();window.wxSync()}
 }
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!home&&auto.active)close()});
 el('waClose').onclick=close;dialog.oncancel=close;
@@ -362,7 +417,10 @@ el('waCimfa').onclick=()=>{menu.hidden=true;close();original()};
 const kind=el('waKind');
 const gustUrl=root.replace('/main/','/meteofox-auto-gust/')+'avisos_rajadas.json';
 const thermal=k=>k==='heat'||k==='cold';
-const labelFor=k=>kind.querySelector('option[value="'+k+'"]').textContent;
+const symbols={rain:'💧',gust:'💨',heat:'🌡️',cold:'🥶',snow:'❄️',thunder:'⚡'};
+const names=Object.fromEntries([...kind.options].map(o=>[o.value,o.textContent]));
+const labelFor=k=>symbols[k]+' '+names[k];
+for(const o of kind.options)o.textContent=labelFor(o.value);
 
 // One shared snapshot per existing AUTO product, including both IFS extremes.
 const snapshots={},pending={},checked={};
@@ -408,10 +466,11 @@ function nationalClock(views,daily,productTimes){
  }
  return [...times].sort((a,b)=>a-b)
 }
-function warningRows(f,model,start,now){
+function warningRows(f,now){
  const rows=[];
  for(const k of kinds){
-  const source=thermal(k)||k==='snow'?'IFS':model;
+  // Snow and temperature only have the IFS series in the combined view.
+  const source=thermal(k)||k==='snow'?'IFS':'combined';
   const v=snapshots[k]?.regions?.[territory(f)]?.[source];
   const values=v?.values?.[f.pos];
   if(!values)continue;
@@ -438,7 +497,7 @@ function warningRows(f,model,start,now){
    }
   }
  }
- return rows.filter(r=>r.b>Math.max(start,now)).sort((a,b)=>b.n-a.n||a.a-b.a)
+ return rows.filter(r=>r.b>now).sort((a,b)=>b.n-a.n||a.a-b.a)
 }
 function intensity({k,peak}){
  const num=x=>x.toLocaleString('pt-PT',{maximumFractionDigits:1});
@@ -464,7 +523,7 @@ function autoCard(f,rows,now){
   const level=make('strong','mf-warning-level',labelFor(r.k)+' · '+levels[r.n]);
   level.style.color=r.n===1?'#806000':r.n===2?'#a44700':'#bb202c';
   const state=r.a>now?'Planeado':'Em vigor';
-  const source=r.source==='combined'?'Combinado':r.source;
+  const source=r.source==='combined'?'Combinado':'Combinado · IFS';
   body.append(level,make('small','',state+' · '+source),make('strong','waIntensity',intensity(r)),
    make('div','waPeriod',fmt(r.a)+' — '+(r.k==='gust'?'≈ ':'')+fmt(r.b)));
   root.append(body)
@@ -472,17 +531,17 @@ function autoCard(f,rows,now){
  return root
 }
 let activeCard;
-function bindAutoCard(l,f,model,start){
+function bindAutoCard(l,f){
  let popup,timer;
  const cancel=()=>clearTimeout(timer);
  const close=()=>{cancel();if(activeCard===popup)activeCard=null;popup?.remove();popup=null};
  function open(e){
   cancel();
   const now=Date.now();
-  const rows=warningRows(f,model,start,now);
+  const rows=warningRows(f,now);
   if(!rows.length){activeCard?.remove();activeCard=null;return}
   if(popup?.isOpen())return;
-  popup=L.popup({className:'mf-warning-popup waCompact',maxWidth:268,autoPan:false})
+  popup=L.popup({className:'mf-warning-popup waCompact',minWidth:0,maxWidth:290,autoPan:false})
    .setLatLng(e.latlng).setContent(autoCard(f,rows,now)).openOn(map);
   activeCard=popup;
   const el=popup.getElement();
@@ -523,18 +582,13 @@ function showKind(){
  const wind=forecast?.version===18;
  const temp=forecast?.version===20;
  const snow=forecast?.version===25,storm=forecast?.version===27;
- el('waStormHelp').hidden=!storm;
- el('waSnowHelp').hidden=!snow;
  kind.value=storm?'thunder':snow?'snow':temp?forecast.key:wind?'gust':'rain';
- el('waTempHelp').hidden=!temp;
- el('waGustHelp').hidden=!wind;el('waRainHelp').hidden=wind||temp||snow||storm;
- el('waIpma').href=temp||snow||storm?'https://www.ipma.pt/pt/otempo/prev-sam/':'https://www.ipma.pt/pt/otempo/prev-sam/?p='+(wind?'wind':'rain');
 }
 kind.onchange=async()=>{
  const selected=kind.value,request=++version;
  kind.disabled=true;
  try{
-  const [geo,next]=await Promise.all([db||fetchData('avisos_limites'),loadForecast(selected)]);
+  const [geo,next]=await Promise.all([db||geography(),loadForecast(selected)]);
   if(request!==version)return;
   db=geo;db.districts.concat(db.municipalities).forEach((f,i)=>f.pos=i);
   forecast=next;chosen='combined';
@@ -628,26 +682,25 @@ function render(){
  }
  const counts=[0,0,0,0];
  const pane=map.getPane('waOverlay')||map.createPane('waOverlay');pane.style.zIndex=635;
- const features=db[area.value].filter(f=>{
-  const frame=frames.get(territory(f));
-  return frame&&[0,1,2,3].includes(frame.v.values?.[f.pos]?.[frame.i])
- });
+ // The active layer controls colour only. Keep other combined hazards
+ // reachable even in regions outside this model's current coverage.
+ const features=db[area.value];
  const districts=area.value==='districts'&&!temp;
  const summaries=[];
- if(districts){
-  land.hidden=false;
-  land.textContent=views.every(v=>v.districtPolicy===21)?
-   'V21 · Área terrestre mínima de 10% para amarelo, 20% para laranja e 30% para vermelho. Tracejado indica municípios com aviso superior.':
-   'Última previsão disponível com a regra distrital anterior.'
- }
  layer=L.geoJSON(features,{pane:'waOverlay',bubblingMouseEvents:false,onEachFeature:(f,l)=>{
- const {v,i}=frames.get(territory(f));
- const n=v.values[f.pos][i];
+ const frame=frames.get(territory(f));
+ const v=frame?.v,i=frame?.i;
+ const n=v?.values?.[f.pos]?.[i];
+ if(![0,1,2,3].includes(n)){
+  l.setStyle({opacity:0,fillOpacity:0});
+  bindAutoCard(l,f);
+  return
+ }
  counts[n]++;
  const detail=districts?higherWarnings(f,v.values,i):'';
  if(detail)summaries.push(f.properties.name+' · '+levels[n]+'\n'+detail);
  l.setStyle({color:'#24425d',opacity:.8,weight:detail?2.5:area.value==='districts'?1.5:.75,dashArray:detail?'5 4':null,fillColor:palette[n],fillOpacity:n>0?.51:0});
- bindAutoCard(l,f,source(key),t)
+ bindAutoCard(l,f)
  }}).addTo(map);
  if(summaries.length){
   higher.querySelector('summary').textContent='Municípios com aviso superior';
@@ -658,18 +711,93 @@ function render(){
 }
 area.onchange=render;
 el('waRange').oninput=e=>auto.set(+e.target.value);
-el('waAuto').onclick=async()=>{
+const summary=el('waSummary');
+let chartObserver,geoRequest;
+function geography(){
+ return geoRequest??=fetchData('avisos_limites').then(data=>{
+  data.districts.concat(data.municipalities).forEach((f,i)=>f.pos=i);
+  return db=data
+ }).catch(e=>{geoRequest=null;throw e})
+}
+function chronology(host){
+ const filter=host.querySelector('input')?.value||'';
+ const division=host.querySelector('select')?.value||'all';
+ host.innerHTML='<div class="waToolbar"><strong>Cronograma temporal · UTC</strong><select aria-label="Áreas do cronograma"><option value="all">Todas as áreas</option><option value="districts">Distritos e regiões</option><option value="municipalities">Municípios</option></select><input type="search" aria-label="Procurar área" placeholder="Procurar área"></div><div class="waLegend">Combinado · <i style="background:#ffdb00"></i>Amarelo <i style="background:#ff8700"></i>Laranja <i style="background:#dc2637"></i>Vermelho · Contorno tracejado para avisos planeados · Experimental, sem valor oficial</div><div class="waChron"></div>';
+ const search=host.querySelector('input'),scope=host.querySelector('select'),chart=host.querySelector('.waChron');
+ search.value=filter;scope.value=division;
+ const norm=s=>s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
+ function draw(){
+  chartObserver?.disconnect();chart.replaceChildren();
+  const now=Date.now(),lo=Math.floor(now/3600000)*3600000;
+  const rows=[];
+  for(const key of ['districts','municipalities']){
+   if(scope.value!=='all'&&scope.value!==key)continue;
+   for(const f of db[key]){
+    const name=f.properties.name;
+    if(!norm(name).includes(norm(search.value.trim())))continue;
+    const suffix=key==='districts'?(regions.includes(name)?'região':'distrito'):'município';
+    for(const r of warningRows(f,now)){
+     rows.push({id:name+' · '+suffix,start:r.a,end:r.b,symbols:[symbols[r.k]],phen:names[r.k],
+      color:palette[r.n],detail:levels[r.n]+' · '+intensity(r),n:r.n})
+    }
+   }
+  }
+  rows.sort((a,b)=>a.id.localeCompare(b.id,'pt')||a.start-b.start||b.n-a.n);
+  const missing=kinds.filter(k=>!regions.some(r=>{
+   const v=snapshots[k]?.regions?.[r]?.[thermal(k)||k==='snow'?'IFS':'combined'];
+   return v?.times?.length&&(thermal(k)?Date.parse(v.ends.at(-1)):Date.parse(v.times.at(-1))+step)>now
+  }));
+  if(missing.length){
+   const note=document.createElement('p');note.textContent='Sem dados · '+missing.map(labelFor).join(' · ');chart.append(note)
+  }
+  if(missing.length===kinds.length)return;
+  if(!rows.length){chart.append('Sem avisos em vigor ou planeados para esta seleção nos dados disponíveis.');return}
+  const hi=rows.reduce((end,r)=>Math.max(end,r.end),lo+48*3600000);
+  chartObserver=window.MeteoFoxWarningPreview.timeline(chart,rows,now,lo,hi);
+ }
+ search.oninput=scope.onchange=draw;draw()
+}
+const onPage=()=>new URL(location.href).searchParams.get('avisos')==='auto';
+function route(detail,replace=false){
+ const url=new URL(location.href);
+ if(detail)url.searchParams.set('avisos','auto');else url.searchParams.delete('avisos');
+ history[replace?'replaceState':'pushState'](history.state,'',url);
+}
+async function brief(){
+ menu.hidden=true;
+ const host=el('waBrief');
+ host.textContent='A carregar avisos…';summary.showModal();summary.scrollTop=0;
+ try{
+  await Promise.all([geography(),Promise.allSettled(['rain','gust','heat'].map(loadForecast))]);
+  if(summary.open)chronology(host)
+ }catch{host.textContent='Avisos AUTO indisponíveis.'}
+}
+summary.querySelector('button').onclick=()=>summary.close();
+summary.onclose=()=>{if(!dialog.open)chartObserver?.disconnect()};
+summary.onclick=e=>{if(e.target===summary)summary.close()};
+el('waMore').onclick=e=>{
+ if(e.ctrlKey||e.metaKey||e.shiftKey)return;
+ e.preventDefault();summary.close();route(true);openMap()
+};
+el('waBack').onclick=()=>{close();brief()};
+el('waExit').onclick=close;
+if(home)window.addEventListener('popstate',()=>{
+ if(onPage()){summary.close();if(!dialog.open)openMap()}
+ else if(dialog.open){close();brief()}
+});
+el('waAuto').onclick=home?brief:openMap;
+async function openMap(){
  menu.hidden=true;if(!box.hidden){close();return}
  auto.date=auto.dayLabel=null;forecast=null;showKind();kind.disabled=true;
  const request=++version;
  if(!home&&trigger.getAttribute('aria-pressed')==='true')original();
  el('waHigher').hidden=el('waLand').hidden=true;box.hidden=false;info.textContent='A carregar avisos…';el('waRun').textContent=el('waTime').textContent='';el('waRange').hidden=true;
  try{
- if(home){dialog.showModal();dialog.append(box);
+ if(home){dialog.showModal();dialog.scrollTop=0;dialog.insertBefore(box,el("waMap"));
  if(!map){map=L.map('waMap',{zoomControl:false,zoomSnap:0});L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}',{attribution:'Esri'}).addTo(map)}
  map.invalidateSize()
  }else{map=appMap;window.wxStop()}
- const [geo,fc]=await Promise.all([db||fetchData('avisos_limites'),loadForecast('rain'),Promise.allSettled([loadForecast('gust'),loadForecast('heat')])]);
+ const [geo,fc]=await Promise.all([db||geography(),loadForecast('rain'),Promise.allSettled([loadForecast('gust'),loadForecast('heat')])]);
  if(request!==version)return;
  db=geo;forecast=fc;kind.disabled=false;
  const features=db.districts.concat(db.municipalities);
@@ -685,9 +813,10 @@ el('waAuto').onclick=async()=>{
  el('waRange').hidden=!home;
  setupModels();auto.active=true;render();
  if(home){
+  chronology(el('waDetail'));
   const bounds=L.geoJSON(db.districts).getBounds();
   const narrow=map.getSize().x<=650;
-  map.fitBounds(bounds,{paddingTopLeft:narrow?[16,16]:[270,24],paddingBottomRight:narrow?[16,box.offsetHeight+22]:[24,24],animate:false})
+  map.fitBounds(bounds,{paddingTopLeft:narrow?[16,16]:[294,24],paddingBottomRight:narrow?[16,16]:[24,24],animate:false})
  }
  }catch(err){if(request===version){kind.disabled=false;restoreModels();auto.active=false;info.textContent='Avisos AUTO indisponíveis. Consulte o IPMA.'}}
 };
@@ -696,6 +825,7 @@ setInterval(async()=>{
  const request=version;
  try{
   await Promise.allSettled(['rain','gust','heat'].map(loadForecast));
+  if(home&&!el('waDetail').contains(document.activeElement))chronology(el('waDetail'));
   const next=snapshots[kind.value];
   if(request===version&&auto.active&&(next.version===forecast.version||(forecast.version===17&&next.version===19))&&Date.parse(next.run)>=Date.parse(forecast.run)){
    if(next.fine!==forecast.fine||JSON.stringify(next.regions)!==JSON.stringify(forecast.regions)){forecast=next;render();return}
@@ -703,4 +833,5 @@ setInterval(async()=>{
  }catch{}
  if(auto.active&&layer&&Date.now()>=auto.times.at(-1)+(forecast.version===18?0:10800000))render()
 },300000);
+if(home&&onPage())openMap();
 })();
