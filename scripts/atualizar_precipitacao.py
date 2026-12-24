@@ -3,6 +3,8 @@ import argparse
 import datetime as dt
 import json
 from pathlib import Path
+import os
+import subprocess
 import shutil
 import sys
 
@@ -91,6 +93,23 @@ def run(root, published, output, budget, explicit=None, reference=None, now=None
         deferred.update(t for c in cycles for t in recovery.tasks(c) if t.model == "icon")
     errors = recovery.recover(root, cycles, budget, exclude=deferred,
                               collect=partial(recovery.collect_field, allow_icon_download=False))
+    # The producer may have finished while the independent model tasks ran.
+    # Recheck only incomplete cycles. Never call recovery or providers twice.
+    if os.getenv("IFS_LATE_IMPORT") == "1":
+        pending = [c for c in cycles if any(
+            t.model == "ifs" and t.cycle == c and not recovery.complete(root, t)
+            for t in producer_tasks)]
+        if pending:
+            try:
+                result = subprocess.run(
+                    ["bash", "scripts/import_ifs_auto.sh", *map(recovery.stamp, pending)],
+                    stdout=subprocess.PIPE, text=True, timeout=60, check=True)
+                paths = [Path(p) for p in result.stdout.splitlines() if p]
+                if paths:
+                    for key, count in shared.import_fields(root, paths, pending).items():
+                        imported[key] = imported.get(key, 0) + count
+            except (OSError, subprocess.SubprocessError) as exc:
+                print(f"V30 late import deferred: {exc}")
     status = {"schema":1,"last_attempt_utc": start,"published_run": previous.isoformat(),
               "state":("waiting_for_first_cycle" if not_before and previous < not_before else "current") if not cycles else "pending",
               "not_before":not_before.isoformat() if not_before else None, "candidates": {}, "expected_fields_per_cycle":len(recovery.tasks(previous))}

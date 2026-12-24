@@ -4,7 +4,7 @@ from datetime import datetime, timedelta, timezone
 
 from scripts.ecmwf_watchdog import (
     AREA_B_IMAGES, CEILING, EPOCH, WIND_RAIN, active_run, complete,
-    published_cycles, recovery_target,
+    published_cycles, recovery_target, short_ready, producer_ready,
 )
 
 CYCLE = datetime(2026, 12, 14, 6, tzinfo=timezone.utc)
@@ -18,6 +18,23 @@ def ready(*pairs):
 
 
 class WatchdogTests(unittest.TestCase):
+    def test_priority_uses_only_short_tp(self):
+        def index(cycle, step, resolution):
+            return {"tp"} if step <= 54 else set()
+        self.assertTrue(short_ready(CYCLE, "0p25", index))
+        self.assertFalse(complete(CYCLE, "0p25", index))
+        self.assertFalse(short_ready(CYCLE, "0p25", lambda c,h,r: set() if h == 24 else {"tp"}))
+
+    def test_priority_once_then_wait_for_charts(self):
+        from unittest.mock import patch
+        with patch("scripts.ecmwf_watchdog.short_ready", return_value=True), patch(
+                "scripts.ecmwf_watchdog.complete", return_value=False) as full:
+            self.assertTrue(producer_ready(CYCLE, "0p25", lambda c: False))
+            full.assert_not_called()
+            self.assertFalse(producer_ready(CYCLE, "0p25", lambda c: True))
+            full.return_value = True
+            self.assertTrue(producer_ready(CYCLE, "0p25", lambda c: True))
+
     def test_checks_runs_across_windows_and_events(self):
         failed = dict(id=1, head_branch="main", status="completed", conclusion="failure")
         running = dict(id=2, head_branch="main", status="queued", event="push")
