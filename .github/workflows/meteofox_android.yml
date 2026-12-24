@@ -2,7 +2,7 @@ name: MeteoFox | APK de teste
 
 on:
   push:
-    branches: [main, integration/visual-meteofox, test/custom-domain-meteofox-pt]
+    branches: [main, integration/visual-meteofox]
     paths:
       - 'android-app/**'
       - '.github/workflows/meteofox_android.yml'
@@ -66,29 +66,3 @@ jobs:
           path: android-app/www/
           if-no-files-found: error
           retention-days: 30
-
-      - name: Preparar KVM para validação isolada
-        if: github.ref == 'refs/heads/test/custom-domain-meteofox-pt'
-        run: sudo chown "$(id -un)" /dev/kvm
-      - name: Instalar e iniciar APK sem rede
-        if: github.ref == 'refs/heads/test/custom-domain-meteofox-pt'
-        uses: reactivecircus/android-emulator-runner@v2
-        with:
-          api-level: 34
-          arch: x86_64
-          disable-animations: true
-          script: |
-            adb shell cmd connectivity airplane-mode enable
-            adb shell svc wifi disable
-            adb shell svc data disable
-            adb install -r "$GITHUB_WORKSPACE/android-app/MeteoFox-visual-debug.apk"
-            adb shell am start -W -n pt.meteofox.visual/.MainActivity
-            sleep 12
-            adb shell pidof pt.meteofox.visual
-            adb shell dumpsys activity activities | grep -i 'ResumedActivity.*pt.meteofox.visual'
-            adb exec-out screencap -p > "$GITHUB_WORKSPACE/android-app/launch.png"
-      - uses: actions/upload-artifact@v4
-        if: github.ref == 'refs/heads/test/custom-domain-meteofox-pt'
-        with:
-          name: Android-offline
-          path: android-app/launch.png
