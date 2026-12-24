@@ -1,11 +1,27 @@
 import { chromium } from 'playwright';
 import assert from 'node:assert/strict';
-const browser=await chromium.launch({headless:true,args:['--no-sandbox']});
+import {base,launchOptions,isolate,nativeOverviewFixture} from './browser_fixtures.mjs';
+const browser=await chromium.launch(launchOptions);
 try{
  const page=await browser.newPage({viewport:{width:1440,height:900}});
+ await isolate(page);
+ await nativeOverviewFixture(page,{temperature:lat=>lat>40?10:lat<34?24:16});
  const errors=[];
  page.on('pageerror',e=>errors.push(e.message));
 
+ const archiveCycle='2026-11-20T06:00:00Z',archiveDir='2026112006';
+ const archiveSteps=Array.from({length:16},(_,i)=>9+3*i);
+ await page.route('**/produtos_area_b/manifest.json*',r=>r.fulfill({json:{schema:2,cycle_utc:archiveCycle,area:'B',resolution:.1,directory:archiveDir,complete_products:true,steps:archiveSteps}}));
+ await page.route(/\/produtos_area_b\/\d{10}\/forecast_B_(rain|gust|ceiling)_(index|\d{3})\.json(?:\?.*)?$/,r=>{
+  const [,kind,frame]=new URL(r.request().url()).pathname.match(/forecast_B_(rain|gust|ceiling)_(index|\d{3})\.json$/);
+  const meta=step=>({step,valid_utc:new Date(Date.parse(archiveCycle)+step*3600000).toISOString(),file:`forecast_B_${kind}_${String(step).padStart(3,'0')}.json`});
+  if(frame==='index')return r.fulfill({json:{run_utc:archiveCycle,frames:archiveSteps.map(meta)}});
+  const step=Number(frame),grid=[[step,step+1],[step+2,step+3]];
+  return r.fulfill({json:{run_utc:archiveCycle,frame:{...meta(step),resolution:.1,x:[-10,-6],y:[36.9,42.2],[kind]:grid,u:[[2,3],[4,5]],v:[[2,3],[4,5]]}}});
+ });
+ const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGNwaPgPAALDAcBv0mA2AAAAAElFTkSuQmCC','base64');
+ await page.route('**/produtos_area_b/*/visibility/manifest.json',r=>r.fulfill({json:{run_utc:archiveCycle,product:'medium-visibility',projection:'EPSG:3857',bounds:[[22.5,-49],[50.5,19]],directory:archiveDir+'00-v7',frames:archiveSteps.map(step=>({step,valid_utc:new Date(Date.parse(archiveCycle)+step*3600000).toISOString(),file:`VIS_${String(step).padStart(3,'0')}.png`,sha256:'ok'}))}}));
+ await page.route(/\/visibility\/.*\/VIS_\d{3}\.png(?:\?.*)?$/,r=>r.fulfill({status:200,contentType:'image/png',body:png}));
  const calls=[];
  await page.route('https://api.open-meteo.com/v1/forecast?*',async route=>{
   const url=new URL(route.request().url());
@@ -22,10 +38,10 @@ try{
   const daily={time:days,temperature_2m_max:days.map(()=>temp+2),temperature_2m_min:days.map(()=>temp-2),precipitation_sum:days.map(()=>2),precipitation_probability_max:days.map(()=>40),uv_index_max:days.map(()=>3),weather_code:days.map(()=>3)};
   await route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({current:{time:new Date().toISOString().slice(0,16),temperature_2m:temp,apparent_temperature:temp-1,relative_humidity_2m:80,precipitation:0.25,wind_speed_10m:12,wind_gusts_10m:22},hourly:h,daily})});
  });
- await page.goto('http://127.0.0.1:8765/index.html',{waitUntil:'domcontentloaded'});
+ await page.goto(base+'/index.html',{waitUntil:'domcontentloaded'});
  await page.waitForFunction(()=>document.getElementById('meteoPreview')?.disabled===false,{timeout:20000});
  assert.equal(await page.locator('#meteoSmallSvg rect').count()>5,true,'SVG do meteograma deve estar preenchido');
- assert.equal(await page.locator('#meteoSmallSvg text').count()>100,true);
+ await page.waitForFunction(()=>document.querySelectorAll('#meteoSmallSvg text').length>100,null,{timeout:30000});
  assert.equal(await page.locator('#tempChart').count(),0,'O gráfico antigo foi removido');
  assert.equal(await page.locator('#pressure').count(),0);
  assert.equal(await page.locator('#dew').count(),0);
@@ -47,21 +63,21 @@ try{
  assert.match(skewURL.pathname,/\/laboratorio\.html$/);
  assert.equal(skewURL.searchParams.get('embedded'),'1');
 
- assert.doesNotMatch(await page.locator('#summary').innerText(),/idx is not defined/);
+ assert.doesNotMatch(await page.locator('#overview').innerText(),/idx is not defined/);
  await page.locator('#place').selectOption('Porto');
- await page.waitForFunction(()=>document.getElementById('meteoInfo')?.textContent.includes('Porto · ECMWF IFS'));
+ await page.waitForFunction(()=>document.getElementById('meteoModalTitle')?.textContent.includes('Porto')&&!document.getElementById('meteoPreview')?.disabled&&document.getElementById('meteoInfo')?.textContent.includes('Run'));
  assert.match(await page.locator('#meteoModalTitle').innerText(),/Porto/);
  assert.match(await page.locator('#meteoSmallSvg').textContent(),/10°/);
  await page.locator('#place').selectOption('Madeira');
- await page.waitForFunction(()=>document.getElementById('meteoInfo')?.textContent.includes('Funchal · ECMWF IFS'));
+ await page.waitForFunction(()=>document.getElementById('meteoModalTitle')?.textContent.includes('Madeira')&&!document.getElementById('meteoPreview')?.disabled&&document.getElementById('meteoInfo')?.textContent.includes('Run'));
  await page.locator('[data-island="1"]').click();
- await page.waitForFunction(()=>document.getElementById('meteoInfo')?.textContent.includes('Porto Santo · ECMWF IFS'));
+ await page.waitForFunction(()=>document.getElementById('meteoModalTitle')?.textContent.includes('Porto Santo')&&!document.getElementById('meteoPreview')?.disabled&&document.getElementById('meteoInfo')?.textContent.includes('Run'));
  assert.match(await page.locator('#meteoModalTitle').innerText(),/Porto Santo/);
  await page.locator('#place').selectOption('Açores');
- await page.waitForFunction(()=>document.getElementById('meteoInfo')?.textContent.includes('Terceira \/ Lajes · ECMWF IFS'));
+ await page.waitForFunction(()=>document.getElementById('meteoModalTitle')?.textContent.includes('Terceira')&&!document.getElementById('meteoPreview')?.disabled&&document.getElementById('meteoInfo')?.textContent.includes('Run'));
  assert.match(await page.locator('#meteoSmallSvg').textContent(),/16°/);
  await page.locator('#place').selectOption('Lisboa');
- await page.waitForFunction(()=>document.getElementById('meteoInfo')?.textContent.includes('Lisboa · ECMWF IFS'));
+ await page.waitForFunction(()=>document.getElementById('meteoModalTitle')?.textContent.includes('Lisboa')&&!document.getElementById('meteoPreview')?.disabled&&document.getElementById('meteoInfo')?.textContent.includes('Run'));
  await page.locator('[data-tab="models"]').click();
  await page.locator('#models #openSkewT').click();
  assert.equal(await page.locator('#skewDialog').isVisible(),true,'Skew-T abre no portal sem navegar');
@@ -72,7 +88,7 @@ try{
  assert.equal(await embedded.locator('#hodograph circle').count()>3,true);
  const first=await embedded.locator('#hodograph line').last().getAttribute('x2');
  await embedded.locator('#city').selectOption('Porto');
- assert.match(await embedded.locator('#validSounding').innerText(),/Porto/);
+ assert.equal(await embedded.locator('body').evaluate(()=>window.currentSoundingCity),'Porto');
  const second=await embedded.locator('#hodograph line').last().getAttribute('x2');
  assert.notEqual(first,second,'Hodógrafo muda quando selecionamos Porto');
  await embedded.locator('#skewNext').click();
@@ -82,29 +98,36 @@ try{
  await page.waitForFunction(()=>document.getElementById('skewDialog')?.hidden===true,{timeout:3000});
  assert.equal(await page.locator('#skewDialog').isVisible(),false,'Esc fecha o modal mesmo com foco no iframe');
  assert.equal(await page.locator('#meteoDialog').isVisible(),false,'Meteograma permanece independente');
+ await page.goto(base+'/index.html?tab=precipGust&vista=ecmwf',{waitUntil:'domcontentloaded'});
+ await page.waitForFunction(()=>document.querySelector('#ecmwfTimeStep')?.textContent==='+9 h');
  await page.locator('#ecmwfNext').focus();
  for(const [key,hours] of [['Home',9],['ArrowRight',12],['End',54],['Home',9]]){
   await page.keyboard.press(key);
   await page.waitForFunction(h=>document.querySelector('#ecmwfTimeStep').textContent==='+'+h+' h',hours);
  }
- await page.locator('[data-tab="overview"]').click();
+ await page.goto(base+'/index.html#visual-dados',{waitUntil:'domcontentloaded'});
+ assert.ok(await page.locator('#overview').isVisible());
+ await page.reload({waitUntil:'domcontentloaded'});
+ assert.ok(await page.locator('#overview').isVisible(),'F5 preserva a síntese');
  assert.ok(calls.some(x=>x>40)&&calls.some(x=>x<34)&&calls.some(x=>x>38&&x<39),'ECMWF requests must use regional coordinates');
 
  // F5 deve preservar cada separador (nao apenas a Sintese).
- for(const tab of ['overview','precipGust','models','aerodromes','synop']){
+ for(const tab of ['models','aerodromes','synop']){
   await page.locator('[data-tab="'+tab+'"]').click();
-  if(tab==='overview')assert.equal(new URL(page.url()).searchParams.get('tab'),null);
-  else assert.equal(new URL(page.url()).searchParams.get('tab'),tab);
+  assert.equal(new URL(page.url()).searchParams.get('tab'),tab);
   await page.reload({waitUntil:'domcontentloaded'});
   assert.equal(await page.locator('#'+tab).isVisible(),true,'F5 deve preservar '+tab);
   assert.equal(await page.locator('[data-tab="'+tab+'"]').getAttribute('class'),'tab active');
  }
- await page.goto('http://127.0.0.1:8765/index.html?tab=precipGust',{waitUntil:'domcontentloaded'});
- assert.equal(await page.locator('#precipGust').isVisible(),true,'Link direto Produtos');
- await page.goto('http://127.0.0.1:8765/laboratorio.html?tab=skewt',{waitUntil:'domcontentloaded'});
- await page.waitForFunction(()=>document.getElementById('step')?.options.length===16,{timeout:20000});
+ await page.goto(base+'/index.html?tab=precipGust',{waitUntil:'domcontentloaded'});
+ await page.waitForURL('**/modelos-lab.html?vista=mapa');
+ await page.locator('#toggleModels').waitFor({state:'visible'});
  await page.reload({waitUntil:'domcontentloaded'});
- await page.waitForFunction(()=>document.getElementById('step')?.options.length===16,{timeout:20000});
+ assert.ok(await page.locator('#toggleModels').isVisible(),'F5 preserva mapa de Produtos');
+ await page.goto(base+'/laboratorio.html?tab=skewt',{waitUntil:'domcontentloaded'});
+ await page.waitForFunction(()=>document.getElementById('skewSlider')?.max==='15'&&!!window.currentSoundingValid,{timeout:20000});
+ await page.reload({waitUntil:'domcontentloaded'});
+ await page.waitForFunction(()=>document.getElementById('skewSlider')?.max==='15'&&!!window.currentSoundingValid,{timeout:20000});
  assert.equal(await page.locator('#skew').isVisible(),true,'F5 deve preservar pagina Skew-T');
  assert.equal(await page.locator('header .brand h1').innerText(),'MeteoFox');
  assert.equal(await page.locator('#brandProdutos').getAttribute('href'),'./index.html?tab=precipGust');
@@ -119,11 +142,10 @@ try{
 
  const brandHref=await page.locator('#brandProdutos').getAttribute('href');
  await page.locator('#brandProdutos').click();
- await page.waitForURL('**/index.html?tab=precipGust');
- assert.equal(await page.locator('[data-tab="precipGust"]').getAttribute('class'),'tab active');
- assert.equal(await page.locator('#precipGust').isVisible(),true);
- await page.goto('http://127.0.0.1:8765/laboratorio.html?tab=skewt',{waitUntil:'domcontentloaded'});
- await page.waitForFunction(()=>document.getElementById('step')?.options.length===16,{timeout:20000});
+ await page.waitForURL('**/modelos-lab.html?vista=mapa');
+ assert.ok(await page.locator('#toggleModels').isVisible());
+ await page.goto(base+'/laboratorio.html?tab=skewt',{waitUntil:'domcontentloaded'});
+ await page.waitForFunction(()=>document.getElementById('skewSlider')?.max==='15'&&!!window.currentSoundingValid,{timeout:20000});
 
  assert.equal(await page.locator('#skew circle').count()>10,true);
  assert.equal(await page.locator('#hodograph circle').count()>3,true,'Hodógrafo previsto deve estar presente no laboratório');
@@ -144,7 +166,7 @@ try{
  await page.keyboard.press('ArrowRight');
  assert.equal(await page.locator('#skewSlider').inputValue(),'2');
  await page.locator('#city').selectOption('Beja');
- assert.match(await page.locator('#validSounding').innerText(),/Beja/);
+ assert.equal(await page.evaluate(()=>window.currentSoundingCity),'Beja');
  await page.locator('#skewPrev').click();
  assert.equal(await page.locator('#skewSlider').inputValue(),'1');
  assert.deepEqual(errors,[],'Sem erros JavaScript inesperados');

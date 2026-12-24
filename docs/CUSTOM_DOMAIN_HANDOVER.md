@@ -1,7 +1,7 @@
 # MeteoFox — migração para meteofox.pt
 Atualização de 24/12/2026. Ensaio isolado realizado. Ativação pendente de autorização.
 ## Objetivo
-Associar meteofox.pt (Amen.pt) ao GitHub Pages existente, sem migração de alojamento. Manter www e redirecionamento do endereço antigo, HTTPS, site, APK e widget.
+Associar meteofox.pt (Amen.pt) ao GitHub Pages existente, sem migração de alojamento. Manter www e redirecionamento do endereço antigo, HTTPS, site e APK. O widget foi explicitamente excluído do âmbito em 24/12.
 ## Regras obrigatórias
 Não integrar na main sem autorização explícita. Não alterar DNS ou configuração Pages durante testes. Não descarregar novamente dados meteorológicos existentes, duplicar workflows ou alterar recolha/publicação operacional. Antes de novos commits, inspecionar triggers push/PR dos workflows e garantir isolamento. Não guardar credenciais. Sincronizar alterações recentes da main de forma controlada, sem perder trabalho experimental.
 ## Plano de trabalho
@@ -11,12 +11,12 @@ Não integrar na main sem autorização explícita. Não alterar DNS ou configur
 4. Testes de regressão: IFS 0.25 antecipado e 0.1 completo, áreas A/B; AIFS/GFS/ICON independentes; 112 grelhas de precipitação e cursor/previsão pontual; AUTO V16D; OPERA apenas grelhas numéricas e MTG LI independentes nos quatro cenários; RainViewer inalterado; METAR/SPECI/TAF/SYNOP via Cloudflare; cartas sinóticas apenas 00Z/12Z; satélite, FIR, meteogramas, Skew-T/hodógrafo, Fox Verified, APK/widget. Validar integridade dos manifestos e ficheiros. Não confundir testes de frontend com confirmação de novo RUN.
 5. Registar resultados, comandos, evidências, SHA testado, falhas e pendências neste documento. Abrir PR draft com diff mínimo, sem merge automático. Atualizar com main e repetir testes antes de solicitar autorização.
 ## Ativação (só após autorização)
-Verificar propriedade do domínio em GitHub com TXT fornecido pelo GitHub. Inspecionar DNS atual e preservar MX/TXT de email. Confirmar documentação oficial vigente. Configurar domínio personalizado em Settings > Pages, preservar CNAME no artefacto publicado conforme método de deploy. DNS apex A: 185.199.108.153, 185.199.109.153, 185.199.110.153, 185.199.111.153; www CNAME dfraposo1991-lang.github.io (sem caminho). Resolver registos conflitantes. Ativar HTTPS quando certificado disponível. Validar ambos os hosts, redirecionamento antigo, produtos e próximo RUN completo. Verificar APK/widget instalados, incluindo versões antigas.
+Verificar propriedade do domínio em GitHub com TXT fornecido pelo GitHub. Inspecionar DNS atual e preservar MX/TXT de email. Confirmar documentação oficial vigente. Configurar domínio personalizado em Settings > Pages, preservar CNAME no artefacto publicado conforme método de deploy. DNS apex A: 185.199.108.153, 185.199.109.153, 185.199.110.153, 185.199.111.153; www CNAME dfraposo1991-lang.github.io (sem caminho). Resolver registos conflitantes. Ativar HTTPS quando certificado disponível. Validar ambos os hosts, redirecionamento antigo, produtos e próximo RUN completo. Verificar APK instalados, incluindo versões antigas. Widget fora do âmbito.
 ## Reversão
 Antes da ativação registar configuração DNS/Pages e SHA anterior. Se necessário remover domínio personalizado, restaurar DNS e configuração anterior, reverter apenas commits da migração, preservar dados e publicações meteorológicas. Considerar propagação DNS.
 ## Continuidade noutra conta
 Dar acesso ao repositório à conta GitHub usada na nova sessão. Abrir esta branch e este ficheiro; consultar commits, PRs e workflows atuais. Pedir continuação a partir do estado real, sem assumir testes concluídos. A branch não acompanha automaticamente main; atualizar de forma controlada. Não transferir segredos ou tokens.
-## Ensaio de 24/12/2026
+## Ensaio inicial de 24/12/2026 (histórico)
 
 Código testado em `6f124c52a8f81c7d35cf16d0dd3fe59a459939bc`. A sincronização `cda6f80` preservou os seis documentos da branch e trouxe a main `1cf5a5a2a58fa947af0ac2236aa35dad35934b18` (99 commits de diferença). Reconfirmar a base quando houver autorização. As auditorias de dia 23 são históricas.
 
@@ -43,4 +43,45 @@ javac -d "$out" "$out/WeatherRedirect.java" tests/WeatherRedirectTest.java
 java -ea -cp "$out" WeatherRedirectTest
 ```
 
-Não foi gerado nem distribuído APK. Os APK antigos rejeitam redirecionamentos. Antes de ativar, testar numa instalação real e preparar a distribuição da versão compatível. Sem implementação AppWidgetProvider ou RemoteViews localizada na main ou nas 11 branches de nome associado a Android/APK. É necessário identificar a origem do widget. Manter PR em rascunho e rever as pendências antes de autorizar qualquer ativação.
+Nesta fase inicial não tinha sido gerado nem distribuído APK (ver retoma abaixo). Os APK antigos rejeitam redirecionamentos. Antes de ativar, testar numa instalação real e preparar a distribuição da versão compatível. Sem implementação AppWidgetProvider ou RemoteViews localizada na main ou nas 11 branches de nome associado a Android/APK. É necessário identificar a origem do widget. Manter PR em rascunho e rever as pendências antes de autorizar qualquer ativação.
+
+
+## Retoma e validação isolada de 24/12/2026
+
+Base da retoma: `76d0694f2500ec3b11d203d89020adccb7f1928f`, branch `test/custom-domain-meteofox-pt`, PR #138 em rascunho. Widget retirado dos critérios a pedido do utilizador. Não foi feita nenhuma alteração a dados/coletores meteorológicos, workflows, DNS, Pages, Worker ou main; apenas testes e documentação na branch isolada.
+
+### Resultados recuperados e repetidos
+
+- **Android:** [Actions 51582771250](https://github.com/dfraposo1991-lang/MeteoFox/actions/runs/51582771250), commit `0f1efcdfd6cf02dd427ea0255f1ba7c79fd70046`, compilou e validou o APK; instalação e arranque no emulador Android API 34 com Wi-Fi/dados desligados passaram. A alteração seguinte `76d0694` repôs apenas o workflow original, não alterou a aplicação. [APK de teste](https://github.com/dfraposo1991-lang/MeteoFox/actions/runs/51582771250/artifacts/17766766468), válido até 23/01/2027 12:15 UTC. [Captura offline](https://github.com/dfraposo1991-lang/MeteoFox/actions/runs/51582771250/artifacts/17767540847). Repetida localmente a política de redirects Java com ECJ 3.39/JDK runtime 21, `-17` e `java -ea`: `WeatherRedirect OK` (apenas avisos de API URL depreciada no JDK 21).
+- **Python:** 148 testes em `tests/` passaram, incluindo os 7 do módulo experimental: atualizado o teste obsoleto para `SOUNDING_LEVELS`, seis localidades e assinatura atual de `build_sounding`, sem mudar o produtor. 9 testes em `scripts/observations` passaram (quatro combinações de disponibilidade OPERA/LI). Três testes independentes `tests/test*.mjs` terminaram com código 0.
+- **Navegador isolado:** Playwright 1.58.2/Chromium headless 143, Leaflet 1.9.4 e Chart.js 4.4.3 locais; servidor loopback com os mesmos ficheiros em `/` e `/MeteoFox/`. O modo `METEOFOX_OFFLINE=1` bloqueia por defeito pedidos externos não simulados. Neste ensaio não houve pedidos a fornecedores meteorológicos nem recolhas. Corrigidos os fixtures (coordenadas atuais de Valência, grelhas nativas, arquivo B e VIS) e os testes obsoletos (títulos, controlos, carregamento progressivo, navegação para Produtos). Ambos os caminhos passaram nos ensaios de Produtos (16 passos de chuva/rajadas +9 a +54h, navegação, zoom e Fox Verified com METAR/SYNOP e modelo sintéticos), Aeródromos (larguras de boletins, formatação e popups de Valência/Lisboa), Mapa (FIR, GeoColour/RGB Fog e radar com tempos coerentes, Android 390px sem overflow), Meteograma/Skew-T (navegação, localidades, modais e teclado) e Skew-T responsivo (1440/390 px).
+- **Previsão pontual:** novo teste `meteofox_domain_point.mjs` faz o gesto real de seleção do ponto no mapa, abre e fecha o meteograma e valida 29 prazos A de chuva, rajada e temperatura (valores conhecidos, B deliberadamente indisponível). Passou em 1440/390 px nos dois caminhos. Não confundir as grelhas sintéticas com leitura de um RUN meteorológico real.
+
+- **Origens HTTPS simuladas:** testados novamente Produtos/Fox Verified em `https://meteofox.pt`, Mapa em `https://www.meteofox.pt` e previsão pontual em `https://dfraposo1991-lang.github.io/MeteoFox`, todos com código 0, interceptando inclusive a navegação e os recursos do próprio host (servidos do checkout). Não houve ligação ao domínio real.
+- **Base:** a `main` observada a `f2c997205efffc8692ca9e4235e1368145fd3ea2` tinha três commits além da base `1cf5a5a`, todos apenas JSON operacionais (`avisos_precipitacao.json`, `data/aviation.json`, `data/satellite_times.json`). Não se fez merge de dados voláteis na branch de testes. Reconfirmar antes da integração.
+
+### Repetição local sem dados externos
+
+A partir da raiz, instalar as dependências de teste e servir apenas em loopback. `METEOFOX_CHROMIUM` é opcional para usar um executável Chromium local; por omissão Playwright usa o seu navegador instalado.
+
+```sh
+npm install --no-save --no-package-lock playwright@1.58.2 leaflet@1.9.4 chart.js@4.4.3
+npx playwright install chromium
+python tests/custom_domain_browser_server.py &
+server=$!
+trap 'kill "$server"' EXIT
+export METEOFOX_OFFLINE=1
+for base in http://127.0.0.1:8765 http://127.0.0.1:8765/MeteoFox; do
+  export METEOFOX_TEST_BASE="$base"
+  for module in produtos aerodromos mapa; do node tests/meteofox_4_smoke.mjs "$module" || exit 1; done
+  node tests/meteofox_meteograma_skewt.mjs || exit 1
+  node tests/meteofox_skewt_responsive.mjs || exit 1
+  node tests/meteofox_domain_point.mjs || exit 1
+done
+```
+
+### Pendências antes de ativar o domínio
+
+1. Teste físico de atualização por cima da instalação efetivamente distribuída: confirmar application ID, certificado de assinatura e versionCode compatíveis. O APK debug de Actions não é garantia de atualização da versão distribuída. Se Android recusar a atualização, não desinstalar a instalação existente só para testar. Em ambiente isolado, verificar um manifesto/ciclo conhecido após redirect HTTPS e dados atualizados, e fallback offline. O teste em emulador comprovou arranque sem rede, não receção de dados após migração.
+2. Os ensaios web usam fixtures e dados já guardados, não certificam a origem HTTPS real, a atualidade meteorológica ao vivo nem comportamento de uma rede/dispositivo físico. Confirmar a base atual da main antes da integração e repetir a validação necessária sem iniciar recolhas adicionais. O PR continua em rascunho.
+3. Apenas após autorização explícita: ativação em DNS/Pages/HTTPS, preservando email e outros registos, verificação do domínio e do redirect antigo, APK compatível distribuído previamente, verificação de dados atualizados e plano de reversão. Não foi alterada a produção.
