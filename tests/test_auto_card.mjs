@@ -8,7 +8,7 @@ const {warningRows,intensity,nationalClock,indexAt,territory}=runInNewContext(
  {snapshots,thermal:k=>['heat','cold'].includes(k)});
 const t=Date.parse('2026-12-23T12:00Z'),h=3600000;
 const times=[0,3,6,9,12].map(i=>new Date(t+i*h).toISOString());
-const rows=(start=t,now=t)=>warningRows({pos:0},'combined',start,now);
+const rows=(now=t)=>warningRows({pos:0},now);
 assert.equal(rows().length,0);
 snapshots.rain={regions:{PT:{combined:{times,values:[[0,1,1,0,1]],mm1:[[0,11,13,0,10]],mm6:[[0,34,32,0,31]]}}}};
 snapshots.gust={regions:{PT:{combined:{times,values:[[3,3,2,0,0]],kmh:[[135,141,111,0,0]]}}}};
@@ -23,7 +23,10 @@ assert.equal(intensity(events[2]),'-6 °C');
 assert.equal(intensity(events[3]),'13 mm/1h · 34 mm/6h');
 assert.equal(events[4].a,t+12*h);
 assert.equal(rows(t+6*h)[0].n,2);
-assert.equal(rows(t,t+36*h).length,0);
+// An individual model must never introduce or suppress a combined warning.
+snapshots.rain.regions.PT.GFS={times,values:[[3,3,3,3,3]]};
+assert.equal(rows().filter(r=>r.k==='rain').length,2);
+assert.equal(rows().some(r=>r.source==='GFS'),false);
 assert.equal(rows(t+36*h).length,0);
 
 // Different model runs and local dates share a UTC cursor, never a positional index.
@@ -39,9 +42,9 @@ assert.equal(indexAt(day(1),t+24*h,true),0);
 assert.equal(indexAt(day(0),t+24*h,true),-1);
 assert.equal(territory({properties:{district:'Madeira'}}),'Madeira');
 const island={pos:0,properties:{district:'Açores'}};
-assert.equal(warningRows(island,'combined',t,t).length,0);
+assert.equal(warningRows(island,t).length,0);
 snapshots.rain.regions['Açores']={combined:{times,values:[[0,2,0,0,0]],mm1:[[0,25,0,0,0]]}};
-assert.equal(intensity(warningRows(island,'combined',t,t)[0]),'25 mm/1h');
+assert.equal(intensity(warningRows(island,t)[0]),'25 mm/1h');
 
 // A chart on another run may share a validity but not its slider index.
 const page=readFileSync(new URL('../mapa.html',import.meta.url),'utf8');
