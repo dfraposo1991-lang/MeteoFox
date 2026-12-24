@@ -17,12 +17,14 @@ from avisos_shared import capture
 def project(client, cycle, step, root, kind):
     with TemporaryDirectory() as tmp:
         path = Path(tmp) / "fields.grib2"
-        name = "tp" if kind == "tp54" else "mucape"
-        task = Task(cycle, "ifs", "0p25", step, name)
+        name = "mucape" if kind == "profiles54" else "tp"
+        task = Task(cycle, "ifs", client.resolution, step, name)
         request(client, cycle, step, (name,), path)
         capture(root, task, path)
         if not complete(root, task):
             raise ValueError(f"Incomplete AUTO {task.key}")
+        if kind == "tpb54":
+            return
         folder = root / "fields" / stamp(cycle) / "v26"
         if not (folder / f"{name}-{step:03}.npz").is_file():
             raise ValueError(f"Missing Area A {task.key}")
@@ -41,17 +43,17 @@ def project(client, cycle, step, root, kind):
 
 
 def main(kind):
-    if kind not in ("tp54", "profiles54") or not os.environ.get("IFS_FIELD_CACHE"):
+    if kind not in ("tp54", "profiles54", "tpb54") or not os.environ.get("IFS_FIELD_CACHE"):
         raise ValueError("IFS priority requires the shared chart cache")
     cycle = datetime.fromisoformat(os.environ["ECMWF_EXPECTED_RUN_UTC"].replace("Z","+00:00"))
     root = Path(os.environ["RUNNER_TEMP"]) / kind
 
     def process(step):
-        client = Client(source="ecmwf", model="ifs", resol="0p25")
+        client = Client(source="ecmwf", model="ifs", resol="0p1" if kind == "tpb54" else "0p25")
         project(client, cycle, step, root, kind)
 
     with ThreadPoolExecutor(max_workers=4) as pool:
-        list(pool.map(process, range(6 if kind == "tp54" else 9, 55, 3)))
+        list(pool.map(process, range(9 if kind == "profiles54" else 6, 55, 3)))
     print("V30 validated", stamp(cycle), kind)
 
 

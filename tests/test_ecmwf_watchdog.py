@@ -29,11 +29,13 @@ class WatchdogTests(unittest.TestCase):
         from unittest.mock import patch
         with patch("scripts.ecmwf_watchdog.short_ready", return_value=True), patch(
                 "scripts.ecmwf_watchdog.complete", return_value=False) as full:
-            self.assertTrue(producer_ready(CYCLE, "0p25", lambda c: False))
+            self.assertTrue(producer_ready(CYCLE, "0p25", lambda c: set()))
             full.assert_not_called()
-            self.assertFalse(producer_ready(CYCLE, "0p25", lambda c: True))
+            self.assertFalse(producer_ready(CYCLE, "0p25", lambda c: {"tp54","profiles54","tpb54"}))
+            with patch("scripts.ecmwf_watchdog.rain_ready", return_value=True):
+                self.assertTrue(producer_ready(CYCLE, "0p25", lambda c: {"tp54","profiles54"}))
             full.return_value = True
-            self.assertTrue(producer_ready(CYCLE, "0p25", lambda c: True))
+            self.assertTrue(producer_ready(CYCLE, "0p25", lambda c: {"tp54","profiles54","tpb54"}))
 
     def test_checks_runs_across_windows_and_events(self):
         failed = dict(id=1, head_branch="main", status="completed", conclusion="failure")

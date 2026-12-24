@@ -90,6 +90,10 @@ def short_ready(cycle, resolution, read_index=index_fields):
     """The AUTO baseline and +9..54 precipitation do not depend on wind at +93."""
     if resolution != "0p25":
         return complete(cycle, resolution, read_index)
+    return rain_ready(cycle, resolution, read_index)
+
+
+def rain_ready(cycle, resolution, read_index=index_fields):
     if "tp" not in read_index(cycle, 54, resolution):
         return False
     with ThreadPoolExecutor(max_workers=8) as pool:
@@ -101,13 +105,15 @@ def producer_ready(cycle, resolution, delivered):
         return complete(cycle, resolution)
     if not short_ready(cycle, resolution):
         return False
-    # After the first handoff only dispatch when the chart series is ready.
-    return not delivered(cycle) or complete(cycle, resolution)
+    parts = delivered(cycle)
+    if not {"tp54", "profiles54"} <= parts or complete(cycle, resolution):
+        return True
+    return "tpb54" not in parts and rain_ready(cycle, "0p1")
 
 
 def delivered_parts(cycle, repo, token):
     parts = set()
-    for part in ("tp54", "profiles54"):
+    for part in ("tp54", "profiles54", "tpb54"):
         name = f"meteofox-v16d-ifs-{cycle:%Y%m%d%H}-{part}"
         _, raw = request_json(f"https://api.github.com/repos/{repo}/actions/artifacts?name={name}&per_page=100", token)
         if any(a.get("name") == name and not a.get("expired") and a.get("size_in_bytes",0) > 0
@@ -203,7 +209,7 @@ def main():
     published = pages()
     print(f"Publicado A/C: {published[0]:%Y-%m-%d %HZ} | Área B: {published[1]:%Y-%m-%d %HZ}")
     def delivered(cycle):
-        return len(delivered_parts(cycle, repo, token)) == 2
+        return delivered_parts(cycle, repo, token)
 
     target = recovery_target(datetime.now(UTC), published,
                              lambda cycle,res: producer_ready(cycle,res,delivered))

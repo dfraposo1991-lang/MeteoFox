@@ -135,7 +135,6 @@ jobs:
       - name: Verificar entregas AUTO do ciclo após restaurar a cache
         id: priority
         continue-on-error: true
-        if: env.ECMWF_ONLY_025 == 'true'
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: |
@@ -192,17 +191,41 @@ jobs:
 
       - name: Confirmar extensão até +93 h antes de substituir cartas
         id: horizon
+        env:
+          B_SENT: ${{ steps.priority.outputs.tpb54 }}
         run: |
           python3 - <<'PY'
           import os
-          from scripts.ecmwf_watchdog import complete, cycle_time
+          from scripts.ecmwf_watchdog import complete, cycle_time, rain_ready
           cycle = cycle_time(os.environ["ECMWF_EXPECTED_RUN_UTC"])
           ready = os.environ["ECMWF_ONLY_025"] != "true" or complete(cycle, "0p25")
           with open(os.environ["GITHUB_OUTPUT"], "a") as out:
               print(f"charts={str(ready).lower()}", file=out)
+              if not ready and os.environ.get("B_SENT") != "true" and rain_ready(cycle, "0p1"):
+                  print("regional=true", file=out)
           if not ready:
               print("Extensão pendente. Conservar cartas publicadas e campos validados.")
           PY
+
+      - name: Antecipar precipitação continental IFS 0,1° até +54 h na cache das cartas
+        id: tpb54
+        if: steps.horizon.outputs.regional == 'true' && steps.priority.outputs.tpb54 != 'true'
+        timeout-minutes: 12
+        continue-on-error: true
+        env:
+          PYTHONPATH: scripts
+        run: .venv/bin/python -m scripts.ifs_priority tpb54
+
+      - uses: actions/upload-artifact@v4
+        id: upload_tpb54
+        if: steps.tpb54.outcome == 'success'
+        continue-on-error: true
+        timeout-minutes: 3
+        with:
+          name: meteofox-v16d-ifs-${{ steps.priority.outputs.stamp }}-tpb54
+          path: ${{ runner.temp }}/tpb54/
+          retention-days: 7
+          if-no-files-found: error
 
       - name: Descarregar 29 prazos a 0,25° do mesmo Run
         if: steps.horizon.outputs.charts == 'true'
@@ -214,7 +237,7 @@ jobs:
       - name: Preservar a precipitação original para AUTO (sem nova consulta)
         id: share_tp
         timeout-minutes: 3
-        if: ${{ steps.horizon.outputs.charts == 'true' && steps.priority.outputs.tp54 != 'true' && steps.upload_tp54.outcome != 'success' && (always() && !cancelled()) }}
+        if: ${{ steps.horizon.outputs.charts == 'true' && (steps.priority.outputs.tp54 != 'true' || (env.ECMWF_ONLY_025 != 'true' && steps.priority.outputs.tpb54 != 'true')) && steps.upload_tp54.outcome != 'success' && (always() && !cancelled()) }}
         continue-on-error: true
         shell: bash
         run: |
@@ -224,7 +247,7 @@ jobs:
           .venv/bin/python scripts/avisos_shared.py --ifs-tp dados_meteofox_48h --root "$RUNNER_TEMP/v16d-ifs-tp"
 
       - uses: actions/upload-artifact@v4
-        if: ${{ steps.horizon.outputs.charts == 'true' && steps.priority.outputs.tp54 != 'true' && steps.upload_tp54.outcome != 'success' && (always() && !cancelled() && steps.share_tp.outputs.stamp != '') }}
+        if: ${{ steps.horizon.outputs.charts == 'true' && (steps.priority.outputs.tp54 != 'true' || (env.ECMWF_ONLY_025 != 'true' && steps.priority.outputs.tpb54 != 'true')) && steps.upload_tp54.outcome != 'success' && (always() && !cancelled() && steps.share_tp.outputs.stamp != '') }}
         timeout-minutes: 3
         continue-on-error: true
         with:
