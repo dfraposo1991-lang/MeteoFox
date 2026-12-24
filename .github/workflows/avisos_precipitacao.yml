@@ -5,6 +5,8 @@ on:
     paths:
       - '.github/workflows/avisos_precipitacao.yml'
       - 'scripts/atualizar_precipitacao.py'
+      - 'scripts/import_ifs_auto.sh'
+      - 'scripts/ifs_priority.py'
       - 'scripts/convection26.py'
       - 'scripts/avisos_trovoada.py'
       - 'tests/test_avisos_convection26.py'
@@ -196,28 +198,12 @@ jobs:
             latest=$(( (now - 10800) / 21600 * 21600 ))
             cycles=("$(date -u -d "@$latest" +%Y%m%d%H)" "$(date -u -d "@$((latest-21600))" +%Y%m%d%H)")
           fi
-          for cycle in "${cycles[@]}"; do
-            if [[ "$cycle" < "$AUTO_MIN_CYCLE" ]]; then continue; fi
-            for field in tp mucape; do
-              name="meteofox-v16d-ifs-$cycle-$field"
-              ids=$(gh api --paginate -X GET "repos/$GITHUB_REPOSITORY/actions/artifacts" -f name="$name" -f per_page=100 --jq '.artifacts[] | select(.expired==false) | .id') || { echo "Artefactos IFS indisponíveis: $name"; continue; }
-              for id in $ids; do
-                [[ ! -f "$CACHE/imported/$cycle-$id" ]] || continue
-                path="$SHARED/ifs-$id"
-                mkdir -p "$path"
-                if gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > "$path.zip"; then
-                  if unzip -oq "$path.zip" -d "$path"; then
-                    touch "$RUNNER_TEMP/markers/$cycle-$id"
-                  else
-                    rm -rf "$path"
-                  fi
-                fi
-                rm -f "$path.zip"
-              done
-            done
-          done
+          bash scripts/import_ifs_auto.sh "${cycles[@]}"
       - name: Recuperar campos em falta e validar por modelo e região
         id: recover
+        env:
+          GH_TOKEN: ${{ github.token }}
+          IFS_LATE_IMPORT: '1'
         shell: bash
         run: |
           set -euo pipefail

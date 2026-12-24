@@ -70,6 +70,11 @@ jobs:
 
 
   gerar:
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      charts: ${{ steps.horizon.outputs.charts }}
     name: Descarregar e gerar os mapas
     needs: selecionar
     if: needs.selecionar.outputs.cycle != ''
@@ -127,7 +132,103 @@ jobs:
           .venv/bin/python -m pip install 'ecmwf-opendata>=0.3,<1'
           echo "- Ambiente Python de geração: $(($(date +%s)-start)) s" >> "$GITHUB_STEP_SUMMARY"
 
+      - name: Verificar entregas AUTO do ciclo após restaurar a cache
+        id: priority
+        continue-on-error: true
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          python3 - <<'PY'
+          import os
+          from scripts.ecmwf_watchdog import cycle_time, delivered_parts
+          cycle = cycle_time(os.environ["ECMWF_EXPECTED_RUN_UTC"])
+          with open(os.environ["GITHUB_OUTPUT"], "a") as out:
+              print(f"stamp={cycle:%Y%m%d%H}", file=out)
+              parts = delivered_parts(cycle, os.environ["GITHUB_REPOSITORY"], os.environ["GITHUB_TOKEN"])
+              for part in parts:
+                  print(f"{part}=true", file=out)
+          PY
+
+      - name: Antecipar precipitação IFS até +54 h na cache das cartas
+        id: tp54
+        if: env.ECMWF_ONLY_025 == 'true' && steps.priority.outputs.tp54 != 'true'
+        timeout-minutes: 12
+        continue-on-error: true
+        env:
+          PYTHONPATH: scripts
+        run: .venv/bin/python -m scripts.ifs_priority tp54
+
+      - uses: actions/upload-artifact@v4
+        id: upload_tp54
+        if: steps.tp54.outcome == 'success'
+        continue-on-error: true
+        timeout-minutes: 3
+        with:
+          name: meteofox-v16d-ifs-${{ steps.priority.outputs.stamp }}-tp54
+          path: ${{ runner.temp }}/tp54/
+          retention-days: 7
+          if-no-files-found: error
+
+      - name: Antecipar MUCAPE e perfis IFS até +54 h na cache das cartas
+        id: profiles54
+        if: env.ECMWF_ONLY_025 == 'true' && steps.priority.outputs.profiles54 != 'true'
+        timeout-minutes: 12
+        continue-on-error: true
+        env:
+          PYTHONPATH: scripts
+        run: .venv/bin/python -m scripts.ifs_priority profiles54
+
+      - uses: actions/upload-artifact@v4
+        id: upload_profiles54
+        if: steps.profiles54.outcome == 'success'
+        continue-on-error: true
+        timeout-minutes: 3
+        with:
+          name: meteofox-v16d-ifs-${{ steps.priority.outputs.stamp }}-profiles54
+          path: ${{ runner.temp }}/profiles54/
+          retention-days: 7
+          if-no-files-found: error
+
+      - name: Confirmar extensão até +93 h antes de substituir cartas
+        id: horizon
+        env:
+          B_SENT: ${{ steps.priority.outputs.tpb54 }}
+        run: |
+          python3 - <<'PY'
+          import os
+          from scripts.ecmwf_watchdog import complete, cycle_time, rain_ready
+          cycle = cycle_time(os.environ["ECMWF_EXPECTED_RUN_UTC"])
+          ready = os.environ["ECMWF_ONLY_025"] != "true" or complete(cycle, "0p25")
+          with open(os.environ["GITHUB_OUTPUT"], "a") as out:
+              print(f"charts={str(ready).lower()}", file=out)
+              if not ready and os.environ.get("B_SENT") != "true" and rain_ready(cycle, "0p1"):
+                  print("regional=true", file=out)
+          if not ready:
+              print("Extensão pendente. Conservar cartas publicadas e campos validados.")
+          PY
+
+      - name: Antecipar precipitação continental IFS 0,1° até +54 h na cache das cartas
+        id: tpb54
+        if: steps.horizon.outputs.regional == 'true' && steps.priority.outputs.tpb54 != 'true'
+        timeout-minutes: 12
+        continue-on-error: true
+        env:
+          PYTHONPATH: scripts
+        run: .venv/bin/python -m scripts.ifs_priority tpb54
+
+      - uses: actions/upload-artifact@v4
+        id: upload_tpb54
+        if: steps.tpb54.outcome == 'success'
+        continue-on-error: true
+        timeout-minutes: 3
+        with:
+          name: meteofox-v16d-ifs-${{ steps.priority.outputs.stamp }}-tpb54
+          path: ${{ runner.temp }}/tpb54/
+          retention-days: 7
+          if-no-files-found: error
+
       - name: Descarregar 29 prazos a 0,25° do mesmo Run
+        if: steps.horizon.outputs.charts == 'true'
         run: |
           start=$(date +%s)
           .venv/bin/python descarregar_meteofox_48h.py
@@ -136,7 +237,7 @@ jobs:
       - name: Preservar a precipitação original para AUTO (sem nova consulta)
         id: share_tp
         timeout-minutes: 3
-        if: always() && !cancelled()
+        if: ${{ steps.horizon.outputs.charts == 'true' && (steps.priority.outputs.tp54 != 'true' || (env.ECMWF_ONLY_025 != 'true' && steps.priority.outputs.tpb54 != 'true')) && steps.upload_tp54.outcome != 'success' && (always() && !cancelled()) }}
         continue-on-error: true
         shell: bash
         run: |
@@ -146,7 +247,7 @@ jobs:
           .venv/bin/python scripts/avisos_shared.py --ifs-tp dados_meteofox_48h --root "$RUNNER_TEMP/v16d-ifs-tp"
 
       - uses: actions/upload-artifact@v4
-        if: always() && !cancelled() && steps.share_tp.outputs.stamp != ''
+        if: ${{ steps.horizon.outputs.charts == 'true' && (steps.priority.outputs.tp54 != 'true' || (env.ECMWF_ONLY_025 != 'true' && steps.priority.outputs.tpb54 != 'true')) && steps.upload_tp54.outcome != 'success' && (always() && !cancelled() && steps.share_tp.outputs.stamp != '') }}
         timeout-minutes: 3
         continue-on-error: true
         with:
@@ -157,7 +258,7 @@ jobs:
           overwrite: true
 
       - name: Verificar todos os GRIB2
-        if: ${{ !(contains(env.ECMWF_RESTORED, 'A_rain') && contains(env.ECMWF_RESTORED, 'A_gust')) }}
+        if: ${{ steps.horizon.outputs.charts == 'true' && (!(contains(env.ECMWF_RESTORED, 'A_rain') && contains(env.ECMWF_RESTORED, 'A_gust'))) }}
         run: |
           .venv/bin/python - <<'PY'
           import json
@@ -172,6 +273,7 @@ jobs:
           PY
 
       - name: Gerar grelhas e cartas da Área B disponíveis
+        if: steps.horizon.outputs.charts == 'true'
         run: |
           start=$(date +%s)
           .venv/bin/python gerar_meteofox_48h.py
@@ -179,7 +281,7 @@ jobs:
 
       - name: Recuperar cartas sinóticas já validadas do mesmo RUN
         id: synoptic_cache
-        if: ${{ endsWith(needs.selecionar.outputs.cycle, 'T00:00:00Z') || endsWith(needs.selecionar.outputs.cycle, 'T12:00:00Z') }}
+        if: ${{ steps.horizon.outputs.charts == 'true' && (endsWith(needs.selecionar.outputs.cycle, 'T00:00:00Z') || endsWith(needs.selecionar.outputs.cycle, 'T12:00:00Z')) }}
         uses: actions/cache/restore@v4
         continue-on-error: true
         with:
@@ -188,7 +290,7 @@ jobs:
 
       - name: Gerar cartas sinóticas da Área A (apenas RUN 00Z/12Z)
         id: synoptic
-        if: ${{ endsWith(needs.selecionar.outputs.cycle, 'T00:00:00Z') || endsWith(needs.selecionar.outputs.cycle, 'T12:00:00Z') }}
+        if: ${{ steps.horizon.outputs.charts == 'true' && (endsWith(needs.selecionar.outputs.cycle, 'T00:00:00Z') || endsWith(needs.selecionar.outputs.cycle, 'T12:00:00Z')) }}
         continue-on-error: true
         timeout-minutes: 45
         env:
@@ -205,7 +307,7 @@ jobs:
           python3 -m scripts.synoptic_bundle validate "$METEOFOX_SYNOPTIC_OUT" "$ECMWF_EXPECTED_RUN_UTC"
 
       - name: Conservar cartas sinóticas completas para a segunda fase IFS
-        if: steps.synoptic.outcome == 'success' && steps.synoptic_cache.outputs.cache-hit != 'true'
+        if: ${{ steps.horizon.outputs.charts == 'true' && (steps.synoptic.outcome == 'success' && steps.synoptic_cache.outputs.cache-hit != 'true') }}
         uses: actions/cache/save@v4
         continue-on-error: true
         with:
@@ -213,17 +315,19 @@ jobs:
           key: meteofox-synoptic-v8-${{ needs.selecionar.outputs.cycle }}
 
       - name: Gerar Theta-E 850 hPa (produto opcional)
-        if: ${{ !contains(env.ECMWF_RESTORED, 'A_thetae') }}
+        if: ${{ steps.horizon.outputs.charts == 'true' && (!contains(env.ECMWF_RESTORED, 'A_thetae')) }}
         continue-on-error: true
         timeout-minutes: 20
         run: .venv/bin/python gerar_thetae.py
 
       - name: Gerar ceiling, nebulosidade RGB e temperatura a 2 m (opcional)
+        if: steps.horizon.outputs.charts == 'true'
         continue-on-error: true
         timeout-minutes: 20
         run: .venv/bin/python gerar_visibilidade_ceiling.py
 
       - name: Gerar perfis verticais dos meteogramas (opcional)
+        if: steps.horizon.outputs.charts == 'true'
         continue-on-error: true
         timeout-minutes: 8
         env:
@@ -231,7 +335,7 @@ jobs:
         run: .venv/bin/python gerar_perfis_meteograma.py
 
       - name: Partilhar MUCAPE da área A com AUTO e V26
-        if: ${{ !inputs.area_b_retry }}
+        if: ${{ steps.horizon.outputs.charts == 'true' && steps.priority.outputs.profiles54 != 'true' && steps.upload_profiles54.outcome != 'success' && (!inputs.area_b_retry) }}
         continue-on-error: true
         timeout-minutes: 20
         env:
@@ -240,18 +344,18 @@ jobs:
         run: .venv/bin/python gerar_indices_conveccao.py
 
       - uses: actions/upload-artifact@v4
-        if: always() && !cancelled() && !inputs.area_b_retry && steps.share_tp.outputs.stamp != ''
+        if: ${{ steps.horizon.outputs.charts == 'true' && steps.priority.outputs.profiles54 != 'true' && steps.upload_profiles54.outcome != 'success' && (always() && !cancelled() && !inputs.area_b_retry && (steps.priority.outputs.stamp || steps.share_tp.outputs.stamp) != '') }}
         timeout-minutes: 3
         continue-on-error: true
         with:
-          name: meteofox-v16d-ifs-${{ steps.share_tp.outputs.stamp }}-mucape
+          name: meteofox-v16d-ifs-${{ (steps.priority.outputs.stamp || steps.share_tp.outputs.stamp) }}-mucape
           path: ${{ runner.temp }}/v16d-ifs-mucape/
           retention-days: 7
           if-no-files-found: ignore
           overwrite: true
 
       - name: Gerar neve (opcional)
-        if: ${{ !contains(env.ECMWF_RESTORED, 'A_snow') }}
+        if: ${{ steps.horizon.outputs.charts == 'true' && (!contains(env.ECMWF_RESTORED, 'A_snow')) }}
         continue-on-error: true
         timeout-minutes: 30
         run: .venv/bin/python gerar_nuvens_neve.py
@@ -264,9 +368,11 @@ jobs:
           key: ifs-grib-v1-${{ needs.selecionar.outputs.cycle }}-${{ github.run_id }}-${{ github.run_attempt }}
 
       - name: Auditar produtos opcionais
+        if: steps.horizon.outputs.charts == 'true'
         run: .venv/bin/python verificar_produtos_opcionais.py | tee -a "$GITHUB_STEP_SUMMARY"
 
       - name: Guardar grelhas e cartas Área B como artefacto
+        if: steps.horizon.outputs.charts == 'true'
         shell: bash
         run: |
           set -euo pipefail
@@ -312,6 +418,7 @@ jobs:
           echo "- Pacote de grelhas e cartas Área B: $(($(date +%s)-started)) s" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Disponibilizar pacote de cartas entre processos
+        if: steps.horizon.outputs.charts == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: meteofox-ecmwf-32-cartas
@@ -320,6 +427,7 @@ jobs:
           retention-days: 2
 
   preparar:
+    if: needs.gerar.outputs.charts == 'true'
     outputs:
       ifs_package: ${{ steps.ifs_snapshot.outputs.package }}
     name: Construir interface e preparar publicação
