@@ -1,4 +1,5 @@
 # MeteoFox.pt — ponto de retoma (23 dezembro 2026)
+> Atualização de 24/12. Consultar primeiro [os resultados e pendências](CUSTOM_DOMAIN_HANDOVER.md). O estado abaixo é histórico.
 
 ## Começar aqui
 Branch: `test/custom-domain-meteofox-pt`. Objetivo: domínio meteofox.pt na Amen.pt, mantendo GitHub Pages, infraestrutura meteorológica e Cloudflare atuais. A main pode continuar a evoluir independentemente. Sincronizar cuidadosamente com main antes de implementar e repetir validações.
