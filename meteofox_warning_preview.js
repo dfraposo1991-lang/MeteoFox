@@ -298,6 +298,9 @@ document.body.insertAdjacentHTML('beforeend',`<style>
 .waCompact .waIntensity{display:block;font-size:13px;margin:2px 0}
 .waCompact .waPeriod{font-size:11px;font-variant-numeric:tabular-nums}
 @media(max-width:650px){#waBox,#waDialog #waBox{top:auto;bottom:94px;max-height:30vh;left:6px;width:calc(100vw - 38px)}#waDialog #waBox{bottom:9px;width:calc(100% - 32px)}}
+body.waOverview :is(#waKind,#waClock,#waModels,#mfUnifiedTime,#mfModelBar,#mapMiniTimeline,#mfForecastCompact,#mfObsCompact,.fc-mobile-nav){display:none!important}
+body.waOverview #waBox{width:min(218px,calc(100vw - 38px))}
+body.waOverview #waInfo{font-size:11px}
 #waSummary,#waDialog{padding:0;margin:auto;box-sizing:border-box;background:white;border:1px solid #c4d6e5;border-radius:13px;font:14px/1.4 system-ui;color:#16466f;overflow:auto;overscroll-behavior:contain}
 #waSummary{width:min(1120px,96vw);max-height:90dvh}
 #waSummary::backdrop{background:#09233999}
@@ -406,11 +409,13 @@ document.addEventListener('pointerdown',e=>{if(!trigger.contains(e.target)&&!men
 function original(){bypass=true;try{trigger.click()}finally{bypass=false}}
 
 function close(){
- version++;auto.active=false;box.hidden=true;restoreModels();
+ version++;auto.overview=false;clearTimeout(expiry);
+ document.body.classList.remove('waOverview');
+ auto.active=false;box.hidden=true;restoreModels();
  if(layer)layer.remove();layer=null;
  if(home){dialog.close();chartObserver?.disconnect();if(onPage())route(false,true)}else if(map){window.wxStop();window.wxEndAuto?.();window.wxSync()}
 }
-document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!home&&auto.active)close()});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!home&&!box.hidden)close()});
 el('waClose').onclick=close;dialog.oncancel=close;
 el('waCimfa').onclick=()=>{menu.hidden=true;close();original()};
 
@@ -499,6 +504,10 @@ function warningRows(f,now){
  }
  return rows.filter(r=>r.b>now).sort((a,b)=>b.n-a.n||a.a-b.a)
 }
+function areaSummary(f,now){
+ const rows=warningRows(f,now).sort((a,b)=>a.a-b.a||b.n-a.n||a.b-b.b);
+ return {rows,level:Math.max(0,...rows.map(r=>r.n))}
+}
 function intensity({k,peak}){
  const num=x=>x.toLocaleString('pt-PT',{maximumFractionDigits:1});
  if(k==='thunder')return ['Índice '+num(peak.score)+'/100',...[1,3].filter(h=>peak['mm'+h]>0)
@@ -538,7 +547,7 @@ function bindAutoCard(l,f){
  function open(e){
   cancel();
   const now=Date.now();
-  const rows=warningRows(f,now);
+  const {rows}=areaSummary(f,now);
   if(!rows.length){activeCard?.remove();activeCard=null;return}
   if(popup?.isOpen())return;
   popup=L.popup({className:'mf-warning-popup waCompact',minWidth:0,maxWidth:290,autoPan:false})
@@ -619,7 +628,35 @@ function higherWarnings(f,series,index){
   levels[k]+' ('+groups[k].length+') · '+groups[k].sort((a,b)=>a.localeCompare(b,'pt')).join(', ')
  ).join('\n')
 }
+let expiry;
+function overview(){
+ if(layer)layer.remove();
+ clearTimeout(expiry);
+ const now=Date.now(),values={};
+ let end=Infinity;
+ for(const f of db.districts.concat(db.municipalities)){
+  const {rows,level}=areaSummary(f,now);
+  values[f.pos]=[level];
+  for(const row of rows)end=Math.min(end,row.b)
+ }
+ if(Number.isFinite(end))expiry=setTimeout(()=>{if(auto.overview)overview()},end-now+50);
+ const pane=map.getPane('waOverlay')||map.createPane('waOverlay');pane.style.zIndex=635;
+ layer=L.geoJSON(db[area.value],{pane:'waOverlay',bubblingMouseEvents:false,onEachFeature:(f,l)=>{
+  const n=values[f.pos][0],district=area.value==='districts';
+  const higher=district&&higherWarnings(f,values,0);
+  l.setStyle({color:'#24425d',opacity:.8,weight:higher?2.5:district?1.5:.75,
+   dashArray:higher?'5 4':null,fillColor:palette[n],fillOpacity:n?0.51:0});
+  bindAutoCard(l,f)
+ }}).addTo(map);
+ const missing=kinds.filter(k=>!regions.some(r=>{
+  const v=snapshots[k]?.regions?.[r]?.[thermal(k)||k==='snow'?'IFS':'combined'];
+  return v?.times?.length&&(thermal(k)?Date.parse(v.ends.at(-1)):Date.parse(v.times.at(-1))+step)>now
+ }));
+ info.textContent=missing.length===kinds.length?'Sem dados disponíveis':
+  'Combinado · Máximo em todo o período'+(missing.length?' · Sem dados '+missing.map(k=>symbols[k]).join(' '):'')
+}
 function render(){
+ if(auto.overview)return overview();
  if(!auto.active)return;
  const higher=el('waHigher'),land=el('waLand');
  higher.hidden=land.hidden=true;
@@ -796,7 +833,12 @@ async function openMap(){
  if(home){dialog.showModal();dialog.scrollTop=0;dialog.insertBefore(box,el("waMap"));
  if(!map){map=L.map('waMap',{zoomControl:false,zoomSnap:0});L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}',{attribution:'Esri'}).addTo(map)}
  map.invalidateSize()
- }else{map=appMap;window.wxStop()}
+ }else{
+  map=appMap;window.wxStop();document.body.classList.add('waOverview');
+  await Promise.all([geography(),Promise.allSettled(['rain','gust','heat'].map(loadForecast))]);
+  if(request!==version)return;
+  auto.overview=true;overview();return
+ }
  const [geo,fc]=await Promise.all([db||geography(),loadForecast('rain'),Promise.allSettled([loadForecast('gust'),loadForecast('heat')])]);
  if(request!==version)return;
  db=geo;forecast=fc;kind.disabled=false;
@@ -821,10 +863,12 @@ async function openMap(){
  }catch(err){if(request===version){kind.disabled=false;restoreModels();auto.active=false;info.textContent='Avisos AUTO indisponíveis. Consulte o IPMA.'}}
 };
 setInterval(async()=>{
- if(!auto.active)return;
+ if(!auto.active&&!auto.overview)return;
  const request=version;
  try{
   await Promise.allSettled(['rain','gust','heat'].map(loadForecast));
+  if(request!==version)return;
+  if(auto.overview){overview();return}
   if(home&&!el('waDetail').contains(document.activeElement))chronology(el('waDetail'));
   const next=snapshots[kind.value];
   if(request===version&&auto.active&&(next.version===forecast.version||(forecast.version===17&&next.version===19))&&Date.parse(next.run)>=Date.parse(forecast.run)){

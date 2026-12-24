@@ -1,4 +1,4 @@
-"""Experimental V27. Same-cycle V26 and existing AUTO rain fields only."""
+"""Experimental V27. Validity-aligned V26 and existing AUTO rain fields only."""
 import json
 from base64 import b64decode
 from datetime import datetime, timedelta
@@ -7,7 +7,7 @@ import numpy as np
 
 import avisos_recovery as recovery
 from avisos_temperatura import land_grids
-from convection26 import FILE, SHAPE, STEPS, STORM_MASK, X, Y, build
+from convection26 import FILE, SHAPE, STORM_MASK, X, Y, build, alignment, cycles
 
 
 def cells(x, y):
@@ -18,11 +18,11 @@ def cells(x, y):
     return j * len(X) + i
 
 
-def hourly(root, cycle, area, model, resolution, name):
+def hourly(root, cycle, area, model, resolution, name, offset=0, count=16):
     """Peak actual 1h interval per V26 cell. No conversion of three-hour totals."""
-    peaks = np.zeros((16, np.prod(SHAPE)))
-    for h in range(6, 55):
-        task = recovery.Task(cycle, model, resolution, h, name)
+    peaks = np.zeros((count, np.prod(SHAPE)))
+    for h in range(6, 7+3*count):
+        task = recovery.Task(cycle, model, resolution, h+offset, name)
         x, y, z, _ = recovery.load_field(root, task, area)
         if h == 6:
             lon, lat, index = x, y, cells(x, y)
@@ -59,37 +59,47 @@ def aggregate(levels, weights, district):
 
 def generate(root, pair):
     stamp = pair["run_utc"]
-    cycle = datetime.fromisoformat(stamp)
+    runs = cycles(pair)
+    cycle, offsets, steps = alignment(runs)
+    count = len(steps)
+    if cycle.isoformat() != stamp:
+        raise ValueError("V26 reference mismatch")
     folder = root / "fields" / recovery.stamp(cycle)
-    if [f["step"] for f in pair["frames"]] != list(STEPS) or pair["models"] != ["ifs","gfs","icon"]:
+    if [f["step"] for f in pair["frames"]] != list(steps) or pair["models"] != ["ifs","gfs","icon"]:
         raise ValueError("Incomplete V26")
     def scores(key):
         return np.stack([np.frombuffer(b64decode(f[key], validate=True), dtype="u1")
-                         for f in pair["frames"]]).reshape(16, np.prod(SHAPE))
+                         for f in pair["frames"]]).reshape(count, np.prod(SHAPE))
     pc, pt = scores("k_index"), scores("tcucb")
     cache = folder / "storm-rain.npz"
     if not cache.exists():
         # One-time upgrade for a pair produced before V27.
         rain = []
-        if build(folder / "v26", rain) != pair:
+        rebuilt = build(folder / "v26", rain, runs)
+        if "runs" not in pair:
+            rebuilt.pop("runs")
+        if rebuilt != pair:
             raise ValueError("V26 changed during migration")
-        recovery.atomic_npz(cache, rain=np.asarray(rain))
+        recovery.atomic_npz(cache, rain=np.asarray(rain), runs=json.dumps(rebuilt.get("runs", {})))
     with np.load(cache, allow_pickle=False) as data:
-        three = np.zeros((3, 16, np.prod(SHAPE)))
+        if "runs" in pair and json.loads(data["runs"].item()) != pair["runs"]:
+            raise ValueError("Rain and V26 cycles differ")
+        three = np.zeros((3, count, np.prod(SHAPE)))
         three[:, :, STORM_MASK.ravel()] = data["rain"].transpose(1, 0, 2)
     grids, offset = land_grids()
-    result = dict(version=27, run=stamp, regions={})
+    sources = {m.upper(): t.isoformat() for m,t in runs.items()}
+    result = dict(version=27, run=stamp, regions={}, runs=sources)
     for area, region in (("B","PT"), ("acores","Açores"), ("madeira","Madeira")):
         x, y, _, groups = grids[region]
         index = cells(x, y)
         if not STORM_MASK.ravel()[index].all():
             raise ValueError("Missing V26 land coverage")
         one = np.zeros_like(three)
-        one[1] = hourly(root, cycle, area, "gfs", "0p25", "APCP")
-        one[2] = hourly(root, cycle, area, "icon", "native", "TOT_PREC")
+        one[1] = hourly(root, cycle, area, "gfs", "0p25", "APCP", offsets["gfs"], count)
+        one[2] = hourly(root, cycle, area, "icon", "native", "TOT_PREC", offsets["icon"], count)
         levels = severity(pc, pt, one, three)
-        view = dict(districtPolicy=21, runs=dict.fromkeys(("IFS","GFS","ICON"),stamp),
-                    times=[(cycle+timedelta(hours=h-3)).isoformat() for h in STEPS],
+        view = dict(districtPolicy=21, runs=sources,
+                    times=[(cycle+timedelta(hours=h-3)).isoformat() for h in steps],
                     values={}, score={}, mm1={}, mm3={})
         for key, positions in groups.items():
             cols, weights = np.unique(index[positions], return_counts=True)
@@ -111,7 +121,9 @@ def attach(root, published, output):
     storm = old.get("thunder")
     try:
         pair = json.loads((root / FILE).read_text())
-        if not storm or pair["run_utc"] > storm["run"]:
+        previous = storm.get("runs", dict.fromkeys(("IFS","GFS","ICON"), storm["run"])) if storm else {}
+        new = {m.upper():t.isoformat() for m,t in cycles(pair).items()}
+        if new != previous and all(new[m] >= t for m,t in previous.items()):
             storm = generate(root, pair)
             print("V27 ready", storm["run"])
     except Exception as exc:

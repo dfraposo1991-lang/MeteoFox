@@ -81,3 +81,61 @@ class PairTests(unittest.TestCase):
             target.write_text(future)
             v.publish(root)
             self.assertEqual(target.read_text(), future)
+
+    def test_alignment_and_upgrade(self):
+        from datetime import timedelta
+        from unittest.mock import patch
+        import avisos_trovoada as thunder
+        late = RUN + timedelta(hours=6)
+        with self.assertRaises(ValueError):
+            v.alignment(dict(ifs=RUN, gfs=late))
+        with self.assertRaises(ValueError):
+            v.alignment(dict(ifs=RUN, gfs=late, icon=late+timedelta(hours=6)))
+        for model in v.FIELDS:
+            runs = dict.fromkeys(v.FIELDS, late)
+            runs[model] = RUN
+            ref, offsets, steps = v.alignment(runs)
+            self.assertEqual(list(steps), list(range(9,49,3)))
+            self.assertEqual(offsets[model], 6)
+        with TemporaryDirectory() as tmp, patch.object(v, "remap", return_value=lambda a:a.reshape(v.SHAPE)):
+            root = Path(tmp)
+            (root/"coordinates").mkdir()
+            x,y = np.meshgrid(v.X,v.Y)
+            np.savez(root/"coordinates/grid.npz", x=x.ravel(), y=y.ravel())
+            digest = v.sha256(np.stack([x.ravel(),y.ravel()]).astype("<f4")).hexdigest()
+            a = np.ones(v.SHAPE)
+            def ifs(run):
+                for h in range(6,55,3):
+                    v.save(root,run,"tp",h,a*h*h)
+                    if h>=9:
+                        v.save(root,run,"mucape",h,a*900)
+                        v.save(root,run,"profile",h,[a*80,a*95])
+            ifs(RUN)
+            for h in range(6,55,3):
+                for name in v.FIELDS["gfs"]:
+                    v.save(root,late,name,h,a*h)
+                for name in v.FIELDS["icon"]:
+                    v.save(root,late,name,h,a.ravel()*h,digest)
+            v.publish(root)
+            pair=json.loads((root/v.FILE).read_text())
+            self.assertEqual(len(pair["frames"]),14)
+            self.assertEqual(pair["runs"]["ifs"], RUN.isoformat())
+            with np.load(root/"fields/2026122306/storm-rain.npz") as data:
+                self.assertEqual(data["rain"][0,0,0],15**2-12**2)
+            grids={r:(np.array([-8]),np.array([40]),None,{"0":np.array([0])})
+                   for r in ("PT","Madeira","Açores")}
+            old, new=root/"old",root/"new"
+            old.write_text("{}")
+            def peaks(*args):
+                return np.zeros((args[-1],np.prod(v.SHAPE)))
+            with patch.object(thunder,"land_grids",return_value=(grids,1)), patch.object(thunder,"hourly",side_effect=peaks):
+                thunder.attach(root,old,new)
+                old.write_bytes(new.read_bytes())
+                for view in json.loads(old.read_text())["thunder"]["regions"].values():
+                    self.assertEqual(len(view["combined"]["times"]),14)
+                    self.assertEqual(view["combined"]["runs"]["IFS"], RUN.isoformat())
+                ifs(late)
+                v.publish(root)
+                thunder.attach(root,old,new)
+                self.assertEqual(len(json.loads(new.read_text())["thunder"]["regions"]["PT"]["combined"]["times"]),16)
+                self.assertEqual(len(json.loads((root/v.FILE).read_text())["frames"]),16)

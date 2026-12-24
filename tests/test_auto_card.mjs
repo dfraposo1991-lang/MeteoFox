@@ -3,8 +3,8 @@ import {runInNewContext} from 'node:vm';
 import assert from 'node:assert/strict';
 const js=readFileSync(new URL('../meteofox_warning_preview.js',import.meta.url),'utf8');
 const snapshots={};
-const {warningRows,intensity,nationalClock,indexAt,territory}=runInNewContext(
- js.slice(js.indexOf('const kinds='),js.indexOf('function autoCard('))+';({warningRows,intensity,nationalClock,indexAt,territory})',
+const {warningRows,areaSummary,intensity,nationalClock,indexAt,territory}=runInNewContext(
+ js.slice(js.indexOf('const kinds='),js.indexOf('function autoCard('))+';({warningRows,areaSummary,intensity,nationalClock,indexAt,territory})',
  {snapshots,thermal:k=>['heat','cold'].includes(k)});
 const t=Date.parse('2026-12-23T12:00Z'),h=3600000;
 const times=[0,3,6,9,12].map(i=>new Date(t+i*h).toISOString());
@@ -73,3 +73,10 @@ const snow=rows().find(r=>r.k==='snow');
 assert.equal(snow.source,'IFS');
 assert.equal(snow.b,t+6*h);
 assert.equal(intensity(snow),'7 mm/6h · 12 mm/24h (eq. água)');
+
+// The main map shows the peak while the card retains every distinct period.
+snapshots.rain.regions['Açores'].combined.values=[[1,1,2,2,0]];
+const summary=areaSummary(island,t);
+assert.equal(summary.level,2);
+assert.deepEqual([...summary.rows].map(r=>[r.n,r.a,r.b]),[[1,t,t+6*h],[2,t+6*h,t+12*h]]);
+assert.equal(areaSummary(island,t+12*h).level,0);
