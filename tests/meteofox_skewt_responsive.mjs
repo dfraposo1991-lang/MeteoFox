@@ -1,14 +1,15 @@
 import {chromium} from 'playwright';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-const base='http://127.0.0.1:8765';
+import {base,launchOptions,isolate} from './browser_fixtures.mjs';
 const data=JSON.parse(fs.readFileSync('produtos_experimentais/previsao_ecmwf.json','utf8'));
 const first=data.soundings[0];
 const mock={model:data.model,run_utc:data.run_utc,experimental:true,soundings:data.soundings.map(s=>({valid_utc:s.valid_utc,cities:Object.fromEntries(Object.keys(s.cities).map(c=>[c,{status:'ok',mlcape_jkg:750,mlcin_jkg:-40,mucape_jkg:1100,mucin_jkg:-30,ml_lcl_hpa:920}]))}))};
-const browser=await chromium.launch({headless:true,args:['--no-sandbox']});
+const browser=await chromium.launch(launchOptions);
 try{
  for(const width of [1440,390]){
   const page=await browser.newPage({viewport:{width,height:850},deviceScaleFactor:1});
+  await isolate(page);
   const errors=[];
   page.on('pageerror',e=>errors.push(String(e)));
   await page.route('**/produtos_experimentais/conveccao_termodinamica.json',r=>r.fulfill({status:200,contentType:'application/json',body:JSON.stringify(mock)}));

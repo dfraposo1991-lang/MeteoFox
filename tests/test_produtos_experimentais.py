@@ -7,7 +7,7 @@ import unittest
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 from gerar_produtos_experimentais import (
-    LOCATIONS, LEVELS, METEOGRAM_STEPS, SOUNDING_STEPS,
+    LOCATIONS, SOUNDING_LEVELS, METEOGRAM_STEPS, SOUNDING_STEPS,
     build_surface_row, build_sounding, dewpoint_from_rh,
     parse_cycle, precipitation_interval, speed_direction,
 )
@@ -17,13 +17,13 @@ CYCLE = datetime(2026,11,19,0,tzinfo=timezone.utc)
 
 class ForecastTests(unittest.TestCase):
     def test_expected_scope(self):
-        self.assertEqual(set(LOCATIONS), {"Lisboa","Porto","Beja"})
+        self.assertEqual(set(LOCATIONS), {"Lisboa","Porto","Beja","Faro","Lajes","Funchal"})
         self.assertEqual(len(METEOGRAM_STEPS),30)
         self.assertEqual(METEOGRAM_STEPS[-1],90)
         self.assertEqual(len(SOUNDING_STEPS),16)
         self.assertEqual(SOUNDING_STEPS[0],9)
         self.assertEqual(SOUNDING_STEPS[-1],54)
-        self.assertIn(500,LEVELS)
+        self.assertIn(500,SOUNDING_LEVELS)
 
     def test_cycle_guard(self):
         self.assertEqual(parse_cycle("2026-11-19T06:00:00Z").hour,6)
@@ -60,13 +60,13 @@ class ForecastTests(unittest.TestCase):
 
     def test_sounding_schema(self):
         fields={}
-        for level in LEVELS:
+        for level in SOUNDING_LEVELS:
             for param,value,unit in (
                 ("t",288.15,"K"),("r",60,"%"),("u",5,"m s**-1"),("v",1,"m s**-1"),
             ):
                 fields[f"{param}@{level}"]=({name:value for name in LOCATIONS},unit)
-        result=build_sounding(fields,12,CYCLE)
-        self.assertEqual(len(result["cities"]),3)
+        result=build_sounding(fields,12,CYCLE,SOUNDING_LEVELS)
+        self.assertEqual(len(result["cities"]),len(LOCATIONS))
         self.assertEqual(len(result["cities"]["Beja"]),10)
         self.assertEqual(result["valid_utc"],"2026-11-19T12:00:00Z")
         self.assertLess(result["cities"]["Porto"][0]["dewpoint_c"],15)

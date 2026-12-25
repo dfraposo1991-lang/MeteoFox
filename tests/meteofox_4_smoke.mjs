@@ -1,8 +1,10 @@
 import { chromium } from 'playwright';
 import assert from 'node:assert/strict';
+import {base,launchOptions,isolate,nativeOverviewFixture} from './browser_fixtures.mjs';
 
-const browser=await chromium.launch({headless:true,args:['--no-sandbox']});
+const browser=await chromium.launch(launchOptions);
 const page=await browser.newPage({viewport:{width:1440,height:900}});
+await isolate(page);
 // The first-visit tour is outside these interaction tests.
 await page.addInitScript(()=>localStorage.setItem('mf-map-tour-completed','1'));
 const errors=[];
@@ -14,7 +16,8 @@ const mockDirectory=()=>mockCycleUTC.slice(0,13).replace(/\D/g,'');
 const productSteps=Array.from({length:16},(_,i)=>9+i*3);
 const gridRequests=[];
 const obsoleteChartRequests=[];
-const gridURL=(kind,step)=>`/produtos_area_b/${mockDirectory()}/forecast_B_${kind}_${String(step).padStart(3,'0')}.json`;
+const pathPrefix=new URL(base).pathname.replace(/\/$/,'');
+const gridURL=(kind,step)=>`${pathPrefix}/produtos_area_b/${mockDirectory()}/forecast_B_${kind}_${String(step).padStart(3,'0')}.json`;
 const current=Math.floor(Date.now()/600000)*600000;
 const frames=Array.from({length:5},(_,i)=>current-(4-i)*600000);
 await page.route(/\/(chuva|rajadas)_\d{3}\.png(?:\?.*)?$/,route=>{
@@ -75,11 +78,18 @@ const fakeDaily={time:Array.from({length:7},(_,i)=>new Date(Date.now()+i*8640000
  temperature_2m_max:Array(7).fill(20),temperature_2m_min:Array(7).fill(13),
  precipitation_sum:Array(7).fill(1.2),precipitation_probability_max:Array(7).fill(30),
  uv_index_max:Array(7).fill(2),weather_code:Array(7).fill(2)};
+if(process.env.METEOFOX_OFFLINE==='1'){
+ const observed=new Date(hourlyTimes[8]+'Z').toISOString();
+ await page.route('**/data/aviation.json*',r=>new URL(r.request().url()).origin!==new URL(base).origin?r.fallback():r.fulfill({json:{metar:{LPPT:{raw:'METAR LPPT 191100Z 27007G15KT 9999 BKN030 16/12 Q1022',utc:observed}},taf:{},speci:{}}}));
+ await page.route('**/data/synop.json*',r=>new URL(r.request().url()).origin!==new URL(base).origin?r.fallback():r.fulfill({json:{stations:[{station:'08536',periods:{6:{hours:6,utc:observed,mm:2.4,quality:'VALID'}}}]}}));
+}
 await page.route('**/api.open-meteo.com/v1/forecast?*',route=>{
  const u=new URL(route.request().url());
- if(u.searchParams.get('latitude')!=='39.4699'||u.searchParams.get('wind_speed_unit')!=='kmh')return route.continue();
+ if(u.searchParams.get('latitude')!=='39.4893'||u.searchParams.get('longitude')!=='-0.4816'||u.searchParams.get('wind_speed_unit')!=='kmh'){
+  if(process.env.METEOFOX_OFFLINE!=='1')return route.fallback();
+ }
  route.fulfill({status:200,contentType:'application/json',headers:{'access-control-allow-origin':'*'},body:JSON.stringify({
- latitude:39.4699,longitude:-0.3763,utc_offset_seconds:0,
+ latitude:Number(u.searchParams.get('latitude')),longitude:Number(u.searchParams.get('longitude')),utc_offset_seconds:0,
  current:{time:hourlyTimes[8],temperature_2m:18,apparent_temperature:19,
  relative_humidity_2m:65,precipitation:0.2,wind_speed_10m:28,wind_gusts_10m:45},
  hourly:fakeHours,daily:fakeDaily})});
@@ -88,22 +98,12 @@ await page.route(/tilecache\.rainviewer\.com/,respondPNG);
 await page.route(/tile\.openstreetmap\.org/,respondPNG);
 await page.route(/view\.eumetsat\.int/,respondPNG);
 
-const nativeCycle=new Date(Math.floor(Date.now()/21600000)*21600000).toISOString();
-const nativeFrames=Array.from({length:29},(_,i)=>({step:9+i*3,valid_utc:new Date(Date.parse(nativeCycle)+(9+i*3)*3600000).toISOString()}));
-await page.route(/\/forecast_A_(rain|gust|temperature|cloud_rgb|snow)_index\.json$/,r=>{
- const p=r.request().url().match(/forecast_A_(rain|gust|temperature|cloud_rgb|snow)_index/)[1];
- return r.fulfill({json:{run_utc:nativeCycle,frames:nativeFrames.map(f=>({...f,file:'forecast_A_'+p+'_'+String(f.step).padStart(3,'0')+'.json'}))}});
-});
-await page.route(/\/forecast_A_(rain|gust|temperature|cloud_rgb|snow)_\d{3}\.json$/,r=>{
- const [,p,step]=r.request().url().match(/forecast_A_(rain|gust|temperature|cloud_rgb|snow)_(\d{3})/);
- const values={rain:{rain:[[1,1],[1,1]]},gust:{gust:[[20,20],[20,20]],u:[[3,3],[3,3]],v:[[4,4],[4,4]]},temperature:{temperature:[[18,18],[18,18]]},cloud_rgb:{lcc:[[20,20],[20,20]],mcc:[[30,30],[30,30]],hcc:[[40,40],[40,40]]},snow:{snow:[[0,0],[0,0]]}};
- return r.fulfill({json:{run_utc:nativeCycle,frame:{step:Number(step),resolution:.25,x:[-.5,-.25],y:[39.25,39.5],...values[p]}}});
-});
+await nativeOverviewFixture(page);
 const moduleName=process.argv[2]||'all';
 const enabled=name=>moduleName==='all'||moduleName===name;
 try{
  if(enabled('produtos')){
- await page.goto('http://127.0.0.1:8765/index.html',{waitUntil:'domcontentloaded',timeout:45000});
+ await page.goto(base+'/index.html',{waitUntil:'domcontentloaded',timeout:45000});
  assert.equal(await page.locator('#place option[value="Valência"]').count(),1,'Valência deve existir na lista da Síntese');
  await page.locator('#place').selectOption('Valência');
  await page.waitForFunction(()=>document.querySelector('#wind')?.textContent?.includes('км/ч'),{timeout:15000});
@@ -121,6 +121,17 @@ try{
  await page.getByRole('button',{name:'Comparador',exact:true}).click();
  assert.equal(await page.locator('#models #foxVerifiedButton').isVisible(),true,'Fox Verified está disponível no Comparador');
  assert.equal(await page.locator('#models #openSkewVerified').isVisible(),true,'Verificar Skew-T está disponível no Comparador');
+ if(process.env.METEOFOX_OFFLINE==='1'){
+  await page.locator('#foxVerifiedButton').click();
+  await page.locator('#foxVerifiedPanel .fox-table').waitFor({timeout:15000});
+  const rows=await page.locator('#foxVerifiedPanel .fox-table tbody tr').all();
+  assert.equal(rows.length,4);
+  assert.deepEqual((await rows[0].locator('td').allTextContents()).slice(1,4),['18.0','16.0','+2.0']);
+  assert.deepEqual((await rows[3].locator('td').allTextContents()).slice(1,4),['1.2','2.4','-1.2']);
+  await page.locator('#foxVerifiedPanel [data-fox-close]').click();
+  assert.ok(await page.locator('#foxVerifiedPanel').isHidden());
+ }
+
  await page.locator('[data-tab="precipGust"]').click();
  await page.waitForURL(/modelos-lab\.html\?vista=mapa/);
  await page.getByRole('button',{name:'Modelos e produtos'}).click();
@@ -179,7 +190,7 @@ try{
  assert.ok(timeline.width>=389,'No Android o cursor ocupa a largura disponível');
  assert.ok(timeline.y+timeline.height>=843,'No Android o cursor fica junto à margem inferior');
  assert.ok(await page.locator('#timeSlider').isVisible(),'O cursor temporal continua disponível no formato móvel');
- await page.goto('http://127.0.0.1:8765/index.html?tab=precipGust&vista=ecmwf',{waitUntil:'domcontentloaded'});
+ await page.goto(base+'/index.html?tab=precipGust&vista=ecmwf',{waitUntil:'domcontentloaded'});
 
  await page.locator('#ecmwfRain:visible').waitFor();
  await page.locator('#ecmwfGust:visible').waitFor();
@@ -206,7 +217,7 @@ try{
 
  }
  if(enabled('aerodromos')){
- await page.goto('http://127.0.0.1:8765/index.html',{waitUntil:'domcontentloaded',timeout:45000});
+ await page.goto(base+'/index.html',{waitUntil:'domcontentloaded',timeout:45000});
  await page.locator('[data-tab="aerodromes"]').click();
  // Os TAF formam linhas apenas nas mudanças, sem partir palavras ou grupos.
  const tafSpec=await page.evaluate(()=>{
@@ -294,7 +305,7 @@ try{
   return [...box.querySelectorAll('.aviation-code')].map(b=>[b.textContent,b.style.borderLeftColor]);
  }),[['YLO','rgb(250, 204, 21)'],['LIFR','rgb(147, 51, 234)']]);
  assert.equal(await page.locator('#aerodromes .metar-table:nth-child(2) tbody tr').count(),4);
- await page.goto('http://127.0.0.1:8765/mapa.html',{waitUntil:'domcontentloaded',timeout:45000});
+ await page.goto(base+'/mapa.html',{waitUntil:'domcontentloaded',timeout:45000});
  await page.waitForSelector('#satTools button',{state:'attached',timeout:25000});
  if(await page.locator('#toggleMapControls').getAttribute('aria-expanded')==='false') await page.locator('#toggleMapControls').click();
  await page.locator('#satTools button:visible').first().waitFor({state:'visible',timeout:25000});
@@ -337,7 +348,7 @@ try{
 
  }
  if(enabled('mapa')||moduleName==='fir'){
- await page.goto('http://127.0.0.1:8765/',{waitUntil:'domcontentloaded',timeout:45000});
+ await page.goto(base+'/',{waitUntil:'domcontentloaded',timeout:45000});
  await page.waitForURL(url=>url.pathname.endsWith('/mapa.html'));
  await page.locator('.map-brand').click();
  await page.waitForURL(url=>url.pathname.endsWith('/index.html'));
@@ -598,7 +609,7 @@ try{
  assert.equal(await page.locator('#mapMiniTimeline').isHidden(),true);
  await page.evaluate(async()=>{await sat.setSatellite(false);await sat.setRadar(false);});
  await page.locator('#mfUnifiedTime').waitFor({state:'hidden'});
- await page.goto('http://127.0.0.1:8765/index.html',{waitUntil:'domcontentloaded',timeout:45000});
+ await page.goto(base+'/index.html',{waitUntil:'domcontentloaded',timeout:45000});
  const mobile=await page.evaluate(()=>({viewport:document.documentElement.clientWidth,pageWidth:document.documentElement.scrollWidth}));
  assert.ok(mobile.pageWidth<=mobile.viewport+3,'Overflow horizontal na página principal: '+JSON.stringify(mobile));
  console.log('PASS mobile 390px: página sem overflow horizontal');

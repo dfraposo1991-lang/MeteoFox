@@ -1,0 +1,5 @@
+# Auditoria Android — 2026-12-23
+
+Inspeção estática de android-app/capacitor.config.json, stage_web.py, launcher.py e native/MainActivity.java. Capacitor inicia /mapa.html localmente. MainActivity.java linha 18 fixa FORECAST_SITE em https://dfraposo1991-lang.github.io/MeteoFox. fetchWeather usa HttpURLConnection com setInstanceFollowRedirects(false), aceita apenas HTTP 200 e retorna null em outros estados, recorrendo ao WebView local. O redirecionamento do GitHub Pages após ativação do domínio pode impedir atualização dos dados meteorológicos em APK antigos.
+
+Proposta: preparar APK antes da ativação, com compatibilidade dos dois endereços, redirecionamentos HTTPS limitados a hosts autorizados, limite de saltos, preservação de query, timeouts e fallback; testar dados atuais, 301/302/307/308, 404, offline e versões antigas. Não ativar domínio sem avaliar impacto em instalações antigas. Não alterar ainda MainActivity nem gerar APK. Widget não localizado na pasta android-app/native (apenas MainActivity.java); procurar noutras branches/repositórios e confirmar implementação real. Nenhum teste funcional, deploy, DNS ou alteração main efetuado.
