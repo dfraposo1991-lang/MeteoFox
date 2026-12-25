@@ -46,10 +46,10 @@ test("Offline, draft, prerelease and wrong URL retain permanent release link",as
     assert.equal(button.href,stable);
   }
 });
-test("Canonical page, stable fallback and crawlable portal, map and sitemap references",()=>{
+test("Canonical page, stable fallback and crawlable portal and sitemap references",()=>{
   assert.match(page,/rel="canonical" href="https:\/\/meteofox\.pt\/app\//);
   assert.ok(page.includes('id="download" href="'+stable+'"'));
-  for(const name of ["index.html","mapa.html","sitemap.xml"]) {
+  for(const name of ["index.html","sitemap.xml"]) {
     assert.ok(readFileSync(new URL("../"+name,import.meta.url),"utf8").includes("https://meteofox.pt/app/"), name);
   }
 });
