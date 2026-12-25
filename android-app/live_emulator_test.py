@@ -105,8 +105,24 @@ try:
         if any(FALLBACK in x for x in state.splitlines() if "mResumedActivity" in x or "topResumedActivity" in x): break
         time.sleep(1)
     else: raise AssertionError("Local fallback not foreground")
-    save_screen("offline-fallback")
-    # Restore connectivity, then confirm normal live entry still works.\n    adb("shell","cmd","connectivity","airplane-mode","disable",check=False)\n    adb("shell","svc","wifi","enable",check=False)\n    adb("shell","svc","data","enable",check=False)\n    time.sleep(8)\n    adb("shell","am","force-stop",P)\n    launch(MAIN)\n    wait_ui("live-after-reconnection",map_ready)\n    print("PASS: real APK update, live map and migrated preference, native no-network fallback and reconnection; no second meteorological publication",flush=True)
+    reserve_nodes,_=wait_ui("offline-fallback",lambda n,l:"interface de reserva" in l.casefold() and "voltar à ligação em linha" in l.casefold())
+    # Persistent native warning and navigation survive even when external
+    # Leaflet/data cannot load. Restore the network and retry from the UI.
+    time.sleep(3)
+    save_screen("offline-fallback-persistent")
+    adb("shell","cmd","connectivity","airplane-mode","disable",check=False)
+    adb("shell","svc","wifi","enable",check=False)
+    adb("shell","svc","data","enable",check=False)
+    time.sleep(8)
+    tap(reserve_nodes,"Voltar à ligação em linha")
+    retry_nodes,_=wait_ui("return-from-reserve",lambda n,l:"tentar novamente" in l.casefold())
+    adb("logcat","-c")
+    tap(retry_nodes,"Tentar novamente")
+    wait_ui("live-after-reconnection",map_ready)
+    reconnect_logs=adb("logcat","-d","-s","MeteoFoxLive:I")
+    (qa/"reconnection.log").write_text(reconnect_logs)
+    assert "live-ready" in reconnect_logs
+    print("PASS: real APK update, live map and migrated preference, native no-network fallback and reconnection; no second meteorological publication",flush=True)
 finally:
     adb("shell","cmd","connectivity","airplane-mode","disable",check=False)
     adb("shell","svc","wifi","enable",check=False)

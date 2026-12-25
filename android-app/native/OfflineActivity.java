@@ -1,6 +1,13 @@
 package pt.meteofox.visual;
 
 import android.os.Bundle;
+import android.view.Gravity;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.Button;
+import android.widget.FrameLayout;
+import android.widget.LinearLayout;
+import android.widget.TextView;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
 import android.webkit.WebView;
@@ -23,7 +30,7 @@ public class OfflineActivity extends BridgeActivity {
 
     @Override public void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        android.widget.Toast.makeText(this, "Interface de reserva: confirma o RUN e a disponibilidade dos dados.", android.widget.Toast.LENGTH_LONG).show();
+        attachReserveBanner();
         getBridge().getWebView().setWebViewClient(new BridgeWebViewClient(getBridge()) {
             @Override public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
                 var uri = request.getUrl();
@@ -38,6 +45,45 @@ public class OfflineActivity extends BridgeActivity {
                 return live != null ? live : super.shouldInterceptRequest(view, request);
             }
         });
+    }
+
+    /** A native status/navigation strip remains visible even if the bundled WebView
+     * is waiting for online libraries or data. No claim that forecasts work offline. */
+    private void attachReserveBanner() {
+        ViewGroup content = findViewById(android.R.id.content);
+        if (content == null || content.getChildCount() != 1) {
+            new androidx.appcompat.app.AlertDialog.Builder(this)
+                .setTitle("Interface de reserva")
+                .setMessage("Os dados e bibliotecas em linha podem não estar disponíveis.")
+                .setPositiveButton("Voltar à ligação em linha", (d, w) -> finish())
+                .setNegativeButton("Continuar", null).show();
+            return;
+        }
+        View original = content.getChildAt(0);
+        content.removeView(original);
+        LinearLayout shell = new LinearLayout(this);
+        shell.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout banner = new LinearLayout(this);
+        banner.setOrientation(LinearLayout.VERTICAL);
+        banner.setGravity(Gravity.CENTER_HORIZONTAL);
+        int px = Math.round(8 * getResources().getDisplayMetrics().density);
+        banner.setPadding(px, px, px, px);
+        banner.setBackgroundColor(0xff174b75);
+        TextView status = new TextView(this);
+        status.setText("Interface de reserva · Dados em linha podem estar indisponíveis. Confirma o RUN.");
+        status.setTextColor(0xffffffff);
+        status.setGravity(Gravity.CENTER);
+        status.setTextSize(13);
+        banner.addView(status, new LinearLayout.LayoutParams(-1, -2));
+        Button back = new Button(this);
+        back.setText("Voltar à ligação em linha");
+        back.setOnClickListener(v -> finish());
+        banner.addView(back, new LinearLayout.LayoutParams(-2, -2));
+        shell.addView(banner, new LinearLayout.LayoutParams(-1, -2));
+        FrameLayout body = new FrameLayout(this);
+        body.addView(original, new FrameLayout.LayoutParams(-1, -1));
+        shell.addView(body, new LinearLayout.LayoutParams(-1, 0, 1));
+        content.addView(shell, new FrameLayout.LayoutParams(-1, -1));
     }
 
     private static WebResourceResponse fetchWeather(String path, String query) {

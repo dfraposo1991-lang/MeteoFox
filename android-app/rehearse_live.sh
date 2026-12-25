@@ -33,3 +33,9 @@ adb shell cmd connectivity airplane-mode disable || true
 adb shell svc wifi enable || true
 adb shell svc data enable || true
 python3 live_emulator_test.py "$root"
+# A success status must correspond to the explicit last scenario, not merely
+# process exit. This report is emitted only after actual UI reconnection.
+test -s "$root/reports/offline-fallback-persistent.png"
+test -s "$root/reports/live-after-reconnection.png"
+grep -Fq 'live-ready' "$root/reports/reconnection.log"
+echo "PASS: reconnect marker and persistent fallback screenshot confirmed"
