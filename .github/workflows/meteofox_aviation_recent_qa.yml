@@ -1,0 +1,37 @@
+name: MeteoFox | QA três observações (isolado)
+on:
+  push:
+    branches: [test/aviation-recent-qa-20261225]
+    paths: ['.github/workflows/meteofox_aviation_recent_qa.yml']
+permissions:
+  contents: read
+jobs:
+  validar:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Validar projeção Worker, compatibilidade e caixa única
+        run: node --test tests/test_aviation_recent_observations.mjs
+      - name: Validar sintaxe dos scripts integrados
+        run: |
+          python3 - <<'PY'
+          import re, subprocess
+          from pathlib import Path
+          for i,js in enumerate(re.findall(r'<script(?:\s[^>]*)?>([\s\S]*?)</script>',Path('mapa.html').read_text())):
+              if not js.strip(): continue
+              p=Path(f'/tmp/mapa-script-{i}.js')
+              p.write_text(js); subprocess.run(['node','--check',str(p)],check=True)
+          PY
+      - name: Instalar Chromium para teste isolado
+        run: |
+          npm install --no-save playwright@1.58.2
+          npx playwright install chromium
+      - name: Testar mapa, desktop e Android em navegador com respostas simuladas
+        run: |
+          python3 -m http.server 8765 --bind 127.0.0.1 >/tmp/meteofox_http.log 2>&1 &
+          sleep 2
+          node tests/meteofox_4_smoke.mjs mapa
