@@ -56,29 +56,54 @@ adb install -r "$root/release.apk"
 adb shell pm list packages | tr -d '\r' | grep -Fx package:pt.meteofox.visual
 adb shell pm list packages | tr -d '\r' | grep -Fx package:pt.meteofox.app
 
+mkdir -p "$root/diagnostics"
+ui_failures=0
+
+observe_release() {
+  local label="$1"
+  local found=0
+  local code=0
+  # WebView/CDN startup can take longer on the emulator. Keep the original
+  # assertion, collect actual visible evidence and continue the independent
+  # split-install check even if UI readiness is not established.
+  for attempt in 1 2 3 4; do
+    sleep 8
+    adb shell uiautomator dump /sdcard/meteofox-qa.xml >/dev/null || continue
+    adb pull /sdcard/meteofox-qa.xml "$root/window.xml" >/dev/null || continue
+    code=0
+    python3 - "$root/window.xml" <<'PY' || code=$?
+import sys,xml.etree.ElementTree as ET
+r=ET.parse(sys.argv[1]).getroot()
+labels=' '.join((n.get('text','')+' '+n.get('content-desc','')) for n in r.iter('node'))
+print('Observed UI:',labels[:1200])
+if 'Bem-vindo ao MeteoFox' in labels or 'Welcome to MeteoFox' in labels:
+    print('FAIL: automatic welcome visible')
+    sys.exit(2)
+if not any(x in labels for x in ('Ajuda','Help','Produtos','Products')):
+    sys.exit(1)
+print('PASS: map controls visible, welcome absent')
+PY
+    if [[ "$code" == 0 ]]; then found=1; break; fi
+    if [[ "$code" == 2 ]]; then break; fi
+  done
+  adb exec-out screencap -p > "$root/diagnostics/$label.png"
+  if [[ -f "$root/window.xml" ]]; then cp "$root/window.xml" "$root/diagnostics/$label.xml"; fi
+  adb logcat -d -s Capacitor Capacitor/Console chromium AndroidRuntime > "$root/diagnostics/$label.log" || true
+  if [[ "$found" != 1 ]]; then
+    echo "FAIL: UI readiness not established ($label); independent package/update checks continue."
+    ui_failures=$((ui_failures+1))
+  fi
+}
 launch() {
   local package="$1"
   adb shell am start -W -n "$package/pt.meteofox.visual.MainActivity"
   sleep 4
   adb shell dumpsys activity activities | grep -E 'mResumedActivity|topResumedActivity' | grep -F "$package/"
-  if [[ "$package" == 'pt.meteofox.app' ]]; then
-    # Fresh startup must not show the old automatic welcome. UI hierarchy is
-    # inspected as a supporting signal, not a proof of live data or all features.
-    adb shell uiautomator dump /sdcard/meteofox-qa.xml >/dev/null
-    adb pull /sdcard/meteofox-qa.xml "$root/window.xml" >/dev/null
-    python3 - "$root/window.xml" <<'PY'
-import sys,xml.etree.ElementTree as ET
-r=ET.parse(sys.argv[1]).getroot()
-labels=' '.join((n.get('text','')+' '+n.get('content-desc','')) for n in r.iter('node'))
-assert 'Bem-vindo ao MeteoFox' not in labels and 'Welcome to MeteoFox' not in labels
-assert 'Ajuda' in labels or 'Help' in labels or 'Produtos' in labels or 'Products' in labels, 'Map controls absent from actual UI hierarchy'
-print('PASS: map controls visible, welcome absent; UI labels:',labels[:600])
-PY
-  fi
 }
 launch pt.meteofox.visual
 adb shell am force-stop pt.meteofox.visual
 launch pt.meteofox.app
+observe_release direct-apk
 adb shell dumpsys package pt.meteofox.app | grep 'versionCode=2'
 adb shell am force-stop pt.meteofox.app
 java -jar "$root/bundletool.jar" install-apks --apks="$root/release.apks"
@@ -86,4 +111,6 @@ java -jar "$root/bundletool.jar" install-apks --apks="$root/release.apks"
 adb shell dumpsys package pt.meteofox.app | grep 'versionCode=3'
 adb shell pm list packages | tr -d '\r' | grep -Fx package:pt.meteofox.visual
 launch pt.meteofox.app
+observe_release split-update
 echo 'PASS: APK install and split AAB update, debug preserved, correct release foreground'
+if [[ "$ui_failures" != 0 ]]; then echo "Unresolved release UI checks: $ui_failures"; exit 1; fi

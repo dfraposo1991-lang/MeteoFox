@@ -58,6 +58,14 @@ jobs:
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
           disable-animations: true
           script: bash android-app/rehearse_release.sh emulator
+      - name: Guardar apenas diagnósticos visuais do emulador
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Android-rehearsal-diagnostics
+          path: ${{ runner.temp }}/meteofox-rehearsal/diagnostics/
+          if-no-files-found: warn
+          retention-days: 7
       - name: Eliminar artefactos de ensaio (nada é distribuído)
         if: always()
         run: |
