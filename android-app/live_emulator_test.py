@@ -47,7 +47,7 @@ def map_ready(nodes, labels):
 
 def tap(nodes, text):
     for n in nodes:
-        if text in {n.get("text", ""), n.get("content-desc", ""), n.get("resource-id", "")}:
+        if text.casefold() in {n.get("text", "").casefold(), n.get("content-desc", "").casefold(), n.get("resource-id", "").casefold()}:
             x1,y1,x2,y2 = map(int,re.findall(r"\d+",n.get("bounds","")))
             if x2>x1 and y2>y1:
                 adb("shell","input","tap",str((x1+x2)//2),str((y1+y2)//2))
@@ -97,7 +97,7 @@ try:
     adb("shell","svc","wifi","disable",check=False)
     adb("shell","svc","data","disable",check=False)
     launch(MAIN)
-    offline_nodes,_=wait_ui("offline-message",lambda n,l:"Abrir interface de reserva" in l and "Tentar novamente" in l,limit=55)
+    offline_nodes,_=wait_ui("offline-message",lambda n,l:"abrir interface de reserva" in l.casefold() and "tentar novamente" in l.casefold(),limit=55)
     tap(offline_nodes,"Abrir interface de reserva")
     deadline=time.monotonic()+15
     while time.monotonic()<deadline:
@@ -106,7 +106,7 @@ try:
         time.sleep(1)
     else: raise AssertionError("Local fallback not foreground")
     save_screen("offline-fallback")
-    print("PASS: real APK update, live map and migrated preference, native no-network fallback; no second meteorological publication",flush=True)
+    # Restore connectivity, then confirm normal live entry still works.\n    adb("shell","cmd","connectivity","airplane-mode","disable",check=False)\n    adb("shell","svc","wifi","enable",check=False)\n    adb("shell","svc","data","enable",check=False)\n    time.sleep(8)\n    adb("shell","am","force-stop",P)\n    launch(MAIN)\n    wait_ui("live-after-reconnection",map_ready)\n    print("PASS: real APK update, live map and migrated preference, native no-network fallback and reconnection; no second meteorological publication",flush=True)
 finally:
     adb("shell","cmd","connectivity","airplane-mode","disable",check=False)
     adb("shell","svc","wifi","enable",check=False)
