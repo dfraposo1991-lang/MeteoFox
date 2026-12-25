@@ -167,10 +167,15 @@ async function publicAviationSnapshot(request, env, url, ctx) {
   if(data?.ok!==true||data.revision!==2||!Number.isFinite(age)||age<0||age>=600000||
      !Array.isArray(stations)||stations.length!==AIRPORTS.length||
      !AIRPORTS.every(id=>stations.some(station=>station?.station===id)))return unavailable();
-  const reports=stations.map(({station,metar,metar_last_valid,speci,taf})=>({
+  const reports=stations.map(({station,metar,metar_last_valid,speci,taf,recent_observations})=>({
    station,...Object.fromEntries(Object.entries({metar,metar_last_valid,speci,taf}).map(([kind,report])=>[
     kind,report?{raw:report.raw,issued_utc:report.issued_utc,nil:report.nil,validity:report.validity}:null
-   ]))
+   ])),
+   // Additive field; old cached snapshots are still valid and require no extra DB read.
+   recent_observations:Array.isArray(recent_observations)?recent_observations
+    .filter(r=>["METAR","SPECI"].includes(r?.kind)&&typeof r.raw==="string"&&r.raw.trim()&&
+     Number.isFinite(Date.parse(r.issued_utc))&&!r.nil&&!/\bNIL\s*=?$/i.test(r.raw.trim()))
+    .slice(0,3).map(({kind,raw,issued_utc})=>({kind,raw,issued_utc,nil:false})):[],
   }));
   const ttl=Math.floor(Math.min(60,(600000-age)/1000));
   const response=Response.json({ok:true,revision:2,utc:data.utc,stations:reports},{
@@ -210,7 +215,7 @@ async function aviationRead(request,env,url) {
    const displayedMetar=selectReport(records,station,"METAR",now),metar=selectReport(records,station,"METAR",now,true),speci=selectReport(records,station,"SPECI",now),taf=selectReport(records,station,"TAF",now);
    const observation=speci&&(!displayedMetar||speci.issued_ms>displayedMetar.issued_ms)?speci:displayedMetar;
    const metar_last_valid=metar?.nil&&displayedMetar&&!displayedMetar.nil?displayedMetar:null;
-   return {station,metar,metar_last_valid,speci,taf,observation};
+   return {station,metar,metar_last_valid,speci,taf,observation,recent_observations:recentValidObservations(records,station,now)};
   });
   const selectedIds=[...new Set(stations.flatMap(({metar,speci,taf})=>[metar?.id,speci?.id,taf?.id]).filter(id=>id!=null))];
   if(selectedIds.length){
@@ -220,7 +225,7 @@ async function aviationRead(request,env,url) {
     provenance.get(source.report_id).push(source);
    }
   }
-  return reply({...base,stations:stations.map(({station,metar,metar_last_valid,speci,taf,observation})=>({station,metar:format(metar),metar_last_valid:format(metar_last_valid),speci:format(speci),taf:format(taf),observation:format(observation)}))});
+  return reply({...base,stations:stations.map(({station,metar,metar_last_valid,speci,taf,observation,recent_observations})=>({station,metar:format(metar),metar_last_valid:format(metar_last_valid),speci:format(speci),taf:format(taf),observation:format(observation),recent_observations}))});
  }catch(e){return reply({ok:false,error:String(e.message||e).slice(0,160)},503);}
 }
 
@@ -422,6 +427,26 @@ const SCHEMA = [
  "CREATE INDEX IF NOT EXISTS aviation_checks_expiry ON aviation_source_checks(checked_ms)"
 ];
 const MILITARY = new Set(["LPLA","LPBJ","LPOV","LPMR","LPAR","LPST","LPMT"]);
+// Read-only projection of the very same 24-hour rows used by the current
+// snapshot. A NIL is a report of absence, not an actual observation.
+function recentValidObservations(records,station,now) {
+ const eligible=records.filter(r=>r.station===station&&["METAR","SPECI"].includes(r.kind)&&
+  Number.isFinite(r.issued_ms)&&r.issued_ms<=now&&r.issued_ms>=now-86400000&&
+  typeof r.raw==="string"&&r.raw.trim()&&!r.nil&&!/\bNIL\s*=?$/i.test(r.raw.trim())&&
+  !(r.kind==="METAR"&&MILITARY.has(station)&&new Date(r.issued_ms).getUTCMinutes()!==0));
+ eligible.sort((a,b)=>b.issued_ms-a.issued_ms||
+  Number(a.kind==="SPECI")-Number(b.kind==="SPECI")||
+  Number(Boolean(b.correction))-Number(Boolean(a.correction))||(b.id||0)-(a.id||0));
+ const seen=new Set(),recent=[];
+ for(const r of eligible){
+  const key=r.kind+":"+r.issued_ms;
+  if(seen.has(key))continue;
+  seen.add(key);
+  recent.push({kind:r.kind,raw:r.raw,issued_utc:new Date(r.issued_ms).toISOString(),nil:false});
+  if(recent.length===3)break;
+ }
+ return recent;
+}
 function selectReport(records,station,kind,now,includePendingNil=false) {
  const eligible=records.filter(r=>r.station===station&&r.kind===kind&&r.issued_ms<=now&&r.issued_ms>=now-86400000&&!(kind==="METAR"&&MILITARY.has(station)&&new Date(r.issued_ms).getUTCMinutes()!==0));
  const rank=(a,b)=>b.issued_ms-a.issued_ms||(kind==="TAF"?Number(/\bCNL\b/.test(b.raw||""))-Number(/\bCNL\b/.test(a.raw||"")):0)||Number(a.nil)-Number(b.nil)||Number(Boolean(b.correction))-Number(Boolean(a.correction))||Number(Boolean(b.amendment))-Number(Boolean(a.amendment));

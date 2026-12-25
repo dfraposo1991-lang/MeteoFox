@@ -507,7 +507,7 @@ html.mf-apk-webview #mfUnifiedTime{bottom:calc(5px + env(safe-area-inset-bottom,
 <p class="metar-caveat"><a href="https://meteofox.pt/app/" style="color:#17527c;font-weight:650">Descarregar aplicação Android</a></p>
 
 </aside>
-</main><script src="./meteofox_fir.js?v=20261222-fir"></script><script src="./meteofox_aviation_codes.js"></script><script src="./meteofox_aviation_snapshot.js?v=20261208"></script>
+</main><script src="./meteofox_fir.js?v=20261222-fir"></script><script src="./meteofox_aviation_codes.js"></script><script src="./meteofox_aviation_snapshot.js?v=recent-observations-v1"></script>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script><script src="./meteofox_popup_layout.js?v=20261209-language"></script><script src="./meteofox_fog_mask.js"></script><script src="./meteofox_satelite.js?v=20261221-observations"></script><script src="./meteofox_ru_aviation.js"></script><script src="./meteofox_warning_aviation.js?v=20261208"></script><script>
 const $=id=>document.getElementById(id);
 let airportRenderer=null;
@@ -663,10 +663,27 @@ function mfCheckSummary(d){
  const status=d?.metar_sources_status;
  return part('metar')+' | '+part('taf')+(status?' | '+Object.entries(status).map(([k,v])=>k+': '+(v.ok?'dados recebidos':'sem dados / falha')).join(' · '):'')+(d?.taf_source_ok===false?' | TAF: sem dados / falha':'');
 }
-function reportBlock(label,item){
+// Existing METAR/SPECI remain the fallback for older Workers or missing history.
+// The latest marker/flight categories still use currentObservation, not this list.
+function recentObservationList(d,id){
+ const m=d?.metar?.[id],s=currentSpeci(m,d?.speci?.[id]);
+ const recent=d?.recent_observations?.[id];
+ const rows=Array.isArray(recent)?recent:[];
+ const seen=new Set(),result=[];
+ for(const r of [...(m?[{...m,kind:'METAR'}]:[]),...(s?[{...s,kind:'SPECI'}]:[]),...rows].filter(r=>
+  ['METAR','SPECI'].includes(r?.kind)&&typeof r.raw==='string'&&r.raw.trim()&&
+  Number.isFinite(Date.parse(r.utc))&&!/\bNIL\s*=?$/i.test(r.raw.trim())).sort((a,b)=>
+   Date.parse(b.utc)-Date.parse(a.utc)||Number(a.kind==='SPECI')-Number(b.kind==='SPECI'))){
+  const key=r.kind+':'+Date.parse(r.utc);
+  if(seen.has(key))continue;
+  seen.add(key);result.push(r);if(result.length===3)break;
+ }
+ return result;
+}
+function reportBlock(label,item,historical=false){
  if(!item?.raw?.trim())return '';
  return '<section class="aviation-map-report"><p><b>'+safe(label)+'</b> · '+safe(aviationDateUTC(item.utc))+
-  (label==='METAR'||label==='SPECI'?' · '+mfMetarAge(item):'')+'</p><pre>'+safe(label.startsWith('TAF')?formatOriginalTAF(item.raw):item.raw)+'</pre></section>';
+  (!historical&&(label==='METAR'||label==='SPECI')?' · '+mfMetarAge(item):'')+'</p><pre>'+safe(label.startsWith('TAF')?formatOriginalTAF(item.raw):item.raw)+'</pre></section>';
 }
 function russianReportBlock(kind,item){
  if(!item?.raw?.trim())return '<p lang="ru">'+(kind.startsWith('TAF')?'Прогноз TAF недоступен.':'Сводка '+kind+' недоступна.')+'</p>';
@@ -719,11 +736,15 @@ function paintMarkers(){
      russianReportBlock(/\bAMD\b/.test(t?.raw||'')?'TAF AMD':'TAF',t)+
      '<p class="ru-disclaimer">Автоматическая расшифровка на русском языке. Для полётов используйте официальные сообщения.</p></div>';
    }
+   const observations=recentObservationList(data,a.id);
+   const nilNotice=!!m?.raw&&/\bNIL\s*=?$/i.test(m.raw.trim())?reportBlock('METAR',m):
+    (data?.metar_nil?.[a.id]&&data.metar_nil[a.id].utc>m?.utc?'<p style="color:#b45309">NIL recebido: '+safe(aviationDateUTC(data.metar_nil[a.id].utc))+' · último METAR válido preservado</p>':'');
    return '<div class="popup"><h3>'+safe(a.id)+' · '+safe(a.name)+'</h3>'+
-     aviationCodeBadges(c)+
-     (!m?.raw?'<p>Sem METAR disponível</p>':'')+
-     reportBlock('METAR',m)+(data?.metar_nil?.[a.id]&&data.metar_nil[a.id].utc>m?.utc?'<p style="color:#b45309">NIL recebido: '+safe(aviationDateUTC(data.metar_nil[a.id].utc))+' · último METAR válido preservado</p>':'')+(s?.raw?reportBlock('SPECI',s):'')+reportBlock(/\bAMD\b/.test(t?.raw||'')?'TAF AMD':'TAF',t)+
-     (!m?.raw&&!t?.raw?'<p>Sem boletins disponíveis.</p>':'')+'</div>';
+     aviationCodeBadges(c)+nilNotice+
+     (!m?.raw&&!observations.length?'<p>Sem METAR disponível</p>':'')+
+     observations.map((r,i)=>reportBlock(r.kind,r,i>0||/\bNIL\s*=?$/i.test(m?.raw?.trim()||''))).join('')+
+     reportBlock(/\bAMD\b/.test(t?.raw||'')?'TAF AMD':'TAF',t)+
+     (!m?.raw&&!t?.raw&&!observations.length?'<p>Sem boletins disponíveis.</p>':'')+'</div>';
   },{maxWidth:960});
   bindAviationHover(marker);
   marker.aviationId=a.id;
