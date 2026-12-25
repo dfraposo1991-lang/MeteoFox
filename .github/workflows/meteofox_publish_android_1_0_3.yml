@@ -1,0 +1,81 @@
+name: MeteoFox | Publicação direta Android 1.0.3
+on:
+  push:
+    branches: [distribution/android-stable-1.0.3-20261225]
+    paths:
+      - '.github/workflows/meteofox_publish_android_1_0_3.yml'
+permissions:
+  contents: read
+concurrency:
+  group: meteofox-direct-android-stable-initial
+  cancel-in-progress: false
+jobs:
+  verify:
+    if: github.repository == 'dfraposo1991-lang/MeteoFox' && github.ref == 'refs/heads/distribution/android-stable-1.0.3-20261225'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: 'build-tools;36.0.0'
+      - name: Validar o ficheiro assinado pelo proprietário
+        working-directory: android-distribution
+        run: |
+          set -euo pipefail
+          apk=MeteoFox-1.0.3-c4.apk
+          sha256sum -c "$apk.sha256"
+          test "$(stat -c '%s' "$apk")" = 6411303
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose --print-certs "$apk" > /tmp/meteofx-cert.txt
+          grep -Fx 'Signer #1 certificate SHA-256 digest: cc896e87a33ee2c81c1aec94b8f86bcb98862d7feea1602473f9575c592bef05' /tmp/meteofx-cert.txt
+          grep -Fx 'Number of signers: 1' /tmp/meteofx-cert.txt
+          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$apk" > /tmp/meteofx-badging.txt
+          grep -F "package: name='pt.meteofox.app' versionCode='4' versionName='1.0.3'" /tmp/meteofx-badging.txt
+          if grep -Fq 'application-debuggable' /tmp/meteofx-badging.txt; then exit 1; fi
+          echo 'PASS: signed exact owner APK, package and version'
+  publish:
+    needs: verify
+    if: github.repository == 'dfraposo1991-lang/MeteoFox' && github.ref == 'refs/heads/distribution/android-stable-1.0.3-20261225'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Criar e validar a release antes de a tornar pública
+        working-directory: android-distribution
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: dfraposo1991-lang/MeteoFox
+        run: |
+          set -euo pipefail
+          apk=MeteoFox-1.0.3-c4.apk
+          sha256sum -c "$apk.sha256"
+          test "$(sha256sum "$apk" | cut -d' ' -f1)" = e83cf024dcfde2dce65f1be5d7df0f849ae46e87c3689c6ef2c28972d3044ee8
+          # Never overwrite an existing tag/release or disable repository policies.
+          gh release list --repo "$GH_REPO" --limit 100 --json tagName > /tmp/meteofx-releases.json
+          if jq -e 'any(.[]; .tagName == "android-stable")' /tmp/meteofx-releases.json >/dev/null; then
+            echo "android-stable already exists; stop"; exit 1
+          fi
+          tags="$(git ls-remote --tags "https://github.com/$GH_REPO.git" refs/tags/android-stable)"
+          test -z "$tags"
+          # The published release points to the exact tested source, not this distribution staging branch.
+          gh release create android-stable "$apk" "$apk.sha256" --repo "$GH_REPO" \
+            --target 989b717bc5c2c54aa758c11d2997c39779ad35f6 \
+            --title "MeteoFox Android — 1.0.3" --notes-file RELEASE-NOTES.md --draft --latest=false
+          gh release view android-stable --repo "$GH_REPO" --json isDraft,isPrerelease,tagName,assets > /tmp/meteofx-draft.json
+          jq -e --arg apk "$apk" '.isDraft and (.isPrerelease|not) and .tagName=="android-stable" and ([.assets[]|select(.name==$apk)]|length==1) and ([.assets[]|select(.name==$apk and .size==6411303)]|length==1)' /tmp/meteofx-draft.json
+          tmp="$(mktemp -d)"
+          gh release download android-stable --repo "$GH_REPO" --pattern "$apk" --dir "$tmp"
+          test "$(sha256sum "$tmp/$apk" | cut -d' ' -f1)" = e83cf024dcfde2dce65f1be5d7df0f849ae46e87c3689c6ef2c28972d3044ee8
+          echo "PASS: exact signed release asset verified before publication"
+          gh release edit android-stable --repo "$GH_REPO" --draft=false --latest=false
+          gh api "repos/$GH_REPO/releases/tags/android-stable" --jq '{tag_name,draft,prerelease,immutable,html_url,assets:[.assets[]|{name,state,size,digest,browser_download_url}]}'
