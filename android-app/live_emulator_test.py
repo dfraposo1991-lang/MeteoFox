@@ -94,6 +94,9 @@ def tab_heading(nodes, tab, heading, label, require_clear=True):
     (qa/(label+"-heading.txt")).write_text(str(separation))
     if require_clear and separation < 0:
         raise AssertionError(f"{label}: heading still overlaps navigation by {-separation}px")
+    if require_clear and tab in {"Aeródromos","SYNOP"}:
+        assert separation <= 90, f"{label}: unnecessary empty space after navigation: {separation}px"
+        assert not any(n.get("resource-id")=="place" and bounds(n)[3]>bounds(n)[1] for n in result), f"{label}: irrelevant locality picker still visible"
     return result
 
 try:
@@ -149,7 +152,12 @@ try:
     tap(nodes,"fcToggle")
     product_nodes,_=wait_ui("live-products",lambda n,l: any(x.get("resource-id")=="fcRain" for x in n))
     tap(product_nodes,"fcRain")
-    wait_ui("live-precipitation-selected",lambda n,l:any(x.get("resource-id")=="fcRain" and x.get("checked")=="true" for x in n))
+    # WebView 133 on Android 16 exposes the checkbox as checked=false even
+    # when visibly checked. Require the actual IFS RUN and rain legend instead.
+    wait_ui("live-precipitation-selected",lambda n,l:
+        any(x.get("resource-id")=="fcStatus" and "Precipitação (" in x.get("text","") and "Z)" in x.get("text","") for x in n)
+        and any(x.get("resource-id")=="mfUnifiedRun" and "RUN" in x.get("text","") for x in n)
+        and "mm / 3h" in l)
     time.sleep(5)
     save_screen("live-precipitation-render")
     state=adb("shell","dumpsys","activity","activities")
