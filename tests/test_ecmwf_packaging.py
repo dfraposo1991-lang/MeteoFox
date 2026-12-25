@@ -88,3 +88,52 @@ class PackagingTests(unittest.TestCase):
         manifest = json.loads((self.bundle / 'manifest.json').read_text())
         self.assertEqual(manifest['cycle_utc'], CYCLE.isoformat())
         self.assertEqual(len(list((self.bundle / directory / 'visibility').rglob('*.png'))), len(STEPS))
+
+
+class SEOAssetTests(unittest.TestCase):
+    def package(self, include_seo):
+        with tempfile.TemporaryDirectory() as temporary:
+            source = Path(temporary) / "source"
+            public = Path(temporary) / "public"
+            source.mkdir()
+            public.mkdir()
+            # Fresh forecast package: identical asset stage for IFS, site-only and recovery.
+            forecast = public / "forecast_grid.json"
+            forecast.write_bytes(b'{"run_utc":"2026-12-25T06:00:00Z"}')
+            references = " ".join(("MeteoFox_icon_v1_solid.svg", "meteofox-favicon-32.png",
+                                   "meteofox-favicon-192.png", "meteofox_satelite.js"))
+            for name in assets.REQUIRED:
+                (source / name).write_text(references + " " * 120, encoding="utf-8")
+            (source / "favicon.ico").write_bytes(b"favicon fixture")
+            seo = {name: (ROOT / name).read_bytes() for name in ("robots.txt", "sitemap.xml")}
+            if include_seo:
+                for name, payload in seo.items():
+                    (source / name).write_bytes(payload)
+
+            # Exercise the real asset packing entry point without any weather requests.
+            with patch.object(assets, "ROOT", source), patch("sys.argv", ["validate_pages_assets.py", str(public)]), \
+                 patch("subprocess.run"), patch.object(assets, "preserve_area_b_cards"), \
+                 patch.object(assets, "preserve_forecasts"), patch.object(assets, "preserve_fronts"), \
+                 patch.object(assets, "remote", return_value=None):
+                assets.main()
+
+            for name, payload in seo.items():
+                with self.subTest(name=name):
+                    if include_seo:
+                        self.assertEqual((public / name).read_bytes(), payload)
+                    else:
+                        self.assertFalse((public / name).exists())
+            self.assertEqual((public / "favicon.ico").read_bytes(), b"favicon fixture")
+            self.assertEqual(forecast.read_bytes(), b'{"run_utc":"2026-12-25T06:00:00Z"}')
+
+    def test_existing_seo_files_are_preserved(self):
+        self.package(include_seo=True)
+
+    def test_missing_optional_seo_does_not_block_forecasts(self):
+        self.package(include_seo=False)
+
+    def test_all_pages_packagers_use_shared_asset_guard(self):
+        for workflow in ("ecmwf", "site", "recover_pages"):
+            jobs = yaml.safe_load((ROOT / f".github/workflows/meteofox_{workflow}.yml").read_text())["jobs"]
+            self.assertTrue(any("scripts/validate_pages_assets.py public" in step.get("run", "")
+                                for step in jobs["preparar"]["steps"]), workflow)
