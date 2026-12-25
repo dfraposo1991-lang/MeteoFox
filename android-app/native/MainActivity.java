@@ -15,7 +15,7 @@ import java.util.Map;
 import java.util.regex.Pattern;
 
 public class MainActivity extends BridgeActivity {
-    private static final String FORECAST_SITE = "https://dfraposo1991-lang.github.io/MeteoFox";
+    private static final String FORECAST_SITE = "https://meteofox.pt";
     private static final Pattern WEATHER_PATH = Pattern.compile(
         "/(?:(?:data|produtos_area_b|produtos_experimentais)/|(?:forecast_|meteofox_ecmwf_manifest))"
             + "[a-zA-Z0-9_./-]+\\.(?:json|json\\.gz|png|jpg|webp)"
