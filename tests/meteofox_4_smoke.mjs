@@ -327,11 +327,11 @@ try{
   return [...root.querySelectorAll('.aviation-map-report pre')].map(e=>e.textContent);
  },reports.lisboa);
  assert.deepEqual(observationOrder,[
-  'SPECI LPPT 191115Z 28008KT 8000 -RA BKN025 16/12 Q1022',
-  'METAR LPPT 191100Z 27007KT 9999 BKN030 16/12 Q1022',
-  'METAR LPPT 191030Z 25006KT CAVOK 16/12 Q1022',
+  ['SPECI LPPT 191115Z 28008KT 8000 -RA BKN025 16/12 Q1022',
+   'METAR LPPT 191100Z 27007KT 9999 BKN030 16/12 Q1022',
+   'METAR LPPT 191030Z 25006KT CAVOK 16/12 Q1022'].join('\n'),
   'TAF LPPT 191000Z 1912/2012 25008KT CAVOK'
- ],'Três observações do mais recente para o mais antigo, TAF original por último');
+ ],'Três observações em linhas da mesma caixa, TAF separado e intacto');
  const popupLayout=await page.evaluate(()=>{
   const sample='TAF LPPT 201200Z 2012/2112 25008KT CAVOK BECMG 2015/2017 27012KT TEMPO 2018/2022 4000 SHRA BKN018';
   const test=formatOriginalTAF(sample);

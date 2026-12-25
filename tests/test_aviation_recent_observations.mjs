@@ -96,9 +96,27 @@ test('older snapshot gracefully shows original observations; NIL remains separat
  assert.equal(pending.current.raw,rows[3].raw);
 });
 test('existing map rendering and TAF layout preserved',()=>{
- assert.match(map,/observations\.map\(\(r,i\)=>reportBlock\(r.kind,r/);
+ assert.match(map,/const observations=observationBlock\(data,a.id\)/);
  assert.match(map,/reportBlock\(\/\\bAMD\\b\/\.test\(t\?\.raw\|\|''\)\?'TAF AMD':'TAF',t\)/);
  assert.match(map,/obsClasses\(currentObservation\(data,a.id\)\)/);
  // Valencia still uses its existing independent observation source and Russian decoding.
  assert.match(map,/russianReportBlock\('METAR',m\)/);
+});
+
+test('one observation box carries three original lines, one heading and unchanged TAF box',()=>{
+ const context=vm.createContext({Date:FixedDate,console,
+  safe:v=>String(v),aviationDateUTC:v=>String(v),mfMetarAge:()=>'idade',formatOriginalTAF:s=>s});
+ const code=map.slice(map.indexOf('function currentSpeci('),map.indexOf('function obsClasses('))+
+  map.slice(map.indexOf('function recentObservationList('),map.indexOf('function russianReportBlock('));
+ vm.runInContext(code+'\nglobalThis.block=observationBlock;globalThis.report=reportBlock;',context);
+ const item=r=>({kind:r.kind,raw:r.raw,utc:new Date(r.issued_ms).toISOString()});
+ const data={metar:{LPLA:item(rows[4])},speci:{LPLA:item(rows[3])},recent_observations:{LPLA:expected.map((_,i)=>item([rows[4],rows[3],rows[2]][i]))}};
+ const html=context.block(data,'LPLA');
+ assert.equal((html.match(/<section/g)||[]).length,1);
+ assert.equal((html.match(/<pre>/g)||[]).length,1);
+ assert.equal(html.match(/<pre>([\s\S]*?)<\/pre>/)[1],expected.join('\n'));
+ assert.equal((html.match(/<p>/g)||[]).length,1);
+ const withNil={...data,metar:{LPLA:item(rows[5])}};
+ assert.equal(context.block(withNil,'LPLA').match(/<pre>([\s\S]*?)<\/pre>/)[1].split('\n').length,3);
+ assert.equal(context.report('TAF',item(rows[7])).match(/<pre>([\s\S]*?)<\/pre>/)[1],rows[7].raw);
 });
