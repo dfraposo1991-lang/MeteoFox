@@ -143,3 +143,26 @@ assert.equal(second.children[0].text,'');assert.equal(second.children[0].childre
 assert.equal(first.children[1].children[0].text,'💨');
 assert.ok(first.children[1].children[0].attributes['aria-label'].includes('Rajadas'));
 console.log('AUTO chronology: 328 original features, geographic order, scoped search, bar labels and legend verified');
+
+// The main-map AUTO controls link directly to the portal's AUTO tab, but the
+// portal's own AUTO map does not show a redundant link to itself.
+const styleStart=js.indexOf("document.body.insertAdjacentHTML('beforeend',`<style>");
+const styleEnd=js.indexOf('const menu=el(\'waMenu\')',styleStart);
+const mapMarkup=home=>{
+ let markup='';runInNewContext(js.slice(styleStart,styleEnd),{home,document:{body:{insertAdjacentHTML:(_,html)=>markup=html}}});return markup
+};
+const more=mapMarkup(false).match(/<a id="waMapMore" href="([^"]+)">Mais informações<\/a>/);
+assert.ok(more);
+assert.equal(new URL(more[1],'https://meteofox.pt/mapa.html').href,'https://meteofox.pt/index.html?avisos=auto');
+assert.ok(!mapMarkup(true).includes('<a id="waMapMore"'));
+const renderCard=runInNewContext(js.slice(js.indexOf('function autoCard('),js.indexOf('let activeCard;'))+';autoCard',{
+ document:{createElement:tag=>element(tag)},area:{value:'municipalities'},territory,
+ labelFor:k=>k,levels:['','Amarelo','Laranja','Vermelho'],intensity:()=> '46 kt (86 km/h)',fmt:ms=>new Date(ms).toISOString().slice(5,13)});
+const card=renderCard({properties:{name:'Lajes do Pico',district:'Açores'}},[
+ {a:t,b:t+3*h,k:'gust',n:1,source:'combined'},{a:t,b:t+3*h,k:'rain',n:2,source:'combined'}],t-h);
+const gustPeriod=card.children[1].children[3],rainPeriod=card.children[2].children[3];
+assert.equal(gustPeriod.textContent,'12-23T12 - 12-23T15');
+assert.equal(rainPeriod.textContent,gustPeriod.textContent);
+assert.match(gustPeriod.title,/estimada/);assert.match(gustPeriod.attributes['aria-label'],/fim estimado/);
+assert.equal(rainPeriod.title,undefined);
+console.log('AUTO map: direct portal link and clean date separator verified');
