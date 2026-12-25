@@ -2,7 +2,7 @@ name: MeteoFox | APK de teste
 
 on:
   push:
-    branches: [main, integration/visual-meteofox]
+    branches: [main, integration/visual-meteofox, fix/android-custom-domain-endpoint]
     paths:
       - 'android-app/**'
       - '.github/workflows/meteofox_android.yml'
