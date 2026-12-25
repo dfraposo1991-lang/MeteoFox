@@ -1,0 +1,50 @@
+name: MeteoFox | Preparar APK para assinatura no dispositivo
+
+on:
+  push:
+    branches: [prepare/android-owner-signing-mobile-20261225]
+    paths:
+      - '.github/workflows/meteofox_android_owner_signing.yml'
+      - 'android-app/build_mobile_unsigned.sh'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: meteofox-owner-signing
+  cancel-in-progress: false
+
+jobs:
+  unsigned-apk:
+    if: github.ref == 'refs/heads/prepare/android-owner-signing-mobile-20261225'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: android-app
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: android-app/package-lock.json
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools platforms;android-36 build-tools;36.0.0'
+      - run: python -m pip install CairoSVG Pillow
+      - run: npm ci --no-audit --no-fund
+      - name: Compilar edição definitiva sem assinatura
+        run: bash build_mobile_unsigned.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MeteoFox-APK-SEM-ASSINATURA
+          path: android-app/owner-signing-output/
+          if-no-files-found: error
+          retention-days: 30
