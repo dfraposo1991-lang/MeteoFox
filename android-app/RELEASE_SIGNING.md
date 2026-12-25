@@ -10,8 +10,11 @@ antes de confirmar a instalação e a estratégia de migração.
 
 ## Identidade e chaves
 
-- O identificador atual é `pt.meteofox.visual`. Confirmar se será o identificador
-  definitivo **antes** do primeiro lançamento. Não o alterar automaticamente.
+- Diogo escolheu a edição definitiva em paralelo. O ID de teste permanece
+  `pt.meteofox.visual`; a edição release usa `pt.meteofox.app` (proposto para
+  a marca meteofox.pt; a disponibilidade/inscrição na Play Console só se
+  confirma no registo). O namespace Java mantém-se inalterado. Não alterar
+  o identificador de uma edição distribuída.
 - Para continuidade entre APK direto e Google Play, a chave de assinatura da
   aplicação deve ser a mesma usada pelo Play App Signing. Se a distribuição
   direta preceder a Play Store, conservar uma chave própria segura e configurar
@@ -92,16 +95,19 @@ no canal de teste interno do Google Play quando a conta estiver preparada.
 
 O resultado APK/AAB e SHA-256 ficam em `android-app/release-output/` (não
 versionado). O APK é verificado pelo apksigner e aapt; o AAB pelo jarsigner e
-certificado. Nenhuma distribuição ou upload é feito por este script.
+certificado. Ambos devem incluir a configuração Capacitor da edição release,
+com ID `pt.meteofox.app` e abertura em `/mapa.html`. Nenhuma distribuição ou upload é feito por este script.
 
 ## Próxima validação
 
-1. Confirmar estratégia de identidade, custódia e cópias antes de gerar chave.
+1. Confirmar custódia e cópias antes de gerar chave; validar a disponibilidade
+   do ID de release antes de o registar na Play Console.
 2. Compilar primeira edição assinada com a chave escolhida; verificar
    certificado, versão, identificador e ausência de debug.
-3. Testar no Android sem apagar a instalação funcional. A mudança inicial de
-   certificado exige uma estratégia explícita; atualizações seguintes devem
-   manter o certificado. Não presumir que é atualização in-place.
+3. Instalar a edição release em paralelo, sem apagar a instalação funcional.
+   Atualizações seguintes da edição definitiva devem manter ID e certificado.
+   Os dados locais do APK de teste ficam no pacote de teste e não são apagados,
+   mas não transitam automaticamente para o pacote definitivo.
 4. Testar mapa, IFS/RUN recente, ferramentas nativas e navegação. Só depois
    preparar AAB e distribuição Play, sem alterar dados ou o site.
 

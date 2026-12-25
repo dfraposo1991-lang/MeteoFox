@@ -2,6 +2,8 @@
 // Credentials are supplied from the local process, never committed to Git.
 android {
     defaultConfig {
+        // Edição definitiva: coexiste com pt.meteofox.visual sem mudar o namespace Java.
+        applicationId 'pt.meteofox.app'
         versionCode Integer.parseInt(System.getenv('METEOFOX_VERSION_CODE'))
         versionName System.getenv('METEOFOX_VERSION_NAME')
     }

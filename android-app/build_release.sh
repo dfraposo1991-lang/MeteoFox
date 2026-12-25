@@ -63,12 +63,24 @@ grep -Eq '^[[:space:]]*applicationId[[:space:]]+"pt\.meteofox\.visual"[[:space:]
 if grep -Fq 'apply from: "../../release.gradle"' "$gradle"; then
   die "Configuração temporária já presente; verifica se existe outra compilação em curso."
 fi
-backup="$(mktemp)"
-cp "$gradle" "$backup"
-restore() { cp "$backup" "$gradle"; rm -f "$backup"; }
+config="android/app/src/main/assets/capacitor.config.json"
+strings="android/app/src/main/res/values/strings.xml"
+[[ -s "$config" && -s "$strings" ]] || die "Recursos Capacitor gerados em falta."
+backup="$(mktemp -d)"
+cp "$gradle" "$backup/build.gradle"
+cp "$config" "$backup/capacitor.config.json"
+cp "$strings" "$backup/strings.xml"
+restore() {
+  cp "$backup/build.gradle" "$gradle"
+  cp "$backup/capacitor.config.json" "$config"
+  cp "$backup/strings.xml" "$strings"
+  rm -f "$backup/build.gradle" "$backup/capacitor.config.json" "$backup/strings.xml"
+  rmdir "$backup"
+}
 trap restore EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
+python3 configure_release_identity.py "$config" "$strings"
 printf '\napply from: "../../release.gradle"\n' >> "$gradle"
 
 if [[ "$mode" == apk ]]; then
@@ -78,12 +90,14 @@ if [[ "$mode" == apk ]]; then
   verification="$("$tools/apksigner" verify --print-certs "$package")"
   signer="$(sed -n 's/^Signer #[0-9][0-9]* certificate SHA-256 digest: //p' <<< "$verification" | normalize_digest)"
   [[ "$signer" == "$expected" ]] || die "APK final não possui o certificado esperado."
+  unzip -p "$package" assets/capacitor.config.json | python3 -c 'import json,sys; c=json.load(sys.stdin); assert c["appId"]=="pt.meteofox.app" and c["server"]["appStartPath"]=="/mapa.html"'
   badging="$("$tools/aapt" dump badging "$package")"
-  grep -Fq "package: name='pt.meteofox.visual' versionCode='$METEOFOX_VERSION_CODE' versionName='$METEOFOX_VERSION_NAME'" <<< "$badging" || die "Identificador ou versão do APK final não coincide."
+  grep -Fq "package: name='pt.meteofox.app' versionCode='$METEOFOX_VERSION_CODE' versionName='$METEOFOX_VERSION_NAME'" <<< "$badging" || die "Identificador ou versão do APK final não coincide."
 else
   (cd android && bash gradlew bundleRelease --no-daemon)
   package="android/app/build/outputs/bundle/release/app-release.aab"
   [[ -s "$package" ]] || die "AAB de release não encontrado."
+  unzip -p "$package" base/assets/capacitor.config.json | python3 -c 'import json,sys; c=json.load(sys.stdin); assert c["appId"]=="pt.meteofox.app" and c["server"]["appStartPath"]=="/mapa.html"'
   jarsigner -verify "$package" >/dev/null
   cert="$(keytool -J-Duser.language=en -J-Duser.country=US -printcert -jarfile "$package")"
   signer="$(sed -n 's/^[[:space:]]*SHA256:[[:space:]]*//p' <<< "$cert" | head -n 1 | normalize_digest)"
