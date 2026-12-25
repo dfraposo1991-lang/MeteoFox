@@ -57,30 +57,94 @@ def tap(nodes, text):
 def launch(component):
     print(adb("shell","am","start","-W","-n",component),flush=True)
 
+def bounds(node):
+    return tuple(map(int,re.findall(r"\d+",node.get("bounds",""))))
+
+def visible_map(nodes, labels):
+    return map_ready(nodes,labels) and any(n.get("class")=="android.widget.SeekBar" for n in nodes) and any(n.get("resource-id")=="fcToggle" for n in nodes)
+
+def measured_gaps(nodes, name):
+    web=next(n for n in nodes if n.get("class")=="android.webkit.WebView")
+    top=next(n for n in nodes if n.get("resource-id")=="fcToggle")
+    slider=next(n for n in nodes if n.get("class")=="android.widget.SeekBar")
+    w,t,b=bounds(web),bounds(top),bounds(slider)
+    gaps=(t[1]-w[1],w[3]-b[3])
+    print(f"{name}: top/bottom gaps from WebView edges {gaps}px",flush=True)
+    (qa/(name+"-gaps.txt")).write_text(str(gaps))
+    return gaps
+
+def portal(nodes, label):
+    tap(nodes,"MeteoFox")
+    nav,_=wait_ui(label+"-portal",lambda n,l:"Localidade" in l and "Aeródromos" in l and "Comparador" in l)
+    return nav
+
+def tab_heading(nodes, tab, heading, label, require_clear=True):
+    tap(nodes,tab)
+    result,_=wait_ui(label,lambda n,l:heading in l and tab in l)
+    time.sleep(2) # wait until smooth-scroll animation completes
+    result,_=wait_ui(label+"-settled",lambda n,l:heading in l and tab in l)
+    h=[n for n in result if heading in n.get("text","") or heading in n.get("content-desc","")]
+    # Use the narrowest heading node rather than a container with merged text.
+    h=[n for n in h if len(bounds(n))==4]
+    target=min(h,key=lambda n:bounds(n)[3]-bounds(n)[1])
+    nav=[n for n in result if (n.get("text","")=="MeteoFox" or n.get("content-desc","") in {"Aeródromos","Comparador","SYNOP","Space Weather","Avisos","Produtos"}) and len(bounds(n))==4 and bounds(n)[1]<400]
+    nav_bottom=max(bounds(n)[3] for n in nav)
+    separation=bounds(target)[1]-nav_bottom
+    print(f"{label}: heading top minus nav bottom = {separation}px",flush=True)
+    (qa/(label+"-heading.txt")).write_text(str(separation))
+    if require_clear and separation < 0:
+        raise AssertionError(f"{label}: heading still overlaps navigation by {-separation}px")
+    return result
+
 try:
     assert adb("shell","getprop","ro.kernel.qemu")=="1"
+    print("Android",adb("shell","getprop","ro.build.version.release"),flush=True)
+    (qa/"webview.txt").write_text(adb("shell","dumpsys","webviewupdate",check=False))
+    adb("shell","wm","size","1080x2400")
+    adb("shell","wm","density","420")
+    time.sleep(2)
     print(adb("install",str(root/"baseline.apk"),timeout=90),flush=True)
     launch(MAIN)
-    nodes, baseline = wait_ui("baseline-map",map_ready)
-    # Pan the real Leaflet map: its moveend listener stores the camera under
-    # meteofox.main-map.camera.v1. The collapsed mobile header omits language.
-    # This exercises a visible, universally available preference instead.
+    nodes, baseline = wait_ui("baseline-map",visible_map)
+    baseline_gaps=measured_gaps(nodes,"baseline")
     adb("shell","input","swipe","710","1000","390","1000","600")
     time.sleep(3)
-    wait_ui("baseline-panned",map_ready)
+    wait_ui("baseline-panned",visible_map)
     adb("shell","am","force-stop",P)
-    print(adb("install","-r",str(root/"candidate.apk"),timeout=90),flush=True)
+    print(adb("install","-r",str(root/"previous.apk"),timeout=90),flush=True)
     assert "versionCode=3" in adb("shell","dumpsys","package",P)
     adb("logcat","-c")
     launch(MAIN)
-    nodes, live = wait_ui("live-map",map_ready)
+    old_nodes,old_time=wait_ui("previous-map",visible_map)
+    previous_gaps=measured_gaps(old_nodes,"previous")
+    prior_logs=adb("logcat","-d","-s","MeteoFoxLive:I")
+    (qa/"previous-startup.log").write_text(prior_logs)
+    assert "live-ready" in prior_logs and "preferences-migrated" in prior_logs
+    # Compare current 1.0.2 portal on the same tall-screen emulator.
+    old_nav=portal(old_nodes,"previous")
+    tab_heading(old_nav,"Aeródromos","Boletins aeronáuticos originais","previous-aerodromes",require_clear=False)
+    adb("shell","am","force-stop",P)
+    print(adb("install","-r",str(root/"candidate.apk"),timeout=90),flush=True)
+    assert "versionCode=4" in adb("shell","dumpsys","package",P)
+    adb("logcat","-c")
+    launch(MAIN)
+    nodes, live = wait_ui("live-map",visible_map)
+    gaps=measured_gaps(nodes,"fixed")
+    # 420 dpi ~2.625 px/dp. Account for small layout rounding, never a full
+    # second status/navigation-bar margin. Reference is exact original APK.
+    assert gaps[0] <= baseline_gaps[0]+30, (baseline_gaps,previous_gaps,gaps)
+    assert gaps[1] <= baseline_gaps[1]+35, (baseline_gaps,previous_gaps,gaps)
     logs=adb("logcat","-d","-s","MeteoFoxLive:I")
     (qa/"live-startup.log").write_text(logs)
-    assert "live-ready" in logs, "Must display canonical live WebView, not the bundled fallback"
-    assert "preferences-migrated" in logs, "Old preference migration not confirmed"
-    # The migration flag is emitted only after the allowlisted preferences
-    # are copied; compare the baseline-panned/live-map screenshots in review.
-    (qa/"startup.txt").write_text(f"Baseline UI poll: {baseline}s\nLive UI poll: {live}s\nThese rough emulator measurements include UI polling and external-network variability.\n")
+    assert "live-ready" in logs
+    (qa/"startup.txt").write_text(f"Baseline UI poll: {baseline}s\nPrevious UI poll: {old_time}s\nFixed UI poll: {live}s\nBaseline gaps: {baseline_gaps}; previous: {previous_gaps}; fixed: {gaps}\n")
+    nav=portal(nodes,"fixed")
+    nav=tab_heading(nav,"Aeródromos","Boletins aeronáuticos originais","fixed-aerodromes")
+    nav=tab_heading(nav,"Comparador","Comparação de modelos numéricos","fixed-comparator")
+    nav=tab_heading(nav,"SYNOP","Precipitação observada · SYNOP","fixed-synop")
+    # Return to the live map via the portal's own logo.
+    tap(nav,"MeteoFox")
+    nodes,_=wait_ui("fixed-map-return",visible_map)
     # Open a main navigation control without leaving the app, then return.
     tap(nodes,"fcToggle")
     product_nodes,_=wait_ui("live-products",lambda n,l: any(x.get("resource-id")=="fcRain" for x in n))
@@ -122,7 +186,7 @@ try:
     reconnect_logs=adb("logcat","-d","-s","MeteoFoxLive:I")
     (qa/"reconnection.log").write_text(reconnect_logs)
     assert "live-ready" in reconnect_logs
-    print("PASS: real APK update, live map and migrated preference, native no-network fallback and reconnection; no second meteorological publication",flush=True)
+    print("PASS: 1.0.1 → 1.0.2 → 1.0.3 update, Android 16 viewport and portal headings, live map, native fallback and reconnection",flush=True)
 finally:
     adb("shell","cmd","connectivity","airplane-mode","disable",check=False)
     adb("shell","svc","wifi","enable",check=False)

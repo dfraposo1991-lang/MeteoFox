@@ -39,6 +39,13 @@ jobs:
           run-id: 51817342886
           github-token: ${{ github.token }}
           path: ${{ runner.temp }}/meteofox-live-qa/baseline
+      - name: Obter APK experimental 1.0.2 para reproduzir o layout
+        uses: actions/download-artifact@v4
+        with:
+          name: MeteoFox-live-candidato-SEM-ASSINATURA
+          run-id: 51843038540
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/meteofox-live-qa/previous
       - name: Preparar dependências isoladas
         working-directory: android-app
         run: |
@@ -54,9 +61,9 @@ jobs:
       - name: Testar interface em linha, atualização e reserva sem ligação
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
         with:
-          api-level: 34
+          api-level: 36
           arch: x86_64
-          target: default
+          target: google_apis
           profile: pixel_2
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
           disable-animations: true

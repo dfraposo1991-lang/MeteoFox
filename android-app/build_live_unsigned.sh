@@ -30,8 +30,8 @@ cat >> "$gradle" <<'GRADLE'
 android {
     defaultConfig {
         applicationId 'pt.meteofox.app'
-        versionCode 3
-        versionName '1.0.2'
+        versionCode 4
+        versionName '1.0.3'
     }
     buildTypes {
         release {
@@ -45,12 +45,12 @@ GRADLE
 source=android/app/build/outputs/apk/release/app-release-unsigned.apk
 [[ -s "$source" ]] || { echo "Falta o APK não assinado."; exit 1; }
 mkdir -p owner-signing-output
-target=owner-signing-output/MeteoFox-1.0.2-SEM-ASSINATURA.apk
+target=owner-signing-output/MeteoFox-1.0.3-SEM-ASSINATURA.apk
 "$tools/zipalign" -P 16 -f 4 "$source" "$target"
 "$tools/zipalign" -c -P 16 -v 4 "$target" | tail -n 1
 unzip -tq "$target"
 badging="$("$tools/aapt" dump badging "$target")"
-grep -Fq "package: name='pt.meteofox.app' versionCode='3' versionName='1.0.2'" <<< "$badging"
+grep -Fq "package: name='pt.meteofox.app' versionCode='4' versionName='1.0.3'" <<< "$badging"
 if grep -Fq 'application-debuggable' <<< "$badging"; then
   echo "APK inesperadamente depurável."; exit 1
 fi
@@ -60,4 +60,4 @@ if "$tools/apksigner" verify "$target"; then
   echo "O pacote não devia ter assinatura."; exit 1
 fi
 echo "PASS: APK sem assinatura, alinhado, identidade definitiva e versão confirmadas."
-(cd owner-signing-output && sha256sum MeteoFox-1.0.2-SEM-ASSINATURA.apk > MeteoFox-1.0.2-SEM-ASSINATURA.apk.sha256)
+(cd owner-signing-output && sha256sum MeteoFox-1.0.3-SEM-ASSINATURA.apk > MeteoFox-1.0.3-SEM-ASSINATURA.apk.sha256)

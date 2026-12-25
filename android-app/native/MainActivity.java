@@ -97,10 +97,18 @@ public class MainActivity extends AppCompatActivity {
         status.addView(reserve);
         root.addView(status, new FrameLayout.LayoutParams(-1, -1));
         ViewCompat.setOnApplyWindowInsetsListener(root, (v, insets) -> {
-            Insets bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout());
-            Insets keyboard = insets.getInsets(WindowInsetsCompat.Type.ime());
+            int system = WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout();
+            int ime = WindowInsetsCompat.Type.ime();
+            Insets bars = insets.getInsets(system);
+            Insets keyboard = insets.getInsets(ime);
             v.setPadding(bars.left, bars.top, bars.right, Math.max(bars.bottom, keyboard.bottom));
-            return insets;
+            // The native container owns these margins. Modern WebView versions
+            // also expose them to the website via CSS safe-area-inset-*, so
+            // forward zero for handled types, not the original insets or a
+            // blanket CONSUMED (which would suppress future notifications).
+            return new WindowInsetsCompat.Builder(insets)
+                .setInsets(system | ime, Insets.NONE)
+                .build();
         });
         setContentView(root);
         ViewCompat.requestApplyInsets(root);
@@ -132,6 +140,7 @@ public class MainActivity extends AppCompatActivity {
         WebView view = new WebView(this);
         web = view;
         webContainer.addView(view, new FrameLayout.LayoutParams(-1, -1));
+        ViewCompat.requestApplyInsets(root);
         // Render behind the opaque native progress panel. A hidden WebView
         // can defer page-commit callbacks on some devices.
         view.setVisibility(View.VISIBLE);
@@ -172,7 +181,12 @@ public class MainActivity extends AppCompatActivity {
             }
 
             @Override public void onPageFinished(WebView w, String url) {
-                if (w != web || phaseHandled) return;
+                if (w != web) return;
+                if (phase == BROWSE) {
+                    applyPortalLayout(w, url);
+                    return;
+                }
+                if (phaseHandled) return;
                 if (phase == READ) readPreferences(w);
                 else if (phase == WRITE) writePreferences(w);
             }
@@ -187,6 +201,7 @@ public class MainActivity extends AppCompatActivity {
                         w.clearHistory();
                         DirectUpdate.check(MainActivity.this);
                     }
+                    applyPortalLayout(w, url);
                     w.setVisibility(View.VISIBLE);
                     status.setVisibility(View.GONE);
                 }
@@ -227,6 +242,33 @@ public class MainActivity extends AppCompatActivity {
             view.loadDataWithBaseURL(LOCAL, EMPTY, "text/html", "UTF-8", LOCAL);
             handler.postDelayed(() -> { if (view == web && phase != BROWSE && phase != ERROR) beginLive(view); }, MIGRATION_TIMEOUT_MS);
         }
+    }
+
+    /**
+     * The old mobile portal sets a zero scroll margin against a fixed masthead.
+     * Keep tab headings below the actual masthead in our embedded Android
+     * surface only. No site files or desktop behavior are modified.
+     */
+    private void applyPortalLayout(WebView view, String url) {
+        if (view != web || !LiveNavigation.owned(url) || !LiveNavigation.owned(view.getUrl())) return;
+        String path = Uri.parse(url).getPath();
+        if (!"/index.html".equals(path) && !"/".equals(path)) return;
+        String script = "(function(){if(location.origin!=='https://meteofox.pt'||"
+            + "!(location.pathname==='/index.html'||location.pathname==='/'))return;"
+            + "function apply(){const header=document.querySelector('.visual-masthead'),"
+            + "dashboard=document.getElementById('visual-dados');if(!header||!dashboard)return;"
+            + "if(document.getElementById('mf-native-portal-masthead'))return;"
+            + "const st=document.createElement('style');st.id='mf-native-portal-masthead';"
+            + "st.textContent='html.mf-android body.visual-trial #visual-dados{"
+            + "scroll-margin-top:calc(var(--mf-native-masthead-height,var(--visual-nav-height,66px)) + 6px)!important}';"
+            + "document.head.appendChild(st);"
+            + "const sync=()=>document.documentElement.style.setProperty('--mf-native-masthead-height',"
+            + "Math.ceil(header.getBoundingClientRect().height)+'px');sync();"
+            + "if(window.ResizeObserver)new ResizeObserver(sync).observe(header);"
+            + "window.addEventListener('resize',sync,{passive:true});}"
+            + "if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',apply,{once:true});"
+            + "else apply();})()";
+        view.evaluateJavascript(script, null);
     }
 
     private void readPreferences(WebView view) {

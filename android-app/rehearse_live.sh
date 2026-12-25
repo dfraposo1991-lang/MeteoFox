@@ -16,13 +16,16 @@ if [[ "${1:-}" == build ]]; then
     export QA_PASSWORD='disposable-live-qa-only'
     keytool -genkeypair -alias qa -keystore "$root/dummy.p12" -storetype PKCS12 \
        -storepass:env QA_PASSWORD -keypass:env QA_PASSWORD -keyalg RSA -keysize 2048 -validity 2 -dname 'CN=MeteoFox Live QA'
-    for pair in baseline candidate; do
-      if [[ "$pair" == baseline ]]; then input="$source"; else input="owner-signing-output/MeteoFox-1.0.2-SEM-ASSINATURA.apk"; fi
+    previous="$root/previous/MeteoFox-1.0.2-SEM-ASSINATURA.apk"
+    printf '2e1365f74b9a7af2a1d6da01694e8fd3796b43ef571b0af2812444467f24d2e2  %s\n' "$previous" | sha256sum -c -
+    for pair in baseline previous candidate; do
+      if [[ "$pair" == baseline ]]; then input="$source"; elif [[ "$pair" == previous ]]; then input="$previous"; else input="owner-signing-output/MeteoFox-1.0.3-SEM-ASSINATURA.apk"; fi
       "$tools/apksigner" sign --ks "$root/dummy.p12" --ks-pass env:QA_PASSWORD --ks-key-alias qa --out "$root/$pair.apk" "$input"
       "$tools/apksigner" verify --verbose --print-certs "$root/$pair.apk" > "$root/$pair-cert.txt"
     done
     rm -f "$root/dummy.p12"
     diff <(grep 'certificate SHA-256 digest:' "$root/baseline-cert.txt") <(grep 'certificate SHA-256 digest:' "$root/candidate-cert.txt")
+    diff <(grep 'certificate SHA-256 digest:' "$root/previous-cert.txt") <(grep 'certificate SHA-256 digest:' "$root/candidate-cert.txt")
     "$tools/aapt2" dump xmltree "$root/candidate.apk" --file AndroidManifest.xml > "$root/candidate-manifest.txt"
     grep -F 'pt.meteofox.visual.OfflineActivity' "$root/candidate-manifest.txt"
     exit 0
