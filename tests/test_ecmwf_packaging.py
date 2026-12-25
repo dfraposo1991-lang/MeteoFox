@@ -105,9 +105,10 @@ class SEOAssetTests(unittest.TestCase):
             for name in assets.REQUIRED:
                 (source / name).write_text(references + " " * 120, encoding="utf-8")
             (source / "favicon.ico").write_bytes(b"favicon fixture")
-            seo = {name: (ROOT / name).read_bytes() for name in ("robots.txt", "sitemap.xml")}
+            seo = {name: (ROOT / name).read_bytes() for name in ("robots.txt", "sitemap.xml", "app/index.html")}
             if include_seo:
                 for name, payload in seo.items():
+                    (source / name).parent.mkdir(parents=True, exist_ok=True)
                     (source / name).write_bytes(payload)
 
             # Exercise the real asset packing entry point without any weather requests.

@@ -19,7 +19,7 @@ REQUIRED = (
     "meteofox_portal.css", "meteofox_portal.js",
     "meteofox_satelite_fundo.mp4", "meteofox_satelite_fundo.jpg",
 )
-OPTIONAL = ("favicon.ico", "MeteoFox_logo_v1.svg", "robots.txt", "sitemap.xml")
+OPTIONAL = ("favicon.ico", "MeteoFox_logo_v1.svg", "robots.txt", "sitemap.xml", "app/index.html")
 
 
 import json, math
@@ -372,7 +372,9 @@ def main():
     for name in OPTIONAL:
         source = ROOT / name
         if source.is_file():
-            shutil.copy2(source, public / name)
+            destination = public / name
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(source, destination)
     for page in ("index.html", "mapa.html"):
         html = (public / page).read_text(encoding="utf-8")
         for asset in ("MeteoFox_icon_v1_solid.svg", "meteofox-favicon-32.png", "meteofox-favicon-192.png"):
