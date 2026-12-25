@@ -9,5 +9,11 @@ else
   npx cap sync android
 fi
 
-install -Dm644 native/MainActivity.java android/app/src/main/java/pt/meteofox/visual/MainActivity.java
+# Same native implementation for the visual test package and the stable APK.
+# Only the stable, owner-signed package enables direct-update notices.
+dir=android/app/src/main/java/pt/meteofox/visual
+for activity in MainActivity OfflineActivity LiveNavigation DirectUpdate DirectUpdatePolicy; do
+  install -Dm644 "native/$activity.java" "$dir/$activity.java"
+done
+python3 configure_live_manifest.py android/app/src/main/AndroidManifest.xml
 python3 launcher.py
