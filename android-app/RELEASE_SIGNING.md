@@ -94,8 +94,7 @@ de código. Não publicar automaticamente. Validar o AAB e a compatibilidade
 no canal de teste interno do Google Play quando a conta estiver preparada.
 
 O resultado APK/AAB e SHA-256 ficam em `android-app/release-output/` (não
-versionado). O APK é verificado pelo apksigner e aapt; o AAB pelo jarsigner e
-certificado. Ambos devem incluir a configuração Capacitor da edição release,
+versionado). O APK é verificado pelo apksigner e aapt; o AAB pelo jarsigner, certificado e\nmanifesto Android compilado através de bundletool 1.18.3. Ambos devem incluir a configuração Capacitor da edição release,
 com ID `pt.meteofox.app` e abertura em `/mapa.html`. Nenhuma distribuição ou upload é feito por este script.
 
 ## Próxima validação
@@ -132,3 +131,9 @@ do job. O fingerprint é comparado antes de assinar e novamente no pacote final.
 Nunca configurar a chave de produção como segredo de repositório global
 sem restrições. Se não for possível garantir a proteção do ambiente, usar
 a compilação local e não ativar o workflow.
+
+## Validação do AAB e ensaio
+
+Para compilar AAB localmente, obter o [bundletool 1.18.3 oficial](https://github.com/google/bundletool/releases/tag/1.18.3), definir `METEOFOX_BUNDLETOOL_JAR` com o caminho absoluto para o JAR, e confirmar o SHA-256 `a099cfa1543f55593bc2ed16a70a7c67fe54b1747bb7301f37fdfd6d91028e29` (o script também recusa um hash diferente). O workflow manual obtém o mesmo JAR, antes de aceder às credenciais. Para o AAB, são validados ID, versionCode/versionName no manifesto compilado e não-depuração, além de estrutura, certificado e configuração Capacitor.
+
+Ensaio em GitHub Actions [51814406019](https://github.com/dfraposo1991-lang/MeteoFox/actions/runs/51814406019), chave descartável: APK release v2 e AAB v3 compilados e validados; em Android 14/API34 ambos os IDs instalados, foreground correto e mapa sem apresentação automática; splits do AAB atualizam a edição release de v2 para v3 mantendo a edição de teste. A UI pode levar mais tempo no emulador; não confundir inicialização demorada com falha. Não é teste físico de release, nem verifica todos os dados de previsão ou publicação Google Play.

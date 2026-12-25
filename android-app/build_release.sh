@@ -51,6 +51,9 @@ if [[ "$mode" == apk ]]; then
   [[ -x "$tools/apksigner" && -x "$tools/aapt" ]] || die "Faltam as ferramentas Android 36.0.0."
 else
   command -v jarsigner >/dev/null || die "JDK/jarsigner indisponível."
+  [[ -n "${METEOFOX_BUNDLETOOL_JAR:-}" && -r "$METEOFOX_BUNDLETOOL_JAR" ]] || die "Falta bundletool 1.18.3 (METEOFOX_BUNDLETOOL_JAR)."
+  METEOFOX_BUNDLETOOL_JAR="$(realpath -e -- "$METEOFOX_BUNDLETOOL_JAR")"
+  [[ "$(sha256sum "$METEOFOX_BUNDLETOOL_JAR" | cut -d' ' -f1)" == "a099cfa1543f55593bc2ed16a70a7c67fe54b1747bb7301f37fdfd6d91028e29" ]] || die "Checksum bundletool 1.18.3 incorreto."
 fi
 filename="MeteoFox-release-${METEOFOX_VERSION_NAME}-${METEOFOX_VERSION_CODE}.${mode}"
 mkdir -p release-output
@@ -102,6 +105,9 @@ else
   cert="$(keytool -J-Duser.language=en -J-Duser.country=US -printcert -jarfile "$package")"
   signer="$(sed -n 's/^[[:space:]]*SHA256:[[:space:]]*//p' <<< "$cert" | head -n 1 | normalize_digest)"
   [[ "$signer" == "$expected" ]] || die "AAB final não possui o certificado esperado."
+  java -jar "$METEOFOX_BUNDLETOOL_JAR" validate --bundle="$package"
+  java -jar "$METEOFOX_BUNDLETOOL_JAR" dump manifest --bundle="$package" --module=base | python3 -c 'import os,sys,xml.etree.ElementTree as ET; ns="{http://schemas.android.com/apk/res/android}"; m=ET.parse(sys.stdin).getroot(); assert m.get("package")=="pt.meteofox.app" and m.get(ns+"versionCode")==os.environ["METEOFOX_VERSION_CODE"] and m.get(ns+"versionName")==os.environ["METEOFOX_VERSION_NAME"] and m.find("application").get(ns+"debuggable","false")=="false", "Manifesto Android do AAB não corresponde à edição esperada"'
+  echo "Manifesto Android do AAB validado (ID, versão, não-depuração)."
 fi
 
 # Retain a verified deliverable and an integrity checksum, never the key.

@@ -58,6 +58,11 @@ jobs:
           packages: 'platform-tools platforms;android-36 build-tools;36.0.0'
       - run: python -m pip install CairoSVG Pillow
       - run: npm ci --no-audit --no-fund
+      - name: Preparar bundletool oficial, apenas para AAB
+        if: inputs.package == 'aab'
+        run: |
+          curl --fail --location --silent --show-error https://github.com/google/bundletool/releases/download/1.18.3/bundletool-all-1.18.3.jar -o "$RUNNER_TEMP/meteofox-bundletool.jar"
+          echo "a099cfa1543f55593bc2ed16a70a7c67fe54b1747bb7301f37fdfd6d91028e29  $RUNNER_TEMP/meteofox-bundletool.jar" | sha256sum -c -
       - name: Compilar e validar pacote assinado
         env:
           PACKAGE_TYPE: ${{ inputs.package }}
@@ -76,6 +81,7 @@ jobs:
           trap 'rm -f -- "$METEOFOX_KEYSTORE"' EXIT
           printf '%s' "$KEYSTORE_B64" | base64 --decode > "$METEOFOX_KEYSTORE"
           unset KEYSTORE_B64
+          export METEOFOX_BUNDLETOOL_JAR="$RUNNER_TEMP/meteofox-bundletool.jar"
           bash build_release.sh "$PACKAGE_TYPE" "$VERSION_CODE" "$VERSION_NAME"
       - uses: actions/upload-artifact@v4
         with:
