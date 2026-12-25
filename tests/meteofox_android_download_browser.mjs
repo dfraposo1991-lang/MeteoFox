@@ -19,21 +19,11 @@ for(const entry of [
  });
  const page=await context.newPage();
  await page.goto(base+'/mapa.html',{waitUntil:'domcontentloaded'});
- const toggle=page.locator('#toggleMapControls');
- await toggle.waitFor({state:'visible',timeout:20000});
- assert.equal(await page.locator('#mfAndroidAppDownload').isVisible(),false,'map closed: no extra control');
- if(await toggle.getAttribute('aria-expanded')==='false')await toggle.click();
- await page.waitForFunction(()=>document.querySelector('#mapControlsPanel')?.hidden===false,{timeout:15000});
- const link=page.locator('#mfAndroidAppDownload');
- assert.equal(await link.isVisible(),entry.visible,entry.name+' expanded map');
- assert.equal(await link.getAttribute('href'),'https://meteofox.pt/app/');
- assert.equal(await page.locator('#mapLegends a[href="https://meteofox.pt/app/"]').count(),0);
- if(entry.visible){
-  await link.scrollIntoViewIfNeeded();
-  await page.screenshot({path:'qa-download-android-map.png'});
- }
+ assert.equal(await page.locator('#mfAndroidAppDownload').count(),0,'no duplicate download link on map');
+ assert.equal(await page.locator('a[href="https://meteofox.pt/app/"]').count(),0,'no legend link');
  await page.goto(base+'/index.html',{waitUntil:'domcontentloaded'});
  assert.equal(await page.locator('#mfAndroidAppDownload').isVisible(),entry.visible,entry.name+' portal');
+ assert.equal(await page.locator('#mfAndroidAppDownload').getAttribute('href'),'https://meteofox.pt/app/');
  if(entry.visible)await page.screenshot({path:'qa-download-android-portal.png'});
  await context.close();
  console.log(entry.name,'PASS');
