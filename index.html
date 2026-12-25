@@ -306,8 +306,13 @@ if(navigator.userAgentData?.platform==='Android'||/\bAndroid\b/i.test(navigator.
   <video id="visual-video" class="visual-video" autoplay muted loop playsinline preload="metadata" poster="./meteofox_satelite_fundo.jpg?v=satellite-summary-v2" aria-hidden="true">
     <source src="./meteofox_satelite_fundo.mp4?v=satellite-summary-v2" type="video/mp4">
   </video>
-  <a href="https://meteofox.pt/app/" class="mf-app-download" style="position:absolute;z-index:3;right:max(12px,env(safe-area-inset-right));bottom:max(12px,env(safe-area-inset-bottom));display:inline-flex;align-items:center;min-height:44px;padding:9px 13px;border-radius:10px;border:1px solid #ffffff99;background:#123754e8;color:white;font:650 13px system-ui,sans-serif;text-decoration:none">↓ Descarregar app Android</a>
-  <script>if(/\bAndroid\b[^)]*;\s*wv\b/i.test(navigator.userAgent))document.querySelector(".mf-app-download").style.display="none";</script>
+  <a href="https://meteofox.pt/app/" class="mf-app-download" id="mfAndroidAppDownload" style="position:absolute;z-index:3;right:max(12px,env(safe-area-inset-right));bottom:max(12px,env(safe-area-inset-bottom));display:none;align-items:center;min-height:44px;padding:9px 13px;border-radius:10px;border:1px solid #ffffff99;background:#123754e8;color:white;font:650 13px system-ui,sans-serif;text-decoration:none">↓ Descarregar app Android</a>
+  <script id="mf-android-browser-download">{
+  const ua=navigator.userAgent||"";
+  const android=navigator.userAgentData?.platform?.toLowerCase()==="android"||/\bAndroid\b/i.test(ua);
+  const webview=/\bwv\b/i.test(ua)||document.documentElement.classList.contains("mf-apk-webview")||window.matchMedia("(display-mode: standalone)").matches;
+  if(android&&!webview)document.getElementById("mfAndroidAppDownload").style.display="inline-flex";
+}</script>
 </section>
 </div>
 <div class="wrap" id="visual-dados">
