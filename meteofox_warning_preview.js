@@ -266,6 +266,9 @@ document.body.insertAdjacentHTML('beforeend',`<style>
 #waBox .waKey{display:flex;gap:9px;font-size:12px;padding:6px 0}
 .waKey i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:3px}
 #waBox b{color:#8e4117}#waBox #waInfo{margin:5px 0}
+#waBox #waMapMore{display:flex;align-items:center;justify-content:center;box-sizing:border-box;width:100%;margin-top:7px;min-height:34px;padding:7px 10px;border:1px solid #bfd1df;border-radius:8px;background:white;color:#133b5e;font:600 13px system-ui;text-decoration:none;text-align:center}
+#waBox #waMapMore:hover,#waBox #waMapMore:focus-visible{background:#e2eefb}
+@media(pointer:coarse){#waBox #waMapMore{min-height:44px}}
 .mf-warning-popup .leaflet-popup-content{margin:0!important;width:min(360px,calc(100vw - 76px))!important}
 .mf-warning-popup .leaflet-popup-content-wrapper{padding:0;overflow:hidden;border-radius:12px}
 .mf-warning-popup .leaflet-popup-close-button{color:white!important;z-index:2}
@@ -354,6 +357,7 @@ body.waOverview #waInfo{font-size:11px}
 <div id="waClock" class="waRow"><input aria-label="Hora" type="range" min="0" max="15" id="waRange"><strong id="waTime"></strong></div>
 <div class="waKey"><span><i style="background:#ffdb00"></i>Amarelo</span><span><i style="background:#ff8700"></i>Laranja</span><span><i style="background:#dc2637"></i>Vermelho</span></div>
 <small id="waInfo" role="status"></small>
+${home?'':'<a id="waMapMore" href="./index.html?avisos=auto">Mais informações</a>'}
 <details id="waHigher" hidden><summary></summary><div></div></details>
 <small id="waLand" hidden></small>
 
@@ -531,8 +535,12 @@ function autoCard(f,rows,now){
   level.style.color=r.n===1?'#806000':r.n===2?'#a44700':'#bb202c';
   const state=r.a>now?'Planeado':'Em vigor';
   const source=r.source==='combined'?'Combinado':'Combinado · IFS';
-  body.append(level,make('small','',state+' · '+source),make('strong','waIntensity',intensity(r)),
-   make('div','waPeriod',fmt(r.a)+' — '+(r.k==='gust'?'≈ ':'')+fmt(r.b)));
+  const period=make('div','waPeriod',fmt(r.a)+' - '+fmt(r.b));
+  if(r.k==='gust'){
+   period.title='Hora de fim estimada a partir do intervalo de previsão.';
+   period.setAttribute('aria-label','Início '+fmt(r.a)+'; fim estimado '+fmt(r.b))
+  }
+  body.append(level,make('small','',state+' · '+source),make('strong','waIntensity',intensity(r)),period);
   root.append(body)
  }
  return root
