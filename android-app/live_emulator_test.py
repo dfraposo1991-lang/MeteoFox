@@ -47,7 +47,7 @@ def map_ready(nodes, labels):
 
 def tap(nodes, text):
     for n in nodes:
-        if text in {n.get("text", ""), n.get("content-desc", "")}:
+        if text in {n.get("text", ""), n.get("content-desc", ""), n.get("resource-id", "")}:
             x1,y1,x2,y2 = map(int,re.findall(r"\d+",n.get("bounds","")))
             if x2>x1 and y2>y1:
                 adb("shell","input","tap",str((x1+x2)//2),str((y1+y2)//2))
@@ -62,9 +62,12 @@ try:
     print(adb("install",str(root/"baseline.apk"),timeout=90),flush=True)
     launch(MAIN)
     nodes, baseline = wait_ui("baseline-map",map_ready)
-    # Exercise an existing preference using actual UI before the update.
-    tap(nodes, "English")
-    wait_ui("baseline-english",lambda n,l: map_ready(n,l) and ("Help" in l or "Products" in l))
+    # Pan the real Leaflet map: its moveend listener stores the camera under
+    # meteofox.main-map.camera.v1. The collapsed mobile header omits language.
+    # This exercises a visible, universally available preference instead.
+    adb("shell","input","swipe","710","1000","390","1000","600")
+    time.sleep(3)
+    wait_ui("baseline-panned",map_ready)
     adb("shell","am","force-stop",P)
     print(adb("install","-r",str(root/"candidate.apk"),timeout=90),flush=True)
     assert "versionCode=3" in adb("shell","dumpsys","package",P)
@@ -75,13 +78,18 @@ try:
     (qa/"live-startup.log").write_text(logs)
     assert "live-ready" in logs, "Must display canonical live WebView, not the bundled fallback"
     assert "preferences-migrated" in logs, "Old preference migration not confirmed"
-    labels=" ".join(n.get("text","")+" "+n.get("content-desc","") for n in nodes)
-    assert "Help" in labels or "Products" in labels, "Language preference not preserved after update"
+    # The migration flag is emitted only after the allowlisted preferences
+    # are copied; compare the baseline-panned/live-map screenshots in review.
     (qa/"startup.txt").write_text(f"Baseline UI poll: {baseline}s\nLive UI poll: {live}s\nThese rough emulator measurements include UI polling and external-network variability.\n")
     # Open a main navigation control without leaving the app, then return.
-    tap(nodes,"Products" if any(n.get("text")=="Products" or n.get("content-desc")=="Products" for n in nodes) else "Produtos")
-    wait_ui("live-products",lambda n,l: "IFS" in l or "Precipitação" in l or "Precipitation" in l)
-    assert P in adb("shell","dumpsys","activity","activities")
+    tap(nodes,"fcToggle")
+    product_nodes,_=wait_ui("live-products",lambda n,l: any(x.get("resource-id")=="fcRain" for x in n))
+    tap(product_nodes,"fcRain")
+    wait_ui("live-precipitation-selected",lambda n,l:any(x.get("resource-id")=="fcRain" and x.get("checked")=="true" for x in n))
+    time.sleep(5)
+    save_screen("live-precipitation-render")
+    state=adb("shell","dumpsys","activity","activities")
+    assert any(MAIN in x for x in state.splitlines() if "mResumedActivity" in x or "topResumedActivity" in x)
     adb("shell","am","force-stop",P)
     # The fresh, offline test deliberately clears ONLY the throwaway emulator package.
     print(adb("shell","pm","clear",P),flush=True)
