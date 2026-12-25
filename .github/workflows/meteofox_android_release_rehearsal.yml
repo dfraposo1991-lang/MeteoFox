@@ -1,0 +1,64 @@
+name: MeteoFox | Ensaio isolado de assinatura Android
+
+on:
+  push:
+    branches: [test/android-release-rehearsal-20261225]
+    paths:
+      - '.github/workflows/meteofox_android_release_rehearsal.yml'
+      - 'android-app/rehearse_release.sh'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: meteofox-release-rehearsal
+  cancel-in-progress: false
+
+jobs:
+  rehearsal:
+    if: github.ref == 'refs/heads/test/android-release-rehearsal-20261225'
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: android-app/package-lock.json
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools platforms;android-36 build-tools;36.0.0'
+      - name: Preparar dependências isoladas
+        working-directory: android-app
+        run: |
+          python -m pip install CairoSVG Pillow
+          npm ci --no-audit --no-fund
+      - name: Compilar edição de teste e release com chave descartável
+        working-directory: android-app
+        run: bash rehearse_release.sh build
+      - name: Preparar KVM para emulador
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Testar instalação paralela e atualização pelos splits AAB
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
+        with:
+          api-level: 34
+          arch: x86_64
+          target: default
+          profile: pixel_2
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          disable-animations: true
+          script: bash android-app/rehearse_release.sh emulator
+      - name: Eliminar artefactos de ensaio (nada é distribuído)
+        if: always()
+        run: |
+          rm -rf "$RUNNER_TEMP/meteofox-rehearsal" android-app/release-output
