@@ -80,3 +80,66 @@ const summary=areaSummary(island,t);
 assert.equal(summary.level,2);
 assert.deepEqual([...summary.rows].map(r=>[r.n,r.a,r.b]),[[1,t,t+6*h],[2,t+6*h,t+12*h]]);
 assert.equal(areaSummary(island,t+12*h).level,0);
+
+// Presentation order uses existing geographic features without touching forecast indices.
+const geo=JSON.parse(readFileSync(new URL('../avisos_limites.json',import.meta.url),'utf8'));
+const original=geo.districts.concat(geo.municipalities);
+original.forEach((f,i)=>f.pos=i);
+const {warningGeographicOrder}=runInNewContext(
+ js.slice(js.indexOf('const geographicWarningCache='),js.indexOf('function chronology(host)'))+';({warningGeographicOrder})',
+ {territory,regions:['PT','Açores','Madeira']});
+const ordered=[...warningGeographicOrder(geo)];
+assert.equal(ordered.length,328);
+assert.equal(new Set(ordered.map(e=>e.f)).size,328);
+assert.equal(geo.districts.concat(geo.municipalities).every((f,i)=>f===original[i]&&f.pos===i),true);
+assert.deepEqual(ordered.filter(e=>e.key==='districts').map(e=>e.name),[
+ 'Viana do Castelo','Braga','Vila Real','Bragança','Porto','Viseu','Guarda','Aveiro','Coimbra','Castelo Branco','Leiria',
+ 'Santarém','Portalegre','Lisboa','Évora','Setúbal','Beja','Faro','Açores','Madeira']);
+assert.equal(ordered.findIndex(e=>e.region==='Açores'),296);
+assert.equal(ordered.findIndex(e=>e.region==='Madeira'),316);
+for(const district of ordered.filter(e=>e.key==='districts'&&e.region==='PT')){
+ const group=ordered.filter(e=>e.district===district.district);
+ assert.equal(group[0],district);
+ assert.ok(group.slice(1).every((e,i,a)=>i===0||a[i-1].lat>=e.lat));
+ assert.equal(ordered.indexOf(group.at(-1))-ordered.indexOf(group[0])+1,group.length);
+}
+const azores=ordered.filter(e=>e.region==='Açores');
+assert.equal(azores[0].name,'Açores');
+assert.deepEqual([...new Set(azores.slice(1).map(e=>e.code.slice(0,2)))],['48','49','47','46','45','44','43','42','41']);
+const madeira=ordered.filter(e=>e.region==='Madeira');
+assert.equal(madeira[0].name,'Madeira');
+assert.ok(madeira.slice(1).every((e,i,a)=>i===0||a[i-1].lat>=e.lat));
+assert.equal(warningGeographicOrder(geo),warningGeographicOrder(geo));
+
+// Both AUTO tables call chronology. Verify its actual filtering, original warning
+// contents/order within an area, and that the timeline exposes icons on bars only.
+function element(tag,text='',className=''){
+ return {tag,text,className,style:{},dataset:{},children:[],attributes:{},
+  append(...items){this.children.push(...items)},replaceChildren(){this.children=[]},
+  setAttribute(k,v){this.attributes[k]=v},getBoundingClientRect(){return {left:0,right:0}}};
+}
+const input={value:''},select={value:'all'},chart=element('div');
+const host={innerHTML:'',querySelector:s=>s==='input'?input:s==='select'?select:chart};
+let chronRows=[];
+const chronContext={db:geo,warningGeographicOrder,Date,regions:['PT','Açores','Madeira'],kinds:['gust'],
+ snapshots:{gust:{regions:{PT:{combined:{times:['2099-01-01T00:00Z']}}}}},step:h,thermal:()=>false,
+ warningRows:(f,now)=>[{a:now+h,b:now+2*h,n:2,k:'gust'},{a:now,b:now+h,n:1,k:'gust'}],
+ symbols:{gust:'💨'},names:{gust:'Rajadas'},palette:['','yellow','orange'],levels:['','Amarelo','Laranja'],intensity:()=> '100 km/h',
+ chartObserver:null,window:{MeteoFoxWarningPreview:{timeline:(_,r)=>{chronRows=r;return {disconnect(){}}}}}};
+runInNewContext(js.slice(js.indexOf('function chronology(host)'),js.indexOf('const onPage='))+';chronology(host)',{...chronContext,host});
+assert.equal(chronRows.length,656);
+assert.deepEqual(Array.from(chronRows.filter((_,i)=>i%2===0),e=>e.id.split(' · ')[0]),ordered.map(e=>e.name));
+assert.equal(chronRows[0].n,1);assert.equal(chronRows[1].n,2);
+assert.ok(!host.innerHTML.includes('Experimental, sem valor oficial'));
+select.value='districts';select.onchange();assert.equal(chronRows.length,40);
+input.value='acores';input.oninput();assert.equal(chronRows.length,2);assert.equal(chronRows[0].id,'Açores · região');
+const timeline=runInNewContext(js.slice(js.indexOf(' function timeline(body,'),js.indexOf(' async function mfCentralWarnings'))+';timeline',{
+ make:element,warningDays:()=>[],warningAxis(){},boundaryTimes:()=>[],labelLanes:()=>({lanes:[],count:0}),stamp:String,ResizeObserver:class{observe(){}}});
+const body=element('body');timeline(body,chronRows,t,t,t+48*h);
+const rowGroup=body.children[0].children[0].children[0].children[1];
+const first=rowGroup.children[0],second=rowGroup.children[1];
+assert.equal(first.children[0].text,'Açores · região');assert.equal(first.children[0].children.length,0);
+assert.equal(second.children[0].text,'');assert.equal(second.children[0].children.length,0);
+assert.equal(first.children[1].children[0].text,'💨');
+assert.ok(first.children[1].children[0].attributes['aria-label'].includes('Rajadas'));
+console.log('AUTO chronology: 328 original features, geographic order, scoped search, bar labels and legend verified');

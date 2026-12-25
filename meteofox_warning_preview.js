@@ -175,7 +175,6 @@ function warningAxis(axis,lo,hi,days,format){
    bar.style.width=(end-start)/(hi-lo)*100+'%';
    track.append(bar);
    const label=make('strong',r.id===previousUnit?'':r.id);
-   if(r.color)label.append(make('small',r.symbols[0]+' '+r.phen));
    row.append(label,track);
    rowGroup.append(row);
    previousUnit=r.id;
@@ -315,9 +314,8 @@ body.waOverview #waInfo{font-size:11px}
 .waToolbar strong{margin-right:auto;font-size:16px}
 .waToolbar input,.waToolbar select{font:13px system-ui;min-width:0;max-width:100%;padding:7px;border-radius:7px;border:1px solid #bfd1df;background:white;color:#16466f}
 .waChron .mf-wp-chart{min-width:780px}
-.waChron .mf-wp-row{grid-template-columns:166px minmax(0,1fr);min-height:43px}
+.waChron .mf-wp-row{grid-template-columns:166px minmax(0,1fr);min-height:32px}
 .waChron .mf-wp-row strong{font:650 13px system-ui}
-.waChron .mf-wp-row small{display:block;font:12px system-ui;color:#46627c}
 .waChron .mf-wp-lines,.waChron .mf-wp-day-lines{left:174px}
 .waChron .mf-wp-footer{margin-left:174px}
 .waChron .mf-wp-bar{font-size:14px;cursor:help}
@@ -756,10 +754,54 @@ function geography(){
   return db=data
  }).catch(e=>{geoRequest=null;throw e})
 }
+// Only the chronology presentation is reordered. Keep the original f.pos
+// indices used by the forecast matrices and never mutate the GeoJSON arrays.
+const geographicWarningCache=new WeakMap();
+function warningGeographicOrder(data){
+ if(geographicWarningCache.has(data))return geographicWarningCache.get(data);
+ function center(f){
+  let west=Infinity,east=-Infinity,north=-Infinity,south=Infinity;
+  function visit(coords){
+   if(typeof coords?.[0]==='number'){
+    const [lon,lat]=coords;
+    if(Number.isFinite(lon)&&Number.isFinite(lat)){
+     west=Math.min(west,lon);east=Math.max(east,lon);
+     north=Math.max(north,lat);south=Math.min(south,lat)
+    }
+   }else if(Array.isArray(coords))coords.forEach(visit)
+  }
+  visit(f.geometry?.coordinates);
+  return {lat:Number.isFinite(north)?(north+south)/2:-90,lon:Number.isFinite(west)?(west+east)/2:180}
+ }
+ const entries=['districts','municipalities'].flatMap(key=>data[key].map(f=>{
+  const {name,code,district}=f.properties;
+  const region=territory(f);
+  return {key,f,name,code:String(code),district:district||name,region,...center(f)}
+ }));
+ const districts=new Map(entries.filter(e=>e.key==='districts'&&e.region==='PT').map(e=>[e.district,e.lat]));
+ const areaRank=e=>regions.indexOf(e.region);
+ const typeRank=e=>Number(e.key==='municipalities');
+ // DICO island prefixes, ordered west to east: Western, Central, Eastern.
+ const islands=['48','49','47','46','45','44','43','42','41'];
+ const islandRank=e=>{const i=islands.indexOf(e.code.slice(0,2));return i===-1?islands.length:i};
+ const nameOrder=(a,b)=>a.name.localeCompare(b.name,'pt')||a.code.localeCompare(b.code);
+ entries.sort((a,b)=>{
+  const area=areaRank(a)-areaRank(b);
+  if(area)return area;
+  if(a.region==='PT'){
+   const district=(districts.get(b.district)??-90)-(districts.get(a.district)??-90)||a.district.localeCompare(b.district,'pt');
+   return district||typeRank(a)-typeRank(b)||b.lat-a.lat||a.lon-b.lon||nameOrder(a,b)
+  }
+  if(a.region==='Açores')return typeRank(a)-typeRank(b)||islandRank(a)-islandRank(b)||a.lon-b.lon||b.lat-a.lat||nameOrder(a,b);
+  return typeRank(a)-typeRank(b)||b.lat-a.lat||a.lon-b.lon||nameOrder(a,b)
+ });
+ geographicWarningCache.set(data,entries);
+ return entries
+}
 function chronology(host){
  const filter=host.querySelector('input')?.value||'';
  const division=host.querySelector('select')?.value||'all';
- host.innerHTML='<div class="waToolbar"><strong>Cronograma temporal · UTC</strong><select aria-label="Áreas do cronograma"><option value="all">Todas as áreas</option><option value="districts">Distritos e regiões</option><option value="municipalities">Municípios</option></select><input type="search" aria-label="Procurar área" placeholder="Procurar área"></div><div class="waLegend">Combinado · <i style="background:#ffdb00"></i>Amarelo <i style="background:#ff8700"></i>Laranja <i style="background:#dc2637"></i>Vermelho · Contorno tracejado para avisos planeados · Experimental, sem valor oficial</div><div class="waChron"></div>';
+ host.innerHTML='<div class="waToolbar"><strong>Cronograma temporal · UTC</strong><select aria-label="Áreas do cronograma"><option value="all">Todas as áreas</option><option value="districts">Distritos e regiões</option><option value="municipalities">Municípios</option></select><input type="search" aria-label="Procurar área" placeholder="Procurar área"></div><div class="waLegend">Combinado · <i style="background:#ffdb00"></i>Amarelo <i style="background:#ff8700"></i>Laranja <i style="background:#dc2637"></i>Vermelho · Contorno tracejado para avisos planeados</div><div class="waChron"></div>';
  const search=host.querySelector('input'),scope=host.querySelector('select'),chart=host.querySelector('.waChron');
  search.value=filter;scope.value=division;
  const norm=s=>s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
@@ -767,19 +809,15 @@ function chronology(host){
   chartObserver?.disconnect();chart.replaceChildren();
   const now=Date.now(),lo=Math.floor(now/3600000)*3600000;
   const rows=[];
-  for(const key of ['districts','municipalities']){
+  for(const {key,f,name} of warningGeographicOrder(db)){
    if(scope.value!=='all'&&scope.value!==key)continue;
-   for(const f of db[key]){
-    const name=f.properties.name;
-    if(!norm(name).includes(norm(search.value.trim())))continue;
-    const suffix=key==='districts'?(regions.includes(name)?'região':'distrito'):'município';
-    for(const r of warningRows(f,now)){
-     rows.push({id:name+' · '+suffix,start:r.a,end:r.b,symbols:[symbols[r.k]],phen:names[r.k],
-      color:palette[r.n],detail:levels[r.n]+' · '+intensity(r),n:r.n})
-    }
+   if(!norm(name).includes(norm(search.value.trim())))continue;
+   const suffix=key==='districts'?(regions.includes(name)?'região':'distrito'):'município';
+   for(const r of warningRows(f,now).sort((a,b)=>a.a-b.a||b.n-a.n)){
+    rows.push({id:name+' · '+suffix,start:r.a,end:r.b,symbols:[symbols[r.k]],phen:names[r.k],
+     color:palette[r.n],detail:levels[r.n]+' · '+intensity(r),n:r.n})
    }
   }
-  rows.sort((a,b)=>a.id.localeCompare(b.id,'pt')||a.start-b.start||b.n-a.n);
   const missing=kinds.filter(k=>!regions.some(r=>{
    const v=snapshots[k]?.regions?.[r]?.[thermal(k)||k==='snow'?'IFS':'combined'];
    return v?.times?.length&&(thermal(k)?Date.parse(v.ends.at(-1)):Date.parse(v.times.at(-1))+step)>now
