@@ -9,7 +9,7 @@ from meteofox_domains import AREA_A, AREA_B, AREA_C
 REQUIRED = (
     "meteofox_aviation_codes.js", "meteofox_product_maps.js", "index.html", "mapa.html", "meteofox_map_help.js", "space-weather.html", "laboratorio.html",
     "meteofox-logo.png", "MeteoFox_icon_v1_solid.svg",
-    "meteofox-favicon-32.png", "meteofox_satelite.js",
+    "meteofox-favicon-32.png", "meteofox-favicon-192.png", "meteofox_satelite.js",
     "meteofox_language.js", "meteofox_language.css",
     "meteofox_fog_mask.js", "meteofox_aviation_snapshot.js", "meteofox_warning_aviation.js", "meteofox_ru_aviation.js",
     "meteofox_meteograma.js", "meteofox_meteograma.css",
@@ -375,7 +375,7 @@ def main():
             shutil.copy2(source, public / name)
     for page in ("index.html", "mapa.html"):
         html = (public / page).read_text(encoding="utf-8")
-        for asset in ("MeteoFox_icon_v1_solid.svg", "meteofox-favicon-32.png"):
+        for asset in ("MeteoFox_icon_v1_solid.svg", "meteofox-favicon-32.png", "meteofox-favicon-192.png"):
             if asset not in html:
                 raise RuntimeError(f"{page} does not reference {asset}")
     map_html = (public / "mapa.html").read_text(encoding="utf-8")
