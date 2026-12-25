@@ -1,0 +1,32 @@
+name: MeteoFox | QA download apenas Android (isolado)
+on:
+  push:
+    branches: [test/android-download-visibility-qa-20261225]
+    paths: ['.github/workflows/meteofox_download_visibility_qa.yml']
+permissions:
+  contents: read
+jobs:
+  validar:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --test tests/test_android_download_visibility.mjs tests/test_android_download_page.mjs tests/test_aviation_recent_observations.mjs
+      - run: |
+          npm install --no-save playwright@1.58.2
+          npx playwright install chromium
+      - name: Validar visibilidade no navegador Android, APK WebView e desktop
+        run: |
+          python3 -m http.server 8765 --bind 127.0.0.1 >/tmp/meteofox_http.log 2>&1 &
+          sleep 2
+          node tests/meteofox_android_download_browser.mjs
+      - name: Guardar pré-visualização do botão Android
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-download-portal-qa
+          path: qa-download-android-portal.png
+          if-no-files-found: ignore
