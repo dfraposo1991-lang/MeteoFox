@@ -48,6 +48,8 @@ jobs:
         run: |
           apk=android/app/build/outputs/apk/debug/app-debug.apk
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify "$apk"
+          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$apk" > /tmp/meteofox-debug-badging.txt
+          grep -F "package: name='pt.meteofox.visual'" /tmp/meteofox-debug-badging.txt
           unzip -Z1 "$apk" > apk-assets.txt
           unzip -p "$apk" assets/capacitor.config.json | python3 -c 'import json, sys; assert json.load(sys.stdin)["server"]["appStartPath"] == "/mapa.html"'
           for asset in index.html avisos.html mapa.html meteofox_portal.css meteofox_portal.js meteofox_satelite_fundo.mp4; do
