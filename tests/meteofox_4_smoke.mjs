@@ -55,7 +55,15 @@ await page.route('**/raw.githubusercontent.com/**/data/satellite_times.json*',r=
 await page.route('**/api/aviation/public-snapshot',route=>{
  const utc=new Date().toISOString();
  return route.fulfill({status:200,contentType:'application/json',headers:{'access-control-allow-origin':'*'},json:{
-  ok:true,revision:2,utc,stations:[{station:'LPPT',metar:{raw:'METAR LPPT 191100Z 27007KT 9999 BKN030 16/12 Q1022',issued_utc:utc}}]
+  ok:true,revision:2,utc,stations:[{station:'LPPT',
+   metar:{raw:'METAR LPPT 191100Z 27007KT 9999 BKN030 16/12 Q1022',issued_utc:new Date(Date.parse(utc)-1800000).toISOString()},
+   speci:{raw:'SPECI LPPT 191115Z 28008KT 8000 -RA BKN025 16/12 Q1022',issued_utc:utc},
+   taf:{raw:'TAF LPPT 191000Z 1912/2012 25008KT CAVOK',issued_utc:new Date(Date.parse(utc)-3600000).toISOString()},
+   recent_observations:[
+    {kind:'SPECI',raw:'SPECI LPPT 191115Z 28008KT 8000 -RA BKN025 16/12 Q1022',issued_utc:utc,nil:false},
+    {kind:'METAR',raw:'METAR LPPT 191100Z 27007KT 9999 BKN030 16/12 Q1022',issued_utc:new Date(Date.parse(utc)-1800000).toISOString(),nil:false},
+    {kind:'METAR',raw:'METAR LPPT 191030Z 25006KT CAVOK 16/12 Q1022',issued_utc:new Date(Date.parse(utc)-3600000).toISOString(),nil:false}
+   ]}]
  }});
 });
 await page.route('**/raw.githubusercontent.com/**/data/aviation.json*',r=>r.fulfill({status:200,contentType:'application/json',headers:{'access-control-allow-origin':'*'},body:JSON.stringify({metar:{LPPT:{raw:'METAR LPPT 191100Z 27007KT 9999 BKN030 16/12 Q1022'}},taf:{},speci:{},metar_checked_utc:new Date().toISOString()})}));
@@ -314,6 +322,16 @@ try{
  assert.ok(reports.levc?.includes('Прогноз максимальной температуры'),'LEVC descodifica temperatura maxima TAF');
  assert.ok(!reports.levc?.includes('28012G20KT'),'LEVC não apresenta METAR bruto');
  assert.ok(reports.lisboa?.includes('27007KT'),'Lisboa conserva boletim original');
+ const observationOrder=await page.evaluate(html=>{
+  const root=document.createElement('div');root.innerHTML=html;
+  return [...root.querySelectorAll('.aviation-map-report pre')].map(e=>e.textContent);
+ },reports.lisboa);
+ assert.deepEqual(observationOrder,[
+  ['SPECI LPPT 191115Z 28008KT 8000 -RA BKN025 16/12 Q1022',
+   'METAR LPPT 191100Z 27007KT 9999 BKN030 16/12 Q1022',
+   'METAR LPPT 191030Z 25006KT CAVOK 16/12 Q1022'].join('\n'),
+  'TAF LPPT 191000Z 1912/2012 25008KT CAVOK'
+ ],'Três observações em linhas da mesma caixa, TAF separado e intacto');
  const popupLayout=await page.evaluate(()=>{
   const sample='TAF LPPT 201200Z 2012/2112 25008KT CAVOK BECMG 2015/2017 27012KT TEMPO 2018/2022 4000 SHRA BKN018';
   const test=formatOriginalTAF(sample);
