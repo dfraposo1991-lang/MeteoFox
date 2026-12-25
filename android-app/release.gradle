@@ -1,0 +1,23 @@
+// Applied only by build_release.sh to the generated Android app module.
+// Credentials are supplied from the local process, never committed to Git.
+android {
+    defaultConfig {
+        // Edição definitiva: coexiste com pt.meteofox.visual sem mudar o namespace Java.
+        applicationId 'pt.meteofox.app'
+        versionCode Integer.parseInt(System.getenv('METEOFOX_VERSION_CODE'))
+        versionName System.getenv('METEOFOX_VERSION_NAME')
+    }
+    signingConfigs {
+        meteofoxRelease {
+            storeFile file(System.getenv('METEOFOX_KEYSTORE'))
+            storePassword System.getenv('METEOFOX_STORE_PASSWORD')
+            keyAlias System.getenv('METEOFOX_KEY_ALIAS')
+            keyPassword System.getenv('METEOFOX_KEY_PASSWORD')
+        }
+    }
+    buildTypes {
+        release {
+            signingConfig signingConfigs.meteofoxRelease
+        }
+    }
+}

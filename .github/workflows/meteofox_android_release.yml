@@ -1,0 +1,91 @@
+name: MeteoFox | Android release assinado (manual)
+
+on:
+  workflow_dispatch:
+    inputs:
+      package:
+        description: Tipo de pacote
+        type: choice
+        options: [apk, aab]
+        required: true
+      version_code:
+        description: Código de versão (superior ao último distribuído)
+        type: string
+        required: true
+      version_name:
+        description: Versão apresentada ao utilizador
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+# This job cannot be triggered by a PR, meteorological workflow or site publish.
+# Enable the protected environments only after the owner has custody of keys.
+concurrency:
+  group: meteofox-android-release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    if: github.ref == 'refs/heads/main' && !github.event.repository.fork
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: ${{ inputs.package == 'apk' && 'android-release-apk' || 'android-release-aab' }}
+    defaults:
+      run:
+        working-directory: android-app
+    steps:
+      - name: Confirmar configuração explícita de release
+        env:
+          ENABLED: ${{ vars.METEOFOX_RELEASE_ENABLED }}
+        run: |
+          test "$ENABLED" = true || { echo "Ambiente de release não ativado."; exit 1; }
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: android-app/package-lock.json
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools platforms;android-36 build-tools;36.0.0'
+      - run: python -m pip install CairoSVG Pillow
+      - run: npm ci --no-audit --no-fund
+      - name: Preparar bundletool oficial, apenas para AAB
+        if: inputs.package == 'aab'
+        run: |
+          curl --fail --location --silent --show-error https://github.com/google/bundletool/releases/download/1.18.3/bundletool-all-1.18.3.jar -o "$RUNNER_TEMP/meteofox-bundletool.jar"
+          echo "a099cfa1543f55593bc2ed16a70a7c67fe54b1747bb7301f37fdfd6d91028e29  $RUNNER_TEMP/meteofox-bundletool.jar" | sha256sum -c -
+      - name: Compilar e validar pacote assinado
+        env:
+          PACKAGE_TYPE: ${{ inputs.package }}
+          VERSION_CODE: ${{ inputs.version_code }}
+          VERSION_NAME: ${{ inputs.version_name }}
+          KEYSTORE_B64: ${{ secrets.METEOFOX_KEYSTORE_B64 }}
+          METEOFOX_STORE_PASSWORD: ${{ secrets.METEOFOX_STORE_PASSWORD }}
+          METEOFOX_KEY_ALIAS: ${{ secrets.METEOFOX_KEY_ALIAS }}
+          METEOFOX_KEY_PASSWORD: ${{ secrets.METEOFOX_KEY_PASSWORD }}
+          METEOFOX_EXPECTED_CERT_SHA256: ${{ vars.METEOFOX_EXPECTED_CERT_SHA256 }}
+        run: |
+          set -euo pipefail
+          umask 077
+          test -n "$KEYSTORE_B64" || { echo "Chave de release não configurada."; exit 1; }
+          export METEOFOX_KEYSTORE="$(mktemp "$RUNNER_TEMP/meteofox-key.XXXXXX")"
+          trap 'rm -f -- "$METEOFOX_KEYSTORE"' EXIT
+          printf '%s' "$KEYSTORE_B64" | base64 --decode > "$METEOFOX_KEYSTORE"
+          unset KEYSTORE_B64
+          export METEOFOX_BUNDLETOOL_JAR="$RUNNER_TEMP/meteofox-bundletool.jar"
+          bash build_release.sh "$PACKAGE_TYPE" "$VERSION_CODE" "$VERSION_NAME"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MeteoFox-release-${{ inputs.package }}
+          path: android-app/release-output/
+          if-no-files-found: error
+          retention-days: 30
