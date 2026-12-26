@@ -13,7 +13,7 @@
     {code:'it',label:'Italiano',locale:'it-IT',choose:'Lingua'},
     {code:'ru',label:'Русский',locale:'ru-RU',choose:'Язык'},
     {code:'uk',label:'Українська',locale:'uk-UA',choose:'Мова'},
-    {code:'zh',label:'简体中文',locale:'zh-CN',choose:'语言'}
+    {code:'zh',label:'简体中文 · Chinese',locale:'zh-CN',choose:'语言'}
   ];
   const selectedLanguage = languages.find(x => x.code === savedLanguage) || languages[0];
   const language = selectedLanguage.locale;

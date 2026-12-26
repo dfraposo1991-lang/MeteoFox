@@ -24,7 +24,7 @@ async function setup(browser,viewport,mobile=false,fresh=false){
   if(u.hostname==='meteofox.pt'){
    if(u.pathname==='/meteofox_ui_version.json'){markerCount++;return r.fulfill({json:{revision:revisionB}});}
    const file=path.resolve('.'+decodeURIComponent(u.pathname));
-   if(file.startsWith(process.cwd()+'/')&&fs.existsSync(file)&&fs.statSync(file).isFile()&&r.request().resourceType()!=='image'){
+   if(file.startsWith(process.cwd()+'/')&&fs.existsSync(file)&&fs.statSync(file).isFile()&&(r.request().resourceType()!=='image'||u.pathname.endsWith('/MeteoFox_icon_v1_solid.svg'))){
     if(fresh&&u.pathname==='/index.html'){
      docCount++;
      const body=fs.readFileSync(file,'utf8').replace('__MF_UI_REVISION__',u.searchParams.get('mf_ui')===revisionB?revisionB:revisionA);
@@ -98,6 +98,17 @@ async function menuOpen(page){
    await page.goto('https://meteofox.pt/mapa.html',{waitUntil:'domcontentloaded'});
    assert.equal(await page.locator('html').getAttribute('lang'),'zh-CN');
    await page.locator('.map-header .mf-language-trigger').waitFor({state:'attached'});
+  }
+  if(mobile){
+   await page.goto('https://meteofox.pt/mapa.html',{waitUntil:'domcontentloaded'});
+   const anchor=page.locator('#mfMobileObservationExtras .mf-language-trigger');
+   await anchor.waitFor({state:'attached'});
+   if(!await anchor.isVisible())await page.locator('#toggleMapControls').click();
+   await anchor.waitFor({state:'visible'});
+   await anchor.click();
+   assert.equal(await page.locator('#mf-language-menu button').count(),9);
+   assert.ok(await page.locator('#mf-language-menu').isVisible());
+   await page.keyboard.press('Escape');
   }
   output.push({name,b,locale:await page.locator('html').getAttribute('lang'),counts:counts(),errs:errs.filter(e=>/language|MeteoFoxLanguage|revision|tafColours/.test(e))});
   assert.equal(output.at(-1).errs.length,0);
