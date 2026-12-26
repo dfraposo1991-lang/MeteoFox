@@ -95,15 +95,19 @@ def http_status(method,body=None,origin="https://meteofox.pt"):
         with urllib.request.build_opener(NoRedirect).open(req,timeout=8) as resp:return resp.status
     except urllib.error.HTTPError as error:return error.code
 
-def smoke(enabled):
+def smoke(enabled,status=http_status,sleep=time.sleep):
     expected=(405,400,403) if enabled else (404,404,404)
-    for i in range(5):
+    sleep(45)
+    streak=0
+    for _ in range(12):
         try:
-            actual=(http_status("GET"),http_status("POST","{}"),http_status("POST","{}","https://example.invalid"))
-            if actual==expected:return
-        except (urllib.error.URLError,TimeoutError,OSError):pass
-        if i<4:time.sleep(5)
-    raise RuntimeError("Production collector negative checks did not match expected state")
+            actual=(status("GET"),status("POST","{}"),status("POST","{}","https://example.invalid"))
+            matched=actual==expected
+        except (urllib.error.URLError,TimeoutError,OSError):matched=False
+        streak=streak+1 if matched else 0
+        if streak==3:return
+        sleep(10)
+    raise RuntimeError("Production collector negative checks did not stabilize")
 
 def main():
     verify()

@@ -14,7 +14,7 @@ async function send(body,options={}){
  return r.status;
 }
 if(mode==='disabled'){
- assert.equal(await send(e),404);console.log('PASS fixture disabled: no ingestion.');process.exit(0);
+ assert.equal(await send({}, {method:'GET'}),404);assert.equal(await send({}),404);console.log('PASS fixture disabled: no ingestion.');process.exit(0);
 }
 assert.equal(await send(e,{headers:{Origin:'https://example.invalid'}}),403);
 assert.equal(await send(e,{method:'GET'}),405);

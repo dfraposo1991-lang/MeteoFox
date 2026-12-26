@@ -42,6 +42,22 @@ class Tests(unittest.TestCase):
             run["event"]="workflow_dispatch"
             with patch.object(prod,"gh",side_effect=lambda path:{"jobs":[]} if path.endswith("/jobs") else run):
                 with self.assertRaises(RuntimeError):live.verify()
+    def test_edge_propagation_waits_for_streak(self):
+        sleeps=[]
+        sequence=iter([405,404,405,405,405])
+        live.cf.stable_mode("fixture",True,request_status=lambda:next(sequence),sleep=sleeps.append)
+        self.assertEqual(sleeps[0],45)
+        self.assertEqual(sleeps[1:],[10]*4)
+        with self.assertRaises(RuntimeError):
+            live.cf.stable_mode("fixture",True,request_status=lambda:404,sleep=lambda _:None)
+        # Production checks GET and two invalid POST bodies only.
+        statuses=iter([405,400,403,404,404,404]+[405,400,403]*3)
+        requests=[]
+        def status(*args):
+            requests.append(args);return next(statuses)
+        live.smoke(True,status=status,sleep=lambda _:None)
+        self.assertEqual(len(requests),15)
+        self.assertTrue(all(x[0]=="GET" or x[1]=="{}" for x in requests))
     def test_rollback_only_after_guard(self):
         def api(method,path):
             self.assertEqual(method,"GET")

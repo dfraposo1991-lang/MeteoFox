@@ -101,6 +101,27 @@ def cfg(config,db,enabled):
         "triggers":{"crons":["0 * * * *"]}
     }),encoding="utf-8")
 
+def stable_mode(url,enabled,request_status=None,sleep=time.sleep):
+    """Wait for edge propagation with harmless GETs, never retry real events."""
+    if request_status is None:
+        def request_status():
+            request=urllib.request.Request(url,method="GET",headers={"Origin":"https://meteofox.pt","User-Agent":"MeteoFoxFixture/1.0"})
+            try:
+                with urllib.request.urlopen(request,timeout=8) as response:return response.status
+            except urllib.error.HTTPError as error:return error.code
+    expected=405 if enabled else 404
+    # Worker versions can alternate at edges for a while after deployment.
+    # Initial settling time plus three successful consecutive checks over 20s.
+    sleep(45)
+    streak=0
+    for _ in range(12):
+        try: matched=request_status()==expected
+        except (urllib.error.URLError,TimeoutError,OSError):matched=False
+        streak=streak+1 if matched else 0
+        if streak==3:return
+        sleep(10)
+    raise RuntimeError("Fixture edge deployment did not stabilize; no production activation")
+
 def cap_test(db,url):
     day=utcday()
     rows=query(db,"SELECT mutations FROM daily_budget WHERE day=?",(day,))
@@ -138,14 +159,14 @@ def main():
         # Fresh fixture-only secret; no production ID or credential in repository/log.
         wrangle(config,"secret","put","ANALYTICS_HMAC_KEY",secret_input=secrets.token_hex(32)+"\n")
         # Allow first deployment to propagate before validation.
-        time.sleep(8)
+        stable_mode(url,False)
         run("node",str(ROOT/"smoke_collector.mjs"),url,"disabled","--fixture-only")
         print("Dedicated account + EU fixture DB confirmed; collector disabled before test.",flush=True)
         baseline=counts(db)
         try:
             cfg(config,db,True)
             wrangle(config,"deploy")
-            time.sleep(8)
+            stable_mode(url,True)
             run("node",str(ROOT/"smoke_collector.mjs"),url,"synthetic","--fixture-only")
             after=counts(db)
             if (after[0]-baseline[0],after[1]-baseline[1])!=(1,2):
@@ -156,7 +177,7 @@ def main():
             # Even on a failed synthetic test, disable collection again; cleanup cron remains.
             cfg(config,db,False)
             wrangle(config,"deploy")
-            time.sleep(8)
+            stable_mode(url,False)
             run("node",str(ROOT/"smoke_collector.mjs"),url,"disabled","--fixture-only")
             print("Fixture collector disabled again. No production collector or dashboard deployment.",flush=True)
 if __name__=="__main__":
