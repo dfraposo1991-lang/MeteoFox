@@ -53,6 +53,23 @@ async function setup(browser,name,ua,standalone=false,tablet=false){
    const file=path.resolve('.'+decodeURIComponent(pathname));
    if(file.startsWith(process.cwd()+'/')&&fs.existsSync(file)&&fs.statSync(file).isFile()){
     if(file.endsWith('.webmanifest'))return r.fulfill({path:file,contentType:'application/manifest+json'});
+    if(pathname==='/mapa.html'){
+     // In the intercepted test response only, replace meteorological loader
+     // outputs with a short deterministic fixture; keep the real point tool,
+     // dialog, chart rendering and click path unchanged.
+     const original=fs.readFileSync(file,'utf8');
+     const anchor="void fillPointMeteogramVisibility(chart,samples,point,rainRun,request);\n}";
+     assert.equal(original.split(anchor).length,2,'point fixture injection anchor');
+     const injected=anchor+`
+loadPointMeteogramProduct=async product=>Array.from({length:29},(_,i)=>({
+ stamp:Date.parse('2026-12-26T00:00:00Z')+i*3*3600000,run:Date.parse('2026-12-26T00:00:00Z'),product,
+ values:product==='rain'?{rain:i%3,rainA:i%3}:product==='gust'?{gust:13,wind:5,direction:270}:product==='temp'?{temp:17}:{}
+}));
+fillPointMeteogramVisibility=async()=>{};
+window.__mfTestOpenPoint=openForecastPointMeteogram;
+`;
+     return r.fulfill({body:original.replace(anchor,injected),contentType:'text/html'});
+    }
     if(r.request().resourceType()!=='image'||/favicon|pwa-512|MeteoFox_icon/i.test(file))return r.fulfill({path:file});
    }
   }
@@ -141,20 +158,11 @@ async function geometry(page){
    await page.locator('#fcToggle').click();
    await page.locator('#pointMeteogramToggle').waitFor();
   }
-  // Inject deterministic forecast results into the real map's existing loader,
-  // then open the same dialog from the point tool. Weather calculations unchanged.
-  await page.evaluate(()=>{
-   loadPointMeteogramProduct=async product=>Array.from({length:29},(_,i)=>({
-    stamp:Date.parse('2026-12-26T00:00:00Z')+i*3*3600000,run:Date.parse('2026-12-26T00:00:00Z'),product,
-    values:product==='rain'?{rain:i%3,rainA:i%3}:product==='gust'?{gust:13,wind:5,direction:270}:product==='temp'?{temp:17}:{}
-   }));
-   fillPointMeteogramVisibility=async()=>{};
-  });
   if(mobile){
    await page.locator('#pointMeteogramToggle').click();
    // Tap map outside the controls. Click event works for touch emulator too.
    await page.locator('#largeMap').click({position:{x:Math.round(viewport.width*.75),y:Math.round(viewport.height*.65)}});
-  }else await page.evaluate(()=>openForecastPointMeteogram({lat:38.72,lng:-9.14}));
+  }else await page.evaluate(()=>window.__mfTestOpenPoint({lat:38.72,lng:-9.14}));
   await page.locator('.mf-point-forecast[open] .mf-point-chart table').waitFor({timeout:15000});
   const m=await page.locator('.mf-point-forecast').evaluate(e=>{
    const d=e.getBoundingClientRect(),chart=e.querySelector('.mf-point-chart'),slider=e.querySelector('.mf-point-scrollbar'),r=chart.getBoundingClientRect();
