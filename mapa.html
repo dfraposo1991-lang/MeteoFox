@@ -781,7 +781,7 @@ function paintMarkers(){
 // Independent international layer: neither the dataset nor the marker
 // renderer can modify the national Cloudflare snapshot or the LEVC shortcut.
 function worldMapVisible(){
- return !!(appMap&&markers&&appMap.hasLayer(markers)&&appMap.getZoom()>=6&&!document.hidden);
+ return !!(appMap&&markers&&appMap.hasLayer(markers)&&!document.hidden);
 }
 function worldMarkerCandidates(d){
  const bounds=appMap.getBounds(),center=appMap.getCenter(),zoom=appMap.getZoom();
@@ -797,11 +797,19 @@ function worldMarkerCandidates(d){
  // Prefer the newest available bulletin within a screen-space cell, then
  // expose progressively more stations while zooming. Bounded mobile workload.
  points.sort((a,b)=>b.time-a.time||a.id.localeCompare(b.id));
- const used=new Set(),shown=[],cell=zoom>=9?15:24;
+ const used=new Set(),shown=[],cell=zoom>=9?15:zoom>=6?24:zoom>=5?32:zoom>=4?42:60;
+ // At overview scales reserve the national symbols' screen cells, avoiding
+ // clutter without hiding the international layer or overwriting Portugal.
+ if(zoom<6)markers.eachLayer(marker=>{
+  if(!marker.getLatLng||!bounds.contains(marker.getLatLng()))return;
+  const pos=appMap.latLngToContainerPoint(marker.getLatLng());
+  used.add(Math.floor(pos.x/cell)+':'+Math.floor(pos.y/cell));
+ });
+ const limit=zoom<4?180:zoom<6?260:350;
  for(const p of points){
   const pos=appMap.latLngToContainerPoint(p.latlng),key=Math.floor(pos.x/cell)+':'+Math.floor(pos.y/cell);
   if(used.has(key))continue;used.add(key);shown.push(p);
-  if(shown.length>=350)break;
+  if(shown.length>=limit)break;
  }
  return shown;
 }
