@@ -521,7 +521,7 @@ if(/Android/i.test(navigator.userAgent)&&/\bwv\b/i.test(navigator.userAgent))doc
 </main><script src="./meteofox_fir.js?v=20261222-fir"></script><script src="./meteofox_aviation_codes.js"></script><script src="./meteofox_aviation_snapshot.js?v=recent-observations-v1"></script><script src="./meteofox_world_aviation.js?v=1"></script>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script><script src="./meteofox_popup_layout.js?v=20261209-language"></script><script src="./meteofox_fog_mask.js"></script><script src="./meteofox_satelite.js?v=20261221-observations&analytics=1"></script><script src="./meteofox_ru_aviation.js"></script><script src="./meteofox_warning_aviation.js?v=20261208"></script><script>
 const $=id=>document.getElementById(id);
-let airportRenderer=null;
+let airportRenderer=null,inactiveAirportRenderer=null;
 const VALENCIA_DATA_URL='https://raw.githubusercontent.com/dfraposo1991-lang/MeteoFox/main/data/aviation_valencia.json';
 function safe(t){return String(t??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
 function aviationDateUTC(value){if(!value)return 'Hora não indicada';const d=new Date(value);return Number.isNaN(d.getTime())?String(value):d.toLocaleString(document.documentElement.lang,{timeZone:'UTC',day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'})+' UTC';}
@@ -746,7 +746,7 @@ function paintMarkers(){
   const latlng=OBS_AIRPORT_POS[a.id];if(!latlng)continue;
   const c=obsClasses(currentObservation(data,a.id));
   const unavailable=c.color==='#89939e';
-  const marker=L.circleMarker(latlng,{pane:'meteofoxAirports',renderer:airportRenderer,radius:unavailable?4.32:7.2,weight:1.6,color:'#203a55',fillColor:c.color,fillOpacity:.96}).addTo(markers);
+  const marker=L.circleMarker(latlng,{pane:unavailable?'meteofoxInactiveAirports':'meteofoxAirports',renderer:unavailable?inactiveAirportRenderer:airportRenderer,radius:unavailable?4.32:7.2,weight:1.6,color:'#203a55',fillColor:c.color,fillOpacity:.96}).addTo(markers);
   if(unavailable)marker.bringToBack();
   marker.getElement()?.setAttribute('data-meteogram-icao',a.id);
   marker.bindTooltip(a.id+' · '+c.code+' · '+c.flight);
@@ -783,6 +783,12 @@ function paintMarkers(){
 function worldMapVisible(){
  return !!(appMap&&markers&&appMap.hasLayer(markers)&&!document.hidden);
 }
+const worldMarkerCategories=new WeakMap();
+function cachedWorldCategory(report){
+ if(!report)return obsClasses(null);
+ if(!worldMarkerCategories.has(report))worldMarkerCategories.set(report,obsClasses(report));
+ return worldMarkerCategories.get(report);
+}
 function worldMarkerCandidates(d){
  const bounds=appMap.getBounds(),center=appMap.getCenter(),zoom=appMap.getZoom();
  const points=[];
@@ -790,18 +796,20 @@ function worldMarkerCandidates(d){
   if(!window.MeteoFoxWorldAviation?.international(id)||Object.hasOwn(OBS_AIRPORT_POS,id))continue;
   const latlng=[p[0],p[1]+360*Math.round((center.lng-p[1])/360)];
   if(!bounds.contains(latlng))continue;
-  const report=window.MeteoFoxWorldAviation.current(d,id)||d.taf?.[id];
+  const current=window.MeteoFoxWorldAviation.current(d,id);
+  const report=current||d.taf?.[id];
   if(!report)continue;
-  points.push({id,latlng,time:Date.parse(report.utc)});
+  const category=cachedWorldCategory(current);
+  points.push({id,latlng,time:Date.parse(report.utc),category,active:category.color!=='#89939e'});
  }
- // Prefer the newest available bulletin within a screen-space cell, then
+ // Prioritize coloured/valid METAR first, then the newest within a cell;
  // expose progressively more stations while zooming. Bounded mobile workload.
- points.sort((a,b)=>b.time-a.time||a.id.localeCompare(b.id));
+ points.sort((a,b)=>Number(b.active)-Number(a.active)||b.time-a.time||a.id.localeCompare(b.id));
  const used=new Set(),shown=[],cell=zoom>=9?15:zoom>=6?24:zoom>=5?32:zoom>=4?42:60;
  // At overview scales reserve the national symbols' screen cells, avoiding
  // clutter without hiding the international layer or overwriting Portugal.
  if(zoom<6)markers.eachLayer(marker=>{
-  if(!marker.getLatLng||!bounds.contains(marker.getLatLng()))return;
+  if(marker.options.fillColor==='#89939e'||!marker.getLatLng||!bounds.contains(marker.getLatLng()))return;
   const pos=appMap.latLngToContainerPoint(marker.getLatLng());
   used.add(Math.floor(pos.x/cell)+':'+Math.floor(pos.y/cell));
  });
@@ -832,9 +840,9 @@ function paintWorldMarkers(){
  const opened=worldMarkers.getLayers().find(layer=>layer.isPopupOpen())?.aviationId;
  worldMarkers.clearLayers();
  for(const a of worldMarkerCandidates(worldMapData)){
-  const c=obsClasses(window.MeteoFoxWorldAviation.current(worldMapData,a.id));
+  const c=a.category;
   const unavailable=c.color==='#89939e';
-  const marker=L.circleMarker(a.latlng,{pane:'meteofoxWorldAirports',renderer:worldRenderer,radius:unavailable?4.32:7.2,weight:1.6,color:'#203a55',fillColor:c.color,fillOpacity:.96}).addTo(worldMarkers);
+  const marker=L.circleMarker(a.latlng,{pane:unavailable?'meteofoxInactiveAirports':'meteofoxWorldAirports',renderer:unavailable?inactiveAirportRenderer:worldRenderer,radius:unavailable?4.32:7.2,weight:1.6,color:'#203a55',fillColor:c.color,fillOpacity:.96}).addTo(worldMarkers);
   marker.bindTooltip(a.id+' · '+c.code+' · '+c.flight);
   marker.bindPopup(()=>{
    const d=worldMapData,t=d?.taf?.[a.id],observations=worldObservationBlock(d,a.id);
@@ -1464,16 +1472,21 @@ function initialize(){
    setBasePanelOpen(false);
    baseToggle.focus();
  });
- // Pane dedicado acima da FIR (660), incluindo quando o mapa prefere Canvas.
+ // All unavailable markers share a lower pane; valid national/world markers always draw above.
  const airportsPane=appMap.getPane('meteofoxAirports')||appMap.createPane('meteofoxAirports');
  airportsPane.style.zIndex='680';
  airportsPane.style.pointerEvents='auto';
  airportRenderer=L.svg({pane:'meteofoxAirports',padding:.5});
+ const inactivePane=appMap.getPane('meteofoxInactiveAirports')||appMap.createPane('meteofoxInactiveAirports');
+ inactivePane.style.zIndex='678';
+ inactivePane.style.pointerEvents='auto';
+ inactiveAirportRenderer=L.svg({pane:'meteofoxInactiveAirports',padding:.15});
  markers=L.layerGroup().addTo(appMap);
  const worldPane=appMap.getPane('meteofoxWorldAirports')||appMap.createPane('meteofoxWorldAirports');
  worldPane.style.zIndex='679';
  worldPane.style.pointerEvents='auto';
- worldRenderer=L.canvas({pane:'meteofoxWorldAirports',padding:.15});
+ // Keep per-marker SVG hit targets, so grey points behind the active layer can still be clicked.
+ worldRenderer=L.svg({pane:'meteofoxWorldAirports',padding:.15});
  worldMarkers=L.layerGroup();
  appMap.on('moveend zoomend resize',queueWorldAviation);
  appMap.on('layeradd layerremove',e=>{if(e.layer===markers)queueWorldAviation();});
