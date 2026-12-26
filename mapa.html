@@ -2128,6 +2128,64 @@ function drawConvectiveOutlines(canvas,samples,hours){
  ctx.restore();
 }
 return {convectiveOutlineBands,drawConvectiveOutlines};})();
+// BEGIN MF_CLOUD_PROFILE_V3B
+// MeteoFox V3b: experimental atmospheric compatibility with airframe icing.
+// This is NOT a liquid-water measurement, calibrated probability or severity.
+// RH in the native MeteoFox profile is calculated against liquid water by
+// gerar_perfis_meteograma.py, not the mixed-phase IFS RH convention.
+function makeIcingV3b({PRESSURE_LEVELS,inferSurfacePressure}) {
+ const MASK=2047,valid=w=>Number.isInteger(w)&&w>=0&&w<=65535&&(w&MASK)>0;
+ const height=w=>((w&MASK)-1)*32,kind=w=>(w>>11)&3;
+ const pct=v=>Number.isFinite(v)&&v>=0&&v<=100;
+ const inColdWindow=t=>Number.isFinite(t)&&t>=-20&&t<0;
+ const validBand=b=>b&&Number.isFinite(b.bottom)&&Number.isFinite(b.top)&&b.bottom>=0&&b.top<=45000&&b.top>b.bottom;
+ const inBand=(h,bands)=>bands.some(b=>h>=b.bottom&&h<=b.top);
+ function potential(words,baseline,t,rh,cover,bands=[]){
+  if(![words,baseline,t,rh].every(a=>Array.isArray(a)&&a.length===13)||
+     !Array.isArray(cover)||cover.length!==3||!cover.every(pct)||!Array.isArray(bands)||
+     words.some((w,i)=>!Number.isInteger(w)||w<0||w>65535||!Number.isInteger(baseline[i])||baseline[i]<0||baseline[i]>65535||
+       (w&MASK)!==(baseline[i]&MASK)))return [];
+  bands=bands.filter(validBand);
+  const sp=inferSurfacePressure(words,t);if(sp===null||!Number.isFinite(sp))return [];
+  // Match the native sigma bands. A quantisation-boundary sample must have
+  // coverage in both adjacent bands. No cloud is inferred from cold air alone.
+  const layerCover=s=>{
+   const indices=Math.abs(s-.8)<=.003?[0,1]:Math.abs(s-.45)<=.003?[1,2]:[s>.8?0:s>.45?1:2];
+   return Math.min(...indices.map(i=>cover[i]));
+  };
+  // Only evaluated pressure levels, never the 2 m surface sample. No
+  // interpolated bounds, horizontal extrapolation, or gap-filling by V3b.
+  const result=[];let last=valid(words[0])?height(words[0]):-Infinity;
+  for(let i=1;i<13;i++){
+   if(!valid(words[i]))continue;
+   const h=height(words[i]);if(h<=last)continue;last=h;
+   const sigma=PRESSURE_LEVELS[i]/sp;
+   if(h<=0||h>45000||sigma>1.003||!inColdWindow(t[i])||!pct(rh[i]))continue;
+   const c=layerCover(sigma),convective=inBand(h,bands);
+   // Existing near-water-saturation signal, independently retained in the
+   // V2b profile, corroborated by native cloud coverage. Not actual SLWC.
+   if(c>=25&&kind(words[i])===1&&kind(baseline[i])===1&&rh[i]>=90){
+    result.push({height:h,mode:'ifs',convectiveColumn:bands.length>0});continue;
+   }
+   // V2c is only an inferred continuity envelope. It may add a distinct,
+   // weaker indication within that exact band, never a water-phase diagnosis.
+   // A high humidity threshold, native coverage and cold native sample remain
+   // mandatory. Do not treat ice saturation alone (kind 2) as liquid water.
+   if(convective&&c>=60&&rh[i]>=85&&[0,3].includes(kind(words[i]))&&[0,3].includes(kind(baseline[i])))
+    result.push({height:h,mode:'convective',convectiveColumn:true});
+  }
+  return result;
+ }
+ function detail(sample,level){
+  const p=sample?.icingPotential?.find(q=>q.height===level?.height);
+  if(!p)return '';
+  if(p.mode==='ifs')return 'Potencial de formação de gelo (experimental)'+(p.convectiveColumn?' · convecção profunda na coluna':'');
+  return p.mode==='convective'?'Indício convectivo de possível gelo (experimental)':'';
+ }
+ return {potential,detail};
+}
+const v3b=makeIcingV3b(v2a);
+// END MF_CLOUD_PROFILE_V3B
 // Display formatting only; never modify the forecast sample or plotted profile.
 function pointDisplayTemperature(value){
  if(!Number.isFinite(value))return null;
@@ -2175,9 +2233,11 @@ function pointDisplayWindDirection(value){
   const b=v2b.reviseColumnV2b(p.words,p.t,p.rh,c.values,rain,risk);
   const a=v2c.reviseConvectiveContinuity(p.words,b,p.t,p.rh,c.values,rain,risk,!!(frame&&bit(frame.cloudProfileMask,p.k)));
   // The V2b profile is the actual drawing. V2c adds only the approved red dashed outline.
-  return {...sample,profile:buildProfile(b,p.t,p.rh),convectiveBands:outline.convectiveOutlineBands(b,a)};
+  const convectiveBands=outline.convectiveOutlineBands(b,a);
+  return {...sample,profile:buildProfile(b,p.t,p.rh),convectiveBands,
+   icingPotential:v3b.potential(p.words,b,p.t,p.rh,c.values,convectiveBands)};
  }
- return {areaCell,decodeMask,bit,update,drawConvectiveOutlines:outline.drawConvectiveOutlines,pointDisplayTemperature,pointDisplayWindDirection};
+ return {areaCell,decodeMask,bit,update,drawConvectiveOutlines:outline.drawConvectiveOutlines,pointDisplayTemperature,pointDisplayWindDirection,icingDetail:v3b.detail};
 })();
 // END MF_CLOUD_PROFILE_V2C
 
@@ -3181,6 +3241,8 @@ function bindPointCloudParcelTooltip(canvas,hours,samples,scroll){
    ?'HR '+(Number.isFinite(level.humidity)?value.format(level.humidity)+'%':'—')+
     ' · T '+(Number.isFinite(level.temperature)?value.format(level.temperature)+' °C':'—')
    :sample.profile?'Altitude fora dos níveis amostrados':'Perfil indisponível neste prazo';
+  const icingDetail=mfCloudProfileV2c.icingDetail(sample,level);
+  if(icingDetail)phase.textContent+=' · '+icingDetail;
   tip.hidden=false;
   tip.style.left=Math.max(8,Math.min(event.clientX+13,window.innerWidth-tip.offsetWidth-8))+'px';
   const below=event.clientY+13;
