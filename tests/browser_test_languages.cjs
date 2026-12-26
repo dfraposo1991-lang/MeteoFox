@@ -49,8 +49,18 @@ async function bounds(page){
   return {controls,fit:controls.every(x=>x.width>0&&x.left>=0&&x.right<=innerWidth+0.5&&x.top>=nr.top-1&&x.bottom<=nr.bottom+1),separate:controls.slice(1).every((a,i)=>a.left>=controls[i].right-0.8),logoCenter:(nav.querySelector('.visual-logo').getBoundingClientRect().left+nav.querySelector('.visual-logo').getBoundingClientRect().right)/2,viewport:innerWidth};
  });
 }
+async function noFrame(trigger){
+ const v=await trigger.evaluate(e=>{
+  const s=getComputedStyle(e),svg=getComputedStyle(e.querySelector('svg'));
+  return {border:s.borderTopWidth,background:s.backgroundColor,shadow:s.boxShadow,flagShadow:svg.boxShadow};
+ });
+ assert.deepEqual(v,{border:'0px',background:'rgba(0, 0, 0, 0)',shadow:'none',flagShadow:'none'});
+}
 async function menuOpen(page){
- await page.locator('.visual-portal-language .mf-language-trigger').click();
+ const trigger=page.locator('.visual-portal-language .mf-language-trigger');
+ await noFrame(trigger);
+ await trigger.click();
+ await noFrame(trigger);
  const menu=page.locator('#mf-language-menu');
  await menu.waitFor({state:'visible'});
  assert.equal(await menu.locator('button').count(),9);
@@ -105,7 +115,9 @@ async function menuOpen(page){
    await anchor.waitFor({state:'attached'});
    if(!await anchor.isVisible())await page.locator('#toggleMapControls').click();
    await anchor.waitFor({state:'visible'});
+   await noFrame(anchor);
    await anchor.click();
+   await noFrame(anchor);
    assert.equal(await page.locator('#mf-language-menu button').count(),9);
    assert.ok(await page.locator('#mf-language-menu').isVisible());
    await page.keyboard.press('Escape');

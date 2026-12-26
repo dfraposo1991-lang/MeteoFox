@@ -21,7 +21,15 @@
   color: #164463;
   cursor: pointer;
 }
-.mf-language-switch .mf-language-trigger[aria-expanded="true"],
+/* The closed/open trigger is just the flag and caret; no decorative frame. */
+.mf-language-switch .mf-language-trigger {
+  border:0;
+  border-radius:0;
+  background:transparent;
+  box-shadow:none;
+}
+.visual-masthead:not(.is-solid) .mf-language-trigger,
+.map-header .mf-language-trigger {color:#fff}
 .mf-language-menu button[aria-pressed="true"] {
   border-color: #16517b;
   box-shadow: inset 0 0 0 2px #16517b;
@@ -40,6 +48,7 @@
   border-radius: 2px;
   box-shadow: 0 0 0 1px #0002;
 }
+.mf-language-switch .mf-language-trigger svg {border-radius:0;box-shadow:none}
 .mf-language-caret {font: 11px/1 system-ui,sans-serif}
 .mf-language-menu[hidden] {display:none!important}
 .mf-language-menu {
