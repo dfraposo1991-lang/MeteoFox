@@ -372,7 +372,7 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private boolean isSummaryLocationOrigin(WebView view, String origin) {
-        if (disposed || view != web || phase != BROWSE || !LiveNavigation.ORIGIN.equals(origin)
+        if (disposed || view != web || phase != BROWSE || !LiveNavigation.locationOrigin(origin)
             || !LiveNavigation.owned(view.getUrl())) return false;
         Uri url = Uri.parse(view.getUrl());
         String path = url.getPath();
@@ -382,8 +382,11 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void requestSummaryLocation(WebView view, String origin, GeolocationPermissions.Callback callback) {
-        if (!isSummaryLocationOrigin(view, origin)) { callback.invoke(origin, false, false); return; }
-        if (foregroundLocationGranted()) { callback.invoke(origin, true, false); return; }
+        boolean permittedPage = isSummaryLocationOrigin(view, origin);
+        android.util.Log.i("MeteoFoxLocation", "request origin-ok=" + LiveNavigation.locationOrigin(origin)
+            + " page-ok=" + permittedPage + " phase=" + phase);
+        if (!permittedPage) { callback.invoke(origin, false, false); return; }
+        if (foregroundLocationGranted()) { android.util.Log.i("MeteoFoxLocation", "foreground-already-granted"); callback.invoke(origin, true, false); return; }
         // Request the foreground system consent only once automatically. A denial
         // leaves the manual choices usable; system Settings can grant access later.
         if (locationPermissionInFlight || getPreferences(MODE_PRIVATE).getBoolean(LOCATION_PROMPTED, false)) {
@@ -395,6 +398,7 @@ public class MainActivity extends AppCompatActivity {
         locationView = view;
         locationPermissionInFlight = true;
         getPreferences(MODE_PRIVATE).edit().putBoolean(LOCATION_PROMPTED, true).apply();
+        android.util.Log.i("MeteoFoxLocation", "requesting-foreground-consent");
         requestPermissions(new String[] { Manifest.permission.ACCESS_COARSE_LOCATION, Manifest.permission.ACCESS_FINE_LOCATION }, REQUEST_LOCATION);
     }
 
@@ -415,6 +419,7 @@ public class MainActivity extends AppCompatActivity {
         if (callback != null) {
             boolean allow = view != null && isSummaryLocationOrigin(view, origin) && foregroundLocationGranted();
             clearLocationCallback(view);
+            android.util.Log.i("MeteoFoxLocation", "foreground-result=" + allow);
             callback.invoke(origin, allow, false);
         }
     }

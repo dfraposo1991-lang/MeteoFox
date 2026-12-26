@@ -227,3 +227,6 @@ finally:
     adb("shell","svc","wifi","enable",check=False)
     adb("shell","svc","data","enable",check=False)
     (qa/"logcat.txt").write_text(adb("logcat","-d","-t","1000",check=False))
+    location_log=adb("logcat","-d","-s","MeteoFoxLocation:I",check=False)
+    (qa/"location-permission.log").write_text(location_log)
+    print(location_log,flush=True)
