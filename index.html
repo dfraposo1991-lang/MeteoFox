@@ -214,6 +214,41 @@ th{color:#536f84}th,td{border-bottom-color:#e2ebf2}
 @media(max-width:970px){.aviation-results{gap:12px}}
 @media(max-width:650px){.aviation-field{max-width:none;min-width:100%}.aviation-card{flex-grow:1;padding:11px}.aviation-report{width:100%}}
 </style>
+<style id="meteofox-taf-colours-style">
+.taf-heading-actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+#tafColoursOpen[hidden],#tafColoursPanel[hidden],#tafColoursDetail[hidden]{display:none!important}
+#tafColoursPanel{margin-bottom:13px;min-width:0;max-width:100%;overflow:hidden}
+#tafColoursPanel .aviation-toolbar{margin-bottom:8px}
+#tafColoursPanel .aviation-field{max-width:340px}
+#tafColoursPanel input{text-transform:uppercase}
+.taf-colour-note,.taf-colour-status{margin:8px 0}
+ .taf-colour-scroll{display:flex;align-items:flex-start;max-width:100%;min-width:0;overflow:hidden;outline-offset:2px;--taf-size:64px}
+.taf-time-scroll{flex:1;min-width:0;overflow-x:auto;overflow-y:hidden;overscroll-behavior-x:contain;scrollbar-width:thin;scroll-snap-type:x proximity}
+.taf-colour-table{border-collapse:separate;border-spacing:0 3px;width:max-content;max-width:none;table-layout:fixed;font-variant-numeric:tabular-nums;margin:0}
+.taf-colour-table th,.taf-colour-table td{padding:0;border:0;text-align:center;vertical-align:middle;box-sizing:border-box}
+.taf-label-table{flex:0 0 var(--taf-size);width:var(--taf-size);min-width:var(--taf-size);max-width:var(--taf-size)}
+.taf-label-table th{width:var(--taf-size);max-width:var(--taf-size)}
+.taf-label-box{box-sizing:border-box;display:flex;flex-direction:column;justify-content:center;align-items:center;width:var(--taf-size);height:var(--taf-size);overflow:hidden;background:#e3edf5;border:1px solid #c9dce9;color:#164463;border-radius:0;padding:2px;font-size:13px;font-weight:600;white-space:normal;overflow-wrap:anywhere;line-height:1.15}
+.taf-label-table thead .taf-label-box{height:31px}
+.taf-label-box small{display:block;font-size:9px;font-weight:500;line-height:1.15;margin-top:3px;white-space:normal;overflow-wrap:anywhere}
+.taf-time-table th.taf-hour{width:var(--taf-size);min-width:var(--taf-size);max-width:var(--taf-size);height:31px;color:#164463;font-size:11px;scroll-snap-align:start;border-right:1px solid #cdd9e1}
+.taf-hour small,.taf-hour strong{display:block}
+.taf-hour small{font-weight:400;font-size:9px;color:#577587}
+.taf-time-table td{width:var(--taf-size);min-width:var(--taf-size);max-width:var(--taf-size);height:var(--taf-size)}
+.taf-time-table td.taf-outside{background:#edf1f4;border-radius:0;border-top:1px solid #cfdbe4;border-bottom:1px solid #cfdbe4;border-right:1px solid #cfdbe4}
+.taf-colour-cell{display:flex;flex-direction:column;justify-content:stretch;align-items:stretch;width:var(--taf-size);height:var(--taf-size);padding:0;border:0;border-top:1px solid #415d70;border-bottom:1px solid #415d70;border-right:1px solid rgba(30,50,70,.46);border-radius:0;overflow:hidden;cursor:pointer;background:#89939e;font-family:inherit;font-weight:700;line-height:1;box-sizing:border-box}
+.taf-colour-cell:focus-visible{outline:2px solid #1c6391;outline-offset:-2px}
+.taf-colour-part{display:flex;flex-direction:column;justify-content:center;align-items:center;min-height:17px;flex:0 0 17px;font-size:9px;border-top:1px solid rgba(255,255,255,.55);overflow:hidden;box-sizing:border-box}
+.taf-colour-part.taf-base{flex:1 1 0;min-height:11px;border:0}
+.taf-band-label{font-size:8px;white-space:normal;line-height:1;text-align:center;padding:0 1px}
+.taf-legend{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;font-size:11px;color:#164463}.taf-legend-key{display:inline-flex;align-items:center;gap:4px}.taf-legend-key i{width:12px;height:12px;border:1px solid #536571;border-radius:2px}
+.taf-hour.taf-hour-past{color:#607787}.taf-hour.taf-hour-past small{color:#8293a0}
+.taf-colour-detail{margin:10px 0 0;padding:10px;border:1px solid #dce8ef;border-radius:8px;background:#fbfdff;color:#15374d}
+.taf-colour-detail p{margin:5px 0;font-size:12px}
+.taf-colour-detail pre{white-space:pre-wrap;overflow-wrap:anywhere;font:12px/1.5 'DM Mono',Consolas,monospace;margin:5px 0 0}
+.taf-colour-errors{margin:8px 0;padding-left:22px;font-size:13px}
+@media(max-width:650px){#tafColoursPanel .aviation-field{min-width:0;max-width:none;flex-basis:100%}.taf-heading-actions{gap:5px}}
+</style>
 <style id="meteofox-vis-sim-style">
 .vis-sim-controls{display:flex;align-items:center;gap:9px;flex-wrap:nowrap;margin:0 0 14px}
 .vis-sim-controls .action{white-space:nowrap;flex-shrink:0}
@@ -397,8 +432,20 @@ if(navigator.userAgentData?.platform==='Android'||/\bAndroid\b/i.test(navigator.
  <p class="note">As curvas são alinhadas pela hora válida da previsão (UTC), não pelo índice da série.</p>
 </section>
 <section id="aerodromes" class="section">
- <div class="heading"><div><h2>Boletins aeronáuticos originais</h2><div class="sub">Portugal continental, Madeira e Açores</div></div><button type="button" class="action" id="aviHistoryOpen">Histórico</button><span id="aviationStatus" hidden></span></div>
+ <div class="heading"><div><h2>Boletins aeronáuticos originais</h2><div class="sub">Portugal continental, Madeira e Açores</div></div><div class="taf-heading-actions"><button type="button" class="action" id="tafColoursOpen" aria-controls="tafColoursPanel" aria-expanded="false" hidden>Tabela de cores</button><button type="button" class="action" id="aviHistoryOpen">Histórico</button></div><span id="aviationStatus" hidden></span></div>
 
+ <div class="card taf-colours-panel" id="tafColoursPanel" hidden>
+  <form class="aviation-toolbar" id="tafColoursForm">
+   <div class="aviation-field"><label for="tafColoursIcao" id="tafColoursIcaoLabel">Aeródromos · ICAO</label><input id="tafColoursIcao" type="search" placeholder="LPPT LPPR LPLA" autocomplete="off" spellcheck="false" autocapitalize="characters"></div>
+   <div class="aviation-field"><label for="tafColoursScale" id="tafColoursScaleLabel">Escala de cores</label><select id="tafColoursScale"><option value="military">Military Colour Code</option><option value="flight">Flight Category</option></select></div>
+   <button type="submit" class="action" id="tafColoursSubmit">Consultar</button>
+  </form>
+  <p class="note taf-colour-note" id="tafColoursNote">Hora UTC · cor predominante · diagonal na transição · faixas TEMPO/PROB/INTER. Derivado do TAF, consultar o boletim original.</p>
+  <div class="taf-legend" id="tafColoursLegend" aria-label="Legenda"></div>
+  <p class="note taf-colour-status" id="tafColoursStatus" aria-live="polite"></p>
+  <div class="taf-colour-scroll" id="tafColoursGrid" tabindex="0" aria-label="Tabela de previsão"></div>
+  <section class="taf-colour-detail" id="tafColoursDetail" aria-live="polite" hidden></section>
+ </div>
  <div class="card obs-map-wrap" id="aviationMapPanel">
    <div class="obs-map-head"><h3>Mapa meteorológico de aeródromos</h3><span id="aviMapStatus" hidden></span></div>
     <div id="aviationMap" class="obs-map" role="application" aria-label="Mapa de categorias meteorológicas dos aeródromos"></div>
@@ -464,7 +511,7 @@ if(navigator.userAgentData?.platform==='Android'||/\bAndroid\b/i.test(navigator.
 body.skew-dialog-open{overflow:hidden}
 @media(max-width:620px){.skew-modal-head h2{font-size:14px}.skew-modal{height:98dvh}}
 </style>
-<script src="./meteofox_fir.js?v=20261221-fir"></script><script src="./meteofox_aviation_codes.js"></script><script src="./meteofox_aviation_snapshot.js?v=20261208"></script>
+<script src="./meteofox_fir.js?v=20261221-fir"></script><script src="./meteofox_aviation_codes.js"></script><script src="./meteofox_taf_colours.js?v=1"></script><script src="./meteofox_aviation_snapshot.js?v=20261208"></script>
 <script>
 async function nativeOverview(lat,lon,continental,ru,{signal,onProgress}){
  async function get(file){
@@ -841,7 +888,7 @@ async function loadWorldAviation(){
    const text=await new Response(decompressed).text();
    const data=JSON.parse(text);
    if(!data.metar||!data.taf||!data.speci)throw Error('Formato de dados internacionais inválido');
-   worldAviation=data;
+   worldAviation=data;window.mfTafColoursPanel?.refresh();
    return data;
  })();
  try{return await worldLoading}finally{worldLoading=null}
@@ -970,6 +1017,7 @@ async function loadAerodromes(force=false){
      const d=await fetchMeteoFoxData('aviation');
      aviationData=d;
      aviationLoadedAt=Date.now();
+     window.mfTafColoursPanel?.refresh();
      renderAviationMap();
      $('aviationStatus').textContent=mfCheckSummary(d);
      aviationRender();
@@ -1709,4 +1757,20 @@ el('aviHistoryClose').onclick=()=>el('aviHistory').close();el('aviHistorySearch'
 })();
 </script>
 <script src="./meteofox_warning_preview.js?v=auto31"></script>
+<script>
+window.mfTafColoursPanel=window.MeteoFoxTafColours?.mount({
+ localCodes:new Set(AVIATION_AIRPORTS.map(a=>a.id)),
+ military:MILITARY_SCALE,flight:flightColors,
+ getLocal:()=>aviationData,getWorld:()=>worldAviation,
+ loadLocal:async()=>{
+  if(aviationLoading)await aviationLoading;
+  if(aviationData)return aviationData;
+  // Same existing snapshot, only if not already loaded by Aeródromos.
+  aviationData=await fetchMeteoFoxData('aviation');
+  aviationLoadedAt=Date.now();
+  return aviationData;
+ },
+ loadWorld:()=>loadWorldAviation()
+});
+</script>
 <script src="./meteofox_portal.js?v=produtos-mapa-direto" defer></script></body></html>

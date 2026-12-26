@@ -19,7 +19,7 @@ REQUIRED = (
     "meteofox_portal.css", "meteofox_portal.js",
     "meteofox_satelite_fundo.mp4", "meteofox_satelite_fundo.jpg",
 )
-OPTIONAL = ("favicon.ico", "MeteoFox_logo_v1.svg", "robots.txt", "sitemap.xml", "app/index.html", "meteofox_location.js", "meteofox_location_regions.json")
+OPTIONAL = ("favicon.ico", "MeteoFox_logo_v1.svg", "robots.txt", "sitemap.xml", "app/index.html", "meteofox_location.js", "meteofox_location_regions.json", "meteofox_taf_colours.js")
 
 
 import json, math

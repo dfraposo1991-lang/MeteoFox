@@ -1,0 +1,36 @@
+name: MeteoFox | QA tabela de cores TAF (isolado)
+on:
+  push:
+    branches: ['test/taf-colours-*']
+    paths:
+      - 'meteofox_taf_colours.js'
+      - 'index.html'
+      - 'tests/**taf**'
+      - '.github/workflows/test_taf_colours.yml'
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Interpretar TAFs e validar escalas
+        run: node tests/test_taf_colours.cjs
+      - name: Instalar navegador e dependências do portal
+        run: |
+          npm install --no-save playwright@1.58.2 chart.js@4.4.3 leaflet@1.9.4
+          npx playwright install chromium
+      - name: Validar interface de desktop e Android (dados em fixture, sem rede)
+        run: node tests/browser_test_taf.cjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: MeteoFox-TAF-layout
+          path: taf-*.png
+          if-no-files-found: ignore
