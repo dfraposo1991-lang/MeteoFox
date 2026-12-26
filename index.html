@@ -441,7 +441,7 @@ if(navigator.userAgentData?.platform==='Android'||/\bAndroid\b/i.test(navigator.
    <div class="aviation-field"><label for="tafColoursScale" id="tafColoursScaleLabel">Escala de cores</label><select id="tafColoursScale"><option value="military">Military Colour Code</option><option value="flight">Flight Category</option></select></div>
    <button type="submit" class="action" id="tafColoursSubmit">Consultar</button>
   </form>
-  <p class="note taf-colour-note" id="tafColoursNote">Hora UTC · cor predominante · diagonal na transição · faixas TEMPO/PROB/INTER. Derivado do TAF, consultar o boletim original.</p>
+  <p class="note taf-colour-note" id="tafColoursNote">Hora UTC · cor predominante · diagonal na transição · faixas TEMPO/PROB/INTER só quando alteram a cor. Derivado do TAF, consultar o boletim original.</p>
   <div class="taf-legend" id="tafColoursLegend" aria-label="Legenda"></div>
   <p class="note taf-colour-status" id="tafColoursStatus" aria-live="polite"></p>
   <div class="taf-colour-scroll" id="tafColoursGrid" tabindex="0" aria-label="Tabela de previsão"></div>
@@ -512,7 +512,7 @@ if(navigator.userAgentData?.platform==='Android'||/\bAndroid\b/i.test(navigator.
 body.skew-dialog-open{overflow:hidden}
 @media(max-width:620px){.skew-modal-head h2{font-size:14px}.skew-modal{height:98dvh}}
 </style>
-<script src="./meteofox_fir.js?v=20261221-fir"></script><script src="./meteofox_aviation_codes.js"></script><script src="./meteofox_taf_colours.js?v=2"></script><script src="./meteofox_aviation_snapshot.js?v=20261208"></script>
+<script src="./meteofox_fir.js?v=20261221-fir"></script><script src="./meteofox_aviation_codes.js"></script><script src="./meteofox_taf_colours.js?v=3"></script><script src="./meteofox_aviation_snapshot.js?v=20261208"></script>
 <script>
 async function nativeOverview(lat,lon,continental,ru,{signal,onProgress}){
  async function get(file){

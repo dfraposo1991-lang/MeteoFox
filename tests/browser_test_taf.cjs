@@ -9,7 +9,7 @@ const snapshot=fixture.local,world=zlib.gzipSync(JSON.stringify(fixture.world));
   const page=await browser.newPage({viewport,deviceScaleFactor:1});
   let localCount=0,worldCount=0,errs=[];
   page.on('pageerror',e=>errs.push(e.message));
-  await page.clock.install({time:new Date('2026-12-26T05:30:00Z')});
+  await page.clock.install({time:new Date('2026-12-26T11:30:00Z')});
   await page.route('**/*',r=>{
    const u=new URL(r.request().url());
    if(u.pathname==='/api/aviation/public-snapshot'){
@@ -21,7 +21,7 @@ const snapshot=fixture.local,world=zlib.gzipSync(JSON.stringify(fixture.world));
      }
      return row;
     });
-    return r.fulfill({json:{ok:true,revision:2,utc:'2026-12-26T05:30:00Z',stations},headers:{'Access-Control-Allow-Origin':'*'}});
+    return r.fulfill({json:{ok:true,revision:2,utc:'2026-12-26T11:30:00Z',stations},headers:{'Access-Control-Allow-Origin':'*'}});
    }
    if(u.pathname.endsWith('/data/aviation_world.json.gz')){
     worldCount++;return r.fulfill({body:world,contentType:'application/gzip',headers:{'Access-Control-Allow-Origin':'*'}});
@@ -113,6 +113,20 @@ const snapshot=fixture.local,world=zlib.gzipSync(JSON.stringify(fixture.world));
   assert.ok((await page.locator('#tafColoursStatus').textContent()).includes('XX'));
   await page.locator('#tafColoursScale').selectOption('military');
   assert.equal(worldCount,1);
+  await page.locator('#tafColoursIcao').fill('LPMT');
+  await page.locator('#tafColoursSubmit').click();
+  const mt=page.locator('.taf-time-table tr[data-icao=LPMT]');
+  await mt.first().waitFor({timeout:15000});
+  assert.equal(await mt.locator('.taf-colour-cell').count(),24);
+  for(const mode of ['military','flight']){
+   await page.locator('#tafColoursScale').selectOption(mode);
+   assert.equal(await mt.locator('.taf-band-label').count(),5);
+   assert.equal(await mt.getByText('TEMPO',{exact:true}).count(),0);
+   assert.equal(await mt.getByText('PROB30',{exact:true}).count(),5);
+  }
+  await mt.locator('.taf-colour-cell').first().click();
+  assert.ok((await page.locator('#tafColoursDetail pre').textContent()).includes('TEMPO 2618/2708 33008KT'),'original TAF must still include wind-only group');
+  assert.equal(worldCount,1);assert.equal(localCount,baseline);
   await page.locator('#tafColoursOpen').click();
   assert.equal(await page.locator('#tafColoursPanel').isVisible(),false);
   assert.ok(!errs.some(e=>/MeteoFoxTafColours|tafColours|taf-colour|prevailingAt|parseState/.test(e)),errs.join(';'));

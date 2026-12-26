@@ -173,10 +173,15 @@
   const main=worst(prevailing,mode,scale,flight);
   const mainParts=[...new Map(prevailing.map(s=>category(s,mode,scale,flight)).map(c=>[c.code,c])).values()];
   const transition=f.changes.some(g=>g.label==='BECMG'&&g.start<end&&g.end>hour);
-  const bands=f.conditions.filter(g=>g.start<end&&g.end>hour).map(g=>{
+  const bands=f.conditions.filter(g=>g.start<end&&g.end>hour).flatMap(g=>{
    const spanA=Math.max(hour,g.start),spanB=Math.min(end,g.end);
-   const states=intervals(f,spanA,spanB).map(s=>merge(s,g.patch));
-   return {label:g.label,raw:g.raw,start:g.start,end:g.end,...worst(states,mode,scale,flight)};
+   const baseStates=intervals(f,spanA,spanB);
+   const states=baseStates.map(s=>merge(s,g.patch));
+   // Compare each possible prevailing state with its own conditional result.
+   // Wind-only groups and changes within the same category do not get a band.
+   // During BECMG, keep a band if either possible state changes category.
+   if(!states.some((s,i)=>category(s,mode,scale,flight).code!==category(baseStates[i],mode,scale,flight).code))return [];
+   return [{label:g.label,raw:g.raw,start:g.start,end:g.end,...worst(states,mode,scale,flight)}];
   });
   return {main,mainParts,transition,bands};
  }
@@ -190,7 +195,7 @@
   if(en){
    btn.textContent='Colour table';$('tafColoursIcaoLabel').textContent='Aerodromes · ICAO';
    $('tafColoursScaleLabel').textContent='Colour scale';$('tafColoursSubmit').textContent='Show forecasts';
-   $('tafColoursNote').textContent='UTC hour · diagonal for transitions · TEMPO/PROB/INTER bands. Derived from the TAF; refer to the original bulletin.';
+   $('tafColoursNote').textContent='UTC hour · diagonal for transitions · TEMPO/PROB/INTER bands only if the category changes. Derived from the TAF; refer to the original bulletin.';
    grid.setAttribute('aria-label','Forecast table');
   }
   const short=t=>new Date(t).toISOString().slice(11,16)+'Z';
