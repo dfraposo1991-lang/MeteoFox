@@ -4,8 +4,8 @@ const ios='Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/60
 const android='Mozilla/5.0 (Linux; Android 15; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/133.0.0.0 Mobile Safari/537.36';
 const webview='Mozilla/5.0 (Linux; Android 15; Pixel 8; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/133.0.0.0 Mobile Safari/537.36';
 const base='https://meteofox.pt';
-async function setup(browser, name, ua, standalone=false) {
- const context=await browser.newContext({locale:'pt-PT',viewport:ua?{width:390,height:844}:{width:1280,height:900},...(ua?{userAgent:ua,isMobile:true,hasTouch:true}:{})});
+async function setup(browser, name, ua, standalone=false, timezoneId='Europe/Lisbon',locale='pt-PT') {
+ const context=await browser.newContext({timezoneId,locale,viewport:ua?{width:390,height:844}:{width:1280,height:900},...(ua?{userAgent:ua,isMobile:true,hasTouch:true}:{})});
  const page=await context.newPage();
  if(standalone) await page.addInitScript(()=>Object.defineProperty(navigator,'standalone',{configurable:true,value:true}));
  await page.route('**/*',r=>{
@@ -81,5 +81,25 @@ async function setup(browser, name, ua, standalone=false) {
   console.log('PASS '+name+' PWA metadata/CTA and original APK CTA');
   await context.close();
  }
+ for(const [zone,locale,stored,query,expected] of [
+  ['Europe/Lisbon','en-GB',null,'','pt'],
+  ['Atlantic/Azores','fr-FR',null,'','pt'],
+  ['Atlantic/Madeira','de-DE',null,'','pt'],
+  ['Europe/Madrid','pt-PT',null,'','en'],
+  ['America/Sao_Paulo','pt-BR',null,'','en'],
+  ['UTC','en-PT',null,'','pt'],
+  ['UTC','en-GB',null,'','en'],
+  ['Europe/Paris','pt-PT','pt','','pt'],
+  ['Europe/Lisbon','pt-PT','fr','','en'],
+  ['Europe/Lisbon','pt-PT','pt','?lang=en','en']
+ ]){
+  const {page,context}=await setup(browser,'instructions-locale',ios,false,zone,locale);
+  if(stored) await page.addInitScript(saved=>localStorage.setItem('meteofox.language',saved),stored);
+  await page.goto(base+'/app/web/'+query,{waitUntil:'domcontentloaded'});
+  assert.equal(await page.locator('html').getAttribute('lang'),expected==='pt'?'pt-PT':'en-GB',[zone,locale,stored,query].join('/'));
+  assert.equal(await page.evaluate(()=>localStorage.getItem('meteofox.language')),stored);
+  await context.close();
+ }
+ console.log('PASS 10 installation page local defaults and explicit choices');
  await browser.close();
 })().catch(err=>{console.error(err);process.exit(1)});

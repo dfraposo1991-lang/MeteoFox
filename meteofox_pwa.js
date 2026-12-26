@@ -28,8 +28,25 @@
   let saved = '';
   try { saved = localStorage.getItem('meteofox.language') || ''; } catch {}
   const chosen = new URLSearchParams(location.search).get('lang');
+  // Same local hint as the portal. This is not a country-of-connection
+  // lookup; neither time zone nor locale is transmitted or stored.
+  function initialInstructionsLanguage() {
+    try {
+      const zone = String(Intl.DateTimeFormat().resolvedOptions().timeZone || '').toLowerCase();
+      if (['europe/lisbon','atlantic/madeira','atlantic/azores','portugal'].includes(zone)) return 'pt';
+      if (/^[a-z_]+\/[a-z_]+(?:\/[a-z_]+)?$/.test(zone) && !zone.startsWith('etc/')) return 'en';
+    } catch {}
+    try {
+      const hint = String(navigator.language || navigator.languages?.[0] || '').toLowerCase();
+      const parts = hint.split('-');
+      const region = parts[1]?.length === 4 ? parts[2] : parts[1];
+      if (region === 'pt') return 'pt';
+      if (hint) return hint === 'pt' ? 'pt' : 'en';
+    } catch {}
+    return 'pt';
+  }
   const language = ['pt','en'].includes(chosen) ? chosen :
-    (/^pt(?:-|$)/i.test(saved || navigator.language || '') ? 'pt' : 'en');
+    (Object.hasOwn(labels,saved) ? (saved === 'pt' ? 'pt' : 'en') : initialInstructionsLanguage());
   document.documentElement.lang = language === 'pt' ? 'pt-PT' : 'en-GB';
   instructions.querySelectorAll('[data-pwa-language]').forEach(section => {
     section.hidden = section.dataset.pwaLanguage !== language;
