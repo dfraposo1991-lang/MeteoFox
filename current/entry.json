@@ -1,16 +1,16 @@
 {
-  "cycle": "2026-12-26T00Z",
+  "cycle": "2026-12-26T06Z",
   "status": "success",
   "steps": {
-    "2026-12-26T09Z": {
+    "2026-12-26T15Z": {
       "status": "success",
-      "cycle": "2026-12-26T00Z",
-      "valid_time": "2026-12-26T09Z",
+      "cycle": "2026-12-26T06Z",
+      "valid_time": "2026-12-26T15Z",
       "lead_hours": 9,
       "fields": {
         "wind_u10": {
           "status": "success",
-          "file": "model_probe/recovery/gfs/current/gfs_2026122600_f009_wind_u10_2026122609_area_b.csv",
+          "file": "model_probe/recovery/gfs/current/gfs_2026122606_f009_wind_u10_2026122615_area_b.csv",
           "units": "m/s",
           "parameter": "UGRD",
           "grib_message_index": 1,
@@ -27,7 +27,7 @@
             "stepRange": "9",
             "forecastTime": 9,
             "dataDate": 20261226,
-            "dataTime": 0,
+            "dataTime": 600,
             "numberOfPoints": 357
           },
           "source_units": "m s**-1",
@@ -38,15 +38,15 @@
             "step_range": "9",
             "label": "Instantâneo"
           },
-          "download_seconds": 0.69,
+          "download_seconds": 0.74,
           "points": 357,
-          "minimum": -3.887,
-          "maximum": 2.123,
-          "mean": -0.615
+          "minimum": -1.4895,
+          "maximum": 3.0205,
+          "mean": 0.6281
         },
         "wind_v10": {
           "status": "success",
-          "file": "model_probe/recovery/gfs/current/gfs_2026122600_f009_wind_v10_2026122609_area_b.csv",
+          "file": "model_probe/recovery/gfs/current/gfs_2026122606_f009_wind_v10_2026122615_area_b.csv",
           "units": "m/s",
           "parameter": "VGRD",
           "grib_message_index": 1,
@@ -63,7 +63,7 @@
             "stepRange": "9",
             "forecastTime": 9,
             "dataDate": 20261226,
-            "dataTime": 0,
+            "dataTime": 600,
             "numberOfPoints": 357
           },
           "source_units": "m s**-1",
@@ -74,15 +74,15 @@
             "step_range": "9",
             "label": "Instantâneo"
           },
-          "download_seconds": 0.55,
+          "download_seconds": 0.26,
           "points": 357,
-          "minimum": -6.2508,
-          "maximum": 2.9992,
-          "mean": -0.9944
+          "minimum": -9.1696,
+          "maximum": 1.4904,
+          "mean": -2.7072
         },
         "wind_gust": {
           "status": "success",
-          "file": "model_probe/recovery/gfs/current/gfs_2026122600_f009_wind_gust_2026122609_area_b.csv",
+          "file": "model_probe/recovery/gfs/current/gfs_2026122606_f009_wind_gust_2026122615_area_b.csv",
           "units": "m/s",
           "parameter": "GUST",
           "grib_message_index": 1,
@@ -99,7 +99,7 @@
             "stepRange": "9",
             "forecastTime": 9,
             "dataDate": 20261226,
-            "dataTime": 0,
+            "dataTime": 600,
             "numberOfPoints": 357
           },
           "source_units": "m s**-1",
@@ -110,15 +110,15 @@
             "step_range": "9",
             "label": "Instantâneo"
           },
-          "download_seconds": 1.05,
+          "download_seconds": 0.68,
           "points": 357,
-          "minimum": 0.1035,
-          "maximum": 7.4035,
-          "mean": 1.9161
+          "minimum": 0.4053,
+          "maximum": 10.7053,
+          "mean": 4.3678
         },
         "cloud_total": {
           "status": "success",
-          "file": "model_probe/recovery/gfs/current/gfs_2026122600_f009_cloud_total_2026122609_area_b.csv",
+          "file": "model_probe/recovery/gfs/current/gfs_2026122606_f009_cloud_total_2026122615_area_b.csv",
           "units": "%",
           "parameter": "TCDC",
           "grib_message_index": 1,
@@ -135,7 +135,7 @@
             "stepRange": "9",
             "forecastTime": 9,
             "dataDate": 20261226,
-            "dataTime": 0,
+            "dataTime": 600,
             "numberOfPoints": 357
           },
           "source_units": "%",
@@ -148,13 +148,13 @@
           },
           "download_seconds": 0.25,
           "points": 357,
-          "minimum": 0.0,
+          "minimum": 2.2,
           "maximum": 100.0,
-          "mean": 39.0196
+          "mean": 60.6793
         },
         "cloud_low": {
           "status": "success",
-          "file": "model_probe/recovery/gfs/current/gfs_2026122600_f009_cloud_low_2026122609_area_b.csv",
+          "file": "model_probe/recovery/gfs/current/gfs_2026122606_f009_cloud_low_2026122615_area_b.csv",
           "units": "%",
           "parameter": "LCDC",
           "grib_message_index": 1,
@@ -171,7 +171,7 @@
             "stepRange": "9",
             "forecastTime": 9,
             "dataDate": 20261226,
-            "dataTime": 0,
+            "dataTime": 600,
             "numberOfPoints": 357
           },
           "source_units": "%",
@@ -182,15 +182,15 @@
             "step_range": "9",
             "label": "Instantâneo"
           },
-          "download_seconds": 0.55,
+          "download_seconds": 0.27,
           "points": 357,
           "minimum": 0.0,
-          "maximum": 95.3,
-          "mean": 0.6838
+          "maximum": 100.0,
+          "mean": 5.0681
         },
         "cloud_medium": {
           "status": "success",
-          "file": "model_probe/recovery/gfs/current/gfs_2026122600_f009_cloud_medium_2026122609_area_b.csv",
+          "file": "model_probe/recovery/gfs/current/gfs_2026122606_f009_cloud_medium_2026122615_area_b.csv",
           "units": "%",
           "parameter": "MCDC",
           "grib_message_index": 1,
@@ -207,7 +207,7 @@
             "stepRange": "9",
             "forecastTime": 9,
             "dataDate": 20261226,
-            "dataTime": 0,
+            "dataTime": 600,
             "numberOfPoints": 357
           },
           "source_units": "%",
@@ -218,15 +218,15 @@
             "step_range": "9",
             "label": "Instantâneo"
           },
-          "download_seconds": 5.69,
+          "download_seconds": 0.35,
           "points": 357,
           "minimum": 0.0,
-          "maximum": 0.0,
-          "mean": 0.0
+          "maximum": 86.3,
+          "mean": 0.5936
         },
         "cloud_high": {
           "status": "success",
-          "file": "model_probe/recovery/gfs/current/gfs_2026122600_f009_cloud_high_2026122609_area_b.csv",
+          "file": "model_probe/recovery/gfs/current/gfs_2026122606_f009_cloud_high_2026122615_area_b.csv",
           "units": "%",
           "parameter": "HCDC",
           "grib_message_index": 1,
@@ -243,7 +243,7 @@
             "stepRange": "9",
             "forecastTime": 9,
             "dataDate": 20261226,
-            "dataTime": 0,
+            "dataTime": 600,
             "numberOfPoints": 357
           },
           "source_units": "%",
@@ -254,19 +254,19 @@
             "step_range": "9",
             "label": "Instantâneo"
           },
-          "download_seconds": 0.55,
+          "download_seconds": 0.27,
           "points": 357,
-          "minimum": 0.0,
+          "minimum": 2.2,
           "maximum": 100.0,
-          "mean": 38.77
+          "mean": 60.2462
         },
         "wind_speed_10m_derived": {
           "status": "success",
-          "file": "model_probe/recovery/gfs/current/gfs_2026122609_wind_speed_10m_area_b.csv",
+          "file": "model_probe/recovery/gfs/current/gfs_2026122615_wind_speed_10m_area_b.csv",
           "points": 357,
-          "minimum": 0.0836,
-          "maximum": 6.2672,
-          "mean": 1.7721,
+          "minimum": 0.2285,
+          "maximum": 9.1771,
+          "mean": 3.1504,
           "units": "m/s",
           "method": "sqrt(U10² + V10²)",
           "temporal_type": "instant"
@@ -282,11 +282,11 @@
             "label": "6–9 h acumulados",
             "method": "Soma horária GFS A"
           },
-          "file": "model_probe/recovery/gfs/current/gfs_2026122600_f009_precipitation_total_interval_3h.csv",
+          "file": "model_probe/recovery/gfs/current/gfs_2026122606_f009_precipitation_total_interval_3h.csv",
           "points": 357,
           "minimum": 0.0,
-          "maximum": 0.0,
-          "mean": 0.0
+          "maximum": 0.125,
+          "mean": 0.0023
         },
         "precipitation_total": {
           "status": "success",
@@ -299,25 +299,25 @@
             "label": "3–9 h acumulados",
             "method": "Soma horária GFS A"
           },
-          "file": "model_probe/recovery/gfs/current/gfs_2026122600_f009_precipitation_total_interval_6h.csv",
+          "file": "model_probe/recovery/gfs/current/gfs_2026122606_f009_precipitation_total_interval_6h.csv",
           "points": 357,
           "minimum": 0.0,
-          "maximum": 0.0,
-          "mean": 0.0
+          "maximum": 0.1875,
+          "mean": 0.0032
         }
       },
       "core_products_success": 6,
       "core_products_total": 6
     },
-    "2026-12-26T12Z": {
+    "2026-12-26T18Z": {
       "status": "success",
-      "cycle": "2026-12-26T00Z",
-      "valid_time": "2026-12-26T12Z",
+      "cycle": "2026-12-26T06Z",
+      "valid_time": "2026-12-26T18Z",
       "lead_hours": 12,
       "fields": {
         "wind_u10": {
           "status": "success",
-          "file": "model_probe/recovery/gfs/current/gfs_2026122600_f012_wind_u10_2026122612_area_b.csv",
+          "file": "model_probe/recovery/gfs/current/gfs_2026122606_f012_wind_u10_2026122618_area_b.csv",
           "units": "m/s",
           "parameter": "UGRD",
           "grib_message_index": 1,
@@ -334,7 +334,7 @@
             "stepRange": "12",
             "forecastTime": 12,
             "dataDate": 20261226,
-            "dataTime": 0,
+            "dataTime": 600,
             "numberOfPoints": 357
           },
           "source_units": "m s**-1",
@@ -345,15 +345,15 @@
             "step_range": "12",
             "label": "Instantâneo"
           },
-          "download_seconds": 0.67,
+          "download_seconds": 0.15,
           "points": 357,
-          "minimum": -2.0289,
-          "maximum": 3.0311,
-          "mean": 0.2574
+          "minimum": -3.2998,
+          "maximum": 3.2702,
+          "mean": 0.3612
         },
         "wind_v10": {
           "status": "success",
-          "file": "model_probe/recovery/gfs/current/gfs_2026122600_f012_wind_v10_2026122612_area_b.csv",
+          "file": "model_probe/recovery/gfs/current/gfs_2026122606_f012_wind_v10_2026122618_area_b.csv",
           "units": "m/s",
           "parameter": "VGRD",
           "grib_message_index": 1,
@@ -370,7 +370,7 @@
             "stepRange": "12",
             "forecastTime": 12,
             "dataDate": 20261226,
-            "dataTime": 0,
+            "dataTime": 600,
             "numberOfPoints": 357
           },
           "source_units": "m s**-1",
@@ -381,15 +381,15 @@
             "step_range": "12",
             "label": "Instantâneo"
           },
-          "download_seconds": 0.18,
+          "download_seconds": 0.26,
           "points": 357,
-          "minimum": -6.1942,
-          "maximum": 1.8058,
-          "mean": -1.8899
+          "minimum": -9.273,
+          "maximum": 1.157,
+          "mean": -3.0502
         },
         "wind_gust": {
           "status": "success",
-          "file": "model_probe/recovery/gfs/current/gfs_2026122600_f012_wind_gust_2026122612_area_b.csv",
+          "file": "model_probe/recovery/gfs/current/gfs_2026122606_f012_wind_gust_2026122618_area_b.csv",
           "units": "m/s",
           "parameter": "GUST",
           "grib_message_index": 1,
@@ -406,7 +406,7 @@
             "stepRange": "12",
             "forecastTime": 12,
             "dataDate": 20261226,
-            "dataTime": 0,
+            "dataTime": 600,
             "numberOfPoints": 357
           },
           "source_units": "m s**-1",
@@ -417,15 +417,15 @@
             "step_range": "12",
             "label": "Instantâneo"
           },
-          "download_seconds": 0.32,
+          "download_seconds": 0.18,
           "points": 357,
-          "minimum": 0.3119,
-          "maximum": 6.8119,
-          "mean": 2.9654
+          "minimum": 0.4013,
+          "maximum": 12.7013,
+          "mean": 4.2965
         },
         "cloud_total": {
           "status": "success",
-          "file": "model_probe/recovery/gfs/current/gfs_2026122600_f012_cloud_total_2026122612_area_b.csv",
+          "file": "model_probe/recovery/gfs/current/gfs_2026122606_f012_cloud_total_2026122618_area_b.csv",
           "units": "%",
           "parameter": "TCDC",
           "grib_message_index": 1,
@@ -442,7 +442,7 @@
             "stepRange": "12",
             "forecastTime": 12,
             "dataDate": 20261226,
-            "dataTime": 0,
+            "dataTime": 600,
             "numberOfPoints": 357
           },
           "source_units": "%",
@@ -453,15 +453,15 @@
             "step_range": "12",
             "label": "Instantâneo"
           },
-          "download_seconds": 0.35,
+          "download_seconds": 0.21,
           "points": 357,
-          "minimum": 2.6,
+          "minimum": 0.0,
           "maximum": 100.0,
-          "mean": 47.5871
+          "mean": 59.6986
         },
         "cloud_low": {
           "status": "success",
-          "file": "model_probe/recovery/gfs/current/gfs_2026122600_f012_cloud_low_2026122612_area_b.csv",
+          "file": "model_probe/recovery/gfs/current/gfs_2026122606_f012_cloud_low_2026122618_area_b.csv",
           "units": "%",
           "parameter": "LCDC",
           "grib_message_index": 1,
@@ -478,7 +478,7 @@
             "stepRange": "12",
             "forecastTime": 12,
             "dataDate": 20261226,
-            "dataTime": 0,
+            "dataTime": 600,
             "numberOfPoints": 357
           },
           "source_units": "%",
@@ -489,15 +489,15 @@
             "step_range": "12",
             "label": "Instantâneo"
           },
-          "download_seconds": 0.29,
+          "download_seconds": 2.45,
           "points": 357,
           "minimum": 0.0,
           "maximum": 100.0,
-          "mean": 3.4739
+          "mean": 7.0429
         },
         "cloud_medium": {
           "status": "success",
-          "file": "model_probe/recovery/gfs/current/gfs_2026122600_f012_cloud_medium_2026122612_area_b.csv",
+          "file": "model_probe/recovery/gfs/current/gfs_2026122606_f012_cloud_medium_2026122618_area_b.csv",
           "units": "%",
           "parameter": "MCDC",
           "grib_message_index": 1,
@@ -514,7 +514,7 @@
             "stepRange": "12",
             "forecastTime": 12,
             "dataDate": 20261226,
-            "dataTime": 0,
+            "dataTime": 600,
             "numberOfPoints": 357
           },
           "source_units": "%",
@@ -525,15 +525,15 @@
             "step_range": "12",
             "label": "Instantâneo"
           },
-          "download_seconds": 0.53,
+          "download_seconds": 0.34,
           "points": 357,
           "minimum": 0.0,
-          "maximum": 0.0,
-          "mean": 0.0
+          "maximum": 100.0,
+          "mean": 4.7406
         },
         "cloud_high": {
           "status": "success",
-          "file": "model_probe/recovery/gfs/current/gfs_2026122600_f012_cloud_high_2026122612_area_b.csv",
+          "file": "model_probe/recovery/gfs/current/gfs_2026122606_f012_cloud_high_2026122618_area_b.csv",
           "units": "%",
           "parameter": "HCDC",
           "grib_message_index": 1,
@@ -550,7 +550,7 @@
             "stepRange": "12",
             "forecastTime": 12,
             "dataDate": 20261226,
-            "dataTime": 0,
+            "dataTime": 600,
             "numberOfPoints": 357
           },
           "source_units": "%",
@@ -561,19 +561,19 @@
             "step_range": "12",
             "label": "Instantâneo"
           },
-          "download_seconds": 0.21,
+          "download_seconds": 0.23,
           "points": 357,
-          "minimum": 2.6,
+          "minimum": 0.0,
           "maximum": 100.0,
-          "mean": 44.4804
+          "mean": 59.2182
         },
         "wind_speed_10m_derived": {
           "status": "success",
-          "file": "model_probe/recovery/gfs/current/gfs_2026122612_wind_speed_10m_area_b.csv",
+          "file": "model_probe/recovery/gfs/current/gfs_2026122618_wind_speed_10m_area_b.csv",
           "points": 357,
-          "minimum": 0.2135,
-          "maximum": 6.259,
-          "mean": 2.2862,
+          "minimum": 0.1446,
+          "maximum": 9.2804,
+          "mean": 3.4114,
           "units": "m/s",
           "method": "sqrt(U10² + V10²)",
           "temporal_type": "instant"
@@ -589,11 +589,11 @@
             "label": "9–12 h acumulados",
             "method": "Soma horária GFS A"
           },
-          "file": "model_probe/recovery/gfs/current/gfs_2026122600_f012_precipitation_total_interval_3h.csv",
+          "file": "model_probe/recovery/gfs/current/gfs_2026122606_f012_precipitation_total_interval_3h.csv",
           "points": 357,
           "minimum": 0.0,
-          "maximum": 0.1875,
-          "mean": 0.0023
+          "maximum": 0.0625,
+          "mean": 0.0019
         },
         "precipitation_total": {
           "status": "success",
@@ -606,25 +606,25 @@
             "label": "6–12 h acumulados",
             "method": "Soma horária GFS A"
           },
-          "file": "model_probe/recovery/gfs/current/gfs_2026122600_f012_precipitation_total_interval_6h.csv",
+          "file": "model_probe/recovery/gfs/current/gfs_2026122606_f012_precipitation_total_interval_6h.csv",
           "points": 357,
           "minimum": 0.0,
-          "maximum": 0.1875,
-          "mean": 0.0023
+          "maximum": 0.125,
+          "mean": 0.0042
         }
       },
       "core_products_success": 6,
       "core_products_total": 6
     },
-    "2026-12-26T15Z": {
+    "2026-12-26T21Z": {
       "status": "success",
-      "cycle": "2026-12-26T00Z",
-      "valid_time": "2026-12-26T15Z",
+      "cycle": "2026-12-26T06Z",
+      "valid_time": "2026-12-26T21Z",
       "lead_hours": 15,
       "fields": {
         "wind_u10": {
           "status": "success",
-          "file": "model_probe/recovery/gfs/current/gfs_2026122600_f015_wind_u10_2026122615_area_b.csv",
+          "file": "model_probe/recovery/gfs/current/gfs_2026122606_f015_wind_u10_2026122621_area_b.csv",
           "units": "m/s",
           "parameter": "UGRD",
           "grib_message_index": 1,
@@ -641,7 +641,7 @@
             "stepRange": "15",
             "forecastTime": 15,
             "dataDate": 20261226,
-            "dataTime": 0,
+            "dataTime": 600,
             "numberOfPoints": 357
           },
           "source_units": "m s**-1",
@@ -652,15 +652,15 @@
             "step_range": "15",
             "label": "Instantâneo"
           },
-          "download_seconds": 0.16,
+          "download_seconds": 0.25,
           "points": 357,
-          "minimum": -1.6377,
-          "maximum": 2.9923,
-          "mean": 0.6032
+          "minimum": -2.2967,
+          "maximum": 2.5833,
+          "mean": 0.141
         },
         "wind_v10": {
           "status": "success",
-          "file": "model_probe/recovery/gfs/current/gfs_2026122600_f015_wind_v10_2026122615_area_b.csv",
+          "file": "model_probe/recovery/gfs/current/gfs_2026122606_f015_wind_v10_2026122621_area_b.csv",
           "units": "m/s",
           "parameter": "VGRD",
           "grib_message_index": 1,
@@ -677,7 +677,7 @@
             "stepRange": "15",
             "forecastTime": 15,
             "dataDate": 20261226,
-            "dataTime": 0,
+            "dataTime": 600,
             "numberOfPoints": 357
           },
           "source_units": "m s**-1",
@@ -688,15 +688,15 @@
             "step_range": "15",
             "label": "Instantâneo"
           },
-          "download_seconds": 0.24,
+          "download_seconds": 0.17,
           "points": 357,
-          "minimum": -9.2207,
-          "maximum": 2.0993,
-          "mean": -2.6122
+          "minimum": -10.5853,
+          "maximum": 0.4647,
+          "mean": -3.5191
         },
         "wind_gust": {
           "status": "success",
-          "file": "model_probe/recovery/gfs/current/gfs_2026122600_f015_wind_gust_2026122615_area_b.csv",
+          "file": "model_probe/recovery/gfs/current/gfs_2026122606_f015_wind_gust_2026122621_area_b.csv",
           "units": "m/s",
           "parameter": "GUST",
           "grib_message_index": 1,
@@ -713,7 +713,7 @@
             "stepRange": "15",
             "forecastTime": 15,
             "dataDate": 20261226,
-            "dataTime": 0,
+            "dataTime": 600,
             "numberOfPoints": 357
           },
           "source_units": "m s**-1",
@@ -724,15 +724,15 @@
             "step_range": "15",
             "label": "Instantâneo"
           },
-          "download_seconds": 0.32,
+          "download_seconds": 0.23,
           "points": 357,
-          "minimum": 0.4107,
-          "maximum": 11.1107,
-          "mean": 4.3583
+          "minimum": 0.3,
+          "maximum": 12.7,
+          "mean": 5.0059
         },
         "cloud_total": {
           "status": "success",
-          "file": "model_probe/recovery/gfs/current/gfs_2026122600_f015_cloud_total_2026122615_area_b.csv",
+          "file": "model_probe/recovery/gfs/current/gfs_2026122606_f015_cloud_total_2026122621_area_b.csv",
           "units": "%",
           "parameter": "TCDC",
           "grib_message_index": 1,
@@ -749,7 +749,7 @@
             "stepRange": "15",
             "forecastTime": 15,
             "dataDate": 20261226,
-            "dataTime": 0,
+            "dataTime": 600,
             "numberOfPoints": 357
           },
           "source_units": "%",
@@ -760,15 +760,15 @@
             "step_range": "15",
             "label": "Instantâneo"
           },
-          "download_seconds": 8.55,
+          "download_seconds": 0.36,
           "points": 357,
-          "minimum": 4.3,
+          "minimum": 0.0,
           "maximum": 100.0,
-          "mean": 63.7101
+          "mean": 51.8748
         },
         "cloud_low": {
           "status": "success",
-          "file": "model_probe/recovery/gfs/current/gfs_2026122600_f015_cloud_low_2026122615_area_b.csv",
+          "file": "model_probe/recovery/gfs/current/gfs_2026122606_f015_cloud_low_2026122621_area_b.csv",
           "units": "%",
           "parameter": "LCDC",
           "grib_message_index": 1,
@@ -785,7 +785,7 @@
             "stepRange": "15",
             "forecastTime": 15,
             "dataDate": 20261226,
-            "dataTime": 0,
+            "dataTime": 600,
             "numberOfPoints": 357
           },
           "source_units": "%",
@@ -796,15 +796,15 @@
             "step_range": "15",
             "label": "Instantâneo"
           },
-          "download_seconds": 0.59,
+          "download_seconds": 0.2,
           "points": 357,
           "minimum": 0.0,
           "maximum": 100.0,
-          "mean": 6.8678
+          "mean": 2.9165
         },
         "cloud_medium": {
           "status": "success",
-          "file": "model_probe/recovery/gfs/current/gfs_2026122600_f015_cloud_medium_2026122615_area_b.csv",
+          "file": "model_probe/recovery/gfs/current/gfs_2026122606_f015_cloud_medium_2026122621_area_b.csv",
           "units": "%",
           "parameter": "MCDC",
           "grib_message_index": 1,
@@ -821,7 +821,7 @@
             "stepRange": "15",
             "forecastTime": 15,
             "dataDate": 20261226,
-            "dataTime": 0,
+            "dataTime": 600,
             "numberOfPoints": 357
           },
           "source_units": "%",
@@ -832,15 +832,15 @@
             "step_range": "15",
             "label": "Instantâneo"
           },
-          "download_seconds": 0.2,
+          "download_seconds": 0.23,
           "points": 357,
           "minimum": 0.0,
-          "maximum": 59.6,
-          "mean": 0.5487
+          "maximum": 100.0,
+          "mean": 14.5275
         },
         "cloud_high": {
           "status": "success",
-          "file": "model_probe/recovery/gfs/current/gfs_2026122600_f015_cloud_high_2026122615_area_b.csv",
+          "file": "model_probe/recovery/gfs/current/gfs_2026122606_f015_cloud_high_2026122621_area_b.csv",
           "units": "%",
           "parameter": "HCDC",
           "grib_message_index": 1,
@@ -857,7 +857,7 @@
             "stepRange": "15",
             "forecastTime": 15,
             "dataDate": 20261226,
-            "dataTime": 0,
+            "dataTime": 600,
             "numberOfPoints": 357
           },
           "source_units": "%",
@@ -868,19 +868,19 @@
             "step_range": "15",
             "label": "Instantâneo"
           },
-          "download_seconds": 0.29,
+          "download_seconds": 0.41,
           "points": 357,
-          "minimum": 4.3,
+          "minimum": 0.0,
           "maximum": 100.0,
-          "mean": 63.2972
+          "mean": 51.5157
         },
         "wind_speed_10m_derived": {
           "status": "success",
-          "file": "model_probe/recovery/gfs/current/gfs_2026122615_wind_speed_10m_area_b.csv",
+          "file": "model_probe/recovery/gfs/current/gfs_2026122621_wind_speed_10m_area_b.csv",
           "points": 357,
-          "minimum": 0.1542,
-          "maximum": 9.3013,
-          "mean": 3.0851,
+          "minimum": 0.0621,
+          "maximum": 10.5855,
+          "mean": 3.7234,
           "units": "m/s",
           "method": "sqrt(U10² + V10²)",
           "temporal_type": "instant"
@@ -896,11 +896,11 @@
             "label": "12–15 h acumulados",
             "method": "Soma horária GFS A"
           },
-          "file": "model_probe/recovery/gfs/current/gfs_2026122600_f015_precipitation_total_interval_3h.csv",
+          "file": "model_probe/recovery/gfs/current/gfs_2026122606_f015_precipitation_total_interval_3h.csv",
           "points": 357,
           "minimum": 0.0,
-          "maximum": 0.1875,
-          "mean": 0.0039
+          "maximum": 0.0,
+          "mean": 0.0
         },
         "precipitation_total": {
           "status": "success",
@@ -913,25 +913,25 @@
             "label": "9–15 h acumulados",
             "method": "Soma horária GFS A"
           },
-          "file": "model_probe/recovery/gfs/current/gfs_2026122600_f015_precipitation_total_interval_6h.csv",
+          "file": "model_probe/recovery/gfs/current/gfs_2026122606_f015_precipitation_total_interval_6h.csv",
           "points": 357,
           "minimum": 0.0,
-          "maximum": 0.3125,
-          "mean": 0.0061
+          "maximum": 0.0625,
+          "mean": 0.0019
         }
       },
       "core_products_success": 6,
       "core_products_total": 6
     },
-    "2026-12-26T18Z": {
+    "2026-12-27T00Z": {
       "status": "success",
-      "cycle": "2026-12-26T00Z",
-      "valid_time": "2026-12-26T18Z",
+      "cycle": "2026-12-26T06Z",
+      "valid_time": "2026-12-27T00Z",
       "lead_hours": 18,
       "fields": {
         "wind_u10": {
           "status": "success",
-          "file": "model_probe/recovery/gfs/current/gfs_2026122600_f018_wind_u10_2026122618_area_b.csv",
+          "file": "model_probe/recovery/gfs/current/gfs_2026122606_f018_wind_u10_2026122700_area_b.csv",
           "units": "m/s",
           "parameter": "UGRD",
           "grib_message_index": 1,
@@ -948,7 +948,7 @@
             "stepRange": "18",
             "forecastTime": 18,
             "dataDate": 20261226,
-            "dataTime": 0,
+            "dataTime": 600,
             "numberOfPoints": 357
           },
           "source_units": "m s**-1",
@@ -959,15 +959,15 @@
             "step_range": "18",
             "label": "Instantâneo"
           },
-          "download_seconds": 0.96,
+          "download_seconds": 0.21,
           "points": 357,
-          "minimum": -3.8276,
-          "maximum": 3.0324,
-          "mean": 0.3897
+          "minimum": -2.4775,
+          "maximum": 3.3625,
+          "mean": -0.0216
         },
         "wind_v10": {
           "status": "success",
-          "file": "model_probe/recovery/gfs/current/gfs_2026122600_f018_wind_v10_2026122618_area_b.csv",
+          "file": "model_probe/recovery/gfs/current/gfs_2026122606_f018_wind_v10_2026122700_area_b.csv",
           "units": "m/s",
           "parameter": "VGRD",
           "grib_message_index": 1,
@@ -984,7 +984,7 @@
             "stepRange": "18",
             "forecastTime": 18,
             "dataDate": 20261226,
-            "dataTime": 0,
+            "dataTime": 600,
             "numberOfPoints": 357
           },
           "source_units": "m s**-1",
@@ -995,15 +995,15 @@
             "step_range": "18",
             "label": "Instantâneo"
           },
-          "download_seconds": 6.97,
+          "download_seconds": 0.34,
           "points": 357,
-          "minimum": -9.2367,
-          "maximum": 1.2133,
-          "mean": -2.9326
+          "minimum": -11.6506,
+          "maximum": 0.9394,
+          "mean": -3.6367
         },
         "wind_gust": {
           "status": "success",
-          "file": "model_probe/recovery/gfs/current/gfs_2026122600_f018_wind_gust_2026122618_area_b.csv",
+          "file": "model_probe/recovery/gfs/current/gfs_2026122606_f018_wind_gust_2026122700_area_b.csv",
           "units": "m/s",
           "parameter": "GUST",
           "grib_message_index": 1,
@@ -1020,7 +1020,7 @@
             "stepRange": "18",
             "forecastTime": 18,
             "dataDate": 20261226,
-            "dataTime": 0,
+            "dataTime": 600,
             "numberOfPoints": 357
           },
           "source_units": "m s**-1",
@@ -1031,15 +1031,15 @@
             "step_range": "18",
             "label": "Instantâneo"
           },
-          "download_seconds": 0.19,
+          "download_seconds": 0.22,
           "points": 357,
-          "minimum": 0.3144,
-          "maximum": 12.6144,
-          "mean": 4.3385
+          "minimum": 0.405,
+          "maximum": 13.505,
+          "mean": 5.2927
         },
         "cloud_total": {
           "status": "success",
-          "file": "model_probe/recovery/gfs/current/gfs_2026122600_f018_cloud_total_2026122618_area_b.csv",
+          "file": "model_probe/recovery/gfs/current/gfs_2026122606_f018_cloud_total_2026122700_area_b.csv",
           "units": "%",
           "parameter": "TCDC",
           "grib_message_index": 1,
@@ -1056,7 +1056,7 @@
             "stepRange": "18",
             "forecastTime": 18,
             "dataDate": 20261226,
-            "dataTime": 0,
+            "dataTime": 600,
             "numberOfPoints": 357
           },
           "source_units": "%",
@@ -1067,15 +1067,15 @@
             "step_range": "18",
             "label": "Instantâneo"
           },
-          "download_seconds": 1.82,
+          "download_seconds": 0.28,
           "points": 357,
-          "minimum": 0.4,
+          "minimum": 0.0,
           "maximum": 100.0,
-          "mean": 66.7697
+          "mean": 54.2401
         },
         "cloud_low": {
           "status": "success",
-          "file": "model_probe/recovery/gfs/current/gfs_2026122600_f018_cloud_low_2026122618_area_b.csv",
+          "file": "model_probe/recovery/gfs/current/gfs_2026122606_f018_cloud_low_2026122700_area_b.csv",
           "units": "%",
           "parameter": "LCDC",
           "grib_message_index": 1,
@@ -1092,7 +1092,7 @@
             "stepRange": "18",
             "forecastTime": 18,
             "dataDate": 20261226,
-            "dataTime": 0,
+            "dataTime": 600,
             "numberOfPoints": 357
           },
           "source_units": "%",
@@ -1103,15 +1103,15 @@
             "step_range": "18",
             "label": "Instantâneo"
           },
-          "download_seconds": 0.25,
+          "download_seconds": 0.46,
           "points": 357,
           "minimum": 0.0,
-          "maximum": 100.0,
-          "mean": 8.4325
+          "maximum": 9.4,
+          "mean": 0.0756
         },
         "cloud_medium": {
           "status": "success",
-          "file": "model_probe/recovery/gfs/current/gfs_2026122600_f018_cloud_medium_2026122618_area_b.csv",
+          "file": "model_probe/recovery/gfs/current/gfs_2026122606_f018_cloud_medium_2026122700_area_b.csv",
           "units": "%",
           "parameter": "MCDC",
           "grib_message_index": 1,
@@ -1128,7 +1128,7 @@
             "stepRange": "18",
             "forecastTime": 18,
             "dataDate": 20261226,
-            "dataTime": 0,
+            "dataTime": 600,
             "numberOfPoints": 357
           },
           "source_units": "%",
@@ -1139,15 +1139,15 @@
             "step_range": "18",
             "label": "Instantâneo"
           },
-          "download_seconds": 0.48,
+          "download_seconds": 0.24,
           "points": 357,
           "minimum": 0.0,
           "maximum": 100.0,
-          "mean": 6.772
+          "mean": 12.4437
         },
         "cloud_high": {
           "status": "success",
-          "file": "model_probe/recovery/gfs/current/gfs_2026122600_f018_cloud_high_2026122618_area_b.csv",
+          "file": "model_probe/recovery/gfs/current/gfs_2026122606_f018_cloud_high_2026122700_area_b.csv",
           "units": "%",
           "parameter": "HCDC",
           "grib_message_index": 1,
@@ -1164,7 +1164,7 @@
             "stepRange": "18",
             "forecastTime": 18,
             "dataDate": 20261226,
-            "dataTime": 0,
+            "dataTime": 600,
             "numberOfPoints": 357
           },
           "source_units": "%",
@@ -1175,19 +1175,19 @@
             "step_range": "18",
             "label": "Instantâneo"
           },
-          "download_seconds": 0.2,
+          "download_seconds": 0.32,
           "points": 357,
-          "minimum": 0.4,
+          "minimum": 0.0,
           "maximum": 100.0,
-          "mean": 66.3782
+          "mean": 52.2241
         },
         "wind_speed_10m_derived": {
           "status": "success",
-          "file": "model_probe/recovery/gfs/current/gfs_2026122618_wind_speed_10m_area_b.csv",
+          "file": "model_probe/recovery/gfs/current/gfs_2026122700_wind_speed_10m_area_b.csv",
           "points": 357,
-          "minimum": 0.1035,
-          "maximum": 9.2658,
-          "mean": 3.3553,
+          "minimum": 0.2196,
+          "maximum": 11.7637,
+          "mean": 3.862,
           "units": "m/s",
           "method": "sqrt(U10² + V10²)",
           "temporal_type": "instant"
@@ -1203,11 +1203,11 @@
             "label": "15–18 h acumulados",
             "method": "Soma horária GFS A"
           },
-          "file": "model_probe/recovery/gfs/current/gfs_2026122600_f018_precipitation_total_interval_3h.csv",
+          "file": "model_probe/recovery/gfs/current/gfs_2026122606_f018_precipitation_total_interval_3h.csv",
           "points": 357,
           "minimum": 0.0,
-          "maximum": 0.125,
-          "mean": 0.0018
+          "maximum": 0.0,
+          "mean": 0.0
         },
         "precipitation_total": {
           "status": "success",
@@ -1220,25 +1220,25 @@
             "label": "12–18 h acumulados",
             "method": "Soma horária GFS A"
           },
-          "file": "model_probe/recovery/gfs/current/gfs_2026122600_f018_precipitation_total_interval_6h.csv",
+          "file": "model_probe/recovery/gfs/current/gfs_2026122606_f018_precipitation_total_interval_6h.csv",
           "points": 357,
           "minimum": 0.0,
-          "maximum": 0.1875,
-          "mean": 0.0056
+          "maximum": 0.0,
+          "mean": 0.0
         }
       },
       "core_products_success": 6,
       "core_products_total": 6
     },
-    "2026-12-26T21Z": {
+    "2026-12-27T03Z": {
       "status": "success",
-      "cycle": "2026-12-26T00Z",
-      "valid_time": "2026-12-26T21Z",
+      "cycle": "2026-12-26T06Z",
+      "valid_time": "2026-12-27T03Z",
       "lead_hours": 21,
       "fields": {
         "wind_u10": {
           "status": "success",
-          "file": "model_probe/recovery/gfs/current/gfs_2026122600_f021_wind_u10_2026122621_area_b.csv",
+          "file": "model_probe/recovery/gfs/current/gfs_2026122606_f021_wind_u10_2026122703_area_b.csv",
           "units": "m/s",
           "parameter": "UGRD",
           "grib_message_index": 1,
@@ -1255,7 +1255,7 @@
             "stepRange": "21",
             "forecastTime": 21,
             "dataDate": 20261226,
-            "dataTime": 0,
+            "dataTime": 600,
             "numberOfPoints": 357
           },
           "source_units": "m s**-1",
@@ -1266,15 +1266,15 @@
             "step_range": "21",
             "label": "Instantâneo"
           },
-          "download_seconds": 0.3,
+          "download_seconds": 0.23,
           "points": 357,
-          "minimum": -2.5922,
-          "maximum": 2.7678,
-          "mean": 0.199
+          "minimum": -2.7766,
+          "maximum": 3.3034,
+          "mean": -0.1462
         },
         "wind_v10": {
           "status": "success",
-          "file": "model_probe/recovery/gfs/current/gfs_2026122600_f021_wind_v10_2026122621_area_b.csv",
+          "file": "model_probe/recovery/gfs/current/gfs_2026122606_f021_wind_v10_2026122703_area_b.csv",
           "units": "m/s",
           "parameter": "VGRD",
           "grib_message_index": 1,
@@ -1291,7 +1291,7 @@
             "stepRange": "21",
             "forecastTime": 21,
             "dataDate": 20261226,
-            "dataTime": 0,
+            "dataTime": 600,
             "numberOfPoints": 357
           },
           "source_units": "m s**-1",
@@ -1302,15 +1302,15 @@
             "step_range": "21",
             "label": "Instantâneo"
           },
-          "download_seconds": 0.31,
+          "download_seconds": 0.18,
           "points": 357,
-          "minimum": -10.7308,
-          "maximum": 0.9892,
-          "mean": -3.3477
+          "minimum": -11.0982,
+          "maximum": 1.4618,
+          "mean": -3.9652
         },
         "wind_gust": {
           "status": "success",
-          "file": "model_probe/recovery/gfs/current/gfs_2026122600_f021_wind_gust_2026122621_area_b.csv",
+          "file": "model_probe/recovery/gfs/current/gfs_2026122606_f021_wind_gust_2026122703_area_b.csv",
           "units": "m/s",
           "parameter": "GUST",
           "grib_message_index": 1,
@@ -1327,7 +1327,7 @@
             "stepRange": "21",
             "forecastTime": 21,
             "dataDate": 20261226,
-            "dataTime": 0,
+            "dataTime": 600,
             "numberOfPoints": 357
           },
           "source_units": "m s**-1",
@@ -1338,15 +1338,15 @@
             "step_range": "21",
             "label": "Instantâneo"
           },
-          "download_seconds": 0.2,
+          "download_seconds": 0.19,
           "points": 357,
-          "minimum": 0.3026,
-          "maximum": 13.3026,
-          "mean": 5.0746
+          "minimum": 0.4027,
+          "maximum": 15.0027,
+          "mean": 5.569
         },
         "cloud_total": {
           "status": "success",
-          "file": "model_probe/recovery/gfs/current/gfs_2026122600_f021_cloud_total_2026122621_area_b.csv",
+          "file": "model_probe/recovery/gfs/current/gfs_2026122606_f021_cloud_total_2026122703_area_b.csv",
           "units": "%",
           "parameter": "TCDC",
           "grib_message_index": 1,
@@ -1363,7 +1363,7 @@
             "stepRange": "21",
             "forecastTime": 21,
             "dataDate": 20261226,
-            "dataTime": 0,
+            "dataTime": 600,
             "numberOfPoints": 357
           },
           "source_units": "%",
@@ -1374,15 +1374,15 @@
             "step_range": "21",
             "label": "Instantâneo"
           },
-          "download_seconds": 0.32,
+          "download_seconds": 0.23,
           "points": 357,
-          "minimum": 0.0,
+          "minimum": 4.8,
           "maximum": 100.0,
-          "mean": 58.9709
+          "mean": 60.935
         },
         "cloud_low": {
           "status": "success",
-          "file": "model_probe/recovery/gfs/current/gfs_2026122600_f021_cloud_low_2026122621_area_b.csv",
+          "file": "model_probe/recovery/gfs/current/gfs_2026122606_f021_cloud_low_2026122703_area_b.csv",
           "units": "%",
           "parameter": "LCDC",
           "grib_message_index": 1,
@@ -1399,7 +1399,7 @@
             "stepRange": "21",
             "forecastTime": 21,
             "dataDate": 20261226,
-            "dataTime": 0,
+            "dataTime": 600,
             "numberOfPoints": 357
           },
           "source_units": "%",
@@ -1413,12 +1413,12 @@
           "download_seconds": 0.22,
           "points": 357,
           "minimum": 0.0,
-          "maximum": 99.4,
-          "mean": 1.8815
+          "maximum": 100.0,
+          "mean": 2.7398
         },
         "cloud_medium": {
           "status": "success",
-          "file": "model_probe/recovery/gfs/current/gfs_2026122600_f021_cloud_medium_2026122621_area_b.csv",
+          "file": "model_probe/recovery/gfs/current/gfs_2026122606_f021_cloud_medium_2026122703_area_b.csv",
           "units": "%",
           "parameter": "MCDC",
           "grib_message_index": 1,
@@ -1435,7 +1435,7 @@
             "stepRange": "21",
             "forecastTime": 21,
             "dataDate": 20261226,
-            "dataTime": 0,
+            "dataTime": 600,
             "numberOfPoints": 357
           },
           "source_units": "%",
@@ -1446,15 +1446,15 @@
             "step_range": "21",
             "label": "Instantâneo"
           },
-          "download_seconds": 8.12,
+          "download_seconds": 0.25,
           "points": 357,
           "minimum": 0.0,
-          "maximum": 100.0,
-          "mean": 16.2527
+          "maximum": 31.0,
+          "mean": 1.2398
         },
         "cloud_high": {
           "status": "success",
-          "file": "model_probe/recovery/gfs/current/gfs_2026122600_f021_cloud_high_2026122621_area_b.csv",
+          "file": "model_probe/recovery/gfs/current/gfs_2026122606_f021_cloud_high_2026122703_area_b.csv",
           "units": "%",
           "parameter": "HCDC",
           "grib_message_index": 1,
@@ -1471,7 +1471,7 @@
             "stepRange": "21",
             "forecastTime": 21,
             "dataDate": 20261226,
-            "dataTime": 0,
+            "dataTime": 600,
             "numberOfPoints": 357
           },
           "source_units": "%",
@@ -1482,19 +1482,19 @@
             "step_range": "21",
             "label": "Instantâneo"
           },
-          "download_seconds": 0.31,
+          "download_seconds": 0.48,
           "points": 357,
-          "minimum": 0.0,
+          "minimum": 0.4,
           "maximum": 100.0,
-          "mean": 58.7465
+          "mean": 60.3924
         },
         "wind_speed_10m_derived": {
           "status": "success",
-          "file": "model_probe/recovery/gfs/current/gfs_2026122621_wind_speed_10m_area_b.csv",
+          "file": "model_probe/recovery/gfs/current/gfs_2026122703_wind_speed_10m_area_b.csv",
           "points": 357,
-          "minimum": 0.0587,
-          "maximum": 10.7308,
-          "mean": 3.64,
+          "minimum": 0.1527,
+          "maximum": 11.2711,
+          "mean": 4.2139,
           "units": "m/s",
           "method": "sqrt(U10² + V10²)",
           "temporal_type": "instant"
@@ -1510,11 +1510,11 @@
             "label": "18–21 h acumulados",
             "method": "Soma horária GFS A"
           },
-          "file": "model_probe/recovery/gfs/current/gfs_2026122600_f021_precipitation_total_interval_3h.csv",
+          "file": "model_probe/recovery/gfs/current/gfs_2026122606_f021_precipitation_total_interval_3h.csv",
           "points": 357,
           "minimum": 0.0,
-          "maximum": 0.0,
-          "mean": 0.0
+          "maximum": 0.125,
+          "mean": 0.0012
         },
         "precipitation_total": {
           "status": "success",
@@ -1527,25 +1527,25 @@
             "label": "15–21 h acumulados",
             "method": "Soma horária GFS A"
           },
-          "file": "model_probe/recovery/gfs/current/gfs_2026122600_f021_precipitation_total_interval_6h.csv",
+          "file": "model_probe/recovery/gfs/current/gfs_2026122606_f021_precipitation_total_interval_6h.csv",
           "points": 357,
           "minimum": 0.0,
           "maximum": 0.125,
-          "mean": 0.0018
+          "mean": 0.0012
         }
       },
       "core_products_success": 6,
       "core_products_total": 6
     },
-    "2026-12-27T00Z": {
+    "2026-12-27T06Z": {
       "status": "success",
-      "cycle": "2026-12-26T00Z",
-      "valid_time": "2026-12-27T00Z",
+      "cycle": "2026-12-26T06Z",
+      "valid_time": "2026-12-27T06Z",
       "lead_hours": 24,
       "fields": {
         "wind_u10": {
           "status": "success",
-          "file": "model_probe/recovery/gfs/current/gfs_2026122600_f024_wind_u10_2026122700_area_b.csv",
+          "file": "model_probe/recovery/gfs/current/gfs_2026122606_f024_wind_u10_2026122706_area_b.csv",
           "units": "m/s",
           "parameter": "UGRD",
           "grib_message_index": 1,
@@ -1562,7 +1562,7 @@
             "stepRange": "24",
             "forecastTime": 24,
             "dataDate": 20261226,
-            "dataTime": 0,
+            "dataTime": 600,
             "numberOfPoints": 357
           },
           "source_units": "m s**-1",
@@ -1573,15 +1573,15 @@
             "step_range": "24",
             "label": "Instantâneo"
           },
-          "download_seconds": 0.63,
+          "download_seconds": 0.32,
           "points": 357,
-          "minimum": -2.1913,
-          "maximum": 3.2287,
-          "mean": 0.1616
+          "minimum": -2.9916,
+          "maximum": 4.3284,
+          "mean": -0.3364
         },
         "wind_v10": {
           "status": "success",
-          "file": "model_probe/recovery/gfs/current/gfs_2026122600_f024_wind_v10_2026122700_area_b.csv",
+          "file": "model_probe/recovery/gfs/current/gfs_2026122606_f024_wind_v10_2026122706_area_b.csv",
           "units": "m/s",
           "parameter": "VGRD",
           "grib_message_index": 1,
@@ -1598,7 +1598,7 @@
             "stepRange": "24",
             "forecastTime": 24,
             "dataDate": 20261226,
-            "dataTime": 0,
+            "dataTime": 600,
             "numberOfPoints": 357
           },
           "source_units": "m s**-1",
@@ -1609,15 +1609,15 @@
             "step_range": "24",
             "label": "Instantâneo"
           },
-          "download_seconds": 0.65,
+          "download_seconds": 0.16,
           "points": 357,
-          "minimum": -11.6999,
-          "maximum": 0.8301,
-          "mean": -3.4298
+          "minimum": -12.606,
+          "maximum": 0.394,
+          "mean": -4.4515
         },
         "wind_gust": {
           "status": "success",
-          "file": "model_probe/recovery/gfs/current/gfs_2026122600_f024_wind_gust_2026122700_area_b.csv",
+          "file": "model_probe/recovery/gfs/current/gfs_2026122606_f024_wind_gust_2026122706_area_b.csv",
           "units": "m/s",
           "parameter": "GUST",
           "grib_message_index": 1,
@@ -1634,7 +1634,7 @@
             "stepRange": "24",
             "forecastTime": 24,
             "dataDate": 20261226,
-            "dataTime": 0,
+            "dataTime": 600,
             "numberOfPoints": 357
           },
           "source_units": "m s**-1",
@@ -1645,15 +1645,15 @@
             "step_range": "24",
             "label": "Instantâneo"
           },
-          "download_seconds": 0.64,
+          "download_seconds": 0.2,
           "points": 357,
-          "minimum": 0.2177,
-          "maximum": 13.9177,
-          "mean": 5.0233
+          "minimum": 0.3034,
+          "maximum": 17.0034,
+          "mean": 6.5112
         },
         "cloud_total": {
           "status": "success",
-          "file": "model_probe/recovery/gfs/current/gfs_2026122600_f024_cloud_total_2026122700_area_b.csv",
+          "file": "model_probe/recovery/gfs/current/gfs_2026122606_f024_cloud_total_2026122706_area_b.csv",
           "units": "%",
           "parameter": "TCDC",
           "grib_message_index": 1,
@@ -1670,7 +1670,7 @@
             "stepRange": "24",
             "forecastTime": 24,
             "dataDate": 20261226,
-            "dataTime": 0,
+            "dataTime": 600,
             "numberOfPoints": 357
           },
           "source_units": "%",
@@ -1681,15 +1681,15 @@
             "step_range": "24",
             "label": "Instantâneo"
           },
-          "download_seconds": 0.27,
+          "download_seconds": 0.36,
           "points": 357,
-          "minimum": 1.6,
+          "minimum": 1.7,
           "maximum": 100.0,
-          "mean": 64.9081
+          "mean": 64.4986
         },
         "cloud_low": {
           "status": "success",
-          "file": "model_probe/recovery/gfs/current/gfs_2026122600_f024_cloud_low_2026122700_area_b.csv",
+          "file": "model_probe/recovery/gfs/current/gfs_2026122606_f024_cloud_low_2026122706_area_b.csv",
           "units": "%",
           "parameter": "LCDC",
           "grib_message_index": 1,
@@ -1706,7 +1706,7 @@
             "stepRange": "24",
             "forecastTime": 24,
             "dataDate": 20261226,
-            "dataTime": 0,
+            "dataTime": 600,
             "numberOfPoints": 357
           },
           "source_units": "%",
@@ -1717,15 +1717,15 @@
             "step_range": "24",
             "label": "Instantâneo"
           },
-          "download_seconds": 0.42,
+          "download_seconds": 0.29,
           "points": 357,
           "minimum": 0.0,
-          "maximum": 1.1,
-          "mean": 0.0073
+          "maximum": 94.5,
+          "mean": 1.5339
         },
         "cloud_medium": {
           "status": "success",
-          "file": "model_probe/recovery/gfs/current/gfs_2026122600_f024_cloud_medium_2026122700_area_b.csv",
+          "file": "model_probe/recovery/gfs/current/gfs_2026122606_f024_cloud_medium_2026122706_area_b.csv",
           "units": "%",
           "parameter": "MCDC",
           "grib_message_index": 1,
@@ -1742,7 +1742,7 @@
             "stepRange": "24",
             "forecastTime": 24,
             "dataDate": 20261226,
-            "dataTime": 0,
+            "dataTime": 600,
             "numberOfPoints": 357
           },
           "source_units": "%",
@@ -1753,15 +1753,15 @@
             "step_range": "24",
             "label": "Instantâneo"
           },
-          "download_seconds": 0.54,
+          "download_seconds": 0.2,
           "points": 357,
           "minimum": 0.0,
           "maximum": 100.0,
-          "mean": 18.0683
+          "mean": 5.5599
         },
         "cloud_high": {
           "status": "success",
-          "file": "model_probe/recovery/gfs/current/gfs_2026122600_f024_cloud_high_2026122700_area_b.csv",
+          "file": "model_probe/recovery/gfs/current/gfs_2026122606_f024_cloud_high_2026122706_area_b.csv",
           "units": "%",
           "parameter": "HCDC",
           "grib_message_index": 1,
@@ -1778,7 +1778,7 @@
             "stepRange": "24",
             "forecastTime": 24,
             "dataDate": 20261226,
-            "dataTime": 0,
+            "dataTime": 600,
             "numberOfPoints": 357
           },
           "source_units": "%",
@@ -1789,19 +1789,19 @@
             "step_range": "24",
             "label": "Instantâneo"
           },
-          "download_seconds": 0.33,
+          "download_seconds": 0.2,
           "points": 357,
-          "minimum": 1.6,
+          "minimum": 0.0,
           "maximum": 100.0,
-          "mean": 63.9731
+          "mean": 64.1563
         },
         "wind_speed_10m_derived": {
           "status": "success",
-          "file": "model_probe/recovery/gfs/current/gfs_2026122700_wind_speed_10m_area_b.csv",
+          "file": "model_probe/recovery/gfs/current/gfs_2026122706_wind_speed_10m_area_b.csv",
           "points": 357,
-          "minimum": 0.0993,
-          "maximum": 11.7946,
-          "mean": 3.6589,
+          "minimum": 0.2174,
+          "maximum": 12.668,
+          "mean": 4.7365,
           "units": "m/s",
           "method": "sqrt(U10² + V10²)",
           "temporal_type": "instant"
@@ -1817,7 +1817,7 @@
             "label": "21–24 h acumulados",
             "method": "Soma horária GFS A"
           },
-          "file": "model_probe/recovery/gfs/current/gfs_2026122600_f024_precipitation_total_interval_3h.csv",
+          "file": "model_probe/recovery/gfs/current/gfs_2026122606_f024_precipitation_total_interval_3h.csv",
           "points": 357,
           "minimum": 0.0,
           "maximum": 0.0,
@@ -1834,25 +1834,25 @@
             "label": "18–24 h acumulados",
             "method": "Soma horária GFS A"
           },
-          "file": "model_probe/recovery/gfs/current/gfs_2026122600_f024_precipitation_total_interval_6h.csv",
+          "file": "model_probe/recovery/gfs/current/gfs_2026122606_f024_precipitation_total_interval_6h.csv",
           "points": 357,
           "minimum": 0.0,
-          "maximum": 0.0,
-          "mean": 0.0
+          "maximum": 0.125,
+          "mean": 0.0012
         }
       },
       "core_products_success": 6,
       "core_products_total": 6
     },
-    "2026-12-27T03Z": {
+    "2026-12-27T09Z": {
       "status": "success",
-      "cycle": "2026-12-26T00Z",
-      "valid_time": "2026-12-27T03Z",
+      "cycle": "2026-12-26T06Z",
+      "valid_time": "2026-12-27T09Z",
       "lead_hours": 27,
       "fields": {
         "wind_u10": {
           "status": "success",
-          "file": "model_probe/recovery/gfs/current/gfs_2026122600_f027_wind_u10_2026122703_area_b.csv",
+          "file": "model_probe/recovery/gfs/current/gfs_2026122606_f027_wind_u10_2026122709_area_b.csv",
           "units": "m/s",
           "parameter": "UGRD",
           "grib_message_index": 1,
@@ -1869,7 +1869,7 @@
             "stepRange": "27",
             "forecastTime": 27,
             "dataDate": 20261226,
-            "dataTime": 0,
+            "dataTime": 600,
             "numberOfPoints": 357
           },
           "source_units": "m s**-1",
@@ -1880,15 +1880,15 @@
             "step_range": "27",
             "label": "Instantâneo"
           },
-          "download_seconds": 0.17,
+          "download_seconds": 0.76,
           "points": 357,
-          "minimum": -2.7148,
-          "maximum": 3.4052,
-          "mean": -0.0031
+          "minimum": -3.4246,
+          "maximum": 2.6754,
+          "mean": -0.5305
         },
         "wind_v10": {
           "status": "success",
-          "file": "model_probe/recovery/gfs/current/gfs_2026122600_f027_wind_v10_2026122703_area_b.csv",
+          "file": "model_probe/recovery/gfs/current/gfs_2026122606_f027_wind_v10_2026122709_area_b.csv",
           "units": "m/s",
           "parameter": "VGRD",
           "grib_message_index": 1,
@@ -1905,7 +1905,7 @@
             "stepRange": "27",
             "forecastTime": 27,
             "dataDate": 20261226,
-            "dataTime": 0,
+            "dataTime": 600,
             "numberOfPoints": 357
           },
           "source_units": "m s**-1",
@@ -1916,15 +1916,15 @@
             "step_range": "27",
             "label": "Instantâneo"
           },
-          "download_seconds": 0.35,
+          "download_seconds": 0.69,
           "points": 357,
-          "minimum": -10.9631,
-          "maximum": 1.3169,
-          "mean": -3.9181
+          "minimum": -13.5112,
+          "maximum": 1.0888,
+          "mean": -4.4125
         },
         "wind_gust": {
           "status": "success",
-          "file": "model_probe/recovery/gfs/current/gfs_2026122600_f027_wind_gust_2026122703_area_b.csv",
+          "file": "model_probe/recovery/gfs/current/gfs_2026122606_f027_wind_gust_2026122709_area_b.csv",
           "units": "m/s",
           "parameter": "GUST",
           "grib_message_index": 1,
@@ -1941,7 +1941,7 @@
             "stepRange": "27",
             "forecastTime": 27,
             "dataDate": 20261226,
-            "dataTime": 0,
+            "dataTime": 600,
             "numberOfPoints": 357
           },
           "source_units": "m s**-1",
@@ -1952,15 +1952,15 @@
             "step_range": "27",
             "label": "Instantâneo"
           },
-          "download_seconds": 0.25,
+          "download_seconds": 0.27,
           "points": 357,
-          "minimum": 0.5084,
-          "maximum": 15.1084,
-          "mean": 5.7731
+          "minimum": 0.2038,
+          "maximum": 15.7038,
+          "mean": 6.5696
         },
         "cloud_total": {
           "status": "success",
-          "file": "model_probe/recovery/gfs/current/gfs_2026122600_f027_cloud_total_2026122703_area_b.csv",
+          "file": "model_probe/recovery/gfs/current/gfs_2026122606_f027_cloud_total_2026122709_area_b.csv",
           "units": "%",
           "parameter": "TCDC",
           "grib_message_index": 1,
@@ -1977,7 +1977,7 @@
             "stepRange": "27",
             "forecastTime": 27,
             "dataDate": 20261226,
-            "dataTime": 0,
+            "dataTime": 600,
             "numberOfPoints": 357
           },
           "source_units": "%",
@@ -1988,15 +1988,15 @@
             "step_range": "27",
             "label": "Instantâneo"
           },
-          "download_seconds": 0.25,
+          "download_seconds": 0.29,
           "points": 357,
           "minimum": 0.0,
           "maximum": 100.0,
-          "mean": 68.3272
+          "mean": 73.7014
         },
         "cloud_low": {
           "status": "success",
-          "file": "model_probe/recovery/gfs/current/gfs_2026122600_f027_cloud_low_2026122703_area_b.csv",
+          "file": "model_probe/recovery/gfs/current/gfs_2026122606_f027_cloud_low_2026122709_area_b.csv",
           "units": "%",
           "parameter": "LCDC",
           "grib_message_index": 1,
@@ -2013,7 +2013,7 @@
             "stepRange": "27",
             "forecastTime": 27,
             "dataDate": 20261226,
-            "dataTime": 0,
+            "dataTime": 600,
             "numberOfPoints": 357
           },
           "source_units": "%",
@@ -2024,15 +2024,15 @@
             "step_range": "27",
             "label": "Instantâneo"
           },
-          "download_seconds": 8.08,
+          "download_seconds": 0.25,
           "points": 357,
           "minimum": 0.0,
           "maximum": 100.0,
-          "mean": 3.3356
+          "mean": 2.7311
         },
         "cloud_medium": {
           "status": "success",
-          "file": "model_probe/recovery/gfs/current/gfs_2026122600_f027_cloud_medium_2026122703_area_b.csv",
+          "file": "model_probe/recovery/gfs/current/gfs_2026122606_f027_cloud_medium_2026122709_area_b.csv",
           "units": "%",
           "parameter": "MCDC",
           "grib_message_index": 1,
@@ -2049,7 +2049,7 @@
             "stepRange": "27",
             "forecastTime": 27,
             "dataDate": 20261226,
-            "dataTime": 0,
+            "dataTime": 600,
             "numberOfPoints": 357
           },
           "source_units": "%",
@@ -2060,15 +2060,15 @@
             "step_range": "27",
             "label": "Instantâneo"
           },
-          "download_seconds": 0.83,
+          "download_seconds": 0.3,
           "points": 357,
           "minimum": 0.0,
           "maximum": 100.0,
-          "mean": 5.0515
+          "mean": 7.1154
         },
         "cloud_high": {
           "status": "success",
-          "file": "model_probe/recovery/gfs/current/gfs_2026122600_f027_cloud_high_2026122703_area_b.csv",
+          "file": "model_probe/recovery/gfs/current/gfs_2026122606_f027_cloud_high_2026122709_area_b.csv",
           "units": "%",
           "parameter": "HCDC",
           "grib_message_index": 1,
@@ -2085,7 +2085,7 @@
             "stepRange": "27",
             "forecastTime": 27,
             "dataDate": 20261226,
-            "dataTime": 0,
+            "dataTime": 600,
             "numberOfPoints": 357
           },
           "source_units": "%",
@@ -2096,19 +2096,19 @@
             "step_range": "27",
             "label": "Instantâneo"
           },
-          "download_seconds": 0.24,
+          "download_seconds": 0.37,
           "points": 357,
           "minimum": 0.0,
           "maximum": 100.0,
-          "mean": 68.2227
+          "mean": 73.063
         },
         "wind_speed_10m_derived": {
           "status": "success",
-          "file": "model_probe/recovery/gfs/current/gfs_2026122703_wind_speed_10m_area_b.csv",
+          "file": "model_probe/recovery/gfs/current/gfs_2026122709_wind_speed_10m_area_b.csv",
           "points": 357,
-          "minimum": 0.4671,
-          "maximum": 10.9631,
-          "mean": 4.1877,
+          "minimum": 0.2154,
+          "maximum": 13.5112,
+          "mean": 4.6788,
           "units": "m/s",
           "method": "sqrt(U10² + V10²)",
           "temporal_type": "instant"
@@ -2124,11 +2124,11 @@
             "label": "24–27 h acumulados",
             "method": "Soma horária GFS A"
           },
-          "file": "model_probe/recovery/gfs/current/gfs_2026122600_f027_precipitation_total_interval_3h.csv",
+          "file": "model_probe/recovery/gfs/current/gfs_2026122606_f027_precipitation_total_interval_3h.csv",
           "points": 357,
           "minimum": 0.0,
-          "maximum": 0.0625,
-          "mean": 0.0005
+          "maximum": 0.0,
+          "mean": 0.0
         },
         "precipitation_total": {
           "status": "success",
@@ -2141,25 +2141,25 @@
             "label": "21–27 h acumulados",
             "method": "Soma horária GFS A"
           },
-          "file": "model_probe/recovery/gfs/current/gfs_2026122600_f027_precipitation_total_interval_6h.csv",
+          "file": "model_probe/recovery/gfs/current/gfs_2026122606_f027_precipitation_total_interval_6h.csv",
           "points": 357,
           "minimum": 0.0,
-          "maximum": 0.0625,
-          "mean": 0.0005
+          "maximum": 0.0,
+          "mean": 0.0
         }
       },
       "core_products_success": 6,
       "core_products_total": 6
     },
-    "2026-12-27T06Z": {
+    "2026-12-27T12Z": {
       "status": "success",
-      "cycle": "2026-12-26T00Z",
-      "valid_time": "2026-12-27T06Z",
+      "cycle": "2026-12-26T06Z",
+      "valid_time": "2026-12-27T12Z",
       "lead_hours": 30,
       "fields": {
         "wind_u10": {
           "status": "success",
-          "file": "model_probe/recovery/gfs/current/gfs_2026122600_f030_wind_u10_2026122706_area_b.csv",
+          "file": "model_probe/recovery/gfs/current/gfs_2026122606_f030_wind_u10_2026122712_area_b.csv",
           "units": "m/s",
           "parameter": "UGRD",
           "grib_message_index": 1,
@@ -2176,7 +2176,7 @@
             "stepRange": "30",
             "forecastTime": 30,
             "dataDate": 20261226,
-            "dataTime": 0,
+            "dataTime": 600,
             "numberOfPoints": 357
           },
           "source_units": "m s**-1",
@@ -2187,15 +2187,15 @@
             "step_range": "30",
             "label": "Instantâneo"
           },
-          "download_seconds": 0.38,
+          "download_seconds": 0.17,
           "points": 357,
-          "minimum": -3.1776,
-          "maximum": 4.1224,
-          "mean": -0.2638
+          "minimum": -4.1899,
+          "maximum": 3.0901,
+          "mean": -0.3636
         },
         "wind_v10": {
           "status": "success",
-          "file": "model_probe/recovery/gfs/current/gfs_2026122600_f030_wind_v10_2026122706_area_b.csv",
+          "file": "model_probe/recovery/gfs/current/gfs_2026122606_f030_wind_v10_2026122712_area_b.csv",
           "units": "m/s",
           "parameter": "VGRD",
           "grib_message_index": 1,
@@ -2212,7 +2212,7 @@
             "stepRange": "30",
             "forecastTime": 30,
             "dataDate": 20261226,
-            "dataTime": 0,
+            "dataTime": 600,
             "numberOfPoints": 357
           },
           "source_units": "m s**-1",
@@ -2223,15 +2223,15 @@
             "step_range": "30",
             "label": "Instantâneo"
           },
-          "download_seconds": 0.28,
+          "download_seconds": 1.29,
           "points": 357,
-          "minimum": -13.005,
-          "maximum": 1.695,
-          "mean": -4.4867
+          "minimum": -13.9982,
+          "maximum": 0.9218,
+          "mean": -5.0963
         },
         "wind_gust": {
           "status": "success",
-          "file": "model_probe/recovery/gfs/current/gfs_2026122600_f030_wind_gust_2026122706_area_b.csv",
+          "file": "model_probe/recovery/gfs/current/gfs_2026122606_f030_wind_gust_2026122712_area_b.csv",
           "units": "m/s",
           "parameter": "GUST",
           "grib_message_index": 1,
@@ -2248,7 +2248,7 @@
             "stepRange": "30",
             "forecastTime": 30,
             "dataDate": 20261226,
-            "dataTime": 0,
+            "dataTime": 600,
             "numberOfPoints": 357
           },
           "source_units": "m s**-1",
@@ -2259,15 +2259,15 @@
             "step_range": "30",
             "label": "Instantâneo"
           },
-          "download_seconds": 0.59,
+          "download_seconds": 0.18,
           "points": 357,
-          "minimum": 0.3131,
-          "maximum": 16.0131,
-          "mean": 6.8302
+          "minimum": 0.4147,
+          "maximum": 15.5147,
+          "mean": 6.9898
         },
         "cloud_total": {
           "status": "success",
-          "file": "model_probe/recovery/gfs/current/gfs_2026122600_f030_cloud_total_2026122706_area_b.csv",
+          "file": "model_probe/recovery/gfs/current/gfs_2026122606_f030_cloud_total_2026122712_area_b.csv",
           "units": "%",
           "parameter": "TCDC",
           "grib_message_index": 1,
@@ -2284,7 +2284,7 @@
             "stepRange": "30",
             "forecastTime": 30,
             "dataDate": 20261226,
-            "dataTime": 0,
+            "dataTime": 600,
             "numberOfPoints": 357
           },
           "source_units": "%",
@@ -2295,15 +2295,15 @@
             "step_range": "30",
             "label": "Instantâneo"
           },
-          "download_seconds": 0.37,
+          "download_seconds": 0.19,
           "points": 357,
-          "minimum": 2.2,
+          "minimum": 0.0,
           "maximum": 100.0,
-          "mean": 72.9639
+          "mean": 72.2681
         },
         "cloud_low": {
           "status": "success",
-          "file": "model_probe/recovery/gfs/current/gfs_2026122600_f030_cloud_low_2026122706_area_b.csv",
+          "file": "model_probe/recovery/gfs/current/gfs_2026122606_f030_cloud_low_2026122712_area_b.csv",
           "units": "%",
           "parameter": "LCDC",
           "grib_message_index": 1,
@@ -2320,7 +2320,7 @@
             "stepRange": "30",
             "forecastTime": 30,
             "dataDate": 20261226,
-            "dataTime": 0,
+            "dataTime": 600,
             "numberOfPoints": 357
           },
           "source_units": "%",
@@ -2331,15 +2331,15 @@
             "step_range": "30",
             "label": "Instantâneo"
           },
-          "download_seconds": 1.17,
+          "download_seconds": 0.25,
           "points": 357,
           "minimum": 0.0,
-          "maximum": 56.1,
-          "mean": 1.8148
+          "maximum": 98.9,
+          "mean": 2.7403
         },
         "cloud_medium": {
           "status": "success",
-          "file": "model_probe/recovery/gfs/current/gfs_2026122600_f030_cloud_medium_2026122706_area_b.csv",
+          "file": "model_probe/recovery/gfs/current/gfs_2026122606_f030_cloud_medium_2026122712_area_b.csv",
           "units": "%",
           "parameter": "MCDC",
           "grib_message_index": 1,
@@ -2356,7 +2356,7 @@
             "stepRange": "30",
             "forecastTime": 30,
             "dataDate": 20261226,
-            "dataTime": 0,
+            "dataTime": 600,
             "numberOfPoints": 357
           },
           "source_units": "%",
@@ -2367,15 +2367,15 @@
             "step_range": "30",
             "label": "Instantâneo"
           },
-          "download_seconds": 0.67,
+          "download_seconds": 1.75,
           "points": 357,
           "minimum": 0.0,
-          "maximum": 96.5,
-          "mean": 7.1252
+          "maximum": 100.0,
+          "mean": 13.1115
         },
         "cloud_high": {
           "status": "success",
-          "file": "model_probe/recovery/gfs/current/gfs_2026122600_f030_cloud_high_2026122706_area_b.csv",
+          "file": "model_probe/recovery/gfs/current/gfs_2026122606_f030_cloud_high_2026122712_area_b.csv",
           "units": "%",
           "parameter": "HCDC",
           "grib_message_index": 1,
@@ -2392,7 +2392,7 @@
             "stepRange": "30",
             "forecastTime": 30,
             "dataDate": 20261226,
-            "dataTime": 0,
+            "dataTime": 600,
             "numberOfPoints": 357
           },
           "source_units": "%",
@@ -2403,19 +2403,19 @@
             "step_range": "30",
             "label": "Instantâneo"
           },
-          "download_seconds": 0.46,
+          "download_seconds": 0.3,
           "points": 357,
-          "minimum": 2.2,
+          "minimum": 0.0,
           "maximum": 100.0,
-          "mean": 72.6975
+          "mean": 71.8345
         },
         "wind_speed_10m_derived": {
           "status": "success",
-          "file": "model_probe/recovery/gfs/current/gfs_2026122706_wind_speed_10m_area_b.csv",
+          "file": "model_probe/recovery/gfs/current/gfs_2026122712_wind_speed_10m_area_b.csv",
           "points": 357,
-          "minimum": 0.1982,
-          "maximum": 13.1575,
-          "mean": 4.7961,
+          "minimum": 0.1122,
+          "maximum": 14.0916,
+          "mean": 5.3511,
           "units": "m/s",
           "method": "sqrt(U10² + V10²)",
           "temporal_type": "instant"
@@ -2431,11 +2431,11 @@
             "label": "27–30 h acumulados",
             "method": "Soma horária GFS A"
           },
-          "file": "model_probe/recovery/gfs/current/gfs_2026122600_f030_precipitation_total_interval_3h.csv",
+          "file": "model_probe/recovery/gfs/current/gfs_2026122606_f030_precipitation_total_interval_3h.csv",
           "points": 357,
           "minimum": 0.0,
-          "maximum": 0.125,
-          "mean": 0.0021
+          "maximum": 0.0625,
+          "mean": 0.0012
         },
         "precipitation_total": {
           "status": "success",
@@ -2448,25 +2448,25 @@
             "label": "24–30 h acumulados",
             "method": "Soma horária GFS A"
           },
-          "file": "model_probe/recovery/gfs/current/gfs_2026122600_f030_precipitation_total_interval_6h.csv",
+          "file": "model_probe/recovery/gfs/current/gfs_2026122606_f030_precipitation_total_interval_6h.csv",
           "points": 357,
           "minimum": 0.0,
-          "maximum": 0.1875,
-          "mean": 0.0026
+          "maximum": 0.0625,
+          "mean": 0.0012
         }
       },
       "core_products_success": 6,
       "core_products_total": 6
     },
-    "2026-12-27T09Z": {
+    "2026-12-27T15Z": {
       "status": "success",
-      "cycle": "2026-12-26T00Z",
-      "valid_time": "2026-12-27T09Z",
+      "cycle": "2026-12-26T06Z",
+      "valid_time": "2026-12-27T15Z",
       "lead_hours": 33,
       "fields": {
         "wind_u10": {
           "status": "success",
-          "file": "model_probe/recovery/gfs/current/gfs_2026122600_f033_wind_u10_2026122709_area_b.csv",
+          "file": "model_probe/recovery/gfs/current/gfs_2026122606_f033_wind_u10_2026122715_area_b.csv",
           "units": "m/s",
           "parameter": "UGRD",
           "grib_message_index": 1,
@@ -2483,7 +2483,7 @@
             "stepRange": "33",
             "forecastTime": 33,
             "dataDate": 20261226,
-            "dataTime": 0,
+            "dataTime": 600,
             "numberOfPoints": 357
           },
           "source_units": "m s**-1",
@@ -2494,15 +2494,15 @@
             "step_range": "33",
             "label": "Instantâneo"
           },
-          "download_seconds": 0.6,
+          "download_seconds": 0.18,
           "points": 357,
-          "minimum": -3.2108,
-          "maximum": 3.2692,
-          "mean": -0.321
+          "minimum": -4.9127,
+          "maximum": 3.4273,
+          "mean": -0.1663
         },
         "wind_v10": {
           "status": "success",
-          "file": "model_probe/recovery/gfs/current/gfs_2026122600_f033_wind_v10_2026122709_area_b.csv",
+          "file": "model_probe/recovery/gfs/current/gfs_2026122606_f033_wind_v10_2026122715_area_b.csv",
           "units": "m/s",
           "parameter": "VGRD",
           "grib_message_index": 1,
@@ -2519,7 +2519,7 @@
             "stepRange": "33",
             "forecastTime": 33,
             "dataDate": 20261226,
-            "dataTime": 0,
+            "dataTime": 600,
             "numberOfPoints": 357
           },
           "source_units": "m s**-1",
@@ -2530,15 +2530,15 @@
             "step_range": "33",
             "label": "Instantâneo"
           },
-          "download_seconds": 1.38,
+          "download_seconds": 0.26,
           "points": 357,
-          "minimum": -13.1872,
-          "maximum": 0.8528,
-          "mean": -4.4845
+          "minimum": -14.2474,
+          "maximum": 0.8626,
+          "mean": -5.3466
         },
         "wind_gust": {
           "status": "success",
-          "file": "model_probe/recovery/gfs/current/gfs_2026122600_f033_wind_gust_2026122709_area_b.csv",
+          "file": "model_probe/recovery/gfs/current/gfs_2026122606_f033_wind_gust_2026122715_area_b.csv",
           "units": "m/s",
           "parameter": "GUST",
           "grib_message_index": 1,
@@ -2555,7 +2555,7 @@
             "stepRange": "33",
             "forecastTime": 33,
             "dataDate": 20261226,
-            "dataTime": 0,
+            "dataTime": 600,
             "numberOfPoints": 357
           },
           "source_units": "m s**-1",
@@ -2566,15 +2566,15 @@
             "step_range": "33",
             "label": "Instantâneo"
           },
-          "download_seconds": 0.19,
+          "download_seconds": 0.17,
           "points": 357,
-          "minimum": 0.3,
-          "maximum": 15.4,
-          "mean": 6.8557
+          "minimum": 0.6243,
+          "maximum": 16.5243,
+          "mean": 7.5857
         },
         "cloud_total": {
           "status": "success",
-          "file": "model_probe/recovery/gfs/current/gfs_2026122600_f033_cloud_total_2026122709_area_b.csv",
+          "file": "model_probe/recovery/gfs/current/gfs_2026122606_f033_cloud_total_2026122715_area_b.csv",
           "units": "%",
           "parameter": "TCDC",
           "grib_message_index": 1,
@@ -2591,7 +2591,7 @@
             "stepRange": "33",
             "forecastTime": 33,
             "dataDate": 20261226,
-            "dataTime": 0,
+            "dataTime": 600,
             "numberOfPoints": 357
           },
           "source_units": "%",
@@ -2602,15 +2602,15 @@
             "step_range": "33",
             "label": "Instantâneo"
           },
-          "download_seconds": 0.33,
+          "download_seconds": 0.28,
           "points": 357,
-          "minimum": 5.0,
+          "minimum": 0.3,
           "maximum": 100.0,
-          "mean": 69.6454
+          "mean": 86.1919
         },
         "cloud_low": {
           "status": "success",
-          "file": "model_probe/recovery/gfs/current/gfs_2026122600_f033_cloud_low_2026122709_area_b.csv",
+          "file": "model_probe/recovery/gfs/current/gfs_2026122606_f033_cloud_low_2026122715_area_b.csv",
           "units": "%",
           "parameter": "LCDC",
           "grib_message_index": 1,
@@ -2627,7 +2627,7 @@
             "stepRange": "33",
             "forecastTime": 33,
             "dataDate": 20261226,
-            "dataTime": 0,
+            "dataTime": 600,
             "numberOfPoints": 357
           },
           "source_units": "%",
@@ -2638,15 +2638,15 @@
             "step_range": "33",
             "label": "Instantâneo"
           },
-          "download_seconds": 1.55,
+          "download_seconds": 1.98,
           "points": 357,
           "minimum": 0.0,
-          "maximum": 99.5,
-          "mean": 4.8087
+          "maximum": 78.1,
+          "mean": 0.6087
         },
         "cloud_medium": {
           "status": "success",
-          "file": "model_probe/recovery/gfs/current/gfs_2026122600_f033_cloud_medium_2026122709_area_b.csv",
+          "file": "model_probe/recovery/gfs/current/gfs_2026122606_f033_cloud_medium_2026122715_area_b.csv",
           "units": "%",
           "parameter": "MCDC",
           "grib_message_index": 1,
@@ -2663,7 +2663,7 @@
             "stepRange": "33",
             "forecastTime": 33,
             "dataDate": 20261226,
-            "dataTime": 0,
+            "dataTime": 600,
             "numberOfPoints": 357
           },
           "source_units": "%",
@@ -2674,15 +2674,15 @@
             "step_range": "33",
             "label": "Instantâneo"
           },
-          "download_seconds": 0.17,
+          "download_seconds": 0.34,
           "points": 357,
           "minimum": 0.0,
           "maximum": 100.0,
-          "mean": 4.6134
+          "mean": 18.5207
         },
         "cloud_high": {
           "status": "success",
-          "file": "model_probe/recovery/gfs/current/gfs_2026122600_f033_cloud_high_2026122709_area_b.csv",
+          "file": "model_probe/recovery/gfs/current/gfs_2026122606_f033_cloud_high_2026122715_area_b.csv",
           "units": "%",
           "parameter": "HCDC",
           "grib_message_index": 1,
@@ -2699,7 +2699,7 @@
             "stepRange": "33",
             "forecastTime": 33,
             "dataDate": 20261226,
-            "dataTime": 0,
+            "dataTime": 600,
             "numberOfPoints": 357
           },
           "source_units": "%",
@@ -2710,19 +2710,19 @@
             "step_range": "33",
             "label": "Instantâneo"
           },
-          "download_seconds": 0.4,
+          "download_seconds": 0.19,
           "points": 357,
-          "minimum": 4.1,
+          "minimum": 0.3,
           "maximum": 100.0,
-          "mean": 68.881
+          "mean": 86.1501
         },
         "wind_speed_10m_derived": {
           "status": "success",
-          "file": "model_probe/recovery/gfs/current/gfs_2026122709_wind_speed_10m_area_b.csv",
+          "file": "model_probe/recovery/gfs/current/gfs_2026122715_wind_speed_10m_area_b.csv",
           "points": 357,
-          "minimum": 0.2769,
-          "maximum": 13.1932,
-          "mean": 4.7437,
+          "minimum": 0.1286,
+          "maximum": 14.3412,
+          "mean": 5.6619,
           "units": "m/s",
           "method": "sqrt(U10² + V10²)",
           "temporal_type": "instant"
@@ -2738,7 +2738,7 @@
             "label": "30–33 h acumulados",
             "method": "Soma horária GFS A"
           },
-          "file": "model_probe/recovery/gfs/current/gfs_2026122600_f033_precipitation_total_interval_3h.csv",
+          "file": "model_probe/recovery/gfs/current/gfs_2026122606_f033_precipitation_total_interval_3h.csv",
           "points": 357,
           "minimum": 0.0,
           "maximum": 0.0,
@@ -2755,25 +2755,25 @@
             "label": "27–33 h acumulados",
             "method": "Soma horária GFS A"
           },
-          "file": "model_probe/recovery/gfs/current/gfs_2026122600_f033_precipitation_total_interval_6h.csv",
+          "file": "model_probe/recovery/gfs/current/gfs_2026122606_f033_precipitation_total_interval_6h.csv",
           "points": 357,
           "minimum": 0.0,
-          "maximum": 0.125,
-          "mean": 0.0021
+          "maximum": 0.0625,
+          "mean": 0.0012
         }
       },
       "core_products_success": 6,
       "core_products_total": 6
     },
-    "2026-12-27T12Z": {
+    "2026-12-27T18Z": {
       "status": "success",
-      "cycle": "2026-12-26T00Z",
-      "valid_time": "2026-12-27T12Z",
+      "cycle": "2026-12-26T06Z",
+      "valid_time": "2026-12-27T18Z",
       "lead_hours": 36,
       "fields": {
         "wind_u10": {
           "status": "success",
-          "file": "model_probe/recovery/gfs/current/gfs_2026122600_f036_wind_u10_2026122712_area_b.csv",
+          "file": "model_probe/recovery/gfs/current/gfs_2026122606_f036_wind_u10_2026122718_area_b.csv",
           "units": "m/s",
           "parameter": "UGRD",
           "grib_message_index": 1,
@@ -2790,7 +2790,7 @@
             "stepRange": "36",
             "forecastTime": 36,
             "dataDate": 20261226,
-            "dataTime": 0,
+            "dataTime": 600,
             "numberOfPoints": 357
           },
           "source_units": "m s**-1",
@@ -2801,15 +2801,15 @@
             "step_range": "36",
             "label": "Instantâneo"
           },
-          "download_seconds": 0.21,
+          "download_seconds": 0.31,
           "points": 357,
-          "minimum": -4.6771,
-          "maximum": 2.5829,
-          "mean": -0.4014
+          "minimum": -3.5562,
+          "maximum": 3.8538,
+          "mean": -0.2791
         },
         "wind_v10": {
           "status": "success",
-          "file": "model_probe/recovery/gfs/current/gfs_2026122600_f036_wind_v10_2026122712_area_b.csv",
+          "file": "model_probe/recovery/gfs/current/gfs_2026122606_f036_wind_v10_2026122718_area_b.csv",
           "units": "m/s",
           "parameter": "VGRD",
           "grib_message_index": 1,
@@ -2826,7 +2826,7 @@
             "stepRange": "36",
             "forecastTime": 36,
             "dataDate": 20261226,
-            "dataTime": 0,
+            "dataTime": 600,
             "numberOfPoints": 357
           },
           "source_units": "m s**-1",
@@ -2837,15 +2837,15 @@
             "step_range": "36",
             "label": "Instantâneo"
           },
-          "download_seconds": 0.47,
+          "download_seconds": 0.36,
           "points": 357,
-          "minimum": -14.2822,
-          "maximum": 0.5778,
-          "mean": -5.3534
+          "minimum": -14.1476,
+          "maximum": 1.2724,
+          "mean": -5.2357
         },
         "wind_gust": {
           "status": "success",
-          "file": "model_probe/recovery/gfs/current/gfs_2026122600_f036_wind_gust_2026122712_area_b.csv",
+          "file": "model_probe/recovery/gfs/current/gfs_2026122606_f036_wind_gust_2026122718_area_b.csv",
           "units": "m/s",
           "parameter": "GUST",
           "grib_message_index": 1,
@@ -2862,7 +2862,7 @@
             "stepRange": "36",
             "forecastTime": 36,
             "dataDate": 20261226,
-            "dataTime": 0,
+            "dataTime": 600,
             "numberOfPoints": 357
           },
           "source_units": "m s**-1",
@@ -2873,15 +2873,15 @@
             "step_range": "36",
             "label": "Instantâneo"
           },
-          "download_seconds": 0.56,
+          "download_seconds": 0.23,
           "points": 357,
-          "minimum": 0.6054,
-          "maximum": 15.9054,
-          "mean": 7.4068
+          "minimum": 0.7085,
+          "maximum": 16.7085,
+          "mean": 7.5575
         },
         "cloud_total": {
           "status": "success",
-          "file": "model_probe/recovery/gfs/current/gfs_2026122600_f036_cloud_total_2026122712_area_b.csv",
+          "file": "model_probe/recovery/gfs/current/gfs_2026122606_f036_cloud_total_2026122718_area_b.csv",
           "units": "%",
           "parameter": "TCDC",
           "grib_message_index": 1,
@@ -2898,7 +2898,7 @@
             "stepRange": "36",
             "forecastTime": 36,
             "dataDate": 20261226,
-            "dataTime": 0,
+            "dataTime": 600,
             "numberOfPoints": 357
           },
           "source_units": "%",
@@ -2909,15 +2909,15 @@
             "step_range": "36",
             "label": "Instantâneo"
           },
-          "download_seconds": 0.21,
+          "download_seconds": 0.33,
           "points": 357,
-          "minimum": 0.0,
+          "minimum": 12.7,
           "maximum": 100.0,
-          "mean": 84.8378
+          "mean": 93.5585
         },
         "cloud_low": {
           "status": "success",
-          "file": "model_probe/recovery/gfs/current/gfs_2026122600_f036_cloud_low_2026122712_area_b.csv",
+          "file": "model_probe/recovery/gfs/current/gfs_2026122606_f036_cloud_low_2026122718_area_b.csv",
           "units": "%",
           "parameter": "LCDC",
           "grib_message_index": 1,
@@ -2934,7 +2934,7 @@
             "stepRange": "36",
             "forecastTime": 36,
             "dataDate": 20261226,
-            "dataTime": 0,
+            "dataTime": 600,
             "numberOfPoints": 357
           },
           "source_units": "%",
@@ -2945,15 +2945,15 @@
             "step_range": "36",
             "label": "Instantâneo"
           },
-          "download_seconds": 0.2,
+          "download_seconds": 0.24,
           "points": 357,
           "minimum": 0.0,
-          "maximum": 100.0,
-          "mean": 4.8476
+          "maximum": 30.7,
+          "mean": 0.5933
         },
         "cloud_medium": {
           "status": "success",
-          "file": "model_probe/recovery/gfs/current/gfs_2026122600_f036_cloud_medium_2026122712_area_b.csv",
+          "file": "model_probe/recovery/gfs/current/gfs_2026122606_f036_cloud_medium_2026122718_area_b.csv",
           "units": "%",
           "parameter": "MCDC",
           "grib_message_index": 1,
@@ -2970,7 +2970,7 @@
             "stepRange": "36",
             "forecastTime": 36,
             "dataDate": 20261226,
-            "dataTime": 0,
+            "dataTime": 600,
             "numberOfPoints": 357
           },
           "source_units": "%",
@@ -2981,15 +2981,15 @@
             "step_range": "36",
             "label": "Instantâneo"
           },
-          "download_seconds": 0.35,
+          "download_seconds": 0.26,
           "points": 357,
           "minimum": 0.0,
           "maximum": 100.0,
-          "mean": 12.1611
+          "mean": 12.13
         },
         "cloud_high": {
           "status": "success",
-          "file": "model_probe/recovery/gfs/current/gfs_2026122600_f036_cloud_high_2026122712_area_b.csv",
+          "file": "model_probe/recovery/gfs/current/gfs_2026122606_f036_cloud_high_2026122718_area_b.csv",
           "units": "%",
           "parameter": "HCDC",
           "grib_message_index": 1,
@@ -3006,7 +3006,7 @@
             "stepRange": "36",
             "forecastTime": 36,
             "dataDate": 20261226,
-            "dataTime": 0,
+            "dataTime": 600,
             "numberOfPoints": 357
           },
           "source_units": "%",
@@ -3017,19 +3017,19 @@
             "step_range": "36",
             "label": "Instantâneo"
           },
-          "download_seconds": 0.4,
+          "download_seconds": 0.26,
           "points": 357,
-          "minimum": 0.0,
+          "minimum": 12.7,
           "maximum": 100.0,
-          "mean": 84.1585
+          "mean": 93.5064
         },
         "wind_speed_10m_derived": {
           "status": "success",
-          "file": "model_probe/recovery/gfs/current/gfs_2026122712_wind_speed_10m_area_b.csv",
+          "file": "model_probe/recovery/gfs/current/gfs_2026122718_wind_speed_10m_area_b.csv",
           "points": 357,
-          "minimum": 0.4545,
-          "maximum": 14.3605,
-          "mean": 5.5897,
+          "minimum": 0.6371,
+          "maximum": 14.2252,
+          "mean": 5.5446,
           "units": "m/s",
           "method": "sqrt(U10² + V10²)",
           "temporal_type": "instant"
@@ -3045,11 +3045,11 @@
             "label": "33–36 h acumulados",
             "method": "Soma horária GFS A"
           },
-          "file": "model_probe/recovery/gfs/current/gfs_2026122600_f036_precipitation_total_interval_3h.csv",
+          "file": "model_probe/recovery/gfs/current/gfs_2026122606_f036_precipitation_total_interval_3h.csv",
           "points": 357,
           "minimum": 0.0,
-          "maximum": 0.0625,
-          "mean": 0.0016
+          "maximum": 0.0,
+          "mean": 0.0
         },
         "precipitation_total": {
           "status": "success",
@@ -3062,25 +3062,25 @@
             "label": "30–36 h acumulados",
             "method": "Soma horária GFS A"
           },
-          "file": "model_probe/recovery/gfs/current/gfs_2026122600_f036_precipitation_total_interval_6h.csv",
+          "file": "model_probe/recovery/gfs/current/gfs_2026122606_f036_precipitation_total_interval_6h.csv",
           "points": 357,
           "minimum": 0.0,
-          "maximum": 0.0625,
-          "mean": 0.0016
+          "maximum": 0.0,
+          "mean": 0.0
         }
       },
       "core_products_success": 6,
       "core_products_total": 6
     },
-    "2026-12-27T15Z": {
+    "2026-12-27T21Z": {
       "status": "success",
-      "cycle": "2026-12-26T00Z",
-      "valid_time": "2026-12-27T15Z",
+      "cycle": "2026-12-26T06Z",
+      "valid_time": "2026-12-27T21Z",
       "lead_hours": 39,
       "fields": {
         "wind_u10": {
           "status": "success",
-          "file": "model_probe/recovery/gfs/current/gfs_2026122600_f039_wind_u10_2026122715_area_b.csv",
+          "file": "model_probe/recovery/gfs/current/gfs_2026122606_f039_wind_u10_2026122721_area_b.csv",
           "units": "m/s",
           "parameter": "UGRD",
           "grib_message_index": 1,
@@ -3097,7 +3097,7 @@
             "stepRange": "39",
             "forecastTime": 39,
             "dataDate": 20261226,
-            "dataTime": 0,
+            "dataTime": 600,
             "numberOfPoints": 357
           },
           "source_units": "m s**-1",
@@ -3108,15 +3108,15 @@
             "step_range": "39",
             "label": "Instantâneo"
           },
-          "download_seconds": 0.79,
+          "download_seconds": 0.28,
           "points": 357,
-          "minimum": -4.3145,
-          "maximum": 2.5155,
-          "mean": -0.1024
+          "minimum": -4.1015,
+          "maximum": 2.6485,
+          "mean": -0.8692
         },
         "wind_v10": {
           "status": "success",
-          "file": "model_probe/recovery/gfs/current/gfs_2026122600_f039_wind_v10_2026122715_area_b.csv",
+          "file": "model_probe/recovery/gfs/current/gfs_2026122606_f039_wind_v10_2026122721_area_b.csv",
           "units": "m/s",
           "parameter": "VGRD",
           "grib_message_index": 1,
@@ -3133,7 +3133,7 @@
             "stepRange": "39",
             "forecastTime": 39,
             "dataDate": 20261226,
-            "dataTime": 0,
+            "dataTime": 600,
             "numberOfPoints": 357
           },
           "source_units": "m s**-1",
@@ -3144,15 +3144,15 @@
             "step_range": "39",
             "label": "Instantâneo"
           },
-          "download_seconds": 0.28,
+          "download_seconds": 0.19,
           "points": 357,
-          "minimum": -14.5298,
-          "maximum": 1.0802,
-          "mean": -5.5744
+          "minimum": -14.1739,
+          "maximum": 0.4261,
+          "mean": -4.8651
         },
         "wind_gust": {
           "status": "success",
-          "file": "model_probe/recovery/gfs/current/gfs_2026122600_f039_wind_gust_2026122715_area_b.csv",
+          "file": "model_probe/recovery/gfs/current/gfs_2026122606_f039_wind_gust_2026122721_area_b.csv",
           "units": "m/s",
           "parameter": "GUST",
           "grib_message_index": 1,
@@ -3169,7 +3169,7 @@
             "stepRange": "39",
             "forecastTime": 39,
             "dataDate": 20261226,
-            "dataTime": 0,
+            "dataTime": 600,
             "numberOfPoints": 357
           },
           "source_units": "m s**-1",
@@ -3180,15 +3180,15 @@
             "step_range": "39",
             "label": "Instantâneo"
           },
-          "download_seconds": 6.06,
+          "download_seconds": 0.31,
           "points": 357,
-          "minimum": 0.6074,
-          "maximum": 16.8074,
-          "mean": 7.8107
+          "minimum": 0.6008,
+          "maximum": 17.3008,
+          "mean": 7.0131
         },
         "cloud_total": {
           "status": "success",
-          "file": "model_probe/recovery/gfs/current/gfs_2026122600_f039_cloud_total_2026122715_area_b.csv",
+          "file": "model_probe/recovery/gfs/current/gfs_2026122606_f039_cloud_total_2026122721_area_b.csv",
           "units": "%",
           "parameter": "TCDC",
           "grib_message_index": 1,
@@ -3205,7 +3205,7 @@
             "stepRange": "39",
             "forecastTime": 39,
             "dataDate": 20261226,
-            "dataTime": 0,
+            "dataTime": 600,
             "numberOfPoints": 357
           },
           "source_units": "%",
@@ -3218,13 +3218,13 @@
           },
           "download_seconds": 0.24,
           "points": 357,
-          "minimum": 5.0,
+          "minimum": 5.9,
           "maximum": 100.0,
-          "mean": 90.6137
+          "mean": 91.256
         },
         "cloud_low": {
           "status": "success",
-          "file": "model_probe/recovery/gfs/current/gfs_2026122600_f039_cloud_low_2026122715_area_b.csv",
+          "file": "model_probe/recovery/gfs/current/gfs_2026122606_f039_cloud_low_2026122721_area_b.csv",
           "units": "%",
           "parameter": "LCDC",
           "grib_message_index": 1,
@@ -3241,7 +3241,7 @@
             "stepRange": "39",
             "forecastTime": 39,
             "dataDate": 20261226,
-            "dataTime": 0,
+            "dataTime": 600,
             "numberOfPoints": 357
           },
           "source_units": "%",
@@ -3252,15 +3252,15 @@
             "step_range": "39",
             "label": "Instantâneo"
           },
-          "download_seconds": 3.07,
+          "download_seconds": 0.29,
           "points": 357,
           "minimum": 0.0,
-          "maximum": 50.6,
-          "mean": 0.9994
+          "maximum": 28.2,
+          "mean": 0.9356
         },
         "cloud_medium": {
           "status": "success",
-          "file": "model_probe/recovery/gfs/current/gfs_2026122600_f039_cloud_medium_2026122715_area_b.csv",
+          "file": "model_probe/recovery/gfs/current/gfs_2026122606_f039_cloud_medium_2026122721_area_b.csv",
           "units": "%",
           "parameter": "MCDC",
           "grib_message_index": 1,
@@ -3277,7 +3277,7 @@
             "stepRange": "39",
             "forecastTime": 39,
             "dataDate": 20261226,
-            "dataTime": 0,
+            "dataTime": 600,
             "numberOfPoints": 357
           },
           "source_units": "%",
@@ -3288,15 +3288,15 @@
             "step_range": "39",
             "label": "Instantâneo"
           },
-          "download_seconds": 0.32,
+          "download_seconds": 0.34,
           "points": 357,
           "minimum": 0.0,
-          "maximum": 100.0,
-          "mean": 11.2003
+          "maximum": 99.5,
+          "mean": 7.3356
         },
         "cloud_high": {
           "status": "success",
-          "file": "model_probe/recovery/gfs/current/gfs_2026122600_f039_cloud_high_2026122715_area_b.csv",
+          "file": "model_probe/recovery/gfs/current/gfs_2026122606_f039_cloud_high_2026122721_area_b.csv",
           "units": "%",
           "parameter": "HCDC",
           "grib_message_index": 1,
@@ -3313,7 +3313,7 @@
             "stepRange": "39",
             "forecastTime": 39,
             "dataDate": 20261226,
-            "dataTime": 0,
+            "dataTime": 600,
             "numberOfPoints": 357
           },
           "source_units": "%",
@@ -3324,19 +3324,19 @@
             "step_range": "39",
             "label": "Instantâneo"
           },
-          "download_seconds": 0.27,
+          "download_seconds": 0.26,
           "points": 357,
-          "minimum": 5.0,
+          "minimum": 5.9,
           "maximum": 100.0,
-          "mean": 90.4849
+          "mean": 91.2216
         },
         "wind_speed_10m_derived": {
           "status": "success",
-          "file": "model_probe/recovery/gfs/current/gfs_2026122715_wind_speed_10m_area_b.csv",
+          "file": "model_probe/recovery/gfs/current/gfs_2026122721_wind_speed_10m_area_b.csv",
           "points": 357,
-          "minimum": 0.2374,
-          "maximum": 14.6342,
-          "mean": 5.8432,
+          "minimum": 0.5728,
+          "maximum": 14.2844,
+          "mean": 5.1897,
           "units": "m/s",
           "method": "sqrt(U10² + V10²)",
           "temporal_type": "instant"
@@ -3352,7 +3352,7 @@
             "label": "36–39 h acumulados",
             "method": "Soma horária GFS A"
           },
-          "file": "model_probe/recovery/gfs/current/gfs_2026122600_f039_precipitation_total_interval_3h.csv",
+          "file": "model_probe/recovery/gfs/current/gfs_2026122606_f039_precipitation_total_interval_3h.csv",
           "points": 357,
           "minimum": 0.0,
           "maximum": 0.0,
@@ -3369,25 +3369,25 @@
             "label": "33–39 h acumulados",
             "method": "Soma horária GFS A"
           },
-          "file": "model_probe/recovery/gfs/current/gfs_2026122600_f039_precipitation_total_interval_6h.csv",
+          "file": "model_probe/recovery/gfs/current/gfs_2026122606_f039_precipitation_total_interval_6h.csv",
           "points": 357,
           "minimum": 0.0,
-          "maximum": 0.0625,
-          "mean": 0.0016
+          "maximum": 0.0,
+          "mean": 0.0
         }
       },
       "core_products_success": 6,
       "core_products_total": 6
     },
-    "2026-12-27T18Z": {
+    "2026-12-28T00Z": {
       "status": "success",
-      "cycle": "2026-12-26T00Z",
-      "valid_time": "2026-12-27T18Z",
+      "cycle": "2026-12-26T06Z",
+      "valid_time": "2026-12-28T00Z",
       "lead_hours": 42,
       "fields": {
         "wind_u10": {
           "status": "success",
-          "file": "model_probe/recovery/gfs/current/gfs_2026122600_f042_wind_u10_2026122718_area_b.csv",
+          "file": "model_probe/recovery/gfs/current/gfs_2026122606_f042_wind_u10_2026122800_area_b.csv",
           "units": "m/s",
           "parameter": "UGRD",
           "grib_message_index": 1,
@@ -3404,7 +3404,7 @@
             "stepRange": "42",
             "forecastTime": 42,
             "dataDate": 20261226,
-            "dataTime": 0,
+            "dataTime": 600,
             "numberOfPoints": 357
           },
           "source_units": "m s**-1",
@@ -3415,15 +3415,15 @@
             "step_range": "42",
             "label": "Instantâneo"
           },
-          "download_seconds": 0.18,
+          "download_seconds": 0.41,
           "points": 357,
-          "minimum": -3.4939,
-          "maximum": 3.1361,
-          "mean": -0.2244
+          "minimum": -5.3625,
+          "maximum": 2.4675,
+          "mean": -1.336
         },
         "wind_v10": {
           "status": "success",
-          "file": "model_probe/recovery/gfs/current/gfs_2026122600_f042_wind_v10_2026122718_area_b.csv",
+          "file": "model_probe/recovery/gfs/current/gfs_2026122606_f042_wind_v10_2026122800_area_b.csv",
           "units": "m/s",
           "parameter": "VGRD",
           "grib_message_index": 1,
@@ -3440,7 +3440,7 @@
             "stepRange": "42",
             "forecastTime": 42,
             "dataDate": 20261226,
-            "dataTime": 0,
+            "dataTime": 600,
             "numberOfPoints": 357
           },
           "source_units": "m s**-1",
@@ -3451,15 +3451,15 @@
             "step_range": "42",
             "label": "Instantâneo"
           },
-          "download_seconds": 0.28,
+          "download_seconds": 0.23,
           "points": 357,
-          "minimum": -14.4884,
-          "maximum": 0.8116,
-          "mean": -5.3974
+          "minimum": -13.5336,
+          "maximum": 0.2364,
+          "mean": -4.3043
         },
         "wind_gust": {
           "status": "success",
-          "file": "model_probe/recovery/gfs/current/gfs_2026122600_f042_wind_gust_2026122718_area_b.csv",
+          "file": "model_probe/recovery/gfs/current/gfs_2026122606_f042_wind_gust_2026122800_area_b.csv",
           "units": "m/s",
           "parameter": "GUST",
           "grib_message_index": 1,
@@ -3476,7 +3476,7 @@
             "stepRange": "42",
             "forecastTime": 42,
             "dataDate": 20261226,
-            "dataTime": 0,
+            "dataTime": 600,
             "numberOfPoints": 357
           },
           "source_units": "m s**-1",
@@ -3487,15 +3487,15 @@
             "step_range": "42",
             "label": "Instantâneo"
           },
-          "download_seconds": 0.99,
+          "download_seconds": 0.27,
           "points": 357,
-          "minimum": 0.3067,
-          "maximum": 17.2067,
-          "mean": 7.8437
+          "minimum": 0.3001,
+          "maximum": 17.2001,
+          "mean": 6.6139
         },
         "cloud_total": {
           "status": "success",
-          "file": "model_probe/recovery/gfs/current/gfs_2026122600_f042_cloud_total_2026122718_area_b.csv",
+          "file": "model_probe/recovery/gfs/current/gfs_2026122606_f042_cloud_total_2026122800_area_b.csv",
           "units": "%",
           "parameter": "TCDC",
           "grib_message_index": 1,
@@ -3512,7 +3512,7 @@
             "stepRange": "42",
             "forecastTime": 42,
             "dataDate": 20261226,
-            "dataTime": 0,
+            "dataTime": 600,
             "numberOfPoints": 357
           },
           "source_units": "%",
@@ -3523,15 +3523,15 @@
             "step_range": "42",
             "label": "Instantâneo"
           },
-          "download_seconds": 0.25,
+          "download_seconds": 0.33,
           "points": 357,
           "minimum": 5.0,
           "maximum": 100.0,
-          "mean": 93.4028
+          "mean": 79.2546
         },
         "cloud_low": {
           "status": "success",
-          "file": "model_probe/recovery/gfs/current/gfs_2026122600_f042_cloud_low_2026122718_area_b.csv",
+          "file": "model_probe/recovery/gfs/current/gfs_2026122606_f042_cloud_low_2026122800_area_b.csv",
           "units": "%",
           "parameter": "LCDC",
           "grib_message_index": 1,
@@ -3548,7 +3548,7 @@
             "stepRange": "42",
             "forecastTime": 42,
             "dataDate": 20261226,
-            "dataTime": 0,
+            "dataTime": 600,
             "numberOfPoints": 357
           },
           "source_units": "%",
@@ -3559,15 +3559,15 @@
             "step_range": "42",
             "label": "Instantâneo"
           },
-          "download_seconds": 0.22,
+          "download_seconds": 0.2,
           "points": 357,
           "minimum": 0.0,
-          "maximum": 27.6,
-          "mean": 0.8409
+          "maximum": 65.8,
+          "mean": 1.2084
         },
         "cloud_medium": {
           "status": "success",
-          "file": "model_probe/recovery/gfs/current/gfs_2026122600_f042_cloud_medium_2026122718_area_b.csv",
+          "file": "model_probe/recovery/gfs/current/gfs_2026122606_f042_cloud_medium_2026122800_area_b.csv",
           "units": "%",
           "parameter": "MCDC",
           "grib_message_index": 1,
@@ -3584,7 +3584,7 @@
             "stepRange": "42",
             "forecastTime": 42,
             "dataDate": 20261226,
-            "dataTime": 0,
+            "dataTime": 600,
             "numberOfPoints": 357
           },
           "source_units": "%",
@@ -3595,15 +3595,15 @@
             "step_range": "42",
             "label": "Instantâneo"
           },
-          "download_seconds": 0.39,
+          "download_seconds": 0.24,
           "points": 357,
           "minimum": 0.0,
-          "maximum": 98.4,
-          "mean": 7.3574
+          "maximum": 83.8,
+          "mean": 5.4583
         },
         "cloud_high": {
           "status": "success",
-          "file": "model_probe/recovery/gfs/current/gfs_2026122600_f042_cloud_high_2026122718_area_b.csv",
+          "file": "model_probe/recovery/gfs/current/gfs_2026122606_f042_cloud_high_2026122800_area_b.csv",
           "units": "%",
           "parameter": "HCDC",
           "grib_message_index": 1,
@@ -3620,7 +3620,7 @@
             "stepRange": "42",
             "forecastTime": 42,
             "dataDate": 20261226,
-            "dataTime": 0,
+            "dataTime": 600,
             "numberOfPoints": 357
           },
           "source_units": "%",
@@ -3631,19 +3631,19 @@
             "step_range": "42",
             "label": "Instantâneo"
           },
-          "download_seconds": 3.33,
+          "download_seconds": 0.23,
           "points": 357,
           "minimum": 5.0,
           "maximum": 100.0,
-          "mean": 93.4006
+          "mean": 79.2543
         },
         "wind_speed_10m_derived": {
           "status": "success",
-          "file": "model_probe/recovery/gfs/current/gfs_2026122718_wind_speed_10m_area_b.csv",
+          "file": "model_probe/recovery/gfs/current/gfs_2026122800_wind_speed_10m_area_b.csv",
           "points": 357,
-          "minimum": 0.1473,
-          "maximum": 14.5099,
-          "mean": 5.6551,
+          "minimum": 0.2393,
+          "maximum": 13.8562,
+          "mean": 4.7611,
           "units": "m/s",
           "method": "sqrt(U10² + V10²)",
           "temporal_type": "instant"
@@ -3659,7 +3659,7 @@
             "label": "39–42 h acumulados",
             "method": "Soma horária GFS A"
           },
-          "file": "model_probe/recovery/gfs/current/gfs_2026122600_f042_precipitation_total_interval_3h.csv",
+          "file": "model_probe/recovery/gfs/current/gfs_2026122606_f042_precipitation_total_interval_3h.csv",
           "points": 357,
           "minimum": 0.0,
           "maximum": 0.0,
@@ -3676,7 +3676,7 @@
             "label": "36–42 h acumulados",
             "method": "Soma horária GFS A"
           },
-          "file": "model_probe/recovery/gfs/current/gfs_2026122600_f042_precipitation_total_interval_6h.csv",
+          "file": "model_probe/recovery/gfs/current/gfs_2026122606_f042_precipitation_total_interval_6h.csv",
           "points": 357,
           "minimum": 0.0,
           "maximum": 0.0,
@@ -3686,15 +3686,15 @@
       "core_products_success": 6,
       "core_products_total": 6
     },
-    "2026-12-27T21Z": {
+    "2026-12-28T03Z": {
       "status": "success",
-      "cycle": "2026-12-26T00Z",
-      "valid_time": "2026-12-27T21Z",
+      "cycle": "2026-12-26T06Z",
+      "valid_time": "2026-12-28T03Z",
       "lead_hours": 45,
       "fields": {
         "wind_u10": {
           "status": "success",
-          "file": "model_probe/recovery/gfs/current/gfs_2026122600_f045_wind_u10_2026122721_area_b.csv",
+          "file": "model_probe/recovery/gfs/current/gfs_2026122606_f045_wind_u10_2026122803_area_b.csv",
           "units": "m/s",
           "parameter": "UGRD",
           "grib_message_index": 1,
@@ -3711,7 +3711,7 @@
             "stepRange": "45",
             "forecastTime": 45,
             "dataDate": 20261226,
-            "dataTime": 0,
+            "dataTime": 600,
             "numberOfPoints": 357
           },
           "source_units": "m s**-1",
@@ -3722,15 +3722,15 @@
             "step_range": "45",
             "label": "Instantâneo"
           },
-          "download_seconds": 0.41,
+          "download_seconds": 1.89,
           "points": 357,
-          "minimum": -4.2825,
-          "maximum": 2.3575,
-          "mean": -1.0094
+          "minimum": -4.5552,
+          "maximum": 2.3148,
+          "mean": -1.5769
         },
         "wind_v10": {
           "status": "success",
-          "file": "model_probe/recovery/gfs/current/gfs_2026122600_f045_wind_v10_2026122721_area_b.csv",
+          "file": "model_probe/recovery/gfs/current/gfs_2026122606_f045_wind_v10_2026122803_area_b.csv",
           "units": "m/s",
           "parameter": "VGRD",
           "grib_message_index": 1,
@@ -3747,7 +3747,7 @@
             "stepRange": "45",
             "forecastTime": 45,
             "dataDate": 20261226,
-            "dataTime": 0,
+            "dataTime": 600,
             "numberOfPoints": 357
           },
           "source_units": "m s**-1",
@@ -3758,15 +3758,15 @@
             "step_range": "45",
             "label": "Instantâneo"
           },
-          "download_seconds": 5.89,
+          "download_seconds": 0.19,
           "points": 357,
-          "minimum": -14.2662,
-          "maximum": -0.1362,
-          "mean": -5.0407
+          "minimum": -12.876,
+          "maximum": 0.194,
+          "mean": -4.0636
         },
         "wind_gust": {
           "status": "success",
-          "file": "model_probe/recovery/gfs/current/gfs_2026122600_f045_wind_gust_2026122721_area_b.csv",
+          "file": "model_probe/recovery/gfs/current/gfs_2026122606_f045_wind_gust_2026122803_area_b.csv",
           "units": "m/s",
           "parameter": "GUST",
           "grib_message_index": 1,
@@ -3783,7 +3783,7 @@
             "stepRange": "45",
             "forecastTime": 45,
             "dataDate": 20261226,
-            "dataTime": 0,
+            "dataTime": 600,
             "numberOfPoints": 357
           },
           "source_units": "m s**-1",
@@ -3794,15 +3794,15 @@
             "step_range": "45",
             "label": "Instantâneo"
           },
-          "download_seconds": 0.2,
+          "download_seconds": 0.34,
           "points": 357,
-          "minimum": 0.3082,
-          "maximum": 18.0082,
-          "mean": 7.4763
+          "minimum": 0.3048,
+          "maximum": 16.3048,
+          "mean": 6.3488
         },
         "cloud_total": {
           "status": "success",
-          "file": "model_probe/recovery/gfs/current/gfs_2026122600_f045_cloud_total_2026122721_area_b.csv",
+          "file": "model_probe/recovery/gfs/current/gfs_2026122606_f045_cloud_total_2026122803_area_b.csv",
           "units": "%",
           "parameter": "TCDC",
           "grib_message_index": 1,
@@ -3819,7 +3819,7 @@
             "stepRange": "45",
             "forecastTime": 45,
             "dataDate": 20261226,
-            "dataTime": 0,
+            "dataTime": 600,
             "numberOfPoints": 357
           },
           "source_units": "%",
@@ -3830,15 +3830,15 @@
             "step_range": "45",
             "label": "Instantâneo"
           },
-          "download_seconds": 0.21,
+          "download_seconds": 0.61,
           "points": 357,
-          "minimum": 18.8,
+          "minimum": 5.0,
           "maximum": 100.0,
-          "mean": 94.444
+          "mean": 67.6221
         },
         "cloud_low": {
           "status": "success",
-          "file": "model_probe/recovery/gfs/current/gfs_2026122600_f045_cloud_low_2026122721_area_b.csv",
+          "file": "model_probe/recovery/gfs/current/gfs_2026122606_f045_cloud_low_2026122803_area_b.csv",
           "units": "%",
           "parameter": "LCDC",
           "grib_message_index": 1,
@@ -3855,7 +3855,7 @@
             "stepRange": "45",
             "forecastTime": 45,
             "dataDate": 20261226,
-            "dataTime": 0,
+            "dataTime": 600,
             "numberOfPoints": 357
           },
           "source_units": "%",
@@ -3866,15 +3866,15 @@
             "step_range": "45",
             "label": "Instantâneo"
           },
-          "download_seconds": 0.67,
+          "download_seconds": 0.25,
           "points": 357,
           "minimum": 0.0,
-          "maximum": 33.0,
-          "mean": 1.5345
+          "maximum": 100.0,
+          "mean": 0.9084
         },
         "cloud_medium": {
           "status": "success",
-          "file": "model_probe/recovery/gfs/current/gfs_2026122600_f045_cloud_medium_2026122721_area_b.csv",
+          "file": "model_probe/recovery/gfs/current/gfs_2026122606_f045_cloud_medium_2026122803_area_b.csv",
           "units": "%",
           "parameter": "MCDC",
           "grib_message_index": 1,
@@ -3891,7 +3891,7 @@
             "stepRange": "45",
             "forecastTime": 45,
             "dataDate": 20261226,
-            "dataTime": 0,
+            "dataTime": 600,
             "numberOfPoints": 357
           },
           "source_units": "%",
@@ -3902,15 +3902,15 @@
             "step_range": "45",
             "label": "Instantâneo"
           },
-          "download_seconds": 1.31,
+          "download_seconds": 0.37,
           "points": 357,
           "minimum": 0.0,
-          "maximum": 92.3,
-          "mean": 6.4389
+          "maximum": 74.6,
+          "mean": 4.1216
         },
         "cloud_high": {
           "status": "success",
-          "file": "model_probe/recovery/gfs/current/gfs_2026122600_f045_cloud_high_2026122721_area_b.csv",
+          "file": "model_probe/recovery/gfs/current/gfs_2026122606_f045_cloud_high_2026122803_area_b.csv",
           "units": "%",
           "parameter": "HCDC",
           "grib_message_index": 1,
@@ -3927,7 +3927,7 @@
             "stepRange": "45",
             "forecastTime": 45,
             "dataDate": 20261226,
-            "dataTime": 0,
+            "dataTime": 600,
             "numberOfPoints": 357
           },
           "source_units": "%",
@@ -3938,19 +3938,19 @@
             "step_range": "45",
             "label": "Instantâneo"
           },
-          "download_seconds": 0.36,
+          "download_seconds": 0.25,
           "points": 357,
-          "minimum": 18.8,
+          "minimum": 5.0,
           "maximum": 100.0,
-          "mean": 94.444
+          "mean": 67.2756
         },
         "wind_speed_10m_derived": {
           "status": "success",
-          "file": "model_probe/recovery/gfs/current/gfs_2026122721_wind_speed_10m_area_b.csv",
+          "file": "model_probe/recovery/gfs/current/gfs_2026122803_wind_speed_10m_area_b.csv",
           "points": 357,
-          "minimum": 0.2277,
-          "maximum": 14.4708,
-          "mean": 5.3344,
+          "minimum": 0.2611,
+          "maximum": 13.5799,
+          "mean": 4.5724,
           "units": "m/s",
           "method": "sqrt(U10² + V10²)",
           "temporal_type": "instant"
@@ -3966,7 +3966,7 @@
             "label": "42–45 h acumulados",
             "method": "Soma horária GFS A"
           },
-          "file": "model_probe/recovery/gfs/current/gfs_2026122600_f045_precipitation_total_interval_3h.csv",
+          "file": "model_probe/recovery/gfs/current/gfs_2026122606_f045_precipitation_total_interval_3h.csv",
           "points": 357,
           "minimum": 0.0,
           "maximum": 0.0,
@@ -3983,7 +3983,7 @@
             "label": "39–45 h acumulados",
             "method": "Soma horária GFS A"
           },
-          "file": "model_probe/recovery/gfs/current/gfs_2026122600_f045_precipitation_total_interval_6h.csv",
+          "file": "model_probe/recovery/gfs/current/gfs_2026122606_f045_precipitation_total_interval_6h.csv",
           "points": 357,
           "minimum": 0.0,
           "maximum": 0.0,
@@ -3993,15 +3993,15 @@
       "core_products_success": 6,
       "core_products_total": 6
     },
-    "2026-12-28T00Z": {
+    "2026-12-28T06Z": {
       "status": "success",
-      "cycle": "2026-12-26T00Z",
-      "valid_time": "2026-12-28T00Z",
+      "cycle": "2026-12-26T06Z",
+      "valid_time": "2026-12-28T06Z",
       "lead_hours": 48,
       "fields": {
         "wind_u10": {
           "status": "success",
-          "file": "model_probe/recovery/gfs/current/gfs_2026122600_f048_wind_u10_2026122800_area_b.csv",
+          "file": "model_probe/recovery/gfs/current/gfs_2026122606_f048_wind_u10_2026122806_area_b.csv",
           "units": "m/s",
           "parameter": "UGRD",
           "grib_message_index": 1,
@@ -4018,7 +4018,7 @@
             "stepRange": "48",
             "forecastTime": 48,
             "dataDate": 20261226,
-            "dataTime": 0,
+            "dataTime": 600,
             "numberOfPoints": 357
           },
           "source_units": "m s**-1",
@@ -4029,15 +4029,15 @@
             "step_range": "48",
             "label": "Instantâneo"
           },
-          "download_seconds": 0.17,
+          "download_seconds": 0.2,
           "points": 357,
-          "minimum": -5.7509,
-          "maximum": 2.7591,
-          "mean": -1.4177
+          "minimum": -5.9552,
+          "maximum": 1.4848,
+          "mean": -1.9834
         },
         "wind_v10": {
           "status": "success",
-          "file": "model_probe/recovery/gfs/current/gfs_2026122600_f048_wind_v10_2026122800_area_b.csv",
+          "file": "model_probe/recovery/gfs/current/gfs_2026122606_f048_wind_v10_2026122806_area_b.csv",
           "units": "m/s",
           "parameter": "VGRD",
           "grib_message_index": 1,
@@ -4054,7 +4054,7 @@
             "stepRange": "48",
             "forecastTime": 48,
             "dataDate": 20261226,
-            "dataTime": 0,
+            "dataTime": 600,
             "numberOfPoints": 357
           },
           "source_units": "m s**-1",
@@ -4065,15 +4065,15 @@
             "step_range": "48",
             "label": "Instantâneo"
           },
-          "download_seconds": 0.28,
+          "download_seconds": 0.19,
           "points": 357,
-          "minimum": -13.3672,
-          "maximum": -0.1272,
-          "mean": -4.4436
+          "minimum": -12.1913,
+          "maximum": 0.6087,
+          "mean": -3.5949
         },
         "wind_gust": {
           "status": "success",
-          "file": "model_probe/recovery/gfs/current/gfs_2026122600_f048_wind_gust_2026122800_area_b.csv",
+          "file": "model_probe/recovery/gfs/current/gfs_2026122606_f048_wind_gust_2026122806_area_b.csv",
           "units": "m/s",
           "parameter": "GUST",
           "grib_message_index": 1,
@@ -4090,7 +4090,7 @@
             "stepRange": "48",
             "forecastTime": 48,
             "dataDate": 20261226,
-            "dataTime": 0,
+            "dataTime": 600,
             "numberOfPoints": 357
           },
           "source_units": "m s**-1",
@@ -4101,15 +4101,15 @@
             "step_range": "48",
             "label": "Instantâneo"
           },
-          "download_seconds": 0.24,
+          "download_seconds": 0.21,
           "points": 357,
-          "minimum": 0.3008,
-          "maximum": 17.7008,
-          "mean": 7.1461
+          "minimum": 0.5133,
+          "maximum": 15.5133,
+          "mean": 6.1225
         },
         "cloud_total": {
           "status": "success",
-          "file": "model_probe/recovery/gfs/current/gfs_2026122600_f048_cloud_total_2026122800_area_b.csv",
+          "file": "model_probe/recovery/gfs/current/gfs_2026122606_f048_cloud_total_2026122806_area_b.csv",
           "units": "%",
           "parameter": "TCDC",
           "grib_message_index": 1,
@@ -4126,7 +4126,7 @@
             "stepRange": "48",
             "forecastTime": 48,
             "dataDate": 20261226,
-            "dataTime": 0,
+            "dataTime": 600,
             "numberOfPoints": 357
           },
           "source_units": "%",
@@ -4137,15 +4137,15 @@
             "step_range": "48",
             "label": "Instantâneo"
           },
-          "download_seconds": 0.21,
+          "download_seconds": 0.23,
           "points": 357,
-          "minimum": 5.0,
+          "minimum": 4.3,
           "maximum": 100.0,
-          "mean": 85.2667
+          "mean": 36.2232
         },
         "cloud_low": {
           "status": "success",
-          "file": "model_probe/recovery/gfs/current/gfs_2026122600_f048_cloud_low_2026122800_area_b.csv",
+          "file": "model_probe/recovery/gfs/current/gfs_2026122606_f048_cloud_low_2026122806_area_b.csv",
           "units": "%",
           "parameter": "LCDC",
           "grib_message_index": 1,
@@ -4162,7 +4162,7 @@
             "stepRange": "48",
             "forecastTime": 48,
             "dataDate": 20261226,
-            "dataTime": 0,
+            "dataTime": 600,
             "numberOfPoints": 357
           },
           "source_units": "%",
@@ -4173,15 +4173,15 @@
             "step_range": "48",
             "label": "Instantâneo"
           },
-          "download_seconds": 0.23,
+          "download_seconds": 2.61,
           "points": 357,
           "minimum": 0.0,
-          "maximum": 100.0,
-          "mean": 3.1381
+          "maximum": 97.1,
+          "mean": 1.3972
         },
         "cloud_medium": {
           "status": "success",
-          "file": "model_probe/recovery/gfs/current/gfs_2026122600_f048_cloud_medium_2026122800_area_b.csv",
+          "file": "model_probe/recovery/gfs/current/gfs_2026122606_f048_cloud_medium_2026122806_area_b.csv",
           "units": "%",
           "parameter": "MCDC",
           "grib_message_index": 1,
@@ -4198,7 +4198,7 @@
             "stepRange": "48",
             "forecastTime": 48,
             "dataDate": 20261226,
-            "dataTime": 0,
+            "dataTime": 600,
             "numberOfPoints": 357
           },
           "source_units": "%",
@@ -4209,15 +4209,15 @@
             "step_range": "48",
             "label": "Instantâneo"
           },
-          "download_seconds": 0.32,
+          "download_seconds": 0.21,
           "points": 357,
           "minimum": 0.0,
-          "maximum": 100.0,
-          "mean": 7.9731
+          "maximum": 99.0,
+          "mean": 4.0364
         },
         "cloud_high": {
           "status": "success",
-          "file": "model_probe/recovery/gfs/current/gfs_2026122600_f048_cloud_high_2026122800_area_b.csv",
+          "file": "model_probe/recovery/gfs/current/gfs_2026122606_f048_cloud_high_2026122806_area_b.csv",
           "units": "%",
           "parameter": "HCDC",
           "grib_message_index": 1,
@@ -4234,7 +4234,7 @@
             "stepRange": "48",
             "forecastTime": 48,
             "dataDate": 20261226,
-            "dataTime": 0,
+            "dataTime": 600,
             "numberOfPoints": 357
           },
           "source_units": "%",
@@ -4245,19 +4245,19 @@
             "step_range": "48",
             "label": "Instantâneo"
           },
-          "download_seconds": 0.28,
+          "download_seconds": 0.21,
           "points": 357,
-          "minimum": 5.0,
+          "minimum": 2.7,
           "maximum": 100.0,
-          "mean": 84.9289
+          "mean": 34.507
         },
         "wind_speed_10m_derived": {
           "status": "success",
-          "file": "model_probe/recovery/gfs/current/gfs_2026122800_wind_speed_10m_area_b.csv",
+          "file": "model_probe/recovery/gfs/current/gfs_2026122806_wind_speed_10m_area_b.csv",
           "points": 357,
-          "minimum": 0.2944,
-          "maximum": 13.8813,
-          "mean": 4.887,
+          "minimum": 0.5468,
+          "maximum": 12.7019,
+          "mean": 4.3292,
           "units": "m/s",
           "method": "sqrt(U10² + V10²)",
           "temporal_type": "instant"
@@ -4273,7 +4273,7 @@
             "label": "45–48 h acumulados",
             "method": "Soma horária GFS A"
           },
-          "file": "model_probe/recovery/gfs/current/gfs_2026122600_f048_precipitation_total_interval_3h.csv",
+          "file": "model_probe/recovery/gfs/current/gfs_2026122606_f048_precipitation_total_interval_3h.csv",
           "points": 357,
           "minimum": 0.0,
           "maximum": 0.0,
@@ -4290,7 +4290,7 @@
             "label": "42–48 h acumulados",
             "method": "Soma horária GFS A"
           },
-          "file": "model_probe/recovery/gfs/current/gfs_2026122600_f048_precipitation_total_interval_6h.csv",
+          "file": "model_probe/recovery/gfs/current/gfs_2026122606_f048_precipitation_total_interval_6h.csv",
           "points": 357,
           "minimum": 0.0,
           "maximum": 0.0,
@@ -4300,15 +4300,15 @@
       "core_products_success": 6,
       "core_products_total": 6
     },
-    "2026-12-28T03Z": {
+    "2026-12-28T09Z": {
       "status": "success",
-      "cycle": "2026-12-26T00Z",
-      "valid_time": "2026-12-28T03Z",
+      "cycle": "2026-12-26T06Z",
+      "valid_time": "2026-12-28T09Z",
       "lead_hours": 51,
       "fields": {
         "wind_u10": {
           "status": "success",
-          "file": "model_probe/recovery/gfs/current/gfs_2026122600_f051_wind_u10_2026122803_area_b.csv",
+          "file": "model_probe/recovery/gfs/current/gfs_2026122606_f051_wind_u10_2026122809_area_b.csv",
           "units": "m/s",
           "parameter": "UGRD",
           "grib_message_index": 1,
@@ -4325,7 +4325,7 @@
             "stepRange": "51",
             "forecastTime": 51,
             "dataDate": 20261226,
-            "dataTime": 0,
+            "dataTime": 600,
             "numberOfPoints": 357
           },
           "source_units": "m s**-1",
@@ -4338,13 +4338,13 @@
           },
           "download_seconds": 0.2,
           "points": 357,
-          "minimum": -4.9432,
-          "maximum": 1.9968,
-          "mean": -1.8024
+          "minimum": -6.4841,
+          "maximum": 1.2459,
+          "mean": -2.5224
         },
         "wind_v10": {
           "status": "success",
-          "file": "model_probe/recovery/gfs/current/gfs_2026122600_f051_wind_v10_2026122803_area_b.csv",
+          "file": "model_probe/recovery/gfs/current/gfs_2026122606_f051_wind_v10_2026122809_area_b.csv",
           "units": "m/s",
           "parameter": "VGRD",
           "grib_message_index": 1,
@@ -4361,7 +4361,7 @@
             "stepRange": "51",
             "forecastTime": 51,
             "dataDate": 20261226,
-            "dataTime": 0,
+            "dataTime": 600,
             "numberOfPoints": 357
           },
           "source_units": "m s**-1",
@@ -4372,15 +4372,15 @@
             "step_range": "51",
             "label": "Instantâneo"
           },
-          "download_seconds": 0.24,
+          "download_seconds": 0.18,
           "points": 357,
-          "minimum": -12.3816,
-          "maximum": 0.3384,
-          "mean": -4.0686
+          "minimum": -10.948,
+          "maximum": 0.882,
+          "mean": -2.9046
         },
         "wind_gust": {
           "status": "success",
-          "file": "model_probe/recovery/gfs/current/gfs_2026122600_f051_wind_gust_2026122803_area_b.csv",
+          "file": "model_probe/recovery/gfs/current/gfs_2026122606_f051_wind_gust_2026122809_area_b.csv",
           "units": "m/s",
           "parameter": "GUST",
           "grib_message_index": 1,
@@ -4397,7 +4397,7 @@
             "stepRange": "51",
             "forecastTime": 51,
             "dataDate": 20261226,
-            "dataTime": 0,
+            "dataTime": 600,
             "numberOfPoints": 357
           },
           "source_units": "m s**-1",
@@ -4408,15 +4408,15 @@
             "step_range": "51",
             "label": "Instantâneo"
           },
-          "download_seconds": 0.2,
+          "download_seconds": 0.26,
           "points": 357,
-          "minimum": 0.7,
-          "maximum": 16.9,
-          "mean": 7.037
+          "minimum": 0.4008,
+          "maximum": 15.2008,
+          "mean": 6.8803
         },
         "cloud_total": {
           "status": "success",
-          "file": "model_probe/recovery/gfs/current/gfs_2026122600_f051_cloud_total_2026122803_area_b.csv",
+          "file": "model_probe/recovery/gfs/current/gfs_2026122606_f051_cloud_total_2026122809_area_b.csv",
           "units": "%",
           "parameter": "TCDC",
           "grib_message_index": 1,
@@ -4433,7 +4433,7 @@
             "stepRange": "51",
             "forecastTime": 51,
             "dataDate": 20261226,
-            "dataTime": 0,
+            "dataTime": 600,
             "numberOfPoints": 357
           },
           "source_units": "%",
@@ -4446,13 +4446,13 @@
           },
           "download_seconds": 0.23,
           "points": 357,
-          "minimum": 5.0,
+          "minimum": 4.8,
           "maximum": 100.0,
-          "mean": 75.665
+          "mean": 21.0787
         },
         "cloud_low": {
           "status": "success",
-          "file": "model_probe/recovery/gfs/current/gfs_2026122600_f051_cloud_low_2026122803_area_b.csv",
+          "file": "model_probe/recovery/gfs/current/gfs_2026122606_f051_cloud_low_2026122809_area_b.csv",
           "units": "%",
           "parameter": "LCDC",
           "grib_message_index": 1,
@@ -4469,7 +4469,7 @@
             "stepRange": "51",
             "forecastTime": 51,
             "dataDate": 20261226,
-            "dataTime": 0,
+            "dataTime": 600,
             "numberOfPoints": 357
           },
           "source_units": "%",
@@ -4480,15 +4480,15 @@
             "step_range": "51",
             "label": "Instantâneo"
           },
-          "download_seconds": 7.21,
+          "download_seconds": 0.39,
           "points": 357,
           "minimum": 0.0,
-          "maximum": 99.5,
-          "mean": 3.1686
+          "maximum": 33.5,
+          "mean": 0.1515
         },
         "cloud_medium": {
           "status": "success",
-          "file": "model_probe/recovery/gfs/current/gfs_2026122600_f051_cloud_medium_2026122803_area_b.csv",
+          "file": "model_probe/recovery/gfs/current/gfs_2026122606_f051_cloud_medium_2026122809_area_b.csv",
           "units": "%",
           "parameter": "MCDC",
           "grib_message_index": 1,
@@ -4505,7 +4505,7 @@
             "stepRange": "51",
             "forecastTime": 51,
             "dataDate": 20261226,
-            "dataTime": 0,
+            "dataTime": 600,
             "numberOfPoints": 357
           },
           "source_units": "%",
@@ -4516,15 +4516,15 @@
             "step_range": "51",
             "label": "Instantâneo"
           },
-          "download_seconds": 0.73,
+          "download_seconds": 0.26,
           "points": 357,
           "minimum": 0.0,
-          "maximum": 5.0,
-          "mean": 0.9835
+          "maximum": 67.3,
+          "mean": 0.5395
         },
         "cloud_high": {
           "status": "success",
-          "file": "model_probe/recovery/gfs/current/gfs_2026122600_f051_cloud_high_2026122803_area_b.csv",
+          "file": "model_probe/recovery/gfs/current/gfs_2026122606_f051_cloud_high_2026122809_area_b.csv",
           "units": "%",
           "parameter": "HCDC",
           "grib_message_index": 1,
@@ -4541,7 +4541,7 @@
             "stepRange": "51",
             "forecastTime": 51,
             "dataDate": 20261226,
-            "dataTime": 0,
+            "dataTime": 600,
             "numberOfPoints": 357
           },
           "source_units": "%",
@@ -4552,19 +4552,19 @@
             "step_range": "51",
             "label": "Instantâneo"
           },
-          "download_seconds": 0.38,
+          "download_seconds": 0.32,
           "points": 357,
-          "minimum": 5.0,
+          "minimum": 4.8,
           "maximum": 100.0,
-          "mean": 75.6148
+          "mean": 20.8064
         },
         "wind_speed_10m_derived": {
           "status": "success",
-          "file": "model_probe/recovery/gfs/current/gfs_2026122803_wind_speed_10m_area_b.csv",
+          "file": "model_probe/recovery/gfs/current/gfs_2026122809_wind_speed_10m_area_b.csv",
           "points": 357,
-          "minimum": 0.7508,
-          "maximum": 13.0099,
-          "mean": 4.6618,
+          "minimum": 0.409,
+          "maximum": 11.5259,
+          "mean": 4.0446,
           "units": "m/s",
           "method": "sqrt(U10² + V10²)",
           "temporal_type": "instant"
@@ -4580,7 +4580,7 @@
             "label": "48–51 h acumulados",
             "method": "Soma horária GFS A"
           },
-          "file": "model_probe/recovery/gfs/current/gfs_2026122600_f051_precipitation_total_interval_3h.csv",
+          "file": "model_probe/recovery/gfs/current/gfs_2026122606_f051_precipitation_total_interval_3h.csv",
           "points": 357,
           "minimum": 0.0,
           "maximum": 0.0,
@@ -4597,7 +4597,7 @@
             "label": "45–51 h acumulados",
             "method": "Soma horária GFS A"
           },
-          "file": "model_probe/recovery/gfs/current/gfs_2026122600_f051_precipitation_total_interval_6h.csv",
+          "file": "model_probe/recovery/gfs/current/gfs_2026122606_f051_precipitation_total_interval_6h.csv",
           "points": 357,
           "minimum": 0.0,
           "maximum": 0.0,
@@ -4607,15 +4607,15 @@
       "core_products_success": 6,
       "core_products_total": 6
     },
-    "2026-12-28T06Z": {
+    "2026-12-28T12Z": {
       "status": "success",
-      "cycle": "2026-12-26T00Z",
-      "valid_time": "2026-12-28T06Z",
+      "cycle": "2026-12-26T06Z",
+      "valid_time": "2026-12-28T12Z",
       "lead_hours": 54,
       "fields": {
         "wind_u10": {
           "status": "success",
-          "file": "model_probe/recovery/gfs/current/gfs_2026122600_f054_wind_u10_2026122806_area_b.csv",
+          "file": "model_probe/recovery/gfs/current/gfs_2026122606_f054_wind_u10_2026122812_area_b.csv",
           "units": "m/s",
           "parameter": "UGRD",
           "grib_message_index": 1,
@@ -4632,7 +4632,7 @@
             "stepRange": "54",
             "forecastTime": 54,
             "dataDate": 20261226,
-            "dataTime": 0,
+            "dataTime": 600,
             "numberOfPoints": 357
           },
           "source_units": "m s**-1",
@@ -4643,15 +4643,15 @@
             "step_range": "54",
             "label": "Instantâneo"
           },
-          "download_seconds": 9.86,
+          "download_seconds": 0.27,
           "points": 357,
-          "minimum": -6.0847,
-          "maximum": 1.1253,
-          "mean": -2.1107
+          "minimum": -9.3628,
+          "maximum": 0.6972,
+          "mean": -3.1848
         },
         "wind_v10": {
           "status": "success",
-          "file": "model_probe/recovery/gfs/current/gfs_2026122600_f054_wind_v10_2026122806_area_b.csv",
+          "file": "model_probe/recovery/gfs/current/gfs_2026122606_f054_wind_v10_2026122812_area_b.csv",
           "units": "m/s",
           "parameter": "VGRD",
           "grib_message_index": 1,
@@ -4668,7 +4668,7 @@
             "stepRange": "54",
             "forecastTime": 54,
             "dataDate": 20261226,
-            "dataTime": 0,
+            "dataTime": 600,
             "numberOfPoints": 357
           },
           "source_units": "m s**-1",
@@ -4679,15 +4679,15 @@
             "step_range": "54",
             "label": "Instantâneo"
           },
-          "download_seconds": 0.19,
+          "download_seconds": 0.3,
           "points": 357,
-          "minimum": -11.7658,
-          "maximum": 0.4842,
-          "mean": -3.5413
+          "minimum": -12.554,
+          "maximum": 1.866,
+          "mean": -2.2882
         },
         "wind_gust": {
           "status": "success",
-          "file": "model_probe/recovery/gfs/current/gfs_2026122600_f054_wind_gust_2026122806_area_b.csv",
+          "file": "model_probe/recovery/gfs/current/gfs_2026122606_f054_wind_gust_2026122812_area_b.csv",
           "units": "m/s",
           "parameter": "GUST",
           "grib_message_index": 1,
@@ -4704,7 +4704,7 @@
             "stepRange": "54",
             "forecastTime": 54,
             "dataDate": 20261226,
-            "dataTime": 0,
+            "dataTime": 600,
             "numberOfPoints": 357
           },
           "source_units": "m s**-1",
@@ -4715,15 +4715,15 @@
             "step_range": "54",
             "label": "Instantâneo"
           },
-          "download_seconds": 0.16,
+          "download_seconds": 0.23,
           "points": 357,
-          "minimum": 0.514,
-          "maximum": 15.114,
-          "mean": 6.4611
+          "minimum": 0.4034,
+          "maximum": 14.2034,
+          "mean": 6.0482
         },
         "cloud_total": {
           "status": "success",
-          "file": "model_probe/recovery/gfs/current/gfs_2026122600_f054_cloud_total_2026122806_area_b.csv",
+          "file": "model_probe/recovery/gfs/current/gfs_2026122606_f054_cloud_total_2026122812_area_b.csv",
           "units": "%",
           "parameter": "TCDC",
           "grib_message_index": 1,
@@ -4740,7 +4740,7 @@
             "stepRange": "54",
             "forecastTime": 54,
             "dataDate": 20261226,
-            "dataTime": 0,
+            "dataTime": 600,
             "numberOfPoints": 357
           },
           "source_units": "%",
@@ -4751,15 +4751,15 @@
             "step_range": "54",
             "label": "Instantâneo"
           },
-          "download_seconds": 0.24,
+          "download_seconds": 0.31,
           "points": 357,
-          "minimum": 5.0,
+          "minimum": 0.0,
           "maximum": 100.0,
-          "mean": 43.9056
+          "mean": 42.5272
         },
         "cloud_low": {
           "status": "success",
-          "file": "model_probe/recovery/gfs/current/gfs_2026122600_f054_cloud_low_2026122806_area_b.csv",
+          "file": "model_probe/recovery/gfs/current/gfs_2026122606_f054_cloud_low_2026122812_area_b.csv",
           "units": "%",
           "parameter": "LCDC",
           "grib_message_index": 1,
@@ -4776,7 +4776,7 @@
             "stepRange": "54",
             "forecastTime": 54,
             "dataDate": 20261226,
-            "dataTime": 0,
+            "dataTime": 600,
             "numberOfPoints": 357
           },
           "source_units": "%",
@@ -4787,15 +4787,15 @@
             "step_range": "54",
             "label": "Instantâneo"
           },
-          "download_seconds": 0.2,
+          "download_seconds": 0.26,
           "points": 357,
           "minimum": 0.0,
-          "maximum": 100.0,
-          "mean": 2.0462
+          "maximum": 12.9,
+          "mean": 0.0403
         },
         "cloud_medium": {
           "status": "success",
-          "file": "model_probe/recovery/gfs/current/gfs_2026122600_f054_cloud_medium_2026122806_area_b.csv",
+          "file": "model_probe/recovery/gfs/current/gfs_2026122606_f054_cloud_medium_2026122812_area_b.csv",
           "units": "%",
           "parameter": "MCDC",
           "grib_message_index": 1,
@@ -4812,7 +4812,7 @@
             "stepRange": "54",
             "forecastTime": 54,
             "dataDate": 20261226,
-            "dataTime": 0,
+            "dataTime": 600,
             "numberOfPoints": 357
           },
           "source_units": "%",
@@ -4823,15 +4823,15 @@
             "step_range": "54",
             "label": "Instantâneo"
           },
-          "download_seconds": 0.21,
+          "download_seconds": 0.22,
           "points": 357,
           "minimum": 0.0,
-          "maximum": 5.0,
-          "mean": 0.1062
+          "maximum": 0.2,
+          "mean": 0.0008
         },
         "cloud_high": {
           "status": "success",
-          "file": "model_probe/recovery/gfs/current/gfs_2026122600_f054_cloud_high_2026122806_area_b.csv",
+          "file": "model_probe/recovery/gfs/current/gfs_2026122606_f054_cloud_high_2026122812_area_b.csv",
           "units": "%",
           "parameter": "HCDC",
           "grib_message_index": 1,
@@ -4848,7 +4848,7 @@
             "stepRange": "54",
             "forecastTime": 54,
             "dataDate": 20261226,
-            "dataTime": 0,
+            "dataTime": 600,
             "numberOfPoints": 357
           },
           "source_units": "%",
@@ -4859,19 +4859,19 @@
             "step_range": "54",
             "label": "Instantâneo"
           },
-          "download_seconds": 15.07,
+          "download_seconds": 0.23,
           "points": 357,
-          "minimum": 5.0,
+          "minimum": 0.0,
           "maximum": 100.0,
-          "mean": 43.8681
+          "mean": 42.5008
         },
         "wind_speed_10m_derived": {
           "status": "success",
-          "file": "model_probe/recovery/gfs/current/gfs_2026122806_wind_speed_10m_area_b.csv",
+          "file": "model_probe/recovery/gfs/current/gfs_2026122812_wind_speed_10m_area_b.csv",
           "points": 357,
-          "minimum": 0.5718,
-          "maximum": 12.6531,
-          "mean": 4.312,
+          "minimum": 0.2763,
+          "maximum": 12.6235,
+          "mean": 4.2752,
           "units": "m/s",
           "method": "sqrt(U10² + V10²)",
           "temporal_type": "instant"
@@ -4887,7 +4887,7 @@
             "label": "51–54 h acumulados",
             "method": "Soma horária GFS A"
           },
-          "file": "model_probe/recovery/gfs/current/gfs_2026122600_f054_precipitation_total_interval_3h.csv",
+          "file": "model_probe/recovery/gfs/current/gfs_2026122606_f054_precipitation_total_interval_3h.csv",
           "points": 357,
           "minimum": 0.0,
           "maximum": 0.0,
@@ -4904,7 +4904,7 @@
             "label": "48–54 h acumulados",
             "method": "Soma horária GFS A"
           },
-          "file": "model_probe/recovery/gfs/current/gfs_2026122600_f054_precipitation_total_interval_6h.csv",
+          "file": "model_probe/recovery/gfs/current/gfs_2026122606_f054_precipitation_total_interval_6h.csv",
           "points": 357,
           "minimum": 0.0,
           "maximum": 0.0,
