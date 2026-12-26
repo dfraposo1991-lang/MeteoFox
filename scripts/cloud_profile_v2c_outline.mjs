@@ -21,40 +21,101 @@ export function convectiveOutlineBands(baseline,candidate){
  }
  return bands;
 }
-// An outlined forecast column denotes evidence in that sample; the mid-level
-// boundaries are a visual envelope, not inferred CB base/top or exact duration.
-export function convectiveOutlineShapes(samples,centres,width,height,columnWidths){
- if(!(width>4&&height>4)||samples.length!==centres.length||centres.some(x=>!Number.isFinite(x)))return [];
- const shapes=[];
+// Display envelope only, never a diagnosis of a cloud base/top or duration.
+// Use the exact horizontal domain drawn by drawPointCloudCut (first through
+// last forecast centre), not the full table/canvas extent.
+const PAD=2,THREE_HOURS=3*3600000;
+const midpoint=(a,b)=>[(a[0]+b[0])/2,(a[1]+b[1])/2];
+function consecutive(a,b){
+ return Number.isFinite(a.stamp)&&Number.isFinite(b.stamp)&&b.stamp>a.stamp&&b.stamp-a.stamp<=THREE_HOURS;
+}
+// Trace the exterior of the union of adjacent bands, excluding internal
+// edges. Compressed coordinates keep this independent of canvas resolution.
+// At a diagonal-only contact turn right, preserving distinct components.
+function unionContours(rects){
+ const xs=[...new Set(rects.flatMap(r=>[r.x1,r.x2]))].sort((a,b)=>a-b);
+ const ys=[...new Set(rects.flatMap(r=>[r.y1,r.y2]))].sort((a,b)=>a-b);
+ const nx=xs.length-1,ny=ys.length-1;
+ const cells=Array.from({length:ny},()=>new Uint8Array(nx));
+ for(const r of rects){
+  for(let y=ys.indexOf(r.y1);y<ys.indexOf(r.y2);y++)
+   for(let x=xs.indexOf(r.x1);x<xs.indexOf(r.x2);x++)cells[y][x]=1;
+ }
+ const edges=[],starts=new Map(),key=(x,y)=>x+','+y;
+ const occupied=(x,y)=>y>=0&&y<ny&&x>=0&&x<nx&&cells[y][x];
+ function edge(x,y,X,Y,dir){
+  const e={x,y,X,Y,dir,used:false};edges.push(e);
+  const k=key(x,y);if(!starts.has(k))starts.set(k,[]);starts.get(k).push(e);
+ }
+ for(let y=0;y<ny;y++)for(let x=0;x<nx;x++)if(occupied(x,y)){
+  if(!occupied(x,y-1))edge(x,y,x+1,y,0);
+  if(!occupied(x+1,y))edge(x+1,y,x+1,y+1,1);
+  if(!occupied(x,y+1))edge(x+1,y+1,x,y+1,2);
+  if(!occupied(x-1,y))edge(x,y+1,x,y,3);
+ }
+ const loops=[];
+ for(const start of edges)if(!start.used){
+  const nodes=[];let e=start,closed=false;
+  while(e&&!e.used){
+   e.used=true;nodes.push([e.x,e.y]);
+   if(e.X===start.x&&e.Y===start.y){closed=true;break;}
+   const next=starts.get(key(e.X,e.Y))??[];
+   e=[1,0,3,2].map(turn=>next.find(n=>!n.used&&n.dir===(e.dir+turn)%4)).find(Boolean);
+  }
+  if(!closed)continue;
+  const corners=nodes.filter((v,i)=>{
+   const a=nodes[(i+nodes.length-1)%nodes.length],b=nodes[(i+1)%nodes.length];
+   return !((a[0]===v[0]&&v[0]===b[0])||(a[1]===v[1]&&v[1]===b[1]));
+  });
+  // Interior holes also have closed boundaries. Never fill them.
+  if(corners.length>=4)loops.push(corners.map(([x,y])=>[xs[x],ys[y]]));
+ }
+ return loops;
+}
+export function convectiveOutlineShapes(samples,centres,width,height){
+ if(!(width>4&&height>4)||samples.length<2||samples.length!==centres.length||
+    centres.some((x,i)=>!Number.isFinite(x)||(i>0&&x<=centres[i-1])))return [];
+ const left=Math.max(PAD,Math.ceil(centres[0])+PAD);
+ const right=Math.min(width-PAD,Math.floor(centres.at(-1))-PAD);
+ if(right<=left)return [];
+ const rects=[];
  for(let i=0;i<samples.length;i++){
-  const w=columnWidths?.[i];
-  if(!Number.isFinite(w)||w<=8)continue;
-  const x1=Math.max(2,centres[i]-w/2+4),x2=Math.min(width-2,centres[i]+w/2-4);
+  const prev=i>0?centres[i-1]:centres[i],next=i+1<samples.length?centres[i+1]:centres[i];
+  const gapL=i>0&&!consecutive(samples[i-1],samples[i])?Math.min(3,(centres[i]-prev)*.1):0;
+  const gapR=i+1<samples.length&&!consecutive(samples[i],samples[i+1])?Math.min(3,(next-centres[i])*.1):0;
+  const x1=Math.max(left,(prev+centres[i])/2+gapL),x2=Math.min(right,(centres[i]+next)/2-gapR);
   if(x2<=x1)continue;
   for(const band of samples[i].convectiveBands??[]){
    if(!Number.isFinite(band.bottom)||!Number.isFinite(band.top)||band.bottom<0||band.top>45000||band.top<=band.bottom)continue;
-   const y1=Math.max(2,(1-band.top/45000)*(height-1)),y2=Math.min(height-2,(1-band.bottom/45000)*(height-1));
-   if(y2<=y1)continue;
-   shapes.push({x:x1,y:y1,width:x2-x1,height:y2-y1,radius:Math.min(8,(x2-x1)/2,(y2-y1)/2)});
+   const y1=Math.max(PAD,(1-band.top/45000)*(height-1)),y2=Math.min(height-PAD,(1-band.bottom/45000)*(height-1));
+   if(y2>y1)rects.push({x1,x2,y1,y2});
   }
  }
- return shapes;
+ if(!rects.length)return [];
+ // Round the whole connected silhouette, not individual forecast boxes.
+ // Midpoints and quadratic control points stay inside the plotted domain;
+ // every convex/concave turn is smooth and every contour is closed.
+ return unionContours(rects).map(points=>{
+  const start=midpoint(points.at(-1),points[0]);
+  return {start,curves:points.map((control,i)=>({control,end:midpoint(control,points[(i+1)%points.length])}))};
+ });
 }
 export function drawConvectiveOutlines(canvas,samples,hours){
  if(!samples.some(s=>s.convectiveBands?.length))return;
  const box=canvas.getBoundingClientRect();
- const cells=hours.map(h=>h.getBoundingClientRect());
- const centres=cells.map(r=>Math.round(r.left+r.width/2-box.left));
- const shapes=convectiveOutlineShapes(samples,centres,canvas.width,canvas.height,cells.map(r=>r.width));
+ const centres=hours.map(h=>{const r=h.getBoundingClientRect();return Math.round(r.left+r.width/2-box.left);});
+ const shapes=convectiveOutlineShapes(samples,centres,canvas.width,canvas.height);
  if(!shapes.length)return;
  const ctx=canvas.getContext('2d');if(!ctx)return;
+ const left=Math.max(0,Math.ceil(centres[0])),right=Math.min(canvas.width,Math.floor(centres.at(-1)));
  ctx.save();
- ctx.strokeStyle='#b71c1c';ctx.lineWidth=2.2;ctx.setLineDash([6,4]);
- for(const r of shapes){
-  ctx.beginPath();
-  if(typeof ctx.roundRect==='function')ctx.roundRect(r.x,r.y,r.width,r.height,r.radius);
-  else ctx.rect(r.x,r.y,r.width,r.height);
-  ctx.stroke();
+ // Hard safety clip includes the complete stroke and matches the base renderer.
+ ctx.beginPath();ctx.rect(left,0,right-left,canvas.height);ctx.clip();
+ ctx.strokeStyle='#b71c1c';ctx.lineWidth=2.2;ctx.lineJoin='round';ctx.lineCap='round';ctx.setLineDash([6,4]);
+ for(const shape of shapes){
+  ctx.beginPath();ctx.moveTo(...shape.start);
+  for(const {control,end} of shape.curves)ctx.quadraticCurveTo(...control,...end);
+  ctx.closePath();ctx.stroke();
  }
  ctx.restore();
 }
