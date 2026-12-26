@@ -1,0 +1,46 @@
+import assert from 'node:assert/strict';
+import worker,{countryCode,digestFor,normalizeBatch,purge} from './worker.mjs';
+const token='00112233445566778899aabbccddeeff';
+const event={v:1,kind:'feature',platform:'android_apk',session:token,feature:'map'};
+const calls=[];
+const env={ENABLE_METRICS:'true',ANALYTICS_HMAC_KEY:'ab'.repeat(32),
+ ANALYTICS:{prepare(sql){return {bind(...values){return {sql,values};}};},async batch(stmts){calls.push(stmts);}}};
+function request(body,opts={}){
+ const headers={Origin:'https://meteofox.pt','Content-Type':'text/plain;charset=UTF-8',...opts.headers};
+ const req=new Request(opts.url||'https://example.test/events',{method:opts.method||'POST',headers,...((opts.method||'POST')==='POST'?{body:typeof body==='string'?body:JSON.stringify(body)}:{})});
+ Object.defineProperty(req,'cf',{value:{country:opts.country??'PT',city:'secret city',latitude:42,longitude:10}});
+ return req;
+}
+assert.equal(countryCode('PT'),'PT');assert.equal(countryCode('T1'),'XX');assert.equal(countryCode('AA'),'XX');
+assert.equal((await worker.fetch(request(event),{...env,ENABLE_METRICS:'false'})).status,404);
+assert.equal((await worker.fetch(request(event,{method:'GET'}),env)).status,405);
+assert.equal((await worker.fetch(request(event,{url:'https://example.test/stats'}),env)).status,404);
+assert.equal((await worker.fetch(request(event,{url:'https://example.test/events?icao=secret'}),env)).status,404);
+assert.equal((await worker.fetch(request(event,{headers:{Origin:'https://meteofox.pt.invalid'}}),env)).status,403);
+assert.equal((await worker.fetch(request(event,{headers:{DNT:'1'}}),env)).status,204);
+assert.equal((await worker.fetch(request(event,{headers:{'Sec-GPC':'1'}}),env)).status,204);
+assert.equal((await worker.fetch(request(event,{headers:{'Content-Type':'application/json'}}),env)).status,415);
+assert.equal((await worker.fetch(request('x'.repeat(1025)),env)).status,400);
+assert.equal((await worker.fetch(request({...event,icao:'LPPT'}),env)).status,400);
+assert.equal((await worker.fetch(request([event,{...event,session:'ab'.repeat(16)}]),env)).status,400);
+assert.equal((await worker.fetch(request([event,event,event,event,event]),env)).status,400);
+assert.equal(calls.length,0);
+const e2={...event,feature:'radar'};
+const res=await worker.fetch(request([event,event,e2]),env);
+assert.equal(res.status,204);assert.equal(res.headers.get('access-control-allow-origin'),'https://meteofox.pt');
+assert.equal(calls.length,1);assert.equal(calls[0].length,4);
+const day=calls[0][0].values[0],digest=calls[0][0].values[1];
+assert.equal(digest,await digestFor(env.ANALYTICS_HMAC_KEY,day,token));
+assert.equal(digest.length,64);assert.notEqual(digest,await digestFor(env.ANALYTICS_HMAC_KEY,'2026-01-01',token));
+assert.deepEqual(calls[0][0].values.slice(2,4),['PT','android_apk']);
+assert.ok(!JSON.stringify(calls).includes(token));
+assert.ok(!JSON.stringify(calls).includes('secret city'));
+assert.equal(calls[0][2].values[2],'map');assert.equal(calls[0][3].values[2],'radar');
+assert.notEqual(calls[0][2].values[1],digest);assert.notEqual(calls[0][2].values[1],calls[0][3].values[1]);
+assert.equal(calls[0][2].values[1],await digestFor(env.ANALYTICS_HMAC_KEY,day,token,'map'));
+assert.equal((await worker.fetch(request(event),{...env,ANALYTICS_HMAC_KEY:'invalid'})).status,503);
+assert.equal(calls.length,1);
+await purge(env.ANALYTICS,Date.parse('2026-12-26T14:00:00Z'));
+assert.equal(calls[1][0].values[0],'2026-12-25');
+assert.equal(calls[1].length,5);
+console.log('Analytics worker mock tests passed: disabled default, origin, no GET, DNT/GPC, schema/batch/body limits, country-only HMAC persistence, purge');

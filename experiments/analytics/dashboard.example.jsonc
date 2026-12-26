@@ -1,0 +1,20 @@
+// EXAMPLE ONLY - separate from ingestion Worker, disabled until authorized.
+{
+ "name":"meteofox-analytics-dashboard",
+ "main":"./dashboard.mjs",
+ "account_id":"REPLACE_WITH_ISOLATED_ANALYTICS_ACCOUNT_ID",
+ "compatibility_date":"2026-12-26",
+ "workers_dev":false,
+ "preview_urls":false,
+ "logpush":false,
+ "observability":{"enabled":false,"logs":{"enabled":false,"invocation_logs":false},"traces":{"enabled":false},"issues":{"enabled":false}},
+ "vars":{
+  "ENABLE_DASHBOARD":"false",
+  "ANALYTICS_ACCOUNT_ID":"REPLACE_WITH_ISOLATED_ANALYTICS_ACCOUNT_ID",
+  "ANALYTICS_DATABASE_ID":"REPLACE_WITH_NEW_EU_DB_ID",
+  "ACCESS_AUD":"REPLACE_WITH_DASHBOARD_ACCESS_AUDIENCE",
+  "OWNER_EMAIL":"REPLACE_WITH_VERIFIED_OWNER_EMAIL"
+ }
+ // Secret ANALYTICS_D1_READ_TOKEN: D1 Read only scoped to this analytics account.
+ // No Access test identity or static asset/service binding in production!
+}
