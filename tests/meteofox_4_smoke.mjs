@@ -2,7 +2,7 @@ import { chromium } from 'playwright';
 import assert from 'node:assert/strict';
 
 const browser=await chromium.launch({headless:true,args:['--no-sandbox']});
-const page=await browser.newPage({viewport:{width:1440,height:900}});
+const page=await browser.newPage({viewport:{width:1440,height:900},locale:'pt-PT',timezoneId:'Europe/Lisbon'});
 // The first-visit tour is outside these interaction tests.
 await page.addInitScript(()=>localStorage.setItem('mf-map-tour-completed','1'));
 const errors=[];

@@ -8,7 +8,7 @@ const mock={model:data.model,run_utc:data.run_utc,experimental:true,soundings:da
 const browser=await chromium.launch({headless:true,args:['--no-sandbox']});
 try{
  for(const width of [1440,390]){
-  const page=await browser.newPage({viewport:{width,height:850},deviceScaleFactor:1});
+  const page=await browser.newPage({viewport:{width,height:850},deviceScaleFactor:1,locale:'pt-PT',timezoneId:'Europe/Lisbon'});
   const errors=[];
   page.on('pageerror',e=>errors.push(String(e)));
   await page.route('**/produtos_experimentais/conveccao_termodinamica.json',r=>r.fulfill({status:200,contentType:'application/json',body:JSON.stringify(mock)}));
