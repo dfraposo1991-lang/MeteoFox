@@ -119,13 +119,16 @@ def assert_disabled_settings(settings,db=None):
         raise RuntimeError("Existing collector not confirmed disabled; do not overwrite")
     if db is not None:
         bound=[b for b in bindings if b.get("name")=="ANALYTICS"]
-        if len(bound)!=1 or bound[0].get("type")!="d1" or bound[0].get("id")!=db:
+        if len(bound)!=1 or bound[0].get("type")!="d1":
+            raise RuntimeError("Collector does not reference exact production analytics D1")
+        ids=[bound[0][key] for key in ("database_id","id") if key in bound[0]]
+        if not ids or any(value!=db for value in ids):
             raise RuntimeError("Collector does not reference exact production analytics D1")
     if any(b.get("name")=="FIXTURE_ONLY" for b in bindings):
         raise RuntimeError("Unexpected fixture mode on production collector")
 
 def assert_disabled_route(route):
-    if route.get("enabled") is not False or route.get("previews_enabled",False) is not False:
+    if route.get("enabled") is not False or route.get("previews_enabled") is not False:
         raise RuntimeError("Collector already has public/preview route; do not overwrite")
 
 def assert_existing_disabled(db=None,required=False):

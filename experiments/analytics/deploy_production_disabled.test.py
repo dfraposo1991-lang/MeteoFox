@@ -30,7 +30,7 @@ class MockAPI:
         if method=="GET" and path=="/workers/scripts":
             return [{"id":prod.COLLECTOR}] if self.deployed else []
         if method=="GET" and path=="/workers/scripts/"+prod.COLLECTOR+"/settings":
-            return {"bindings":[{"type":"plain_text","name":"ENABLE_METRICS","text":"true" if self.live else "false"},{"type":"d1","name":"ANALYTICS","id":DB}]}
+            return {"bindings":[{"type":"plain_text","name":"ENABLE_METRICS","text":"true" if self.live else "false"},{"type":"d1","name":"ANALYTICS","database_id":DB}]}
         if method=="GET" and path=="/workers/scripts/"+prod.COLLECTOR+"/subdomain":
             return {"enabled":self.route,"previews_enabled":False}
         if method=="GET" and path=="/workers/scripts/"+prod.COLLECTOR+"/secrets":
@@ -99,8 +99,10 @@ class Tests(unittest.TestCase):
     def test_binding_guard(self):
         good={"bindings":[{"name":"ENABLE_METRICS","type":"plain_text","text":"false"},{"name":"ANALYTICS","type":"d1","id":DB}]}
         prod.assert_disabled_settings(good,DB)
+        prod.assert_disabled_settings({"bindings":[good["bindings"][0],{"name":"ANALYTICS","type":"d1","database_id":DB}]},DB)
         for bad in ({"bindings":[]},{"bindings":[{"name":"ENABLE_METRICS","type":"plain_text","text":"true"}]},
-                    {"bindings":[{"name":"ENABLE_METRICS","type":"plain_text","text":"false"},{"name":"ANALYTICS","type":"d1","id":"fixture"}]}):
+                    {"bindings":[{"name":"ENABLE_METRICS","type":"plain_text","text":"false"},{"name":"ANALYTICS","type":"d1","id":"fixture"}]},
+                    {"bindings":[good["bindings"][0],{"name":"ANALYTICS","type":"d1","database_id":DB,"id":"fixture"}]}):
             with self.assertRaises(RuntimeError):prod.assert_disabled_settings(bad,DB)
         for route in ({"enabled":True},{"enabled":False,"previews_enabled":True},{}):
             with self.assertRaises(RuntimeError):prod.assert_disabled_route(route)
