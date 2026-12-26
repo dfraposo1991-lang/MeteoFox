@@ -18,6 +18,7 @@ jobs:
       - name: Testar guardas e backend com mocks locais, sem credenciais
         run: |
           python3 experiments/analytics/deploy_production_disabled.test.py
+          python3 experiments/analytics/deploy_production_live.test.py
           python3 experiments/analytics/read_token_guard.test.py
           node experiments/analytics/worker.test.mjs
           python3 experiments/analytics/schema.test.py
