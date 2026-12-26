@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="pt">
 <head>
-<meta charset="utf-8"><meta name="meteofox-ui-revision" content="__MF_UI_REVISION__"><script defer src="./meteofox_ui_freshness.js?v=1"></script>
+<meta charset="utf-8"><meta name="meteofox-ui-revision" content="__MF_UI_REVISION__"><script defer src="./meteofox_ui_freshness.js?v=2"></script>
 <style>html.visual-summary-entry .visual-intro{visibility:hidden}</style>
 <script>
 if (location.pathname.endsWith("/") && !new URLSearchParams(location.search).has("tab") && !location.hash) {
@@ -13,7 +13,7 @@ if (location.hash === "#visual-dados") {
 </script>
 <meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="./meteofox_language.css?v=lang-9-v1"><script src="./meteofox_language.js?v=lang-9-v1"></script>
 <meta name="theme-color" content="#07111f">
-<link rel="icon" type="image/png" sizes="192x192" href="./meteofox-favicon-192.png"><link rel="icon" type="image/png" sizes="32x32" href="./meteofox-favicon-32.png"><link rel="apple-touch-icon" sizes="192x192" href="./meteofox-favicon-192.png">
+<link rel="icon" type="image/png" sizes="192x192" href="./meteofox-favicon-192.png"><link rel="icon" type="image/png" sizes="32x32" href="./meteofox-favicon-32.png"><link rel="apple-touch-icon" sizes="192x192" href="./meteofox-favicon-192.png"><link rel="manifest" href="./meteofox.webmanifest"><meta name="apple-mobile-web-app-capable" content="yes"><script defer src="./meteofox_pwa.js?v=1"></script>
 
 <title>MeteoFox | Meteorologia para Meteorologistas e Aficionados</title>
 <meta name="description" content="Mapa interativo de meteorologia para meteorologistas e aficionados: radar, satélite, aeronáutica, previsão numérica e avisos. Portugal, Europa e mundo.">
@@ -345,6 +345,7 @@ if(navigator.userAgentData?.platform==='Android'||/\bAndroid\b/i.test(navigator.
     <source src="./meteofox_satelite_fundo.mp4?v=satellite-summary-v2" type="video/mp4">
   </video>
   <a href="https://meteofox.pt/app/" class="mf-app-download" id="mfAndroidAppDownload" style="position:absolute;z-index:3;right:max(12px,env(safe-area-inset-right));bottom:max(12px,env(safe-area-inset-bottom));display:none;align-items:center;min-height:44px;padding:9px 13px;border-radius:10px;border:1px solid #ffffff99;background:#123754e8;color:white;font:650 13px system-ui,sans-serif;text-decoration:none">↓ Descarregar app Android</a>
+  <a href="https://meteofox.pt/app/web/" data-mf-pwa-install hidden style="position:absolute;z-index:3;right:max(12px,env(safe-area-inset-right));bottom:max(12px,env(safe-area-inset-bottom));min-height:44px;padding:12px 13px;border-radius:10px;border:1px solid #ffffff99;background:#123754e8;color:white;font:650 13px system-ui,sans-serif;text-decoration:none">Instalar no iPhone/iPad</a>
   <script id="mf-android-browser-download">{
   const ua=navigator.userAgent||"";
   const android=navigator.userAgentData?.platform?.toLowerCase()==="android"||/\bAndroid\b/i.test(ua);

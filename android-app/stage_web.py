@@ -11,7 +11,7 @@ output.mkdir()
 
 for asset in repo.iterdir():
     if asset.is_file() and asset.suffix in {
-        ".html", ".js", ".css", ".svg", ".png", ".jpg", ".webp", ".ico", ".mp4"
+        ".html", ".js", ".css", ".svg", ".png", ".jpg", ".webp", ".ico", ".mp4", ".webmanifest"
     }:
         shutil.copy2(asset, output / asset.name)
 

@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="pt-PT">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Instalar MeteoFox pelo navegador | iPhone, Android e computador</title>
+  <meta name="description" content="Instala MeteoFox no iPhone ou iPad pelo Safari, ou no Android e computador a partir do navegador. Sem loja de aplicações e sem APK no iPhone.">
+  <link rel="canonical" href="https://meteofox.pt/app/web/">
+  <link rel="manifest" href="../../meteofox.webmanifest">
+  <link rel="icon" type="image/png" sizes="192x192" href="../../meteofox-favicon-192.png">
+  <link rel="apple-touch-icon" sizes="192x192" href="../../meteofox-favicon-192.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="theme-color" content="#07518b">
+  <style>
+    *{box-sizing:border-box}[hidden]{display:none!important}html{color-scheme:light}body{margin:0;background:#f3f7fa;color:#173c59;font:16px/1.6 system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}a{color:#145c94}a:focus-visible,button:focus-visible{outline:3px solid #d27b28;outline-offset:4px}main{max-width:680px;margin:auto;padding:clamp(18px,5vw,36px)}header{display:flex;align-items:center;justify-content:space-between;gap:12px}.home{display:inline-flex;align-items:center;gap:8px;font-weight:650;text-decoration:none}.home img{width:36px;height:36px}.languages{display:flex;gap:8px}.card{background:white;border:1px solid #dbe7ef;border-radius:20px;box-shadow:0 10px 32px #244c6710;padding:clamp(20px,5vw,36px);margin-top:20px}.hero{text-align:center}.icon{width:88px;height:88px;object-fit:contain;display:block;margin:0 auto 8px}h1{font-size:clamp(26px,5vw,36px);line-height:1.2;margin:8px 0 12px;color:#143a59;letter-spacing:-.025em}h2{font-size:20px;margin:14px 0 10px}p{margin:8px 0 18px}.muted{color:#526a7c;font-size:14px}button{font:inherit;min-height:44px;background:#075d99;color:white;border:0;border-radius:10px;padding:10px 20px;font-weight:700;cursor:pointer}ol{margin:0;padding-left:22px}li{margin:10px 0}.note{border-left:3px solid #bdd5e7;padding:10px 12px;background:#f3f8fc;font-size:14px;margin:18px 0 0}
+  </style>
+</head>
+<body>
+<main id="pwa-instructions">
+  <header>
+    <a class="home" href="../../mapa.html"><img src="../../meteofox-favicon-192.png" width="36" height="36" alt="">MeteoFox</a>
+    <nav class="languages" aria-label="Language"><a href="?lang=pt" lang="pt-PT">PT</a> · <a href="?lang=en" lang="en-GB">EN</a></nav>
+  </header>
+  <div class="card hero">
+    <img class="icon" src="../../meteofox-favicon-192.png" width="88" height="88" alt="">
+    <div data-pwa-language="pt" lang="pt-PT">
+      <h1>Instalar MeteoFox pelo navegador</h1>
+      <p>Adiciona o MeteoFox ao ecrã principal e abre-o como aplicação, sem passar por uma loja. As previsões continuam a atualizar-se através do site.</p>
+    </div>
+    <div data-pwa-language="en" lang="en-GB" hidden>
+      <h1>Install MeteoFox from your browser</h1>
+      <p>Add MeteoFox to your home screen and open it as an app, without visiting an app store. Forecasts continue to update from the website.</p>
+    </div>
+    <button type="button" data-pwa-prompt hidden>Instalar MeteoFox</button>
+    <p class="muted" data-pwa-status aria-live="polite"></p>
+  </div>
+  <section class="card" data-pwa-language="pt" lang="pt-PT">
+    <h2>iPhone ou iPad</h2>
+    <ol><li>Abre esta página no Safari.</li><li>Abre o menu de partilha e escolhe <strong>Adicionar ao ecrã principal</strong>. Se não estiver visível, procura nas ações adicionais.</li><li>Se aparecer a opção de abrir como aplicação web, deixa-a ativa e toca em <strong>Adicionar</strong>.</li></ol>
+    <h2>Android ou computador</h2>
+    <p>No Chrome ou noutro navegador compatível, abre o menu do navegador e escolhe a opção de instalação ou de adicionar ao ecrã principal. Quando o navegador disponibilizar um botão de instalação nesta página, podes usá-lo diretamente.</p>
+    <p class="note">A aplicação web é uma alternativa ao <a href="../">APK oficial Android</a>. Se já tens o APK a funcionar, não precisas de instalar os dois. O iPhone não utiliza APKs. É necessária ligação à Internet para previsões atuais; sem ligação, não são prometidas previsões em modo offline.</p>
+    <p><a href="../../mapa.html">Abrir mapa interativo</a></p>
+  </section>
+  <section class="card" data-pwa-language="en" lang="en-GB" hidden>
+    <h2>iPhone or iPad</h2>
+    <ol><li>Open this page in Safari.</li><li>Open the Share menu and select <strong>Add to Home Screen</strong>. If you do not see it, look in the additional actions.</li><li>If an Open as Web App option appears, leave it enabled and tap <strong>Add</strong>.</li></ol>
+    <h2>Android or computer</h2>
+    <p>In Chrome or another compatible browser, open its menu and choose Install or Add to Home Screen. When the browser offers an install button on this page, you can use it directly.</p>
+    <p class="note">The web app is an alternative to the <a href="../">official Android APK</a>. If you already have the APK working, you do not need both. iPhones do not use APKs. An Internet connection is required for current forecasts; offline forecast availability is not promised.</p>
+    <p><a href="../../mapa.html">Open interactive map</a></p>
+  </section>
+</main>
+<script src="../../meteofox_pwa.js?v=1"></script>
+</body>
+</html>

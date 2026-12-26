@@ -7,7 +7,9 @@
       new URLSearchParams(location.search).get('embedded') === '1') return;
   const android = navigator.userAgentData?.platform?.toLowerCase() === 'android' ||
     /\bAndroid\b/i.test(navigator.userAgent) || document.documentElement.classList.contains('mf-apk-webview');
-  if (!android) return;
+  // Installed Apple/desktop web apps may keep a page alive between launches.
+  const standalone = navigator.standalone === true || window.matchMedia?.('(display-mode: standalone)').matches;
+  if (!android && !standalone) return;
   const current = document.querySelector('meta[name="meteofox-ui-revision"]')?.content;
   const valid = value => typeof value === 'string' && /^[a-f0-9]{64}$/.test(value);
   // Unstamped development or fallback pages don't check the public revision.
