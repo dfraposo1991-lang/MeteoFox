@@ -5,7 +5,10 @@ export function convectiveOutlineBands(baseline,candidate){
  if(!Array.isArray(baseline)||!Array.isArray(candidate)||baseline.length!==candidate.length||
     candidate.some((w,i)=>(w&MASK)!==(baseline[i]&MASK)))return [];
  const levels=baseline.map((w,i)=>({height:height(w),valid:valid(w),added:kind(w)===0&&kind(candidate[i])===3}))
-     .filter(l=>l.valid);
+     .filter(l=>l.valid)
+     // Surface and a clipped below-ground pressure level can share 0 ft.
+     // Neither can be an inferred cloud sample; retain one surface reference.
+     .filter((l,i,a)=>!(i>0&&l.height===0&&!l.added&&a[i-1].height===0&&!a[i-1].added));
  if(levels.some((l,i)=>i>0&&l.height<=levels[i-1].height))return [];
  const bands=[];
  for(let i=1;i<levels.length-1;i++){
