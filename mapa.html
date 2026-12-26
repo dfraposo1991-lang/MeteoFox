@@ -2918,35 +2918,111 @@ const pointCloudStyles=[
 ];
 const pointCloudAltitudes=[45000,40000,35000,30000,25000,20000,15000,10000,5000,4000,3000,2000,1000,0];
 
-function pointCloudFreezingHeight(profile){
- if(!profile)return null;
- for(let i=1;i<profile.length;i++){
-  const lower=profile[i-1],upper=profile[i];
-  const a=lower.temperature,b=upper.temperature;
-  if(!Number.isFinite(a)||!Number.isFinite(b))continue;
-  if(a===0)return lower.height;
-  if(a*b<0||b===0)return lower.height+(upper.height-lower.height)*a/(a-b);
+const drawPointCloudFreezing=(()=>{
+// V3a: all thermodynamically supported 0 °C crossings from the existing IFS
+// profile. No meteorological inputs, cloud classifications or collector changes.
+const TOP=45000, STEP=3*3600000;
+
+// A zero-temperature plateau is represented by its two sampled boundaries.
+// A single exactly-zero sample is represented once, even if it is a tangency.
+// Unknown temperature breaks the vertical series; no extrapolation.
+function pointCloudFreezingLevels(profile){
+ if(!Array.isArray(profile)||profile.length<2)return [];
+ const runs=[];let current=[],previous=-Infinity;
+ for(const row of profile){
+  const h=row?.height,t=row?.temperature;
+  if(!Number.isFinite(h)||h<0||h<=previous)return [];
+  previous=h;
+  if(!Number.isFinite(t)){if(current.length)runs.push(current);current=[];continue;}
+  current.push({h,t});
  }
- return null;
+ if(current.length)runs.push(current);
+ const out=[];
+ const direction=(a,b)=>a>0&&b<0?'down':a<0&&b>0?'up':null;
+ for(const r of runs){
+  if(r.length<2)continue;
+  for(let i=0;i<r.length;i++){
+   const a=r[i];
+   if(a.t===0){
+    const first=i;while(i+1<r.length&&r[i+1].t===0)i++;
+    const last=i,lo=r[first-1],hi=r[last+1];
+    if(first!==last){
+     out.push({height:a.h,kind:'plateau-low',lower:lo?.h??a.h,upper:r[last].h});
+     out.push({height:r[last].h,kind:'plateau-high',lower:a.h,upper:hi?.h??r[last].h});
+    }else{
+     const kind=lo&&hi?(direction(lo.t,hi.t)??(lo.t>0?'touch-warm':'touch-cold')):
+      lo?(lo.t>0?'down':'up'):hi?(hi.t<0?'down':'up'):'touch';
+     out.push({height:a.h,kind,lower:lo?.h??a.h,upper:hi?.h??a.h});
+    }
+   }else if(i>0){
+    const b=r[i-1],kind=direction(b.t,a.t);
+    if(kind)out.push({height:b.h+(a.h-b.h)*b.t/(b.t-a.t),kind,lower:b.h,upper:a.h});
+   }
+  }
+ }
+ return out;
 }
 
-function drawPointCloudFreezing(ctx,samples,x,height){
- ctx.beginPath();
- ctx.setLineDash([4,4]);
- ctx.strokeStyle='#b64141b3';
- ctx.lineWidth=1;
- let previous=null;
- samples.forEach((sample,i)=>{
-  const altitude=pointCloudFreezingHeight(sample.profile);
-  if(altitude===null||altitude>45000){previous=null;return;}
-  const y=(1-altitude/45000)*(height-1);
-  if(previous!==null&&sample.stamp-previous<=3*3600000)ctx.lineTo(x[i],y);
-  else ctx.moveTo(x[i],y);
-  previous=sample.stamp;
- });
- ctx.stroke();
- ctx.setLineDash([]);
+// Match branches by orientation, vertical support and nearest height. With
+// one ordinary crossing in each column, keep the existing straight segment.
+// With multiple roots, only connect reciprocal nearest compatible branches
+// with intersecting native vertical brackets. Ambiguous branches stay separate.
+function linkLevels(a,b){
+ const ordinary=r=>r.kind==='up'||r.kind==='down';
+ if(a.length===1&&b.length===1&&a[0].kind===b[0].kind&&ordinary(a[0]))return [[0,0]];
+ const compatible=(u,v)=>u.kind===v.kind&&Math.max(u.lower,v.lower)<=Math.min(u.upper,v.upper);
+ function nearest(u,vs){
+  const ranked=vs.map((v,j)=>({j,d:Math.abs(u.height-v.height),ok:compatible(u,v)})).filter(r=>r.ok).sort((r,s)=>r.d-s.d);
+  return !ranked.length||ranked.length>=2&&Math.abs(ranked[0].d-ranked[1].d)<1e-8?-1:ranked[0].j;
+ }
+ const pairs=a.flatMap((u,i)=>{const j=nearest(u,b);return j>=0&&nearest(b[j],a)===i?[[i,j]]:[];});
+ // The lines cannot cross one another. If branch identity is ambiguous, break
+ // both conflicting links rather than imply an unsupported transition.
+ return pairs.filter(([i,j])=>!pairs.some(([u,v])=>(i-u)*(j-v)<0));
 }
+
+function pointCloudFreezingTracks(samples){
+ const roots=samples.map(s=>pointCloudFreezingLevels(s.profile).filter(r=>Number.isFinite(r.height)&&r.height>=0&&r.height<=TOP));
+ const tracks=[];let last=[];
+ for(let i=0;i<samples.length;i++){
+  const now=roots[i],dt=i?samples[i].stamp-samples[i-1].stamp:NaN;
+  const links=Number.isFinite(dt)&&dt>0&&dt<=STEP?linkLevels(roots[i-1],now):[];
+  const next=[];
+  for(let j=0;j<now.length;j++){
+   const link=links.find(pair=>pair[1]===j);
+   const track=link?last[link[0]]:[];
+   if(!link)tracks.push(track);
+   track.push({column:i,height:now[j].height,kind:now[j].kind});next[j]=track;
+  }
+  last=next;
+ }
+ return tracks;
+}
+
+// Use the original color, line weight, dash, and height coordinate. Retain the
+// original plot extent, clip physically, and give isolated samples a short
+// dash (not a line spanning a missing forecast interval).
+function drawPointCloudFreezing(ctx,samples,x,height){
+ if(!Number.isFinite(height)||height<2||x.length!==samples.length||x.length<2||x.some((v,i)=>!Number.isFinite(v)||i>0&&v<=x[i-1]))return;
+ const tracks=pointCloudFreezingTracks(samples);
+ if(!tracks.length)return;
+ const left=x[0],right=x.at(-1),y=h=>(1-h/TOP)*(height-1);
+ ctx.save();ctx.beginPath();ctx.rect(left,0,right-left,height);ctx.clip();ctx.beginPath();
+ ctx.setLineDash([4,4]);ctx.strokeStyle='#b64141b3';ctx.lineWidth=1;
+ for(const track of tracks){
+  const first=track[0],xx=x[first.column],yy=y(first.height);
+  if(track.length===1){
+   const a=Math.max(left,xx-2),b=Math.min(right,xx+2);
+   if(b>a){ctx.moveTo(a,yy);ctx.lineTo(b,yy);}continue;
+  }
+  ctx.moveTo(xx,yy);
+  for(const p of track.slice(1))ctx.lineTo(x[p.column],y(p.height));
+ }
+ ctx.stroke();ctx.restore();
+}
+
+return drawPointCloudFreezing;
+})();
 
 function drawPointCloudCut(canvas,samples,hours){
  const box=canvas.getBoundingClientRect();
