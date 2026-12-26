@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {PRESSURE_LEVELS,inferSurfacePressure,reviseColumn,decode64,compareFrames} from '../scripts/cloud_profile_v2_core.mjs';
+import {PRESSURE_LEVELS,inferSurfacePressure,reviseColumn,decode64,compareFrames,matchingRisk} from '../scripts/cloud_profile_v2_core.mjs';
 const word=(h,k=0,s=0)=>(Math.round(h/32)+1)|(k<<11)|(s<<13);
 const kind=w=>(w>>11)&3;
 const strength=w=>w>>13;
@@ -88,4 +88,55 @@ test('frame comparison rejects incompatible run, grid and validity',()=>{
   assert.throws(()=>compareFrames(p,{...c,run_utc:'2026-12-26T06:00:00Z'}));
   assert.throws(()=>compareFrames(p,{...c,frame:{...c.frame,x:[-9]}}));
   assert.throws(()=>compareFrames(p,{...c,frame:{...c.frame,valid_utc:'2026-12-26T15:00:00Z'}}));
+});
+
+// Real published Area A cells, IFS 2026-12-26 00Z +12h. Source:
+// forecast_A_cloud_profile_012.json and forecast_A_cloud_rgb_012.json.
+// Exact packed words/thermodynamics decoded at the coordinates below.
+test('real regression 30.75 N, 11.50 W: no cloud cover and near-saturated 1000 hPa sample',()=>{
+  const words=[1,2076,95,167,329,456,600,769,974,1097,1242,1424,1678];
+  const t=[17.8,15,12.4,8.9,3.1,-3.3,-15.1,-27.6,-43.7,-52,-60.7,-64.3,-65.5];
+  const rh=[82,88,44,42,4,3,12,17,19,20,20,11,5];
+  assert.deepEqual(reviseColumn(words,t,rh,[0,0,0]),[1,28,95,167,329,456,600,769,974,1097,1242,1424,1678]);
+});
+test('real regression 22.50 N, 36.75 W: covered middle layer and one supported weak sample',()=>{
+  const words=[1,8,76,148,310,436,580,751,960,1086,1236,1426,1687];
+  const t=[21.6,20.3,14.1,10.1,1.1,-4.4,-14.1,-23.8,-38,-47,-50.2,-56.2,-61.4];
+  const rh=[68,66,81,75,86,4,3,2,60,18,4,3,2];
+  assert.deepEqual(reviseColumn(words,t,rh,[7.8,100,0]),[1,8,76,148,14646,436,580,751,960,1086,1236,1426,1687]);
+});
+test('V26 alignment uses actual UTC validity and IFS source RUN, not reference lead',()=>{
+  const n=273*113;
+  const bytes=Buffer.alloc(n);bytes[0]=65;
+  const score=bytes.toString('base64');
+  const profile={run_utc:'2026-12-26T00:00:00Z',frame:{
+    valid_utc:'2026-12-26T18:00:00Z',step:18,
+    x:Array.from({length:273},(_,i)=>-49+i*.25),y:Array.from({length:113},(_,i)=>22.5+i*.25)}};
+  const pair={version:26,run_utc:'2026-12-26T06:00:00Z',
+    runs:{ifs:'2026-12-26T00:00:00Z',gfs:'2026-12-26T06:00:00Z',icon:'2026-12-26T06:00:00Z'},
+    models:['ifs','gfs','icon'],frames:[{step:12,k_index:score,tcucb:score}]};
+  assert.equal(matchingRisk(pair,profile).thunder[0],65);
+  assert.equal(matchingRisk({...pair,runs:{...pair.runs,ifs:'2026-12-26T06:00:00Z'}},profile),null);
+  assert.equal(matchingRisk({...pair,frames:[{step:18,k_index:score,tcucb:score}]},profile),null);
+  assert.equal(matchingRisk(pair,{...profile,frame:{...profile.frame,valid_utc:'2026-12-29T21:00:00Z'}}),null);
+});
+
+test('CLI only writes a new candidate and never overwrites the original',async()=>{
+  const {mkdtempSync,writeFileSync,readFileSync,rmSync}=await import('node:fs');
+  const {tmpdir}=await import('node:os');const {join}=await import('node:path');
+  const {spawnSync}=await import('node:child_process');
+  const dir=mkdtempSync(join(tmpdir(),'meteofox-cloud-v2-'));
+  try{
+    const [p,c]=fixtures(),pf=join(dir,'profile.json'),cf=join(dir,'coverage.json'),out=join(dir,'candidate.json');
+    writeFileSync(pf,JSON.stringify(p));writeFileSync(cf,JSON.stringify(c));
+    const args=['scripts/compare_cloud_profile_v2.mjs','--profile',pf,'--coverage',cf,'--out'];
+    assert.notEqual(spawnSync(process.execPath,[...args,pf]).status,0);
+    const ok=spawnSync(process.execPath,[...args,out],{encoding:'utf8'});
+    assert.equal(ok.status,0,ok.stderr);
+    const candidate=JSON.parse(readFileSync(out,'utf8'));
+    assert.equal(candidate.experimental_cloud_profile,'v2a');
+    assert.equal(candidate.frame.thermodynamics,p.frame.thermodynamics);
+    assert.deepEqual(JSON.parse(readFileSync(pf,'utf8')),p);
+    assert.notEqual(spawnSync(process.execPath,[...args,out]).status,0);
+  }finally{rmSync(dir,{recursive:true,force:true});}
 });

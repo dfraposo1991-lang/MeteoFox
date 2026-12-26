@@ -95,7 +95,7 @@ function requireCohort(profile,coverage){
   }
   return [p,c];
 }
-function matchingRisk(pair,profile){
+export function matchingRisk(pair,profile){
   if(!pair)return null;
   const f=profile.frame;
   if(pair.version!==26||!Array.isArray(pair.models)||pair.models.join(',')!=='ifs,gfs,icon'||Date.parse(pair.runs?.ifs)!==Date.parse(profile.run_utc))return null;
