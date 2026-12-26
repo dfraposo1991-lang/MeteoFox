@@ -22,6 +22,7 @@ jobs:
           node experiments/analytics/worker.test.mjs
           node experiments/analytics/dashboard.test.mjs
           python3 experiments/analytics/schema.test.py
+          python3 experiments/analytics/deploy_production_live.test.py
           PYTHONPATH=. python tests/test_meteofox_ui_revision.py
       - name: Instalar Chromium
         run: |

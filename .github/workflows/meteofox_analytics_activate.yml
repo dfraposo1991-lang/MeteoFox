@@ -1,0 +1,63 @@
+name: MeteoFox | Ativar estatísticas consentidas
+on:
+  workflow_dispatch:
+    inputs:
+      confirmation:
+        description: 'Autorização explícita: ensaio fictício antes de ativar o collector separado'
+        required: true
+        type: choice
+        options:
+          - activate-consented-only
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: meteofox-analytics-fixture-exclusive
+  cancel-in-progress: false
+jobs:
+  synthetic-fixture:
+    if: github.ref_name == 'main' && inputs.confirmation == 'activate-consented-only'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Validar política, limite, presença e guardas
+        run: |
+          cmp experiments/analytics/analytics_policy.cjs meteofox_analytics_policy.js
+          node experiments/analytics/analytics_policy.test.cjs
+          node experiments/analytics/worker.test.mjs
+          python3 experiments/analytics/schema.test.py
+          python3 experiments/analytics/deploy_production_disabled.test.py
+          python3 experiments/analytics/deploy_production_live.test.py
+          npm install --no-save wrangler@4.134.0
+      - name: Ensaio sintético, sem recolha de visitantes
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.METEOFOX_ANALYTICS_DEPLOY_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.METEOFOX_ANALYTICS_ACCOUNT_ID }}
+          MF_ANALYTICS_CONFIRM: fixture-only
+        run: python3 experiments/analytics/deploy_fixture.py
+  activate-production:
+    needs: synthetic-fixture
+    if: github.ref_name == 'main' && inputs.confirmation == 'activate-consented-only'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --no-save wrangler@4.134.0
+      - name: Ativar só collector isolado, após ensaio e verificações
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.METEOFOX_ANALYTICS_DEPLOY_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.METEOFOX_ANALYTICS_ACCOUNT_ID }}
+          MF_ANALYTICS_CONFIRM: ${{ inputs.confirmation }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: python3 experiments/analytics/deploy_production_live.py

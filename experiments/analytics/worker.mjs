@@ -1,7 +1,7 @@
 // Disabled until explicitly configured in a separate analytics account.
 // No public read endpoint and no logging of events/headers/IP.
 import policy from './analytics_policy.cjs';
-const ORIGIN='https://meteofox.pt', MAX_BYTES=1024, MAX_EVENTS=4, TOUCH_SEC=240;
+const ORIGIN='https://meteofox.pt', MAX_BYTES=1024, MAX_EVENTS=4, TOUCH_SEC=240, PRESENCE_TOUCH_SEC=180;
 const ISO=new Set('AD AE AF AG AI AL AM AO AQ AR AS AT AU AW AX AZ BA BB BD BE BF BG BH BI BJ BL BM BN BO BQ BR BS BT BV BW BY BZ CA CC CD CF CG CH CI CK CL CM CN CO CR CU CV CW CX CY CZ DE DJ DK DM DO DZ EC EE EG EH ER ES ET FI FJ FK FM FO FR GA GB GD GE GF GG GH GI GL GM GN GP GQ GR GS GT GU GW GY HK HM HN HR HT HU ID IE IL IM IN IO IQ IR IS IT JE JM JO JP KE KG KH KI KM KN KP KR KW KY KZ LA LB LC LI LK LR LS LT LU LV LY MA MC MD ME MF MG MH MK ML MM MN MO MP MQ MR MS MT MU MV MW MX MY MZ NA NC NE NF NG NI NL NO NP NR NU NZ OM PA PE PF PG PH PK PL PM PN PR PS PT PW PY QA RE RO RS RU RW SA SB SC SD SE SG SH SI SJ SK SL SM SN SO SR SS ST SV SX SY SZ TC TD TF TG TH TJ TK TL TM TN TO TR TT TV TW TZ UA UG UM US UY UZ VA VC VE VG VI VN VU WF WS YE YT ZA ZM ZW'.split(' '));
 const hex=bytes=>Array.from(new Uint8Array(bytes),b=>b.toString(16).padStart(2,'0')).join('');
 const dayAt=ms=>new Date(ms).toISOString().slice(0,10);
@@ -40,13 +40,13 @@ export function normalizeBatch(value){
  if(batch.length<1||batch.length>MAX_EVENTS||!batch.every(policy.validateEvent))return null;
  const first=batch[0];
  if(!batch.every(e=>e.session===first.session&&e.platform===first.platform))return null;
- return {session:first.session,platform:first.platform,features:[...new Set(batch.filter(e=>e.kind==='feature').map(e=>e.feature))]};
+ return {session:first.session,platform:first.platform,presence:batch.some(e=>e.kind==='presence'),features:[...new Set(batch.filter(e=>e.kind==='feature').map(e=>e.feature))]};
 }
 export async function persist(db,secret,batch,country,ms){
  const day=dayAt(ms),sec=Math.floor(ms/1000),digest=await digestFor(secret,day,batch.session);
  const statements=[
   db.prepare('INSERT INTO sessions_today(day,digest,country,platform,last_seen) VALUES(?,?,?,?,?) ON CONFLICT(day,digest) DO NOTHING').bind(day,digest,countryCode(country),batch.platform,sec),
-  db.prepare('UPDATE sessions_today SET last_seen=? WHERE day=? AND digest=? AND last_seen<=?').bind(sec,day,digest,sec-TOUCH_SEC)
+  db.prepare('UPDATE sessions_today SET last_seen=? WHERE day=? AND digest=? AND last_seen<=?').bind(sec,day,digest,sec-(batch.presence?PRESENCE_TOUCH_SEC:TOUCH_SEC))
  ];
  for(const feature of batch.features){
   const featureDigest=await digestFor(secret,day,batch.session,feature);

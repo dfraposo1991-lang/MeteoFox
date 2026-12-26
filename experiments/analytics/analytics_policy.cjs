@@ -19,7 +19,7 @@
   });
   const featureSet=new Set(FEATURES), platformSet=new Set(PLATFORMS);
   const SESSION_MAX_MS=24*60*60*1000;
-  const FEATURE_MIN_MS=60*1000, PRESENCE_MIN_MS=4*60*1000;
+  const FEATURE_MIN_MS=60*1000, PRESENCE_MIN_MS=210*1000;
   const ID_RE=/^[a-f0-9]{32}$/;
   function read(storage,key){try{return storage.getItem(key);}catch(_){return null;}}
   function store(storage,key,value){try{storage.setItem(key,value);return storage.getItem(key)===value;}catch(_){return false;}}

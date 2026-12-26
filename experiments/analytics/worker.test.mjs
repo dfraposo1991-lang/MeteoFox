@@ -42,6 +42,20 @@ assert.notEqual(calls[0][2].values[1],digest);assert.notEqual(calls[0][2].values
 assert.equal(calls[0][2].values[1],await digestFor(env.ANALYTICS_HMAC_KEY,day,token,'map'));
 assert.equal((await worker.fetch(request(event),{...env,ANALYTICS_HMAC_KEY:'invalid'})).status,503);
 assert.equal(calls.length,1);
+// A jittered 240s browser heartbeat may arrive only 239s after the last
+// record. It must refresh presence; feature-only requests keep their throttle.
+const base=Date.parse('2026-12-26T14:00:00Z');
+const heartbeat={...event,kind:'presence'};delete heartbeat.feature;
+assert.equal(normalizeBatch(heartbeat).presence,true);
+assert.equal(normalizeBatch(event).presence,false);
+assert.equal(normalizeBatch([event,heartbeat]).presence,true);
+const {persist}=await import('./worker.mjs');
+const prior=calls.length;
+await persist(env.ANALYTICS,env.ANALYTICS_HMAC_KEY,normalizeBatch(heartbeat),'PT',base+239000);
+assert.equal(calls[prior][1].values[3],Math.floor(base/1000)+59);
+await persist(env.ANALYTICS,env.ANALYTICS_HMAC_KEY,normalizeBatch(event),'PT',base+239000);
+assert.equal(calls[prior+1][1].values[3],Math.floor(base/1000)-1);
+calls.splice(prior);
 await purge(env.ANALYTICS,Date.parse('2026-12-26T14:00:00Z'));
 assert.equal(calls[1][0].values[0],'2026-12-25');
 assert.equal(calls[1].length,5);
