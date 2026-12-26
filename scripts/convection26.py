@@ -46,6 +46,27 @@ def indices(cape, humidity, mixed, rain, gfs, icon):
     )
 
 
+def cloud_profile_mask(cape, gfs, icon):
+    """V2c direct evidence only. A set bit is NOT a cloud or thunderstorm diagnosis."""
+    def convective(total, conv):
+        ratio = np.divide(conv, total, out=np.zeros_like(total, dtype=float), where=total > 0)
+        return (np.isfinite(total) & np.isfinite(conv) & (total >= 1) &
+                (conv >= 1) & (conv <= total + 0.11001) & (ratio >= 0.30))
+    eligible = np.isfinite(cape) & (cape >= 500) & convective(*gfs) & convective(*icon)
+    return b64encode(np.packbits(eligible.ravel(), bitorder="little").tobytes()).decode("ascii")
+
+
+def has_cloud_profile_mask(pair):
+    frames = pair.get("frames", [])
+    return (pair.get("cloud_profile_mask_version") == 1 and bool(frames) and
+            all(isinstance(f.get("cloud_profile_mask"), str) for f in frames))
+
+
+def without_cloud_profile_mask(pair):
+    return {**{k: v for k, v in pair.items() if k != "cloud_profile_mask_version"},
+            "frames": [{k: v for k, v in f.items() if k != "cloud_profile_mask"} for f in pair.get("frames", [])]}
+
+
 def humidity_layers(sp, levels, thermo):
     """Pressure-weighted means. Integrate linear segments clipped to each layer.
     thermo contains surface then pressure samples from the existing meteogram.
@@ -211,7 +232,7 @@ def cycles(pair):
             pair.get("runs", dict.fromkeys(FIELDS, pair["run_utc"])).items()}
 
 
-def build(folder, storm_rain=None, runs=None):
+def build(folder, storm_rain=None, runs=None, include_cloud_mask=False):
     if runs is None:
         runs = dict.fromkeys(FIELDS, datetime.strptime(folder.parent.name, "%Y%m%d%H").replace(tzinfo=timezone.utc))
     cycle, offsets, steps = alignment(runs)
@@ -276,8 +297,9 @@ def build(folder, storm_rain=None, runs=None):
             prior[n] = current
         if storm_rain is not None:
             storm_rain.append(np.stack([rain[n][STORM_MASK] for n in ("tp", "APCP", "TOT_PREC")]))
+        cape = read("mucape", h)
         pc, pt = indices(
-            read("mucape", h),
+            cape,
             *read("profile", h),
             rain["tp"],
             (rain["APCP"], rain["ACPCP"]),
@@ -289,19 +311,27 @@ def build(folder, storm_rain=None, runs=None):
                 raise ValueError("Invalid score")
             return b64encode(a.astype("u1").tobytes()).decode("ascii")
 
-        frames.append(dict(step=h, k_index=pack(pc), tcucb=pack(pt)))
-    return dict(
+        frame = dict(step=h, k_index=pack(pc), tcucb=pack(pt))
+        if include_cloud_mask:
+            frame["cloud_profile_mask"] = cloud_profile_mask(cape, (rain["APCP"], rain["ACPCP"]),
+                                                                    (rain["TOT_PREC"], rain["RAIN_CON"]))
+        frames.append(frame)
+    pair = dict(
         version=26,
         run_utc=cycle.isoformat(),
         runs={m:t.isoformat() for m,t in runs.items()},
         models=["ifs", "gfs", "icon"],
         frames=frames,
     )
+    if include_cloud_mask:
+        pair["cloud_profile_mask_version"] = 1
+    return pair
 
 
 def publish(root):
     target = root / FILE
-    prior = cycles(json.loads(target.read_text())) if target.exists() else {}
+    previous = json.loads(target.read_text()) if target.exists() else {}
+    prior = cycles(previous) if previous else {}
     folders = {datetime.strptime(p.parent.name, "%Y%m%d%H").replace(tzinfo=timezone.utc):p
                for p in (root/"fields").glob("??????????/v26")}
     available = {t:{f.name for f in p.glob("*.npz")} for t,p in folders.items()}
@@ -310,7 +340,7 @@ def publish(root):
     options = sorted(product(folders, repeat=3), key=lambda ts:(max(ts),sorted(ts),ts), reverse=True)
     for times in options:
         runs = dict(zip(FIELDS, times))
-        if runs == prior or any(runs[m] < t for m,t in prior.items()):
+        if (runs == prior and has_cloud_profile_mask(previous)) or any(runs[m] < t for m,t in prior.items()):
             continue
         try:
             latest, offsets, steps = alignment(runs)
@@ -328,7 +358,14 @@ def publish(root):
         folder = folders[latest]
         try:
             rain = []
-            pair = build(folder, rain, runs)
+            pair = build(folder, rain, runs, include_cloud_mask=True)
+            if runs == prior:
+                # Upgrade an already published cohort only if every legacy score is unchanged.
+                legacy = without_cloud_profile_mask(pair)
+                if "runs" not in previous:
+                    legacy.pop("runs", None)
+                if legacy != without_cloud_profile_mask(previous):
+                    raise ValueError("V26 scores changed during cloud mask upgrade")
             from avisos_recovery import atomic_npz
             atomic_npz(folder.parent / "storm-rain.npz", rain=np.asarray(rain),
                        runs=json.dumps(pair["runs"], sort_keys=True))
@@ -340,3 +377,4 @@ def publish(root):
         tmp.replace(target)
         print("V26 published", stamp)
         return
+

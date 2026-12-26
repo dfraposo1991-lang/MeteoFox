@@ -75,7 +75,7 @@ def generate(root, pair):
     if not cache.exists():
         # One-time upgrade for a pair produced before V27.
         rain = []
-        rebuilt = build(folder / "v26", rain, runs)
+        rebuilt = build(folder / "v26", rain, runs, include_cloud_mask=pair.get("cloud_profile_mask_version") == 1)
         if "runs" not in pair:
             rebuilt.pop("runs")
         if rebuilt != pair:
@@ -134,3 +134,4 @@ def attach(root, published, output):
         tmp = output.with_suffix(".v27.tmp")
         tmp.write_text(json.dumps(data, ensure_ascii=False, separators=(",", ":"), allow_nan=False))
         tmp.replace(output)
+
