@@ -1,6 +1,8 @@
 package pt.meteofox.visual;
 
+import android.Manifest;
 import android.content.ActivityNotFoundException;
+import android.content.pm.PackageManager;
 import android.content.Intent;
 import android.net.Uri;
 import android.net.http.SslError;
@@ -10,6 +12,7 @@ import android.os.Looper;
 import android.view.Gravity;
 import android.view.View;
 import android.webkit.PermissionRequest;
+import android.webkit.GeolocationPermissions;
 import android.webkit.RenderProcessGoneDetail;
 import android.webkit.SslErrorHandler;
 import android.webkit.WebChromeClient;
@@ -44,6 +47,8 @@ public class MainActivity extends AppCompatActivity {
     private static final String LIVE = LiveNavigation.ORIGIN + "/";
     private static final String EMPTY = "<!doctype html><meta charset=utf-8><title>MeteoFox</title>";
     private static final String MIGRATION = "live_preferences_v1";
+    private static final int REQUEST_LOCATION = 241;
+    private static final String LOCATION_PROMPTED = "summary_location_prompted_v1";
     private static final String[] PREFERENCES = {
         "meteofox.language", "meteofox.main-map.camera.v1", "meteofox.relief.legend.v1",
         "meteofox.mobile.timeline.controls.v1", "mf-fir-visible", "mf-map-tour-completed"
@@ -61,6 +66,10 @@ public class MainActivity extends AppCompatActivity {
     private int phase;
     private boolean phaseHandled, firstCommit, disposed;
     private JSONObject migrated = new JSONObject();
+    private GeolocationPermissions.Callback locationCallback;
+    private WebView locationView;
+    private String locationOrigin;
+    private boolean locationPermissionInFlight;
 
     @Override public void onCreate(Bundle state) {
         setTheme(R.style.AppTheme_NoActionBar);
@@ -152,10 +161,17 @@ public class MainActivity extends AppCompatActivity {
         settings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
         settings.setJavaScriptCanOpenWindowsAutomatically(false);
         settings.setSupportMultipleWindows(false);
+        settings.setGeolocationEnabled(true);
         settings.setCacheMode(WebSettings.LOAD_DEFAULT);
         WebView.setWebContentsDebuggingEnabled(false);
         view.setWebChromeClient(new WebChromeClient() {
             @Override public void onPermissionRequest(PermissionRequest request) { request.deny(); }
+            @Override public void onGeolocationPermissionsShowPrompt(String origin, GeolocationPermissions.Callback callback) {
+                // No location access for embedded third-party origins, local reserve,
+                // migration pages, map or external navigation. Never retain a web grant.
+                requestSummaryLocation(view, origin, callback);
+            }
+            @Override public void onGeolocationPermissionsHidePrompt() { clearLocationCallback(view); }
         });
         view.setWebViewClient(new WebViewClient() {
             @Override public boolean shouldOverrideUrlLoading(WebView w, WebResourceRequest request) {
@@ -225,6 +241,7 @@ public class MainActivity extends AppCompatActivity {
 
             @Override public boolean onRenderProcessGone(WebView w, RenderProcessGoneDetail detail) {
                 if (w == web) {
+                    clearLocationCallback(w);
                     web = null;
                     webContainer.removeView(w);
                     w.destroy();
@@ -349,10 +366,69 @@ public class MainActivity extends AppCompatActivity {
         status.setVisibility(View.VISIBLE);
     }
 
+    private boolean foregroundLocationGranted() {
+        return checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+            || checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED;
+    }
+
+    private boolean isSummaryLocationOrigin(WebView view, String origin) {
+        if (disposed || view != web || phase != BROWSE || !LiveNavigation.locationOrigin(origin)
+            || !LiveNavigation.owned(view.getUrl())) return false;
+        Uri url = Uri.parse(view.getUrl());
+        String path = url.getPath();
+        String tab = url.getQueryParameter("tab");
+        return ("/index.html".equals(path) || "/".equals(path))
+            && (tab == null || "overview".equals(tab)) && !"auto".equals(url.getQueryParameter("avisos"));
+    }
+
+    private void requestSummaryLocation(WebView view, String origin, GeolocationPermissions.Callback callback) {
+        boolean permittedPage = isSummaryLocationOrigin(view, origin);
+        android.util.Log.i("MeteoFoxLocation", "request origin-ok=" + LiveNavigation.locationOrigin(origin)
+            + " page-ok=" + permittedPage + " phase=" + phase);
+        if (!permittedPage) { callback.invoke(origin, false, false); return; }
+        if (foregroundLocationGranted()) { android.util.Log.i("MeteoFoxLocation", "foreground-already-granted"); callback.invoke(origin, true, false); return; }
+        // Request the foreground system consent only once automatically. A denial
+        // leaves the manual choices usable; system Settings can grant access later.
+        if (locationPermissionInFlight || getPreferences(MODE_PRIVATE).getBoolean(LOCATION_PROMPTED, false)) {
+            callback.invoke(origin, false, false);
+            return;
+        }
+        locationCallback = callback;
+        locationOrigin = origin;
+        locationView = view;
+        locationPermissionInFlight = true;
+        getPreferences(MODE_PRIVATE).edit().putBoolean(LOCATION_PROMPTED, true).apply();
+        android.util.Log.i("MeteoFoxLocation", "requesting-foreground-consent");
+        requestPermissions(new String[] { Manifest.permission.ACCESS_COARSE_LOCATION, Manifest.permission.ACCESS_FINE_LOCATION }, REQUEST_LOCATION);
+    }
+
+    private void clearLocationCallback(WebView view) {
+        if (locationView != view) return;
+        locationCallback = null;
+        locationOrigin = null;
+        locationView = null;
+    }
+
+    @Override public void onRequestPermissionsResult(int code, String[] permissions, int[] results) {
+        super.onRequestPermissionsResult(code, permissions, results);
+        if (code != REQUEST_LOCATION) return;
+        locationPermissionInFlight = false;
+        GeolocationPermissions.Callback callback = locationCallback;
+        WebView view = locationView;
+        String origin = locationOrigin;
+        if (callback != null) {
+            boolean allow = view != null && isSummaryLocationOrigin(view, origin) && foregroundLocationGranted();
+            clearLocationCallback(view);
+            android.util.Log.i("MeteoFoxLocation", "foreground-result=" + allow);
+            callback.invoke(origin, allow, false);
+        }
+    }
+
     private void stopWeb() {
         handler.removeCallbacksAndMessages(null);
         if (web != null) {
             WebView old = web;
+            clearLocationCallback(old);
             web = null;
             old.stopLoading();
             webContainer.removeView(old);

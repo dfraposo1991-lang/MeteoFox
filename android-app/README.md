@@ -1,6 +1,6 @@
 # MeteoFox para Android
 
-A partir da versão estável 1.0.3 (código 4), o Android abre `https://meteofox.pt/mapa.html` numa WebView interna normal, sem expor uma ponte Capacitor ao site. Os recursos de interface em linha são os mesmos do portal. Uma atividade local separada é a reserva quando a ligação falha; não promete previsões atualizadas sem rede. O código nativo de 1.0.3 é o que foi ensaiado e assinado pelo proprietário. A edição instalada continua a receber alterações do site sem um novo APK.
+A partir da versão estável 1.0.3 (código 4), o Android abre `https://meteofox.pt/mapa.html` numa WebView interna normal, sem expor uma ponte Capacitor ao site. Os recursos de interface em linha são os mesmos do portal. Uma atividade local separada é a reserva quando a ligação falha; não promete previsões atualizadas sem rede. O código nativo de 1.0.3 é o que foi ensaiado e assinado pelo proprietário. A edição instalada continua a receber alterações do site sem um novo APK. A localização automática da Síntese requer a nova permissão nativa de primeiro plano (candidato 1.0.4/c5); o sistema Android permite escolher localização aproximada ou precisa. Só a origem HTTPS meteofox.pt, na Síntese, pode pedir localização, sem permissão em segundo plano ou concessão a iframes externos. A recusa não impede o uso de outras localidades.
 
 ## Compilar e testar
 

@@ -19,6 +19,18 @@ final class LiveNavigation {
         }
     }
 
+    /** Android WebView may serialize an origin with a trailing slash.
+     * Accept just the exact HTTPS origin, never a path/query or lookalike. */
+    static boolean locationOrigin(String origin) {
+        if (!owned(origin)) return false;
+        try {
+            URI uri = URI.create(origin);
+            String path = uri.getRawPath();
+            return (path == null || path.isEmpty() || "/".equals(path))
+                && uri.getRawQuery() == null && uri.getRawFragment() == null;
+        } catch (IllegalArgumentException ex) { return false; }
+    }
+
     static boolean externalHttps(String url) {
         try {
             URI uri = URI.create(url);
