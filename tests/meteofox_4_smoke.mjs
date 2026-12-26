@@ -78,7 +78,7 @@ await page.route('**/raw.githubusercontent.com/**/data/aviation_world.json.gz*',
  const stalePT=report('METAR LPPT 191100Z 00000KT 0100 FG OVC001 10/10 Q0999');
  const lfpg=report('METAR LFPG 262230Z 22005KT 1600 BKN003 15/14 Q1015');
  const taf=report('TAF LFPG 262200Z 2623/2723 25008KT CAVOK PROB30 TEMPO 2701/2705 3000 TSRA BKN010CB BECMG 2706/2708 27012KT FM271100 28015G25KT 9999 SCT030');
- const payload={checked_utc:utc,metar:{LPPT:stalePT,LFPG:lfpg,GMMN:report('METAR GMMN 262230Z 18005KT CAVOK'),LEVC:report('METAR LEVC 262230Z 9999 CAVOK')},speci:{},taf:{LPPT:report('TAF LPPT INVALID WORLD'),LFPG:taf,LEVC:report('TAF LEVC CAVOK')},positions:{LPPT:[38.781,-9.136],LFPG:[49.0097,2.5479],GMMN:[33.367,-7.59],LEVC:[39.4893,-.4816]}};
+ const payload={checked_utc:utc,metar:{LPPT:stalePT,LFPG:lfpg,LFPO:report('METAR LFPO 262230Z NIL'),GMMN:report('METAR GMMN 262230Z 18005KT CAVOK'),LEVC:report('METAR LEVC 262230Z 9999 CAVOK')},speci:{},taf:{LPPT:report('TAF LPPT INVALID WORLD'),LFPG:taf,LEVC:report('TAF LEVC CAVOK')},positions:{LPPT:[38.781,-9.136],LFPG:[49.0097,2.5479],LFPO:[48.7233,2.3794],GMMN:[33.367,-7.59],LEVC:[39.4893,-.4816]}};
  return r.fulfill({status:200,contentType:'application/gzip',headers:{'access-control-allow-origin':'*'},body:gzipSync(JSON.stringify(payload))});
 });
 await page.route('**/raw.githubusercontent.com/**/data/aviation.json*',r=>r.fulfill({status:200,contentType:'application/json',headers:{'access-control-allow-origin':'*'},body:JSON.stringify({metar:{LPPT:{raw:'METAR LPPT 191100Z 27007KT 9999 BKN030 16/12 Q1022'}},taf:{},speci:{},metar_checked_utc:new Date().toISOString()})}));
@@ -395,6 +395,16 @@ try{
  assert.ok(worldwide.worldIds.every(id=>!id.startsWith('LP')&&id!=='LEVC'),'Sem duplicação Portugal/Valência');
  assert.ok(worldwide.national.includes('27007KT'),'NOAA nunca substitui Cloudflare nacional');
  assert.ok(worldwide.localIds.includes('LPPT'),'Camada nacional intacta');
+ const markerOrder=await page.evaluate(()=>{
+  const get=(group,id)=>{const m=group.getLayers().find(x=>x.aviationId===id);return m&&{z:Number(m.getPane().style.zIndex),radius:m.getRadius(),color:m.options.fillColor,svg:!!m.getElement()}};
+  const inactiveLocal=markers.getLayers().find(x=>x.options.fillColor==='#89939e');
+  return {lisboa:get(markers,'LPPT'),paris:get(worldMarkers,'LFPG'),greyWorld:get(worldMarkers,'LFPO'),greyLocal:inactiveLocal&&get(markers,inactiveLocal.aviationId)};
+ });
+ assert.ok(markerOrder.greyWorld&&markerOrder.greyLocal,'Marcadores cinzentos nas duas redes');
+ assert.ok(Math.max(markerOrder.greyWorld.z,markerOrder.greyLocal.z)<Math.min(markerOrder.lisboa.z,markerOrder.paris.z),'Todos os METAR ativos à frente de todos os cinzentos');
+ assert.ok(markerOrder.greyWorld.radius<markerOrder.paris.radius&&markerOrder.greyLocal.radius<markerOrder.lisboa.radius,'Cinzentos mantêm-se menores');
+ assert.ok(Object.values(markerOrder).every(m=>m.svg),'Marcadores continuam interativos no SVG');
+
  const markerSizes=await page.evaluate(()=>[markers,worldMarkers].map(group=>group.getLayers().map(layer=>({radius:layer.getRadius(),weight:layer.options.weight,color:layer.options.fillColor}))));
  for(const layer of markerSizes){
   assert.ok(layer.length>0,'Camada METAR não vazia');
