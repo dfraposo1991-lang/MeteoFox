@@ -24,16 +24,55 @@ function layerCover(s,cover){
  const bands=Math.abs(s-.8)<=.003?[0,1]:Math.abs(s-.45)<=.003?[1,2]:[s>.8?0:s>.45?1:2];
  return Math.min(...bands.map(i=>cover[i])); // at ambiguous boundaries require both
 }
-// Accept only an explicitly aligned, exact-run point-level handoff. No
-// interpolation across forecast times, substitute models, or stale data.
+// Use exactly the V26 producer's run policy: 6-hour UTC cycles, newest
+// reference run, maximum spread 6h, and +9..(+54-maxOffset) common prazos.
+// A profile (and the MUCAPE field) must always belong to the IFS run.
+const MODELS=['ifs','gfs','icon'],HOUR=3600000;
+const time=x=>typeof x==='string'?Date.parse(x):NaN;
+const sameTime=(a,b)=>Number.isFinite(time(a))&&time(a)===time(b);
+export function alignV26Frame(pair,run,step){
+ if(!pair||pair.version!==26||pair.models?.join(',')!==MODELS.join(',')||
+    !Number.isInteger(step)||step%3||step<9||step>54)return null;
+ const runs=MODELS.map(m=>time(pair.runs?.[m])),ref=time(pair.run_utc),ifs=time(run);
+ if(runs.some(t=>!Number.isFinite(t)||t%(6*HOUR))||
+    !Number.isFinite(ref)||ref!==Math.max(...runs)||ref-Math.min(...runs)>6*HOUR||
+    ifs!==runs[0])return null;
+ const valid=ifs+step*HOUR,refStep=(valid-ref)/HOUR,maxOffset=(ref-Math.min(...runs))/HOUR;
+ if(refStep%3||refStep<9||refStep>54-maxOffset)return null;
+ if(pair.frames!==undefined){
+  if(!Array.isArray(pair.frames)||pair.frames.length!==(maxOffset?14:16)||
+     pair.frames.some((f,i)=>f.step!==9+i*3||f.valid_utc!==undefined&&time(f.valid_utc)!==ref+f.step*HOUR)||
+     !pair.frames.some(f=>f.step===refStep))return null;
+ }
+ const leads=Object.fromEntries(MODELS.map((m,i)=>[m,(valid-runs[i])/HOUR]));
+ const previous_leads=Object.fromEntries(MODELS.map(m=>[m,leads[m]-3]));
+ return {v26_step:refStep,valid_utc:new Date(valid).toISOString(),
+  accum_start_utc:new Date(valid-3*HOUR).toISOString(),leads,previous_leads,mixed:maxOffset>0};
+}
+function recordedAlignmentMatches(a,b){
+ return !!a&&a.v26_step===b.v26_step&&sameTime(a.valid_utc,b.valid_utc)&&
+  sameTime(a.accum_start_utc,b.accum_start_utc)&&MODELS.every(m=>
+   a.leads?.[m]===b.leads[m]&&a.previous_leads?.[m]===b.previous_leads[m]);
+}
+// Mixed-cycle evidence explicitly records every model run and both ends of
+// the accumulation window. Array-only legacy handoffs are accepted solely
+// for the previously validated unanimous-run case, never for mixed runs.
 export function matchEvidence(meta,pair,run,step,row){
- if(!meta||!pair||pair.version!==26||pair.models?.join(',')!=='ifs,gfs,icon'||
-    !Number.isFinite(Date.parse(run))||Date.parse(meta.run)!==Date.parse(run)||
-    Date.parse(pair.run_utc)!==Date.parse(run)||
-    ['ifs','gfs','icon'].some(m=>Date.parse(pair.runs?.[m])!==Date.parse(run))||
-    meta.grid!=='Area A 0.25 degrees'||!meta.valid_steps?.includes(step)||
-    !Array.isArray(row)||row.length!==5||!row.every(nonnegative))return null;
- return {cape:row[0],gfsTotal:row[1],gfsConv:row[2],iconTotal:row[3],iconConv:row[4]};
+ const a=alignV26Frame(pair,run,step);
+ if(!a||!meta||!sameTime(meta.run,run)||meta.grid!=='Area A 0.25 degrees'||
+    !meta.valid_steps?.includes(step))return null;
+ const provenance=!!(meta.runs||meta.reference_run||meta.alignment||meta.v26_blob);
+ let values=row;
+ if(a.mixed||provenance){
+  if(!sameTime(meta.reference_run,pair.run_utc)||
+     !MODELS.every(m=>sameTime(meta.runs?.[m],pair.runs[m]))||
+     typeof pair.source_blob!=='string'||!pair.source_blob||meta.v26_blob!==pair.source_blob||
+     !recordedAlignmentMatches(meta.alignment?.[step],a)||
+     !row||!sameTime(row.valid_utc,a.valid_utc)||!sameTime(row.accum_start_utc,a.accum_start_utc))return null;
+  values=row.values;
+ }
+ if(!Array.isArray(values)||values.length!==5||!values.every(nonnegative))return null;
+ return {cape:values[0],gfsTotal:values[1],gfsConv:values[2],iconTotal:values[3],iconConv:values[4]};
 }
 export function reviseConvectiveContinuity(words,v2b,t,rh,cover,rain,risk,evidence){
  if([words,v2b,t,rh].some(a=>a.length!==13)||cover.length!==3)throw Error('Unsupported profile schema');
