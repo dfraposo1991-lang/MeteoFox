@@ -395,6 +395,12 @@ try{
  assert.ok(worldwide.worldIds.every(id=>!id.startsWith('LP')&&id!=='LEVC'),'Sem duplicação Portugal/Valência');
  assert.ok(worldwide.national.includes('27007KT'),'NOAA nunca substitui Cloudflare nacional');
  assert.ok(worldwide.localIds.includes('LPPT'),'Camada nacional intacta');
+ const markerSizes=await page.evaluate(()=>[markers,worldMarkers].map(group=>group.getLayers().map(layer=>({radius:layer.getRadius(),weight:layer.options.weight,color:layer.options.fillColor}))));
+ for(const layer of markerSizes){
+  assert.ok(layer.length>0,'Camada METAR não vazia');
+  assert.ok(layer.every(m=>Math.abs(m.radius-(m.color==='#89939e'?4.32:7.2))<1e-8&&m.weight===1.6),'Marcadores nacionais e internacionais 20% menores: raio e contorno');
+ }
+
  const countBeforeDrag=worldFetches;
  await page.evaluate(()=>appMap.panBy([30,0],{animate:false}));await page.waitForTimeout(500);
  assert.equal(worldFetches,countBeforeDrag,'Mover mapa não repete o download mundial');
