@@ -1,0 +1,21 @@
+name: MeteoFox | Ensaio isolado de localização
+on:
+  push:
+    branches: ['test/summary-location-qa-20261226']
+permissions:
+  contents: read
+jobs:
+  web:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node tests/test_location.mjs
+      - run: npm install --no-save playwright@1.58.2
+      - run: npx playwright install chromium
+      - run: node tests/test_location_browser.mjs
