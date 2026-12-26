@@ -213,6 +213,7 @@
   }
   function render(){
    if(panel.hidden||waiting)return;
+   const oldScroll=grid.querySelector('.taf-time-scroll')?.scrollLeft||0;
    grid.replaceChildren();detail.hidden=true;
    if(legend){
     legend.replaceChildren();
@@ -238,18 +239,26 @@
     const list=el('ul','taf-colour-errors');for(const {id,f} of forecasts)list.append(el('li','',id+' · '+errors[f.error]));grid.append(list);return;
    }
    const start=Math.min(...usable.map(x=>x.f.start)),end=Math.max(...usable.map(x=>x.f.end));
-   const table=el('table','taf-colour-table');table.setAttribute('aria-label',tr('Previsão horária TAF UTC','Hourly TAF forecast UTC'));
-   const thead=table.createTHead(),header=thead.insertRow();header.append(el('th','taf-colour-icao','ICAO'));
+   // Two sibling tables: the ICAO column never overlays the time scroller.
+   const labels=el('table','taf-colour-table taf-label-table');labels.setAttribute('aria-label','ICAO');
+   const leftHead=labels.createTHead().insertRow(),leftTitle=el('th','taf-colour-icao');leftTitle.scope='col';
+   leftTitle.append(el('div','taf-label-box','ICAO'));leftHead.append(leftTitle);
+   const labelBody=labels.createTBody(),timeScroll=el('div','taf-time-scroll');timeScroll.tabIndex=0;
+   timeScroll.setAttribute('aria-label',tr('Períodos horários, deslocar horizontalmente','Hourly periods, scroll horizontally'));
+   const table=el('table','taf-colour-table taf-time-table');table.setAttribute('aria-label',tr('Previsão horária TAF UTC','Hourly TAF forecast UTC'));
+   const thead=table.createTHead(),header=thead.insertRow();
    const hours=[];for(let h=start;h<end;h+=HOUR){
     hours.push(h);const th=el('th','taf-hour');th.scope='col';if(h+HOUR<=now)th.classList.add('taf-hour-past');th.append(el('small','',date(h)),el('strong','',short(h).slice(0,2)+'–'+short(h+HOUR).slice(0,2)+'Z'));th.title=stamp(h)+'–'+stamp(h+HOUR);header.append(th);
    }
    const tbody=table.createTBody(),mode=scaleSelect.value;
    let maxBands=0;
    for(const {id,f} of forecasts){
-    const row=tbody.insertRow(),th=el('th','taf-colour-icao',id);th.scope='row';
-    if(f.error)th.append(el('small','taf-row-status',errors[f.error]));
-    else th.append(el('small','taf-row-status',tr('Emissão ','Issued ')+stamp(f.issued)));
-    row.append(th);
+    const row=tbody.insertRow(),labelRow=labelBody.insertRow(),th=el('th','taf-colour-icao');th.scope='row';
+    const box=el('div','taf-label-box',id);box.id='taf-label-'+id;
+    const compactError={missing:tr('Sem TAF','No TAF'),invalid:tr('TAF inválido','Invalid TAF'),unsupported:tr('Não suportado','Unsupported'),cancelled:tr('TAF NIL/CNL','TAF NIL/CNL'),expired:tr('TAF expirado','TAF expired'),future:tr('Emissão futura','Future issue')};
+    if(f.error){box.append(el('small','taf-row-status',compactError[f.error]));box.title=errors[f.error];}
+    else {box.append(el('small','taf-row-status',tr('Emissão ','Issued ')+stamp(f.issued)));box.title=tr('Emissão ','Issued ')+stamp(f.issued);}
+    th.append(box);labelRow.append(th);row.setAttribute('aria-labelledby',box.id);
     for(const h of hours){
      const td=row.insertCell(),c=cell(f,h,mode,options.military,options.flight);
      if(!c){td.className='taf-outside';td.setAttribute('aria-label',f.error?errors[f.error]:tr('Fora da validade','Outside validity'));continue;}
@@ -274,8 +283,8 @@
      td.append(button);
     }
    }
-   if(maxBands>=3)table.style.setProperty('--taf-size',Math.max(88,28+20*maxBands)+'px');
-   grid.append(table);
+   grid.style.setProperty('--taf-size',Math.max(64,13+17*maxBands)+'px');
+   timeScroll.append(table);grid.append(labels,timeScroll);timeScroll.scrollLeft=oldScroll;
   }
   async function submit(event){
    event.preventDefault();
