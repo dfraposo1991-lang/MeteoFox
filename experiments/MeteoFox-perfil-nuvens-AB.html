@@ -1,0 +1,792 @@
+<!doctype html>
+<html lang="pt-PT"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MeteoFox · Comparação do perfil de nuvens V1 / V2a</title>
+<style>/* Original MeteoFox CSS */
+.mf-point-forecast{position:fixed;inset:0;margin:0;box-sizing:border-box;width:100dvw;height:100dvh;max-width:none;max-height:none;overflow:hidden;border:0;border-radius:0;padding:max(3px,env(safe-area-inset-top)) max(3px,env(safe-area-inset-right)) max(3px,env(safe-area-inset-bottom)) max(3px,env(safe-area-inset-left));background:#fff;color:#16466f}
+.mf-point-forecast[open]{display:flex;flex-direction:column;gap:2px}
+.mf-point-forecast::backdrop{background:#10283b88}
+.mf-point-forecast header{display:flex;align-items:center;justify-content:space-between;gap:5px;padding:5px 10px;flex:none;min-height:34px;background:#07518b;color:#fff;border-radius:4px}
+.mf-point-forecast h2{min-width:0;margin:0;font-size:clamp(12px,2.1vw,20px);color:#fff;overflow-wrap:anywhere;line-height:1.1}
+.mf-point-actions{display:flex;gap:4px;flex:none;align-items:center}
+.mf-point-actions button{min-height:28px;padding:3px 9px;font:inherit;font-size:clamp(10px,1.3vw,12px);cursor:pointer}
+.mf-point-actions .mf-point-close{background:#fff;color:#16466f;border:1px solid #d5e5f1;border-radius:4px;font-weight:650}
+.mf-point-run{color:#fff;text-align:right;font-size:clamp(8px,1.25vw,11px);line-height:1.2;padding-inline:5px;white-space:nowrap}
+.mf-point-forecast .mf-point-chart{flex:1 1 auto;min-height:0;border-radius:3px}
+.mf-point-forecast :is(tbody tr,thead tr:not(.mf-point-cloud-cut)){height:clamp(11px,2.65dvh,23px)}
+.mf-point-forecast .mf-point-cloud-cut td{min-height:0}
+.mf-point-forecast .mf-point-gust-row td[data-severity="high"]{color:#7b3fa1!important;font-weight:800}
+.mf-point-forecast .mf-point-gust-row td[data-severity="moderate"]{color:#9b4e13!important;font-weight:750}
+.mf-point-forecast .mf-point-ceiling-row td[data-severity="high"],
+.mf-point-forecast .mf-point-visibility-row td[data-severity="high"]{color:#7b3fa1!important;font-weight:800}
+.mf-point-forecast .mf-point-ceiling-row td[data-severity="moderate"],
+.mf-point-forecast .mf-point-visibility-row td[data-severity="moderate"]{color:#9b4e13!important;font-weight:750}
+.mf-point-forecast .mf-point-clouds-row td[data-severity="high"]{color:#7b3fa1!important;font-weight:800}
+.mf-point-forecast .mf-point-clouds-row td[data-severity="moderate"]{color:#9b4e13!important;font-weight:750}
+
+#pointMeteogramToggle{pointer-events:auto;display:inline-flex;align-items:center;justify-content:center;flex:none}
+#pointMeteogramToggle svg{display:block;width:19px;height:19px}
+#largeMap.mf-meteogram-pick,#largeMap.mf-meteogram-pick :is(.leaflet-interactive,.leaflet-marker-icon){cursor:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2226%22%20height%3D%2226%22%20viewBox%3D%220%200%2032%2032%22%20fill%3D%22none%22%20stroke%3D%22%23000%22%20stroke-width%3D%222.6%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cg%20stroke%3D%22%23fff%22%20stroke-width%3D%225.6%22%3E%3Cpath%20d%3D%22M25%2010c0%205-9%2015-9%2015S7%2015%207%2010a9%209%200%201%201%2018%200Z%22%2F%3E%3Ccircle%20cx%3D%2216%22%20cy%3D%2210%22%20r%3D%224%22%2F%3E%3Cpath%20d%3D%22m10%2023-3%202%209%206%209-6-3-2%22%2F%3E%3C%2Fg%3E%3Cg%20stroke%3D%22%23000%22%20stroke-width%3D%222.8%22%3E%3Cpath%20d%3D%22M25%2010c0%205-9%2015-9%2015S7%2015%207%2010a9%209%200%201%201%2018%200Z%22%2F%3E%3Ccircle%20cx%3D%2216%22%20cy%3D%2210%22%20r%3D%224%22%2F%3E%3Cpath%20d%3D%22m10%2023-3%202%209%206%209-6-3-2%22%2F%3E%3C%2Fg%3E%3C%2Fsvg%3E") 13 20,crosshair}
+.mf-point-chart{flex:1;min-width:0;min-height:0;border:1px solid #d9e2ea;border-radius:6px;container-type:inline-size}
+.mf-point-forecast table{--point-label-width:clamp(58px,17cqw,160px);--point-hour-width:calc((100cqw - var(--point-label-width)) / var(--point-hours));width:100%;table-layout:fixed;border-spacing:0;font:600 clamp(2px,calc(var(--point-hour-width) * .32),13px)/1.15 system-ui,sans-serif;font-variant-numeric:tabular-nums}
+.mf-point-label-column{width:var(--point-label-width)}
+.mf-point-forecast :is(th,td){min-width:0;padding:1px 0;border-right:1px solid #d9e2ea;border-bottom:1px solid #d9e2ea;text-align:center;overflow-wrap:anywhere}
+.mf-point-forecast :is(tbody tr,thead tr:not(.mf-point-cloud-cut)){height:clamp(12px,3.55dvh,29px)}
+.mf-point-forecast th[scope="row"]{background:#fff;text-align:left;padding-inline:3px;font-size:clamp(6px,1.5cqw,11px)}
+.mf-point-forecast thead th{background:#f1f5f9}
+.mf-point-forecast thead th[scope="colgroup"]{font-size:clamp(7px,1.4cqw,13px)}
+.mf-point-forecast .mf-point-cloud-cut td{position:relative;padding:0;border:0;background:#fff}
+.mf-point-forecast .mf-point-cloud-cut.is-unavailable td{font-size:clamp(8px,1.5cqw,12px);color:#53687d}
+.mf-cloud-parcel-tip {
+ position:fixed; z-index:20; pointer-events:none; padding:7px 10px;
+ max-width:min(310px,calc(100vw - 16px)); box-sizing:border-box;
+ border:1px solid #c5d6e5; border-radius:6px; background:#fff;
+ color:#173951; box-shadow:0 3px 12px #163c5533; text-align:left;
+ font:12px/1.45 system-ui,sans-serif;
+}
+.mf-cloud-parcel-tip strong {display:block}
+.mf-point-cloud-detail{padding:0;border:0;background:none;color:inherit;font:inherit;text-decoration:underline dotted;text-underline-offset:2px;cursor:pointer}
+.mf-point-cloud-cut canvas {cursor:crosshair}
+.mf-point-forecast thead th[scope="colgroup"] {white-space:nowrap;overflow:hidden;text-overflow:clip}
+.mf-point-forecast thead th[scope="colgroup"].mf-short-date {font-size:clamp(5px,1.05cqw,10px)}
+
+.mf-point-cloud-cut canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+.mf-point-cloud-axis span{position:absolute;right:3px;transform:translateY(-50%);font-size:clamp(5px,1.15cqw,10px);font-weight:500;color:#29425a;white-space:nowrap}
+.mf-point-cloud-axis span:first-child{transform:none}
+.mf-point-cloud-axis span:last-child{transform:translateY(-100%)}
+.mf-point-cloud-axis span.is-minor{font-size:clamp(4px,1cqw,8px);color:#5f7489}
+.mf-point-cloud-cut.is-short .mf-point-cloud-axis span.is-minor{visibility:hidden}
+.mf-point-forecast .mf-point-gust-row td{color:inherit}
+.mf-point-forecast .mf-point-rain-row td{color:#155b8a}
+.mf-point-visibility-row td{white-space:nowrap;overflow-wrap:normal;font-size:min(1em,calc((var(--point-hour-width) - 2px) / var(--point-visibility-width,5)))}
+.mf-point-clouds-row td{white-space:nowrap;overflow-wrap:normal;font-size:min(1em,calc((var(--point-hour-width) - 2px) / var(--point-cloud-width,4.5)))}
+.mf-point-wind-arrow{display:inline-block;font-size:1.35em;line-height:1}
+.mf-point-cloud-legend{display:flex;flex-wrap:wrap;gap:2px 9px;margin:0;font-size:clamp(8px,1.25vw,12px);line-height:1.2}
+.mf-point-cloud-legend span::before{content:"";display:inline-block;width:10px;height:6px;margin-right:3px;border-radius:2px;background:var(--swatch)}
+.mf-point-forecast.is-android{--point-android-label-width:clamp(6rem,30dvw,8rem)}
+.mf-point-forecast.is-android .mf-point-chart{overflow-x:auto;overflow-y:hidden;overscroll-behavior-x:contain;scrollbar-width:none}
+.mf-point-forecast.is-android .mf-point-chart::-webkit-scrollbar{display:none}
+.mf-point-forecast.is-android table{--point-label-width:var(--point-android-label-width);--point-hour-width:3.75rem;width:max(100%,calc(var(--point-label-width) + var(--point-hours)*var(--point-hour-width)));font-size:11px}
+.mf-point-forecast.is-android :is(th[scope="row"],.mf-point-cloud-cut .mf-point-cloud-axis){border-right:1px solid #b9d2e2}
+.mf-point-forecast.is-android th[scope="row"]{font-size:10px}
+.mf-point-forecast.is-android thead th[scope="colgroup"]{font-size:11px}
+.mf-point-forecast.is-android .mf-point-cloud-axis span{font-size:9px}
+.mf-point-forecast.is-android .mf-point-cloud-axis span.is-minor{font-size:7px}
+.mf-point-scrollbar{flex:none;margin:0;height:22px;accent-color:#16466f}
+@media(max-height:360px){
+ .mf-point-forecast{padding:3px;gap:2px}
+ .mf-point-forecast header{padding:3px 5px}
+ .mf-point-actions button{min-height:25px}
+ .mf-point-forecast :is(tbody tr,thead tr:not(.mf-point-cloud-cut)){height:11px}
+ .mf-point-forecast :is(th,td){padding-block:0}
+ .mf-point-forecast table{line-height:1}
+}
+
+/* Only the surrounding A/B harness is new. */
+:root{color-scheme:light}*{box-sizing:border-box}
+body{margin:0;background:#edf3f7;color:#16466f;font:14px/1.35 system-ui,sans-serif}
+main{max-width:2000px;margin:auto;padding:16px}
+h1{font-size:clamp(20px,3vw,27px);margin:0 0 4px;line-height:1.2}
+p{margin:5px 0} .intro{color:#425d72}
+.controls{display:flex;flex-wrap:wrap;gap:12px;align-items:end;margin:15px 0 8px}
+label{display:flex;flex-direction:column;gap:4px;font-weight:650;min-width:0}
+select{max-width:100%;padding:8px 10px;border:1px solid #aebfcd;border-radius:6px;background:#fff;color:#16466f;font:inherit}
+#site{flex:1;min-width:240px} #point{width:100%} #coord{font-variant-numeric:tabular-nums;color:#45677c}
+.panels{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:12px 0 8px}
+.mf-point-forecast{position:relative;inset:auto;width:auto;height:clamp(500px,72vh,790px);padding:3px;min-width:0;border:1px solid #b7cbdc;border-radius:6px}
+.mf-point-forecast h2{font-size:16px}.mf-point-run{font-size:10px}
+.mf-point-forecast.is-android{--point-android-label-width:120px}
+.summary{font-size:13px;margin:12px 0;padding:12px;border:1px solid #c8d7e2;background:#fff;border-radius:6px}
+.summary strong{font-weight:750}.summary p{margin:3px 0}
+.note{font-size:12px;color:#425d72}
+@media(max-width:750px){main{padding:10px}.panels{grid-template-columns:minmax(0,1fr)}.mf-point-forecast{height:570px}.controls{gap:7px}.mf-point-forecast.is-android{--point-android-label-width:104px}}
+</style></head>
+<body><main><h1>MeteoFox · Perfil de nuvens: V1 vs V2a</h1>
+<p class="intro">Mesmo ciclo IFS, grelha, localização, prazos e representação gráfica. Apenas a classificação e a intensidade das nuvens variam.</p>
+<div class="controls"><label id="site">Local de comparação<select id="point"></select></label>
+<label>Período (UTC)<select id="period"><option value="first">26 dez. · 09–27 dez. 06h</option><option value="last">27 dez. · 09–28 dez. 06h</option><option value="all">Todos os 16 prazos (+9h a +54h)</option></select></label></div>
+<p id="coord"></p><div class="panels" id="panels"></div>
+<section class="summary" aria-live="polite"><strong id="assessment"></strong><p id="details"></p><p id="example"></p></section>
+<p class="note">Desloque um dos meteogramas: o outro acompanha. Passe sobre o perfil para consultar a temperatura e a HR. Dados publicados da área A (0,25°), ciclo 26/12/2026 00Z. Temperatura de superfície do perfil; visibilidade não extraída (—). Valores de superfície comuns aos dois painéis; podem diferir da área B de maior resolução do mapa. Perfil e bases são estimativas, não observação.</p>
+<script>
+const fixture={"run": "2026-12-26T00:00:00Z", "steps": [9, 12, 15, 18, 21, 24, 27, 30, 33, 36, 39, 42, 45, 48, 51, 54], "resolution": 0.25, "points": [{"id": "lisboa", "name": "Lisboa", "lat": 38.75, "lon": -9.25, "data": "AiSqAbwChAWCB6IJ9guSD4gRqhOK1gb2GbIBngKSAooCWEebApcEzwaPCOcJ1QvPCpoBTiYUBgQITjA2NngMAABeANoB/Yh6APAJkwGpAgAAAgICAgICAAIEAvu/BgiAAQABAwIDAwQKEgAaIBceAQABAQANCxcGGQAAAF0AmwEAADWUAfIBAAABAQEBAQAAAQEA/j8DHAYCAgEECgcEAAkHGRkFAgACAgAOBQICDAIAAAAAHQAAuAhwwwMAAAAAAAAAAQAAAAH9PwJdCwQKAgUFAAIDBhoFFh0EAwEAAgUCAAgRAAAAAAA+AACSAjabAQAAAgIAAAAAAAAAAgADFSEFCwEDAAQIBgcRDxA2BQAAAAAJDRQCBAIAAAAAfAAAkAkigQIAgKADgKADAQACAAABAAABAAgQDQcMAQkAAwYDBz4UKjoKAwYAAAdqRiIlAQAA+AIA2gwAAIABRScAgIABAwEBBQMDAwMFAwMFAgIVHQMMAwELDwgKDwQCGBgMAAMlEQkTCwIAAD4A9wwAAI4EKJMBAP//Af9/AQEAAAAAAQEBAAAKAggSCA8FCA0AIgsLBQMIBgowQmozQRkUAgAA6AcAuwH453oAqAQihQEA/3+AgAECAAABAQACBAQEAAwACicBAQAUHhgBGwEBBBwuAQIDXwcKJiYAAADJBwC2A/fnegCGAWsmAP+fAf+fAwAAAAACAgQEBAIEMBoXFgEMGBYBBgcJBhcPBzEMADUWChAIAQEA3hjQBQC4AgAAlAIkFQAAAwMDAwEBAACAwAKAwAIAAQMCBAYAChQUBgEEDCkJCx0hFyseCxg6DhUGAN0YpwgAkAUAAGtCkgEAgCAAAQAAAQACAoSAAfu/AgQCPR8KBwQSHAoCAAoDCR4QBAgCCA4GFgQLAQIAAEAAXgAA8wVIEQAAAAABAQABAYDAAoHAA4DAAwAADwEVDxMGFAEEDAADBQAJFBogIAAuKBMOAQIAALsBANgCAACvBskB5AEA/x8BAAAAAQAA/78CgsAC/b8DAgILBAoAAAACAgoGBgcSDyUFDA4QBBQ1EhcMAwAAAACpBwAA6QbxAdYBAAAAAQEBAQEBAYHAAgEBAQkVCg0JBQACBAYECQoTAA0SGB4BERAnCAwBAAAAANEEAABAkQEXAAABAAABAQEBAQEBAQELAwIHAAYDAgYCAAABAgEAGRYIFhYFCgQFAAAAAAA9AAAImwGEAQA="}, {"id": "low", "name": "Nordeste de Portugal — estratos/neblina potencial", "lat": 41.25, "lon": -7.25, "data": "gqAGAFrsAbIEsAbQCKILvg62ENYSuBWiGQQAvAGAAkhPmQKXBM8GjwjvCdkL0QrCAQAuCggEBk40PE5kDgAA0A8AwArKGQDkBzVaAP+fBgACAAIAAgICAAIABEQAChcCCgIHAQgBFhIdAAEGAQECDAQJCQMBAADzAwClCPacAQDuAS4bAAAAAQEBAQEBAQEB/r8EA0gAEAgCBwAEAQMCCR0ZAAoAAAIACwUNBBQEAACHCAA/vb97ADwISgAAAAEAAQEBAQEAAf+/BABPAAsLAAUDAA4CAg4DIgAgAgAAAQ8dRg0dAAAA2QEA2QEAANcEKFcAgKADAAIBAAABA/6/Afy/AQEBAh0AEwsAFw0HCgcPNgwOABgGDgoCJ3YUMBcBAABdANYNAABKJBgAAAABAAEBAQCDwAGDwAEDAQAJABUfCgYDBRUREhQKAQAeGAAqYHQ7IRcRAAAAeyBeAAARRScAgIABAAABAQEBAQAAAgIBEQAbBg0HBRgFJhohFQYAEhQgBj95AQoMMgIAALoBH8UIAAC4AS8VAICAAQAAAAEBAAIECAYGBAUADC8FFiQkKgIJBB0EABEgHzUBLggZDhUEAAD4AgDSBAAAfyM0AICAAQAAAAAAAgIEhMABhMACBAYCABENAhAiCgAKAgcWAAASBwYuJioQNAwBAQAA/goA9AOopHoA4gJRJgD/nwYAAgIAAAACBIKAAvv/AYLABQF8AAAJFQAcFgQADiMnKQAVFiwOCQ0YBgUyBgAAlw0AfaekegC+A2qPAgAAAAMDAQEDAAD9vwOCgAL9/wECQgAEIAUBDgwWFggAAQ8AEikOHgACIRUGBwAAAJcCAAAAAJoCAnMAAAAAAAAAAAAAgMAC/3/9fwBVAA4BAgEBBgIGBgEAIgABHCIaGgAMFAEBAQAAAABeAACBBByQAQAAAAAAAAACAAD9vwL9vwGCgAEEFQAJBAcYAQkKAAQEDgIAAAgICQAkAQ8HAgMAAB8A1wIAADoGTgCAoAMAAAAAAAAAAgCCwAGCgAEAGQAFBRoPBQwIDAUAEQwAAhoBFAYZFxkGAgQAAAAA8wMAAHpDjQEAgIADAAEBAQEBAQEB/v8D/H8DFQANFwIGAQIEBQECFw4ABBQCAAYAChgOBAYAAMgHAHsAAMMCTsoBAICAAQABAQEBAQEBAIGAAoCAAQETAAMQAQkDAgIAAQEEAgACCQYEDgwNFQcCAQAA6AcAqgewinoA3AJRrwEA"}, {"id": "clear", "name": "Atlântico — cobertura nula às 12Z", "lat": 30.75, "lon": -11.5, "data": "Aja8AcwCkgWOB64JgAyaD5ARtBOeFpga5gKyAoICvgE2R7MCsQTlBoUItQmNCqsKlgGeAVhMDAYaGiIcIhgKAAAAAAD9iHoAqCPTC8sHAACCIAICAAICAgICAAIEAQUJCwgGBgoDCQcIDg4SAAgDAAEIBAwGAQAAAAAAAAAA6wOOA2AAAPx/AwEBAQEBAQAAAQEEDAAQBAIGBAIFBA0IAgIHLQACBh4FAAgCAQAAnAEAAAAAvweABM8BAAD/nwEAAQIAAgIEAgIEAAoICSICBQgQEgILARcNDxQNAgMHGQUJBAACAAAgAAAAANgKMIcFAAAAAAIAAAACAgIEAgAFAw4LBAIKDgEKAwMVAgAbDAIEFhEOAgUABAAAHwAAAACsAbUCmgEAAAAAAQAAAAAAAgICAgUDCAUEAxACDBYIGRQMDhACAQoJAA0FEQgBAAB7AAAAADYGcQAA/h8BAQEBAQMBAAABAQEDAgoFBwkCEgwCFwwAAAIOAAMEAg0PCQgBAAAAAAAAAPQDmQFpAACBIAAAAQABAAABAQEDBQECDAcDCA0KAQEXAAIABQEKIAkAAAIECAAAAAAAAAAAfwOyAQAAAgICBAIEBAIEBAQCAgUQHg8KAgEEBgsMIwMDDSEgFQUHAAAIBQQAAB8AAAAAjQMwvAEAAAABAgICAgIEAgICBgAGHhAcAgUEAAcBECYFCRUCDwMCAQAAAAMDAAAAAAAAAOUCZCQAAAMBAwMBAQMDAwUFCQoICgcMBAMDCwcFHRECBAsICQABBAIEAgwCAAAAAAAAAJoC/gHPAgAAgKABAAAAAAAAAAICAAIBCBQCBgAFEgIJBAEFDAwPAQMABAUADBAAAAAAnAEAAAAAuAIdmwEAAICAAgAAAgAAAgIAAAIGAAcOBAICAwAEBw0wIAIGAQADAgAAAiAEDQEAAD4AAAAAwAMfqwEAAP//AQAAAAAAAQEBAQEDAQAEBAMCAwkJCQYLAwEDAgQCBAAGNigBAAAAAAAAXgAAngOxAgIAAIGgAQEBAwEDAwUFBQUFBQEdAgsHAQ8NBwAUFQUFDAIIAwAMGg8EAwIAALwBAF0AAJMCR4ICAAAAAQEAAQEBAQMDAQAEAB8DAQcABQsJBSYGAwMSAgYCAgIdAQYLAAAAPQAAAACVAwvOAQA="}, {"id": "middle", "name": "Atlântico — nebulosidade média", "lat": 22.5, "lon": -36.75, "data": "AgyUAaaiAeoE5gaICdwL/g760AGmE6AWqhqsA5wDoALSARIzlwLzA+0FuweNCOUIuwmOAYgBrgGyAYYBAgQIgAGAAQoGBAAA1AOKB/wL/Yh6VoQh7gzdAwAABAT9nwECAgACAv2/AQIEBAQFBQcEIwEYCRAiAg8FAwsbJgYCAwdbAQAAAAC3AsYI+wsADPoD6QGBAwAAAQEAgCABAwUFAwEBAQwQBgETJQ0TCCwECgUPEQkTAgQEBmkbAQAAAACbAbUNAABVqQMs9AkAAAEBAYEgAAADBwcDAAEGDA4IKgsdTQccSgEfBAEDH4cBAAgMBwEBAQIAAF6ZAgAAC7wDiwHmBgAAAgICBAICAgAAAgQCAQMFAQsODg8bIBAkLwICBh4BCgU2AgABAAIAAHycAQAAGNwBO4IBAAAEBAQCAgIAAAABAQIGAQQOIQsRBQMZAQ4cAAIAH1gEBiEFAAAAAQAAQNwBIAAyhATtAdgBAAAAAAAAAAAAAAEAAQEICggEAhANFQcQFRMoBAQEDDEFBggEAQIAAAAAmQKdAR8AMQmpAogCAAABAAEAAgQGBAIBAQMICAYIEhQoMD01GwYpAQEABgQDAwcwAgAAAgAA2gFAAAAXhgIioAEAAAQCBAQCBAYICAQCAAgODAYGBhYcEBc5DRsBAAAAHAILIBsIAgAAAABdlgPiCQAAhgGpATIAAAQEBAQGBITAAYLAAwACAAAODA4AEggbACMXDAkGAAUJJhwSUlRyAgEAAAAAvAE/lAQAerIBgwPMAQAAAwEBAgIC/b8B+b8DBgIAAAQCBjAeCwk2KkkfAgIECAxJYQ0JjwFLMgIAAAAAtwKxBJsMABjPBKIC3wEAAAAAAAEBAAQEBAADAw8FBBEEEFgPCxZPGQgQDgA4GAg/KgMcEAIAAADUA9wBPQBh4gOxAUYAAAICAgICBAQEhsADBgYAAAMIBAUGFgQoCwAjIwYQBQFiBgUdKCYBAAQAAB35Af4KAAD3CpsC1wMAAASCoAQCAgICAIJA/f8BAgEBM0kZDwUFHRIAAh0lMhIYIiIPWI4BNCQDEgIDAADoB6YI3AGcsXuaCJQMvgGqBQAAAYGgBAAAAAEB/z//vwECBgQiKgwMDAkTCBIOTgUhCwsNARsXPS4hMRkCAgAAqQevBckHm7F7rwTdAocFqwMAAAH+nwf8nwIDAQEAAAACAgAPDQ0NBQ4cDgoODBUVCAYaEgFDLjMjFAAGAgAAngsAe9DKe6UCsgWLCGIA"}, {"id": "deep", "name": "Atlântico — convecção profunda potencial", "lat": 23, "lon": -34.5, "data": "AgyWoQOoogHwBOwGjgnkC4bPAoDRAaYTnhaoGrIDpgPIAvoBREfnAc8DoQbjB9EI7wi9CawBpgG6AbIBhgFgVk6QAYABIgYEAAD0A9gCsA/9iHqIDYQwftgRAAAEgoAB/Z8BAgIEBPt/+b8BBgIAAgUACAAGAQoiDDsBCwIEAgMKGgxGAQMeAAAAANkBPSAAwwfGB2LeAQAAAYGAAf6fAwEBAf6/Af9/gMADAgIAAQAAAwkABAwMHAIJKQcFAQoaEAYUAQ4MAAIAANIEzgUAAP4SzgHiBecBAAAA/3+AgAT+nwcBAf+/Af8/gIACAAAADQsdHQoVChANASwJBgMBARAeGkNzBQg1AgAAAOQI6Af9Cvrde8MD8xqmAbUTAAAE+58C+58H+58HBgIAAYHABQQIAgEHEgIBCCUpDTRQCzUNCzcjGw84Dm2JAQ0CAgDiHusGuwH2Avnde+kNiwmbCMoGAAAEBASGoAEEBAIBAQEBAAADCA4DCxcpDQMOCSAEARkIBDEXDgUGAAEBAOEeiQf1ApsBAFWYDN8C3AQAAACAoAGAoASBoAEAAAABAwMBAAgMDwkIFgQbJQgALBMMDkwQBTMXFRoBAAECAACaAs8FAAC9AjeEAi8AAAD/nwH/nwQAAQAAAgQAAQEAAiAMExcUFAoDJxEKAgAhEQNgBAcAAAQAAAAAe7YDsQQAL7oFLMQDAAACAgIEBAQEAgAAAgIaDhQaEgYEBRM3Ai4jAwAhQQAMARhIDgABAgAA9wK8AeYIAEn+Be0BpgQAAAQEhKADBAYGBojAAQgGBAIEBg0NEiQDAQYMGyEDCwsMUBVFASIUAQICAAAA+gGVA9QDALsCsQoH9wQAAP6fAv6fAv7/AgEBAQD7vwECAgAFHR8dBg0JFjYiIwk5GxggPgwODAIXE1IGBAIAANoMPbsB7pV7vgbSAdoFvAEAAP9/gIAB/58GAgAAAf6/AYBAAQcFBAQIFgMRFQkeCEcfKAEDAhMJLkASGBQeAAEAAMsG8wN+7ZV70AP0BOME/AEAgCD9f4KAAQSCoAQCAgT7f/s/hMACAAAJAwUFAgQGDAQBKwEMBgAEACgeDA4BBUQCAagBAJkC6Ac+ANIP8wOGBL0GAP8fgoADBIKgAv2fBAICAP8/gkD/vwIEBBYKHgQFCw0DAAAIICsFBgAGISUHEAUGBwMEpwEAiAjxBF6YoXsw7wX/CYwBAAD/f4GAA/+fAgAAAYBAAACAwAEBAQUBBgEBBAAACggRJUQCAQkHCRwyGgQCBgQDAACFCT0fl6F74wzQBfQCZgCAoAEBgIAE/p8C/p8D/p8CgKACgIABgMACgIACAgEDAAYHCQ8KFg4ACg4vBwYCDgooEg4GCAYADALsAQDECaYIXsL6evQBlQPHBcMDAA=="}, {"id": "thunder", "name": "Atlântico — sinal de trovoada e cobertura alta", "lat": 26, "lon": -39.25, "data": "Ag6UoQKkAuQE2gbyCLzLAdQO0BCEE4oWoBrcAsIC1gF+Q+MBnQOfBbcG3wbzBt8HgwmeAZYBuAGeAW5scpIBAgICAgQAAJwBlATgCv2Ier4EnihJuQ0AAAD/nwIAAAAC/b8BAgICAAIIDhgQAgQFHgEIGw0eAAAjFSAgJAAEAAAAAQAAXR9dAIUBvgHtCqYFAAAF/J8FBQMDAwEBAQEAAwUADQcOFh4GEQQcASkDBC4gDysxAAEAAAACAACQBbcCfAAM4xSyC4wGAAADg6AFAwMBAf4/AQADAwAABA4KAggEDgoVJQgwAQEXKQMGEAQBAAAAAQAAtwIf2AIA6AezBpACzAQAAAAAAgAAAgQEAgQCARwaCAwKBBQMCwABByUJCxcIAwERAAYAAAACAAC3Al3aAQD7CuQLtQKCBwAAAgICBAQEBAQEAgAAKCoYGAgOBgILHxUGMQkRChUwRDQBFAAAAAAAAF32DdkBAC/0DZME4gQAAAAAAAIEBvk/iMABBAEBAw8XCAoiGhwoG1kdDRAcIhIuHx0JBWoUAgAAAJwWpAn3DD0AsgTWE58DQAAAAICgAQKCoAGCoASCoAGGwAKGgAEEAgEBBQIGFgAKFBgMNychGAwEBAIoMCAUBFAAAgDKAZsWzwWUDvoBAOgDzAa4AaAFAAACgoADAv2fAfufBPufAfm/Avm/AgYGBAQQFAYGFhQSEgwbFw8GBwAMAw8nGwk3AgIAAMkBAACdC/kBAL4CowvbASUAAAb5nwQGCAYIiECKwAOKwAEIBgQUACQaCAYEAQYEDxsFAAYvJQ0DCQQ+FAAAAAAAlwLTA5gCAMMBkgI25wEAAAAAAAACAv8//b8D/X8AAQUOEgUHCAwOCgYEPRkRDQ8aIAAxNzkTAQoAAAAAtAPuBVsAjQbSAUUFAAABAQEBAQACgsABgoABAgEBAAQEDAAKDgwKCh0PDwgAFwEOMgADDgQCAgIAALEEjQZ8ADKAA6cDswEAAAICAgICAgL9vwH9vwECAgAYFgQBBQMADAMFBwIPDw0WAAMQRhQzBwEAAAAAmgKaApUDAMMBzQm+BLgBAAACgqADAgICAgQEhsADBgYELxkJCQgODAoKFAMEFxQSFgwJJSsRBQwKAAAAAHy7AfoBAO4CvwEODwAAAICAAwAAAAAAAv2/AwICAQQRAwMEAAIQFg4LGxcEEAYMBBgPGwAPBAACAACkCfgCff7De8YNpASTCdsCAAABgaAGAQABAQEAAgABAB4aGhYDAAUFHB4rBgkJCxMPDgE2RjgKMAAAAACjCfcC3AH9w3vPB9YHgASOBQA="}]};
+const CloudV2=(()=>{// MeteoFox: experimental cloud-profile interpretation, no new meteorological fields.
+// Not called by the operational producer. Profile format 1 remains unchanged.
+const PRESSURE_LEVELS = [null,1000,925,850,700,600,500,400,300,250,200,150,100];
+const G=9.80665, RD=287.05, FT_TO_M=.3048, HEIGHT_MASK=2047;
+const valid=w=>(w&HEIGHT_MASK)>0;
+const height=w=>((w&HEIGHT_MASK)-1)*32;
+const kind=w=>(w>>11)&3;
+const strength=w=>w>>13;
+const setKind=(w,k,s=0)=>(w&HEIGHT_MASK)|(k<<11)|(s<<13);
+const coverageOK=v=>typeof v==='number' && Number.isFinite(v) && v>=0 && v<=100;
+const tOK=t=>Number.isFinite(t)&&t>-110&&t<65;
+const rhOK=r=>Number.isFinite(r)&&r>=0&&r<=100;
+const band=s=>s>.8?0:s>.45?1:2;
+
+// The public format omits sp. Recover it approximately from the very same
+// dry-hypsometric first valid pressure sample; never import a different run.
+function inferSurfacePressure(words,t) {
+  if(!valid(words[0])||!tOK(t[0]))return null;
+  const i=words.findIndex((w,j)=>j>0&&valid(w)&&tOK(t[j]));
+  if(i<1||height(words[i])>6500)return null;
+  const p=PRESSURE_LEVELS[i]*Math.exp(G*height(words[i])*FT_TO_M/(RD*((t[0]+t[i])/2+273.15)));
+  return p>=500&&p<=1100?p:null;
+}
+function coverageFor(s,cover) {
+  const b=band(s), nearby=Math.abs(s-.8)<=.003?[0,1]:Math.abs(s-.45)<=.003?[1,2]:[b];
+  // At a boundary, avoid a false zero caused by 32 ft quantisation.
+  const values=nearby.map(i=>cover[i]);
+  return values.every(coverageOK)?Math.max(...values):null;
+}
+function moisture(t,rh) {
+  if(!tOK(t)||!rhOK(rh))return -1;
+  if(rh>=80)return rh/80;
+  if(t>=0||rh<55)return -1;
+  const water=6.112*Math.exp(17.67*t/(t+243.5));
+  const ice=6.112*Math.exp(22.46*t/(t+272.62));
+  const iceRH=rh*water/ice;
+  return iceRH>=95?iceRH/95:-1;
+}
+
+function reviseColumn(words,t,rh,cover) {
+  if(words.length!==13||t.length!==13||rh.length!==13||cover.length!==3)throw Error('Unsupported profile schema');
+  const before=Array.from(words),out=before.slice();
+  const sp=inferSurfacePressure(before,t);
+  const allClear=cover.every(v=>coverageOK(v)&&v===0);
+  const sigma=before.map((w,i)=>i===0?1:sp===null?null:PRESSURE_LEVELS[i]/sp);
+  const bands=sigma.map(s=>s===null?null:band(s));
+  const effective=sigma.map(s=>s===null?null:coverageFor(s,cover));
+  for(let i=0;i<13;i++){
+    if(!valid(before[i])||!kind(before[i]))continue;
+    const c=allClear?0:effective[i];
+    if(c===0)out[i]=setKind(before[i],0);
+    else if(c!==null)out[i]=setKind(before[i],kind(before[i]),Math.round(strength(before[i])*Math.sqrt(c/100)));
+  }
+  // Strong layer-cover evidence may support one sampled moist level, never
+  // a complete cloud column. Keep existing kind 3 (low-opacity proxy).
+  // Do not infer cloud at the surface or from CAPE alone.
+  for(let b=0;b<3;b++){
+    if(sp===null||!coverageOK(cover[b])||cover[b]<95)continue;
+    if(out.some((w,i)=>valid(w)&&kind(w)&&bands[i]===b))continue;
+    let best=-1,bestScore=-1;
+    for(let i=1;i<13;i++){
+      if(!valid(out[i])||bands[i]!==b||sigma[i]>1.003||height(out[i])<=0)continue;
+      if(Math.abs(sigma[i]-.8)<=.003||Math.abs(sigma[i]-.45)<=.003)continue;
+      const score=moisture(t[i],rh[i]);
+      if(score>=1&&score>bestScore){best=i;bestScore=score;}
+    }
+    if(best>=0)out[best]=setKind(out[best],3,Math.min(1,Math.round((bestScore-1)*7)));
+  }
+  return out;
+}
+
+const alphabet='ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
+function decode64(s,expected){
+  const pad=(3-expected%3)%3;
+  if(typeof s!=='string'||s.length!==Math.ceil(expected/3)*4||!/^[A-Za-z0-9+/]*={0,2}$/.test(s)||(s.match(/=+$/)?.[0].length??0)!==pad)throw Error('Incomplete packed field');
+  const out=new Uint8Array(expected);
+  let o=0;
+  for(let i=0;i<s.length;i+=4){
+    const a=alphabet.indexOf(s[i]),b=alphabet.indexOf(s[i+1]),c=alphabet.indexOf(s[i+2]),d=alphabet.indexOf(s[i+3]);
+    const v=(a<<18)|(b<<12)|(Math.max(0,c)<<6)|Math.max(0,d);
+    out[o++]=v>>>16;if(o<expected)out[o++]=v>>>8;if(o<expected)out[o++]=v;
+  }
+  return out;
+}
+function sameAxis(a,b){return Array.isArray(a)&&Array.isArray(b)&&a.length===b.length&&a.every((v,i)=>Number.isFinite(v)&&v===b[i]);}
+function requireCohort(profile,coverage){
+  const p=profile.frame,c=coverage.frame;
+  const run=Date.parse(profile.run_utc),stamp=Date.parse(p?.valid_utc);
+  if(!Number.isFinite(run)||!Number.isFinite(stamp)||run!==Date.parse(coverage.run_utc)||stamp!==Date.parse(c?.valid_utc)||
+    !Number.isInteger(p?.step)||p.step!==c?.step||stamp!==run+p.step*3600000||
+    p.profile_format!==1||p.levels!==13||p.resolution!==.25||c.resolution!==.25||
+    !sameAxis(p.x,c.x)||!sameAxis(p.y,c.y)||!p.x.length||!p.y.length)throw Error('Incompatible profile / cloud coverage cycle, time, format or grid');
+  for(const name of ['lcc','mcc','hcc']){
+    if(!Array.isArray(c[name])||c[name].length!==p.y.length||c[name].some(r=>!Array.isArray(r)||r.length!==p.x.length))throw Error('Incomplete coverage grid');
+  }
+  return [p,c];
+}
+function matchingRisk(pair,profile){
+  if(!pair)return null;
+  const f=profile.frame;
+  if(pair.version!==26||!Array.isArray(pair.models)||pair.models.join(',')!=='ifs,gfs,icon'||Date.parse(pair.runs?.ifs)!==Date.parse(profile.run_utc))return null;
+  if(f.x.length!==273||f.y.length!==113||f.x.some((x,i)=>x!==-49+i*.25)||f.y.some((y,i)=>y!==22.5+i*.25))return null;
+  const ref=Date.parse(pair.run_utc),stamp=Date.parse(f.valid_utc);
+  const row=pair.frames?.find(r=>ref+r.step*3600000===stamp);
+  if(!row)return null;
+  const convection=decode64(row.k_index,f.x.length*f.y.length),thunder=decode64(row.tcucb,f.x.length*f.y.length);
+  if(convection.some(v=>v>100)||thunder.some(v=>v>100))throw Error('Invalid V26 scores');
+  return {convection,thunder};
+}
+const group=()=>({cells:0,oldClassified:0,newClassified:0,changedCells:0,removedSamples:0,addedSamples:0,reducedSamples:0});
+function addGroup(g,a,b,changed,removed,added,reduced){g.cells++;g.oldClassified+=a;g.newClassified+=b;g.changedCells+=changed;g.removedSamples+=removed;g.addedSamples+=added;g.reducedSamples+=reduced;}
+
+function compareFrames(profile,coverage,pair=null){
+  const [p,c]=requireCohort(profile,coverage),n=p.x.length*p.y.length;
+  const packed=decode64(p.profile,2*13*n),thermo=decode64(p.thermodynamics,3*13*n);
+  const output=packed.slice(),risk=matchingRisk(pair,profile);
+  const metrics={run:profile.run_utc,valid:p.valid_utc,step:p.step,cells:n,validCells:0,notInferred:0,
+    clearCells:0,clearWithKindV1:0,clearWithKindV2:0,
+    highCoverCells:0,highCoverWithoutKindV1:0,highCoverWithoutKindV2:0,
+    totals:group(),riskMatched:!!risk,thunder65:group(),convection65:group()};
+  const words=new Array(13),t=new Array(13),rh=new Array(13);
+  for(let k=0;k<n;k++){
+    const j=Math.floor(k/p.x.length),i=k%p.x.length;
+    const cover=[c.lcc[j][i],c.mcc[j][i],c.hcc[j][i]];
+    for(let l=0;l<13;l++){
+      let o=l*n+k,b=3*o;o*=2;
+      words[l]=packed[o]|packed[o+1]<<8;
+      t[l]=((thermo[b]|thermo[b+1]<<8)<<16>>16)/10;rh[l]=thermo[b+2];
+    }
+    const candidate=reviseColumn(words,t,rh,cover);
+    const displayed=words.map(w=>valid(w)&&height(w)<=45000);
+    let a=false,b=false,removed=0,added=0,reduced=0,changed=false;
+    for(let l=0;l<13;l++){
+      if((candidate[l]&HEIGHT_MASK)!==(words[l]&HEIGHT_MASK))throw Error('Altitude altered');
+      const o=2*(l*n+k);output[o]=candidate[l]&255;output[o+1]=candidate[l]>>8;
+      if(!displayed[l])continue;
+      a||=!!kind(words[l]);b||=!!kind(candidate[l]);
+      if(words[l]!==candidate[l])changed=true;
+      removed+=!!kind(words[l])&&!kind(candidate[l]);added+=!kind(words[l])&&!!kind(candidate[l]);
+      reduced+=!!kind(words[l])&&!!kind(candidate[l])&&strength(candidate[l])<strength(words[l]);
+    }
+    if(displayed.filter(Boolean).length<2)continue;
+    metrics.validCells++;
+    metrics.notInferred+=inferSurfacePressure(words,t)===null;
+    if(cover.every(v=>coverageOK(v)&&v===0)){metrics.clearCells++;metrics.clearWithKindV1+=a;metrics.clearWithKindV2+=b;}
+    if(cover.some(v=>coverageOK(v)&&v>=95)){metrics.highCoverCells++;metrics.highCoverWithoutKindV1+=!a;metrics.highCoverWithoutKindV2+=!b;}
+    addGroup(metrics.totals,a,b,changed,removed,added,reduced);
+    if(risk?.thunder[k]>=65)addGroup(metrics.thunder65,a,b,changed,removed,added,reduced);
+    if(risk?.convection[k]>=65)addGroup(metrics.convection65,a,b,changed,removed,added,reduced);
+  }
+  return {output,metrics};
+}
+;return {reviseColumn};})();
+const pointMeteogramRows=[
+ ['temperature','Temperatura a 2 m (°C)'],['direction','Direção do vento'],['wind','Vento médio (kt)'],
+ ['gust','Rajadas (kt)'],['rain','Precipitação (mm/3 h)'],['clouds','Nuvens'],['visibility','Visibilidade']
+];
+const pointCloudStyles=[
+ null,
+ {light:[67,156,147],dark:[15,83,79],minOpacity:.53,maxOpacity:.98},
+ {light:[78,158,218],dark:[18,78,149],minOpacity:.49,maxOpacity:.95},
+ {light:[228,150,78],dark:[228,150,78],minOpacity:.10,maxOpacity:.25}
+];
+const pointCloudAltitudes=[45000,40000,35000,30000,25000,20000,15000,10000,5000,4000,3000,2000,1000,0];
+
+function pointCloudFreezingHeight(profile){
+ if(!profile)return null;
+ for(let i=1;i<profile.length;i++){
+  const lower=profile[i-1],upper=profile[i];
+  const a=lower.temperature,b=upper.temperature;
+  if(!Number.isFinite(a)||!Number.isFinite(b))continue;
+  if(a===0)return lower.height;
+  if(a*b<0||b===0)return lower.height+(upper.height-lower.height)*a/(a-b);
+ }
+ return null;
+}
+
+function drawPointCloudFreezing(ctx,samples,x,height){
+ ctx.beginPath();
+ ctx.setLineDash([4,4]);
+ ctx.strokeStyle='#b64141b3';
+ ctx.lineWidth=1;
+ let previous=null;
+ samples.forEach((sample,i)=>{
+  const altitude=pointCloudFreezingHeight(sample.profile);
+  if(altitude===null||altitude>45000){previous=null;return;}
+  const y=(1-altitude/45000)*(height-1);
+  if(previous!==null&&sample.stamp-previous<=3*3600000)ctx.lineTo(x[i],y);
+  else ctx.moveTo(x[i],y);
+  previous=sample.stamp;
+ });
+ ctx.stroke();
+ ctx.setLineDash([]);
+}
+
+function drawPointCloudCut(canvas,samples,hours){
+ const box=canvas.getBoundingClientRect();
+ const width=Math.round(box.width),height=Math.round(box.height);
+ if(width<1||height<2)return;
+ canvas.width=width;
+ canvas.height=height;
+ const ctx=canvas.getContext('2d');
+ if(!ctx)return;
+ const x=hours.map(hour=>{
+  const bounds=hour.getBoundingClientRect();
+  return Math.round(bounds.left+bounds.width/2-box.left);
+ });
+ const first=Math.ceil(x[0]),last=Math.floor(x.at(-1));
+ const rgba=ctx.createImageData(width,height);
+ const coverageMask=new Float32Array(width*height);
+ const columns=samples.map(({profile})=>{
+  if(!profile)return null;
+  const pixels=new Float32Array(height*5);
+  let stop=1;
+  for(let y=height-1;y>=0;y--){
+   const altitude=(1-y/(height-1))*45000;
+   while(stop<profile.length&&profile[stop].height<altitude)stop++;
+   if(stop===profile.length||altitude<profile[0].height)continue;
+   const lower=profile[stop-1],upper=profile[stop];
+   const weight=(altitude-lower.height)/(upper.height-lower.height);
+   const add=(level,mix)=>{
+    if(!level.kind)return;
+    const {light,dark,minOpacity,maxOpacity}=pointCloudStyles[level.kind];
+    // Expand the colour range close to ice saturation.
+    const intensity=level.kind===2?Math.sqrt(level.strength):level.strength;
+    const opacity=(minOpacity+(maxOpacity-minOpacity)*intensity)*mix;
+    const index=y*5;
+    for(let channel=0;channel<3;channel++){
+     pixels[index+channel]+=(light[channel]+(dark[channel]-light[channel])*intensity)*opacity;
+    }
+    pixels[index+3]+=opacity;
+    pixels[index+4]+=mix;
+   };
+   add(lower,1-weight);
+   add(upper,weight);
+  }
+  return pixels;
+ });
+ let next=1;
+ for(let px=Math.max(0,first);px<=Math.min(width-1,last);px++){
+  while(next<x.length-1&&x[next]<px)next++;
+  const right=Math.min(next,x.length-1),left=Math.max(0,right-1);
+  const fraction=left===right?0:(px-x[left])/(x[right]-x[left]);
+  const consecutive=samples[right].stamp-samples[left].stamp<=3*3600000;
+  let leftWeight=1-fraction,rightWeight=fraction;
+  if(!consecutive||!columns[right])leftWeight=Math.max(0,1-2*fraction);
+  if(!consecutive||!columns[left])rightWeight=Math.max(0,2*fraction-1);
+  for(let y=0;y<height;y++){
+   const offset=y*5,alpha=(columns[left]?.[offset+3]||0)*leftWeight+(columns[right]?.[offset+3]||0)*rightWeight;
+   if(!alpha)continue;
+   const index=(y*width+px)*4;
+   for(let c=0;c<3;c++){
+    rgba.data[index+c]=((columns[left]?.[offset+c]||0)*leftWeight+(columns[right]?.[offset+c]||0)*rightWeight)/alpha;
+   }
+   const coverage=(columns[left]?.[offset+4]||0)*leftWeight+(columns[right]?.[offset+4]||0)*rightWeight;
+   coverageMask[y*width+px]=coverage;
+   rgba.data[index+3]=255*alpha/coverage;
+  }
+ }
+ // Round the coverage mask near its boundary. The colour and opacity inside
+ // the cloud still come directly from the interpolated forecast intensity.
+ const radius=Math.max(1,Math.min(7,Math.round(height*.016)));
+ for(let y=0;y<height;y++){
+  const above=Math.max(0,y-radius)*width,below=Math.min(height-1,y+radius)*width,row=y*width;
+  for(let px=Math.max(first,0);px<=Math.min(last,width-1);px++){
+   const index=row+px,coverage=coverageMask[index];
+   if(coverage===0||coverage>=.75)continue;
+   const left=Math.max(first,0,px-radius),right=Math.min(last,width-1,px+radius);
+   const averaged=(4*coverage+2*(coverageMask[row+left]+coverageMask[row+right]+
+    coverageMask[above+px]+coverageMask[below+px])+coverageMask[above+left]+
+    coverageMask[above+right]+coverageMask[below+left]+coverageMask[below+right])/16;
+   const edge=Math.max(0,Math.min(1,(averaged-.19)/.49));
+   rgba.data[index*4+3]*=edge*edge*(3-2*edge);
+  }
+ }
+ ctx.putImageData(rgba,0,0);
+ for(const altitude of pointCloudAltitudes){
+  const minor=altitude>0&&altitude<5000;
+  const y=Math.min(height-.5,Math.max(.5,(1-altitude/45000)*height));
+  ctx.beginPath();
+  ctx.setLineDash(minor?[2,3]:[5,4]);
+  ctx.strokeStyle=minor?'#839cb44d':'#59778f8c';
+  ctx.moveTo(first,y);
+  ctx.lineTo(last,y);
+  ctx.stroke();
+ }
+ drawPointCloudFreezing(ctx,samples,x,height);
+}
+
+function fitPointCloudCut(row,chart,scroll,draw,resizeScrollbar){
+ const observer=new ResizeObserver(([entry])=>{
+  resizeScrollbar?.();
+  const table=row.closest('table');
+  for(const heading of table.querySelectorAll('[data-short-date]')){
+   heading.textContent=heading.dataset.longDate;
+   heading.classList.remove('mf-short-date');
+   if(heading.scrollWidth>heading.clientWidth){
+    heading.textContent=heading.dataset.shortDate;
+    heading.classList.add('mf-short-date');
+   }
+  }
+  const otherHeight=Array.from(table.rows).reduce((sum,item)=>
+   sum+(item===row?0:item.getBoundingClientRect().height),0);
+  row.style.height=Math.max(0,Math.floor(entry.contentRect.height-otherHeight))+'px';
+  row.classList.toggle('is-short',chart.clientHeight<315);
+  draw?.();
+ });
+ observer.observe(scroll);
+ scroll.cloudCutObserver=observer;
+}
+
+function pointCloudParcelAt(samples,centres,width,height,x,y){
+ if(width<1||height<1||y<0||y>=height||x<centres[0]||x>centres.at(-1))return null;
+ const column=centres.reduce((best,c,i)=>Math.abs(x-c)<Math.abs(x-centres[best])?i:best,0);
+ const sample=samples[column];
+ const altitude=(1-y/height)*45000;
+ const levels=sample?.profile;
+ if(!levels?.length||altitude<levels[0].height||altitude>levels.at(-1).height)return {sample};
+ const index=levels.reduce((best,q,i)=>Math.abs(q.height-altitude)<Math.abs(levels[best].height-altitude)?i:best,0);
+ return {sample,level:levels[index]};
+}
+
+function bindPointCloudParcelTooltip(canvas,hours,samples,scroll){
+ const tip=document.createElement('div');
+ tip.className='mf-cloud-parcel-tip';
+ tip.setAttribute('role','tooltip');
+ tip.hidden=true;
+ const headline=document.createElement('strong');
+ const detail=document.createElement('div');
+ const phase=document.createElement('div');
+ tip.append(headline,detail,phase);
+ canvas.after(tip);
+ const hide=()=>{tip.hidden=true;};
+ const feet=new Intl.NumberFormat('pt-PT',{maximumFractionDigits:0});
+ function show(event){
+  const rect=canvas.getBoundingClientRect();
+  const centres=hours.map(hour=>{
+   const cell=hour.getBoundingClientRect();
+   return Math.round(cell.left+cell.width/2-rect.left);
+  });
+  const result=pointCloudParcelAt(samples,centres,rect.width,rect.height,event.clientX-rect.left,event.clientY-rect.top);
+  if(!result){hide();return;}
+  const {sample,level}=result;
+  headline.textContent=new Date(sample.stamp).toISOString().slice(0,16).replace('T',' · ')+' UTC';
+  detail.hidden=!level;
+  detail.textContent=level?feet.format(level.height)+' ft AGL':'';
+  const value=new Intl.NumberFormat('pt-PT',{maximumFractionDigits:1});
+  phase.textContent=level
+   ?'HR '+(Number.isFinite(level.humidity)?value.format(level.humidity)+'%':'—')+
+    ' · T '+(Number.isFinite(level.temperature)?value.format(level.temperature)+' °C':'—')
+   :sample.profile?'Altitude fora dos níveis amostrados':'Perfil indisponível neste prazo';
+  tip.hidden=false;
+  tip.style.left=Math.max(8,Math.min(event.clientX+13,window.innerWidth-tip.offsetWidth-8))+'px';
+  const below=event.clientY+13;
+  tip.style.top=Math.max(8,below+tip.offsetHeight<=window.innerHeight-8?below:event.clientY-tip.offsetHeight-10)+'px';
+ }
+ canvas.addEventListener('pointermove',event=>{if(event.pointerType!=='touch')show(event);});
+ canvas.addEventListener('pointerdown',event=>{if(event.pointerType==='touch'||event.pointerType==='pen')show(event);});
+ canvas.addEventListener('pointerleave',event=>{if(event.pointerType!=='touch')hide();});
+ canvas.addEventListener('pointercancel',hide);
+ scroll.addEventListener('scroll',hide,{passive:true});
+}
+
+function addPointCloudCut(head,hours,samples,scroll,resizeScrollbar){
+ const row=head.insertRow(1);
+ row.className='mf-point-cloud-cut';
+ const axis=row.insertCell();
+ axis.className='mf-point-cloud-axis';
+ const chart=row.insertCell();
+ chart.colSpan=samples.length;
+ if(!samples.some(sample=>sample.profile)){
+  row.classList.add('is-unavailable');
+  chart.textContent='Perfil vertical indisponível para este local e run.';
+  fitPointCloudCut(row,chart,scroll,undefined,resizeScrollbar);
+  return;
+ }
+ for(const altitude of pointCloudAltitudes){
+  const label=document.createElement('span');
+  label.textContent=altitude.toLocaleString('pt-PT')+' ft';
+  label.style.top=(100-altitude/450)+'%';
+  if(altitude>0&&altitude<5000)label.className='is-minor';
+  axis.append(label);
+ }
+ const canvas=document.createElement('canvas');
+ canvas.setAttribute('role','img');
+ canvas.setAttribute('aria-label','Corte vertical de nuvens em pés acima do terreno, alinhado com as horas de validade UTC');
+ chart.append(canvas);
+ bindPointCloudParcelTooltip(canvas,hours,samples,scroll);
+ fitPointCloudCut(row,chart,scroll,()=>drawPointCloudCut(canvas,samples,hours),resizeScrollbar);
+}
+
+function renderPointMeteogram(samples,withScrollbar){
+ const scroll=document.createElement('div');
+ scroll.className='mf-point-chart';
+ scroll.tabIndex=0;
+ scroll.setAttribute('aria-label','Meteograma por prazo de previsão');
+ let scrollbar,resizeScrollbar;
+ if(withScrollbar){
+  scrollbar=document.createElement('input');
+  scrollbar.type='range';
+  scrollbar.className='mf-point-scrollbar';
+  scrollbar.setAttribute('aria-label','Deslocar prazos do meteograma');
+  scrollbar.min='0';
+  scrollbar.value='0';
+  scrollbar.hidden=true;
+  const syncPosition=()=>{scrollbar.value=Math.round(scroll.scrollLeft);};
+  resizeScrollbar=()=>{
+   const max=scroll.scrollWidth-scroll.clientWidth;
+   scrollbar.max=String(max);
+   scrollbar.hidden=max<=0;
+   syncPosition();
+  };
+  scrollbar.addEventListener('input',()=>{scroll.scrollLeft=scrollbar.valueAsNumber;});
+  scroll.addEventListener('scroll',syncPosition,{passive:true});
+ }
+ const table=document.createElement('table');
+ table.style.setProperty('--point-hours',samples.length);
+ const columns=document.createElement('colgroup');
+ const labels=document.createElement('col');
+ labels.className='mf-point-label-column';
+ const times=document.createElement('col');
+ times.span=samples.length;
+ columns.append(labels,times);
+ table.append(columns);
+ const head=table.createTHead(),days=head.insertRow(),hours=head.insertRow();
+ const addHeading=(row,text,scope)=>{
+  const th=document.createElement('th');
+  th.scope=scope;
+  th.textContent=text;
+  row.append(th);
+  return th;
+ };
+ addHeading(days,'Dia','row');
+ addHeading(hours,'Hora UTC','row');
+ const hourHeadings=[];
+ let dayKey=null,dayHeading;
+ const formatDay=new Intl.DateTimeFormat('pt-PT',{timeZone:'UTC',weekday:'short',day:'numeric',month:'short'});
+ for(const sample of samples){
+  const date=new Date(sample.stamp),iso=date.toISOString();
+  if(iso.slice(0,10)!==dayKey){
+   dayKey=iso.slice(0,10);
+   dayHeading=addHeading(days,formatDay.format(date),'colgroup');
+   dayHeading.dataset.longDate=formatDay.format(date);
+   dayHeading.dataset.shortDate=iso.slice(8,10)+'/'+iso.slice(5,7);
+  }else dayHeading.colSpan++;
+  const heading=addHeading(hours,iso.slice(11,16),'col');
+  if(!sample.profile)heading.title='Perfil vertical indisponível neste prazo';
+  hourHeadings.push(heading);
+ }
+ addPointCloudCut(head,hourHeadings,samples,scroll,resizeScrollbar);
+ const body=table.createTBody();
+ const number=new Intl.NumberFormat('pt-PT',{maximumFractionDigits:1,useGrouping:false});
+ const hasCloudBase=sample=>Number.isFinite(sample.lowCloudBase)||sample.middleCloudBase;
+ const baseDetails=samples.some(hasCloudBase)?createCloudBaseDetails(scroll):null;
+ for(const [key,label] of pointMeteogramRows){
+  const row=body.insertRow();
+  row.className='mf-point-'+key+'-row';
+  addHeading(row,label,'row');
+  for(const sample of samples){
+   const cell=row.insertCell(),value=sample[key];
+   if(key==='clouds'){
+    const reading=pointCloudReading(sample);
+    cell.style.setProperty('--point-cloud-width',String(Math.max(4.5,reading.text.length*.66)));
+    if(hasCloudBase(sample))baseDetails.bind(cell,reading,sample);
+    else{
+     cell.textContent=reading.text;
+     cell.title=reading.description;
+    }
+    // Txxxx é o teto (ceiling) apresentado na célula. BNxxxx é base,
+    // NM/NA são coberturas e nunca devem receber a classificação de teto.
+    const ceilingMatch=/^T(\d+)/.exec(reading.text);
+    if(ceilingMatch){
+     const ceilingFeet=Number(ceilingMatch[1]);
+     if(ceilingFeet<500)cell.dataset.severity='high';
+     else if(ceilingFeet<1500)cell.dataset.severity='moderate';
+    }
+    continue;
+   }
+   if(key==='rain'&&Number.isFinite(sample.snow)&&sample.snow>=.1){
+    const ratio=Number.isFinite(value)&&value>0?sample.snow/value:null;
+    const kind=ratio===null?'Neve':ratio>.9?'Neve predominante':ratio>=.1?'Precipitação mista':'Chuva predominante';
+    const liquid=Number.isFinite(value)?Math.max(0,value-sample.snow):null;
+    cell.textContent=(liquid===null?'— ':liquid>=.1?number.format(liquid)+' · ':'')+'❄ '+number.format(sample.snow);
+    cell.title=kind+' · Neve: '+number.format(sample.snow)+' mm de equivalente em água / 3h';
+    cell.setAttribute('aria-label',cell.title);continue;
+   }
+   if(!Number.isFinite(value)){cell.textContent='—';continue;}
+   if(key==='gust'){
+    const gust=Math.round(value);
+    if(gust>=45)cell.dataset.severity='high';
+    else if(gust>=25)cell.dataset.severity='moderate';
+   }
+   if(key==='ceiling'){
+    const ceiling=Math.round(value);
+    if(ceiling<500)cell.dataset.severity='high';
+    else if(ceiling<1500)cell.dataset.severity='moderate';
+   }
+   if(key==='direction'){
+    const arrow=document.createElement('span');
+    arrow.className='mf-point-wind-arrow';
+    arrow.textContent='↑';
+    arrow.style.transform='rotate('+((value+180)%360)+'deg)';
+    arrow.setAttribute('role','img');
+    arrow.setAttribute('aria-label','Vento de '+Math.round(value)%360+'°');
+    cell.title=arrow.getAttribute('aria-label');
+    cell.append(arrow);
+   }else{
+    cell.textContent=['rain','temperature'].includes(key)?number.format(value):(key==='gust'?'G':'')+Math.round(value);
+   }
+  }
+ }
+ scroll.append(table);
+ return {chart:scroll,scrollbar};
+}
+const middleCloudLabel='Teto de nuvens médias · estimativa experimental';
+const lowCloudLabel='Base provável de nuvens baixas · estimativa experimental';
+function middleCloudInterval([lower,upper]){
+ return [Math.floor(lower/100)*100,Math.ceil(upper/100)*100];
+}
+function pointCloudReading({ceiling,middleCloudBase,lowCloudBase,lcc,mcc,hcc},english=false){
+ if(Number.isFinite(ceiling)){
+  const height=Math.round(ceiling);
+  return {text:'T'+height,unit:' ft',description:(english?'Low cloud ceiling':'Teto de nuvens baixas')+' · '+height+' ft AGL'};
+ }
+ if(middleCloudBase){
+  const range=middleCloudInterval(middleCloudBase).join('–');
+  return {text:'T'+range,unit:' ft',description:(english?'Middle cloud ceiling · experimental estimate':middleCloudLabel)+' · '+range+' ft AGL'};
+ }
+ if(Number.isFinite(lowCloudBase)){
+  const height=Math.round(lowCloudBase);
+  return {text:'BN'+height,unit:' ft',description:(english?'Low cloud base · experimental estimate':lowCloudLabel)+' · '+height+' ft AGL'};
+ }
+ if(mcc>0)return {text:'NM'+Math.max(1,Math.round(mcc))+'%',unit:'',description:english?'Middle cloud cover':'Cobertura de nuvens médias'};
+ if(lcc===0&&mcc===0){
+  if(hcc>0)return {text:'NA'+Math.max(1,Math.round(hcc))+'%',unit:'',description:english?'High cloud cover':'Cobertura de nuvens altas'};
+  if(hcc===0)return {text:'NCD',unit:'',description:english?'No cloud detected':'Sem nuvens detetadas'};
+ }
+ return {text:'—',unit:'',description:english?'No cloud indication for this location':'Sem indicação de nuvens para este ponto'};
+}
+function createCloudBaseDetails(scroll){
+ const note=document.createElement('div');
+ note.id='mfCloudBaseDetails';
+ note.className='mf-cloud-parcel-tip';
+ note.setAttribute('role','status');
+ note.hidden=true;
+ scroll.append(note);
+ const number=new Intl.NumberFormat('pt-PT',{maximumFractionDigits:0});
+ let active=null;
+ const hide=()=>{
+  active?.setAttribute('aria-expanded','false');
+  active=null;
+  note.hidden=true;
+ };
+ scroll.addEventListener('scroll',hide,{passive:true});
+ return {bind(cell,reading,{lowCloudBase,middleCloudBase}){
+  const details=[];
+  if(Number.isFinite(lowCloudBase))details.push(lowCloudLabel+' · '+number.format(lowCloudBase)+' ft AGL');
+  if(middleCloudBase){
+   const [lowerText,upperText]=middleCloudInterval(middleCloudBase).map(value=>number.format(value));
+   details.push(middleCloudLabel+' · '+lowerText+'–'+upperText+' ft AGL');
+  }
+  const detail=details.join(' · ');
+  const button=document.createElement('button');
+  button.type='button';
+  button.className='mf-point-cloud-detail';
+  button.textContent=reading.text;
+  button.title=detail;
+  button.setAttribute('aria-label',reading.description+' · '+detail);
+  button.setAttribute('aria-controls',note.id);
+  button.setAttribute('aria-expanded','false');
+  button.addEventListener('blur',hide);
+  button.addEventListener('keydown',event=>{
+   if(event.key!=='Escape'||active!==button)return;
+   event.preventDefault();
+   event.stopPropagation();
+   hide();
+  });
+  button.addEventListener('click',()=>{
+   if(active===button){hide();return;}
+   hide();
+   active=button;
+   button.setAttribute('aria-expanded','true');
+   note.replaceChildren(...details.map(text=>{
+    const line=document.createElement('div');
+    line.textContent=text;
+    return line;
+   }));
+   note.hidden=false;
+   const rect=button.getBoundingClientRect();
+   note.style.left=Math.max(8,Math.min(rect.left,window.innerWidth-note.offsetWidth-8))+'px';
+   note.style.top=Math.max(8,rect.top-note.offsetHeight-6)+'px';
+  });
+  cell.append(button);
+ }};
+}
+
+const expected={lisboa:'6f11d672',low:'7c077f8d',clear:'826c43c3',middle:'c8cdad91',deep:'4f4e3221',thunder:'95a6932'};
+const toValue=(n,scale=1)=>n===-999999?null:n/scale;
+const kind=w=>(w>>11)&3;
+function decode(point){
+ const checksum=[...point.data].reduce((h,ch)=>Math.imul(h^ch.charCodeAt(0),16777619)>>>0,2166136261).toString(16);
+ if(checksum!==expected[point.id])throw Error('Dados incompletos');
+ const bytes=Uint8Array.from(atob(point.data),c=>c.charCodeAt(0));let cursor=0;
+ const prev=Array(50).fill(0);
+ function read(){
+  let value=0,shift=0,b;
+  do{if(cursor>=bytes.length||shift>=35)throw Error('Formato inválido');b=bytes[cursor++];value+=(b&127)*2**shift;shift+=7;}while(b&128);
+  return value%2?-(value+1)/2:value/2;
+ }
+ const rows=fixture.steps.map(step=>prev.map((value,i)=>prev[i]=value+read()));
+ if(cursor!==bytes.length)throw Error('Dados adicionais inesperados');
+ return rows;
+}
+function profile(words,t,rh,base,low){
+ const levels=[];let lower,upper;
+ for(let i=0;i<13;i++){
+  const w=words[i],height=((w&2047)-1)*32;
+  if(height<0||levels.at(-1)?.height>=height)continue;
+  if(i===(base&15)-1)lower=height;
+  if(i===(base>>4)-1)upper=height;
+  levels.push({height,kind:kind(w),strength:(w>>13)/7,temperature:t[i],humidity:rh[i]});
+ }
+ return {profile:levels.length>=2?levels:null,middleCloudBase:upper>lower?[lower,upper]:null,lowCloudBase:low>0?low-1:null};
+}
+function caseData(point){
+ return decode(point).map((row,idx)=>{
+  const words=row.slice(0,13),t=row.slice(13,26).map(n=>n/10),rh=row.slice(26,39),base=row[39],low=row[40],cover=row.slice(41,44).map(n=>toValue(n,10));
+  if(words.some(n=>n<0||n>65535)||rh.some(n=>n<0||n>100)||cover.some(n=>n!==null&&(n<0||n>100)))throw Error('Valores inválidos');
+  const [ceiling,rain,gust,u,v,snow]=row.slice(44).map((n,i)=>toValue(n,i?100:10));
+  const wind=u===null||v===null?null:Math.hypot(u,v);
+  const surface={stamp:Date.parse(fixture.run)+fixture.steps[idx]*3600000,temperature:t[0],ceiling,rain,gust,wind:wind===null?null:wind*1.9438444924406,direction:wind>0?(Math.atan2(-u,-v)*180/Math.PI+360)%360:null,snow:rain>0&&snow!==null?rain*Math.max(0,Math.min(1,snow/rain)):null,lcc:cover[0],mcc:cover[1],hcc:cover[2],visibility:null};
+  const revised=CloudV2.reviseColumn(words,t,rh,cover);
+  if(revised.some((w,i)=>(w&2047)!==(words[i]&2047)))throw Error('Altitude alterada');
+  return {step:fixture.steps[idx],cover,old:{...surface,...profile(words,t,rh,base,low)},new:{...surface,...profile(revised,t,rh,base,low)}};
+ });
+}
+const pointSelect=document.querySelector('#point'),periodSelect=document.querySelector('#period');
+for(const point of fixture.points)pointSelect.add(new Option(point.name,point.id));
+pointSelect.value='clear';
+function count(rows){
+ let changed=0,removed=0,added=0,reduced=0,classic=0,candidate=0;
+ for(const {old,new:next} of rows){
+  if(!old.profile||!next.profile)continue;
+  let diff=false;
+  old.profile.forEach((v,i)=>{
+   if(v.height>45000)return;
+   const n=next.profile[i];if(v.kind!==n.kind||v.strength!==n.strength)diff=true;
+   classic+=!!v.kind;candidate+=!!n.kind;
+   removed+=!!v.kind&&!n.kind;added+=!v.kind&&!!n.kind;reduced+=!!v.kind&&!!n.kind&&n.strength<v.strength;
+  });changed+=diff;
+ }
+ return {changed,removed,added,reduced,classic,candidate};
+}
+function render(){
+ const point=fixture.points.find(p=>p.id===pointSelect.value),all=caseData(point),period=periodSelect.value;
+ const subset=period==='all'?all:period==='first'?all.slice(0,8):all.slice(8);
+ document.querySelectorAll('.mf-point-chart').forEach(chart=>chart.cloudCutObserver?.disconnect());
+ const panels=document.querySelector('#panels');panels.replaceChildren();
+ const charts=[];
+ for(const [name,version] of [['V1 · Perfil atual','old'],['V2a · Perfil experimental','new']]){
+  const panel=document.createElement('section');panel.className='mf-point-forecast is-android';panel.setAttribute('open','');
+  const header=document.createElement('header'),h=document.createElement('h2'),run=document.createElement('div');
+  h.textContent=name;run.className='mf-point-run';run.textContent='ECMWF · 26/12/2026 00Z';header.append(h,run);
+  const {chart,scrollbar}=renderPointMeteogram(subset.map(d=>d[version]),true);
+  // Only for the two-panel preview: separate tooltip IDs.
+  const tip=chart.querySelector('#mfCloudBaseDetails');if(tip){tip.id+='-'+version;chart.querySelectorAll('[aria-controls="mfCloudBaseDetails"]').forEach(btn=>btn.setAttribute('aria-controls',tip.id));}
+  charts.push(chart);panel.append(header,chart,scrollbar);panels.append(panel);
+ }
+ for(let i=0;i<2;i++)charts[i].addEventListener('scroll',()=>{if(Math.abs(charts[1-i].scrollLeft-charts[i].scrollLeft)>1)charts[1-i].scrollLeft=charts[i].scrollLeft;},{passive:true});
+ document.querySelector('#coord').textContent=point.lat.toFixed(2)+'° N · '+Math.abs(point.lon).toFixed(2)+'° W · '+subset.length+' prazos de 3 em 3 horas';
+ const stats=count(subset);document.querySelector('#assessment').textContent=stats.changed+'/'+subset.length+' prazos com alterações no perfil até 45 000 ft';
+ document.querySelector('#details').textContent='Níveis classificados: '+stats.classic+' → '+stats.candidate+' · '+stats.removed+' retirados · '+stats.added+' acrescentados · '+stats.reduced+' com intensidade reduzida.';
+ const examples={clear:'26 dez. 12Z: cobertura L/M/H = 0/0/0%; a V2a retira a indicação de nuvem mas mantém a HR e a temperatura.',middle:'26 dez. 12Z: cobertura média de 100%; a V2a acrescenta evidência fraca num nível húmido, não uma camada completa.',low:'28 dez. 06Z: cobertura baixa elevada (98,4%) e HR a 100%: verificar se o perfil conserva a evidência de estratos.',deep:'28 dez. 06Z: sinal convectivo V26 elevado; verificar se o perfil mantém a estrutura vertical. A V2a não utiliza o V26 para desenhar nuvens.',thunder:'28 dez. 06Z: sinal de trovoada V26 elevado e cobertura alta de 96,9%; a V2a acrescenta sinal fraco no perfil, não confirma CB.'};
+ const hour=point.id==='clear'||point.id==='middle'?12:54;
+ document.querySelector('#example').textContent=point.id!=='lisboa'&&subset.some(r=>r.step===hour)?examples[point.id]:'Comparação do mesmo corte vertical, sem alterar as bases ou o nível de congelação.';
+}
+pointSelect.addEventListener('change',()=>{periodSelect.value=['low','deep','thunder'].includes(pointSelect.value)?'last':'first';render();});
+periodSelect.addEventListener('change',render);
+window.previewDiagnostics=()=>fixture.points.map(p=>({id:p.id,...count(caseData(p)),rows:caseData(p).filter(r=>r.step===12||r.step===54).map(r=>({step:r.step,cover:r.cover,old:r.old.profile.filter(l=>l.height<=45000&&l.kind).length,new:r.new.profile.filter(l=>l.height<=45000&&l.kind).length}))}));
+render();
+</script></main></body></html>
