@@ -38,6 +38,16 @@ change('  const candidate=CloudV2b.reviseConvectiveColumn(words,revised,t,rh,cov
 change("[['V2a · IFS','old'],['V2b · IFS + índices multimodelo','new']]","[['V2b · Índices V26','old'],['V2c · Potencial de convecção profunda','new']]")
 change('  // Only for the two-panel preview: separate tooltip IDs.',
        '  CloudV2c.applyVisibilityCodes(chart,subset.map(d=>d.vis));\n  // Only for the two-panel preview: separate tooltip IDs.')
+# User-approved display-only labels and rounding; keep the original fields,
+# cloud profile, precipitation precision, arrows, and table layout.
+display=(ROOT/'scripts/point_meteogram_display.mjs').read_text().replace('export ','')
+change("const pointMeteogramRows=[",display+"\nconst pointMeteogramRows=[")
+change("['temperature','Temperatura a 2 m (°C)']","['temperature','T. 2m']")
+change("['rain','Precipitação (mm/3 h)']","['rain','Prec. 3h']")
+change("  addHeading(row,label,'row');","  const labelCell=addHeading(row,label,'row');\n  if(key==='temperature')labelCell.title='Temperatura a 2 m (°C)';\n  if(key==='rain')labelCell.title='Precipitação (mm/3 h)';")
+change("    arrow.style.transform='rotate('+((value+180)%360)+'deg)';","    const bearing=pointDisplayWindDirection(value);\n    arrow.style.transform='rotate('+((bearing+180)%360)+'deg)';")
+change("    arrow.setAttribute('aria-label','Vento de '+Math.round(value)%360+'°');","    arrow.setAttribute('aria-label','Vento de '+bearing+'°');")
+change("cell.textContent=['rain','temperature'].includes(key)?number.format(value):(key==='gust'?'G':'')+Math.round(value);","cell.textContent=key==='rain'?number.format(value):key==='temperature'?String(pointDisplayTemperature(value)):(key==='gust'?'G':'')+Math.round(value);")
 # No diagnostic rows or numerical evidence in the displayed meteogram.
 # Keep diagnostics available solely to the offline regression tests.
 change('<section class="summary" aria-live="polite"><strong id="assessment"></strong><p id="details"></p><p id="example"></p></section>','')
