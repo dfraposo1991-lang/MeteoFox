@@ -642,3 +642,27 @@
  #mfOtherPlaces{flex-direction:column;align-items:stretch;justify-content:center;gap:3px;margin:0}
  #mfOtherPlaces select{width:100%!important;height:auto!important;min-height:26px;flex:0 1 auto!important;padding:2px 6px!important;font-size:clamp(12px,3.2vw,16px)!important}
 }
+
+/* The right group contains one language trigger in addition to three tabs.
+   Allocate that space explicitly rather than letting it overflow the masthead.
+   Keep the existing 25 px icons; reduce only horizontal button spacing. */
+@media(max-width:760px) {
+  .visual-nav:has(.mf-language-trigger) {
+    grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);
+    gap:2px;
+    width:calc(100% - 12px);
+  }
+  .visual-nav:has(.mf-language-trigger) .visual-nav-group {min-width:0;gap:0}
+  .visual-nav:has(.mf-language-trigger) .visual-nav-group .tab {
+    width:auto!important;min-width:0!important;max-width:44px!important;flex:1 1 0!important;
+  }
+  .visual-portal-language .mf-language-switch {display:inline-flex!important;gap:0}
+  .visual-portal-language .mf-language-switch .mf-language-trigger {
+    display:inline-flex;width:32px;height:34px;padding:2px;gap:2px;
+  }
+  .visual-portal-language .mf-language-switch svg {width:18px;height:12px}
+}
+html:not([lang="pt-PT"]):not([lang="en-GB"]) :is(#mfMyLocation>span,#mfOtherPlaces label) {
+  white-space:normal;
+  overflow-wrap:anywhere;
+}
