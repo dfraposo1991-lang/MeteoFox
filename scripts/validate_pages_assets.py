@@ -19,7 +19,7 @@ REQUIRED = (
     "meteofox_portal.css", "meteofox_portal.js",
     "meteofox_satelite_fundo.mp4", "meteofox_satelite_fundo.jpg",
 )
-OPTIONAL = ("favicon.ico", "MeteoFox_logo_v1.svg", "robots.txt", "sitemap.xml", "app/index.html", "meteofox_location.js", "meteofox_location_regions.json", "meteofox_taf_colours.js")
+OPTIONAL = ("favicon.ico", "MeteoFox_logo_v1.svg", "robots.txt", "sitemap.xml", "app/index.html", "meteofox_location.js", "meteofox_location_regions.json", "meteofox_taf_colours.js", "meteofox_ui_freshness.js")
 
 
 import json, math
@@ -346,6 +346,44 @@ def preserve_fronts(public):
     (target / "index.json").unlink(missing_ok=True)
 
 
+def stamp_ui_revision(public):
+    """Stamp the two online entry documents and their small, same-package UI revision.
+    Forecast JSON, images, tiles, and model archives do not affect this stamp.
+    A failure is optional: never interrupt meteorological publication for UI refresh.
+    """
+    import hashlib
+    import json
+    pages = [public / name for name in ("index.html", "mapa.html")]
+    marker = '__MF_UI_REVISION__'
+    destination = public / "meteofox_ui_version.json"
+    try:
+        # Never leave a stale marker from a reused staging directory.
+        destination.unlink(missing_ok=True)
+        originals = [page.read_text(encoding="utf-8") for page in pages]
+        if not all(text.count(marker) == 1 for text in originals):
+            return None
+        files = [p for p in public.iterdir() if p.is_file() and p.suffix in (".html", ".js", ".css")]
+        app = public / "app" / "index.html"
+        if app.is_file():
+            files.append(app)
+        digest = hashlib.sha256()
+        for file in sorted(files, key=lambda p: p.relative_to(public).as_posix()):
+            name = file.relative_to(public).as_posix().encode("utf-8")
+            content = file.read_bytes()
+            digest.update(len(name).to_bytes(4, "big"))
+            digest.update(name)
+            digest.update(len(content).to_bytes(8, "big"))
+            digest.update(content)
+        revision = digest.hexdigest()
+        for page, text in zip(pages, originals):
+            page.write_text(text.replace(marker, revision), encoding="utf-8")
+        destination.write_text(json.dumps({"revision": revision}, separators=(",", ":")), encoding="utf-8")
+        return revision
+    except (OSError, UnicodeError, ValueError) as error:
+        print("Optional UI revision stamp unavailable:", error)
+        return None
+
+
 def main():
     public = Path(sys.argv[1] if len(sys.argv) > 1 else "public")
     public.mkdir(parents=True, exist_ok=True)
@@ -411,6 +449,7 @@ def main():
             manifest_path.write_text(json.dumps(previous_main))
     preserve_forecasts(public)
     preserve_fronts(public)
+    stamp_ui_revision(public)
     print(f"PASS: {len(REQUIRED)} essential MeteoFox files packaged and checked")
 
 if __name__ == "__main__":
