@@ -213,10 +213,10 @@ class MeteoFoxSatellite{
   this.radarPane.style.pointerEvents='none';
   const productRow=add('div',host,null,{class:'mf-observation-products'});
   productRow.style.cssText='display:flex;align-items:center;flex-wrap:wrap;gap:7px;width:100%';
-  this.sat=add('button',productRow,'☀ VIS: desligado',{'type':'button','aria-pressed':'false','title':'GeoColour RGB'});
-  this.oca=add('button',productRow,'Cloud Type Modified',{'type':'button','aria-pressed':'false'});
-  this.fog=add('button',productRow,'☾ RGB Fog: desligado',{'type':'button','aria-pressed':'false'});
-  this.radar=add('button',productRow,'🌧 Radar: desligado',{'type':'button','aria-pressed':'false'});
+  this.sat=add('button',productRow,'☀ VIS: desligado',{'type':'button','aria-pressed':'false','title':'GeoColour RGB','data-mf-analytics-layer':'satellite'});
+  this.oca=add('button',productRow,'Cloud Type Modified',{'type':'button','aria-pressed':'false','data-mf-analytics-layer':'satellite'});
+  this.fog=add('button',productRow,'☾ RGB Fog: desligado',{'type':'button','aria-pressed':'false','data-mf-analytics-layer':'satellite'});
+  this.radar=add('button',productRow,'🌧 Radar: desligado',{'type':'button','aria-pressed':'false','data-mf-analytics-layer':'radar'});
   this.liOn=false;this.liLayers=[];this.liSeq=0;this.liTimes=[];this.liChecked=0;
   this.observations=new ObservationData(()=>this.observationChanged());
   this.liButton=add('button',productRow,'⚡ Descargas: desligado',{type:'button','aria-pressed':'false',title:'MTG Lightning Imager · atividade elétrica observada'});
