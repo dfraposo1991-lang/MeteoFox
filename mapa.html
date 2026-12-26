@@ -2760,6 +2760,7 @@ function pointCloudReading({ceiling,middleCloudBase,lowCloudBase,lcc,mcc,hcc},en
   const height=Math.round(lowCloudBase);
   return {text:'BN'+height,unit:' ft',description:(english?'Low cloud base · experimental estimate':lowCloudLabel)+' · '+height+' ft AGL'};
  }
+ if(Number.isFinite(lcc)&&lcc>0&&lcc<=100)return {text:'NB'+Math.max(1,Math.round(lcc))+'%',unit:'',description:english?'Low cloud cover':'Cobertura de nuvens baixas'};
  if(mcc>0)return {text:'NM'+Math.max(1,Math.round(mcc))+'%',unit:'',description:english?'Middle cloud cover':'Cobertura de nuvens médias'};
  if(lcc===0&&mcc===0){
   if(hcc>0)return {text:'NA'+Math.max(1,Math.round(hcc))+'%',unit:'',description:english?'High cloud cover':'Cobertura de nuvens altas'};
