@@ -172,11 +172,10 @@ def update_synop():
     except Exception as exc:
         print('Aviso OGIMET SYNOP:',exc,file=sys.stderr)
     ipma=None
-    if synop_complement.needs_ipma(incoming, now):
-        try:
-            ipma=synop_complement.fetch_ipma()
-        except Exception as exc:
-            print('Aviso IPMA observações:',exc,file=sys.stderr)
+    try:
+        ipma=synop_complement.fetch_ipma()
+    except Exception as exc:
+        print('Aviso IPMA observações:',exc,file=sys.stderr)
     if not incoming and ipma is None:
         return 0
     merged=synop_complement.merged_snapshot(existing,incoming,ipma,server.STATIONS,server.SYNOP_COORDS,now)

@@ -75,7 +75,7 @@ class SynopTests(unittest.TestCase):
 # These fixtures need no network. Run with the existing SYNOP workflow.
 import synop_complement as complement
 
-class SynopComplementTests(unittest.TestCase):
+class SynopTwoSourcesTests(unittest.TestCase):
     NOW = datetime(2026, 12, 26, 20, 45, tzinfo=timezone.utc)
     END = datetime(2026, 12, 26, 19, tzinfo=timezone.utc)
     STATIONS = {'08512': 'Ponta Delgada', '08509': 'Lajes / BA4'}
@@ -92,7 +92,7 @@ class SynopComplementTests(unittest.TestCase):
     def test_ipma_complete_periods_no_fabricated_military(self):
         d=self.snapshot(payload=self.payload())
         self.assertEqual(d['reference_utc'],complement.fmt(self.END))
-        a,b=d['stations']
+        a,b=d['stations'][:2]
         self.assertEqual(a['periods']['6']['mm'],0.6)
         self.assertEqual(a['periods']['12']['mm'],1.2)
         self.assertEqual(a['periods']['24']['mm'],2.4)
@@ -116,8 +116,8 @@ class SynopComplementTests(unittest.TestCase):
         og={'reference_utc':ref,'stations':[{'station':'08512','latest_utc':ref,
             'history':{ref:{'6':{'hours':6,'mm':0,'trace':False,'utc':ref,'method':'reported'}}}}]}
         d=self.snapshot(current=og,payload=self.payload())
-        self.assertEqual(d['reference_utc'],ref)
-        p=d['stations'][0]['periods']
+        self.assertEqual(d['reference_utc'],complement.fmt(self.END))
+        p=d['stations'][0]['history'][ref]
         self.assertEqual(p['6']['mm'],0)
         self.assertEqual(p['6']['source'],'OGIMET SYNOP')
         self.assertEqual(p['12']['source'],'IPMA')
@@ -128,7 +128,7 @@ class SynopComplementTests(unittest.TestCase):
         ref=complement.fmt(self.END.replace(hour=18))
         og={'reference_utc':ref,'stations':[{'station':'08512','latest_utc':ref,
             'history':{ref:{'6':{'hours':6,'mm':99,'trace':False,'utc':ref,'suspect':True}}}}]}
-        a=self.snapshot(current=og,payload=self.payload())['stations'][0]['periods']['6']
+        a=self.snapshot(current=og,payload=self.payload())['stations'][0]['history'][ref]['6']
         self.assertEqual(a['source'],'IPMA')
         self.assertEqual(a['mm'],0.6)
         b=self.snapshot(current=og)['stations'][0]['periods']['6']
@@ -139,8 +139,8 @@ class SynopComplementTests(unittest.TestCase):
         og={'reference_utc':ref,'stations':[{'station':'08512','latest_utc':ref,
             'history':{ref:{'6':{'hours':6,'mm':None,'trace':True,'utc':ref}}}}]}
         d=self.snapshot(current=og,payload=self.payload())
-        self.assertTrue(d['stations'][0]['periods']['6']['trace'])
-        self.assertEqual(d['stations'][0]['periods']['6']['source'],'OGIMET SYNOP')
+        self.assertTrue(d['stations'][0]['history'][ref]['6']['trace'])
+        self.assertEqual(d['stations'][0]['history'][ref]['6']['source'],'OGIMET SYNOP')
 
     def test_older_synop_reference_remains_selectable(self):
         ref='2026-12-22T18:00:00Z'
@@ -215,8 +215,66 @@ class SynopComplementTests(unittest.TestCase):
         with patch.object(complement,'MAX_DECODED_BYTES',16),patch.object(complement,'urlopen',return_value=Response(gzip.compress(b'x'*100))):
             with self.assertRaises(ValueError):complement.fetch_ipma()
 
-    def test_primary_complete_no_fallback(self):
+    def test_both_feeds_always_consulted_even_when_ogimet_complete(self):
+        import recolher_observacoes as collector
+        import tempfile
+        from unittest.mock import patch
         ref=complement.fmt(self.END.replace(hour=18))
         stations=[{'station':c,'latest_utc':ref,'history':{ref:{str(h):{'hours':h,'mm':0,'trace':False,'utc':ref} for h in complement.HOURS}}}
                   for c in complement.IPMA_STATIONS]
-        self.assertFalse(complement.needs_ipma({'reference_utc':ref,'stations':stations},self.NOW))
+        with tempfile.TemporaryDirectory() as t, patch.object(collector,'DATA',Path(t)), \
+             patch.object(collector.server,'synop_data',return_value={'reference_utc':ref,'stations':stations}) as ogimet, \
+             patch.object(complement,'fetch_ipma',return_value=self.payload()) as ipma, \
+             patch.object(collector,'datetime') as fixed_time:
+            fixed_time.now.return_value=self.NOW
+            self.assertEqual(collector.update_synop(),1)
+            ogimet.assert_called_once_with()
+            ipma.assert_called_once_with()
+
+    def test_both_valid_observations_retained_without_source_priority(self):
+        ref=complement.fmt(self.END.replace(hour=18))
+        og={'reference_utc':ref,'stations':[{'station':'08512','latest_utc':ref,
+            'history':{ref:{'6':{'hours':6,'mm':2,'trace':False,'utc':ref,'method':'reported','lower_bound':True}}}}]}
+        d=self.snapshot(current=og,payload=self.payload())
+        p=d['stations'][0]['history'][ref]['6']
+        self.assertEqual(p['source'],'IPMA')
+        self.assertEqual(p['alternative']['source'],'OGIMET SYNOP')
+        self.assertEqual(p['alternative']['mm'],2)
+        older=self.snapshot(old=d,payload=self.payload())
+        self.assertEqual(older['stations'][0]['history'][ref]['6']['alternative']['mm'],2)
+        og['stations'][0]['history'][ref]['6'].pop('lower_bound')
+        d=self.snapshot(current=og,payload=self.payload())
+        p=d['stations'][0]['history'][ref]['6']
+        self.assertEqual(p['source'],'OGIMET SYNOP')
+        self.assertEqual(p['alternative']['source'],'IPMA')
+
+    def test_ipma_unavailable_preserves_ogimet(self):
+        ref=complement.fmt(self.END.replace(hour=18))
+        og={'reference_utc':ref,'stations':[{'station':'08512','latest_utc':ref,
+            'history':{ref:{'6':{'hours':6,'mm':4,'trace':False,'utc':ref,'method':'reported'}}}}]}
+        self.assertEqual(self.snapshot(current=og)['stations'][0]['periods']['6']['mm'],4)
+
+    def test_all_ipma_stations_and_distinct_codes(self):
+        p=self.payload()
+        for block in p.values():
+            block['1210881']={'precAcumulada':0.2}
+            block['1200501']={'precAcumulada':0.3}
+        d=self.snapshot(payload=p)
+        stations={s['station']:s for s in d['stations']}
+        self.assertEqual(len([s for s in d['stations'] if s.get('ipma_id')]),227)
+        self.assertEqual(len({s['ipma_id'] for s in d['stations'] if s.get('ipma_id')}),227)
+        self.assertIsNone(stations['IPMA:1210881']['wmo'])
+        self.assertEqual(stations['IPMA:1210881']['periods']['24']['mm'],4.8)
+        self.assertEqual(stations['08501']['periods']['24']['mm'],7.2)
+        self.assertNotIn('IPMA:1200501',stations)
+        self.assertEqual(stations['08509']['periods'],{})
+
+    def test_new_portuguese_ogimet_station_preserved(self):
+        ref=complement.fmt(self.END)
+        current={'reference_utc':ref,'stations':[{'station':'08578','name':'Cascais','latest_utc':ref,'lat':38.7256,'lon':-9.3553,
+            'history':{ref:{'6':{'hours':6,'mm':4,'trace':False,'utc':ref,'method':'reported'}}}}]}
+        d=self.snapshot(current=current)
+        station=next(s for s in d['stations'] if s['station']=='08578')
+        self.assertEqual(station['periods']['6']['mm'],4)
+        self.assertEqual(station['wmo'],'08578')
+        self.assertEqual(station['lat'],38.7256)
