@@ -134,7 +134,13 @@ function setForecast(name,data,{pending=false}={}){
  var footer=$('meteoRunFooter');if(!footer){footer=document.createElement('div');footer.id='meteoRunFooter';footer.style.cssText='font-size:11px;color:#8794a3;text-align:right;padding:3px 12px';$('meteoDetails').parentElement.after(footer);}footer.textContent=status+' · — sem dados · ? fase da precipitação desconhecida';
  $('meteoPreview').disabled=false;
 }
-window.MeteoFoxMeteogram={loading:loading,error:error,setForecast:setForecast};
+function rename(name){
+ if(!name||name===region)return;var previous=region;region=name;
+ if($('meteoModalTitle'))$('meteoModalTitle').textContent='Meteograma · '+name;
+ var info=$('meteoInfo');if(info&&info.textContent.startsWith(previous+' · '))info.textContent=name+info.textContent.slice(previous.length);
+ if(expanded&&rows.length)select(active);
+}
+window.MeteoFoxMeteogram={loading:loading,error:error,setForecast:setForecast,rename:rename};
 function init(){
  var preview=$('meteoPreview'),dialog=$('meteoDialog');if(!preview||!dialog)return;
  preview.addEventListener('click',open);$('meteoClose').addEventListener('click',close);
