@@ -160,17 +160,33 @@ def update_aviation(mode='aviation'):
     return successes
 
 def update_synop():
+    import synop_complement
     existing=load('synop.json')
+    now=datetime.now(timezone.utc)
+    incoming={}
     try:
-        incoming=server.synop_data()
-        if not any(s.get('latest_utc') for s in incoming.get('stations',[])):
+        candidate=server.synop_data()
+        if not any(s.get('latest_utc') for s in candidate.get('stations',[])):
             raise RuntimeError('Nenhuma estação trouxe observações')
-        existing={'source':'OGIMET getsynop','stations':incoming['stations'],'checked_utc':stamp(),'decoder_version':6,'references_utc':incoming.get('references_utc',[]),'reference_utc':incoming.get('reference_utc')}
-        save('synop.json',existing)
-        return 1
+        incoming=candidate
     except Exception as exc:
         print('Aviso OGIMET SYNOP:',exc,file=sys.stderr)
+    ipma=None
+    try:
+        ipma=synop_complement.fetch_ipma()
+    except Exception as exc:
+        print('Aviso IPMA observações:',exc,file=sys.stderr)
+    if not incoming and ipma is None:
         return 0
+    merged=synop_complement.merged_snapshot(existing,incoming,ipma,server.STATIONS,server.SYNOP_COORDS,now)
+    if not merged.get('reference_utc'):
+        return 0
+    # Keep prior snapshot when the two feeds offered no new usable reference.
+    if merged.get('reference_utc')==existing.get('reference_utc') and not incoming and merged.get('ipma_hourly')==existing.get('ipma_hourly'):
+        return 0
+    save('synop.json',merged)
+    print('Referência:',merged['reference_utc'],'OGIMET:',merged.get('synop_reference_utc'),'IPMA:',merged.get('ipma_reference_utc'))
+    return 1
 
 if __name__=='__main__':
     mode=sys.argv[1] if len(sys.argv)>1 else 'all'

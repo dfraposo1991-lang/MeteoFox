@@ -4,13 +4,16 @@ from urllib.parse import urlparse, parse_qs, urlencode
 from urllib.request import Request, urlopen
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
-import json, csv, io, re, time, threading
+import json, csv, io, re, time, threading, gzip
 
 ROOT=Path(__file__).resolve().parent
 STATIONS={'08532':'Sintra / BA1','08509':'Lajes / BA4','08540':'Monte Real / BA5','08534':'Montijo / BA6','08561':'Beja / BA11','08562':'Beja','08544':'Ovar / AM1','08537':'Alverca','08506':'Horta','08512':'Ponta Delgada','08524':'Porto Santo','08531':'Cabo Carvoeiro','08535':'Lisboa / Geofísico','08536':'Lisboa / Portela','08533':'Sagres','08551':'Viana do Castelo','08545':'Porto / Pedras Rubras','08521':'MADEIRA / LPMA','08554':'FARO / LPFR','08558':'Évora','08560':'Viseu'}
 # Station metadata: OGIMET Portugal SYNOP listing.
 STATIONS.update({"08515":"Santa Maria","08520":"Selvagem Grande","08522":"Funchal","08541":"Sines","08546":"Porto / Serra do Pilar","08548":"Coimbra / Cernache","08567":"Vila Real","08568":"Penhas Douradas","08570":"Castelo Branco","08571":"Portalegre","08575":"Bragança"})
 SYNOP_COORDS={"08515":[36.95972,-25.17],"08520":[30.14528,-15.87056],"08522":[32.6475,-16.89222],"08541":[37.95444,-8.83778],"08546":[41.13833,-8.6025],"08548":[40.1575,-8.46833],"08567":[41.27417,-7.71694],"08568":[40.41667,-7.55],"08570":[39.83917,-7.47861],"08571":[39.29417,-7.42111],"08575":[41.79972,-6.73306]}
+# Additional Portuguese legacy WMO identifiers: OSCAR/Surface catalogue, 2026-12-26.
+SYNOP_EXTRA_STATIONS={'08511': 'ANGRA DO HEROISMO (ACORES)', '08530': 'CABO CARVOEIRO', '08550': 'CORUCHE, CRUZ DO LEAO', '08502': 'CORVO (ACORES)', '08557': 'EVORA', '08555': 'FARO/CIDADE', '08501': 'FLORES (ACORES)', '08505': 'HORTA/CASTELO BRANCO (ACORES)', '08508': 'LAJES (ACORES) (8508-0)', '08579': 'LISBOA/GAGO COUTINHO', '08553': 'LOULE, CAVALOS DO CALDEIRAO', '08578': 'LPCS (CASCAIS AERODROME)', '08539': 'OTA', '08514': 'PONTA DELGADA', '08513': 'PONTA DELGADA/OBS. (ACORES)', '08538': 'SAGRES (8538-0)', '08552': 'TANCOS'}
+SYNOP_COORDS.update({'08522': [32.647525, -16.89248333], '08521': [32.693167, -16.776208], '08524': [33.071458, -16.348483], '08537': [38.88662, -9.02992], '08511': [38.65993, -27.22424], '08562': [38.025728, -7.867319], '08561': [38.0785, -7.92656], '08575': [41.80378747, -6.74283704], '08530': [39.35, -9.4], '08531': [39.361408, -9.406981], '08570': [39.839444, -7.478694], '08548': [40.15764697, -8.4685105], '08550': [39.07136, -8.40013], '08502': [39.670791, -31.112884], '08557': [38.5666666667, -7.9], '08558': [38.53654394, -7.88797201], '08554': [37.013165, -7.96717], '08555': [37.0166666667, -7.9166666667], '08501': [39.4573, -31.130796], '08506': [38.52977198, -28.62863462], '08505': [38.52114232, -28.71283894], '08508': [38.76783, -27.08716], '08509': [38.76972, -27.09583], '08579': [38.76617424, -9.12750152], '08535': [38.719078, -9.149722], '08536': [38.78914961, -9.13518651], '08553': [37.30411, -7.95299], '08578': [38.7255555556, -9.3552777778], '08540': [39.82806, -8.88286], '08534': [38.71411, -9.02473], '08539': [39.11667, -8.98333], '08544': [40.91584, -8.64119], '08568': [40.411367, -7.558653], '08514': [37.7402777778, -25.6983333333], '08512': [37.74418, -25.707954], '08513': [37.746593, -25.662619], '08571': [39.29419, -7.421202], '08545': [41.23222708, -8.67912964], '08546': [41.1384250639, -8.6025570861], '08533': [37.01275502, -8.94891335], '08538': [37, -8.95], '08515': [36.973194, -25.172794], '08541': [37.95452315, -8.8380462], '08532': [38.8342, -9.33853], '08552': [39.47576, -8.37504], '08551': [41.64882036, -8.80474528], '08567': [41.27419764, -7.71708782], '08560': [40.7148171, -7.89594234]})
 AIRPORTS=['LPFR','LPPT','LPAR','LPST','LPCS','LPMT','LPBJ','LPPR','LPOV','LPMR','LPLA','LPMA','LPPS','LPPD','LPHR','LPFL','LPPI','LPSJ','LPGR','LPCR','LPAZ']
 CACHE={}; LOCK=threading.Lock()
 def cached(key,ttl,fn):
@@ -21,11 +24,20 @@ def cached(key,ttl,fn):
     with LOCK:CACHE[key]=(time.time(),val)
     return val
 
-def fetch(url):
-    req=Request(url,headers={'User-Agent':'MeteoFox/4.0 educational weather viewer (+OGIMET attribution)','Accept':'text/plain,application/json,*/*'})
+def fetch(url, compressed=False):
+    headers={'User-Agent':'MeteoFox/4.0 educational weather viewer (+OGIMET attribution)','Accept':'text/plain,application/json,*/*'}
+    if compressed:headers['Accept-Encoding']='gzip'
+    req=Request(url,headers=headers)
     with urlopen(req,timeout=22) as r:
         if r.status!=200:raise RuntimeError('HTTP '+str(r.status))
-        data=r.read(3_000_000)
+        if compressed:
+            wire=r.read(3_000_001)
+            if len(wire)>3_000_000:raise ValueError('SYNOP response too large')
+            if r.headers.get('Content-Encoding','').lower()=='gzip':
+                with gzip.GzipFile(fileobj=io.BytesIO(wire)) as gz:data=gz.read(3_000_001)
+            else:data=wire
+            if len(data)>3_000_000:raise ValueError('SYNOP response too large')
+        else:data=r.read(3_000_000)
     return data.decode('utf-8','replace')
 
 def ogimet(kind,hours=30,block=None):
@@ -34,7 +46,8 @@ def ogimet(kind,hours=30,block=None):
     if kind=='synop':args['block']=block or '085'
     else:args['icao']='LP'
     endpoint='getsynop' if kind=='synop' else 'getmetar'
-    return fetch('https://www.ogimet.com/cgi-bin/'+endpoint+'?'+urlencode(args))
+    url='https://www.ogimet.com/cgi-bin/'+endpoint+'?'+urlencode(args)
+    return fetch(url,compressed=True) if kind=='synop' else fetch(url)
 
 def parse_csv(text):
     rows=[]
@@ -152,7 +165,10 @@ def accumulate(records, reference=None):
 
 def synop_data():
     records=parse_csv(ogimet('synop',hours=75))
-    out={s:{'station':s,'name':n,'periods':{},'latest_utc':None,'reports':0,'dry_reports':0} for s,n in STATIONS.items()}
+    available = dict(STATIONS)
+    observed = {r['id'] for r in records}
+    available.update({code:name for code,name in SYNOP_EXTRA_STATIONS.items() if code in observed})
+    out={s:{'station':s,'name':n,'periods':{},'latest_utc':None,'reports':0,'dry_reports':0} for s,n in available.items()}
     intervals={s:[] for s in out}
     for r in sorted(records,key=lambda x:x['utc'],reverse=True):
         s=r['id']
@@ -168,8 +184,8 @@ def synop_data():
     # Common UTC reference: latest observed whole hour across the network.
     latest=max((st['latest_utc'] for st in out.values() if st['latest_utc']),default=None)
     reference=datetime.fromisoformat(latest.replace('Z','+00:00')).replace(minute=0,second=0,microsecond=0) if latest else None
-    if reference:reference=reference.replace(hour=reference.hour//3*3)
-    refs=[reference-timedelta(hours=3*i) for i in range(17)] if reference else []
+    standard=reference.replace(hour=reference.hour//3*3) if reference else None
+    refs=sorted({reference,*(standard-timedelta(hours=3*i) for i in range(17))},reverse=True) if reference else []
     for s,st in out.items():
         if s in SYNOP_COORDS:st['lat'],st['lon']=SYNOP_COORDS[s]
         st['history']={t.isoformat().replace('+00:00','Z'):accumulate(intervals[s],t) for t in refs}
