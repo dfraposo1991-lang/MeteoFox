@@ -836,7 +836,7 @@ function paintWorldMarkers(){
     (!observations&&!t?.raw?'<p>Sem boletins disponíveis.</p>':'')+
     '<p class="aviation-report-meta">NOAA · '+safe(aviationDateUTC(d.checked_utc))+'</p></div>';
   },{maxWidth:960});
-  bindAviationHover(marker);marker.aviationId=a.id;
+  bindAviationHover(marker);marker.on('popupopen',closeAviationHover);marker.aviationId=a.id;
   if(opened===a.id){marker.getPopup().options.autoPan=false;marker.openPopup();marker.getPopup().options.autoPan=true;}
  }
 }

@@ -394,8 +394,8 @@ try{
  await page.evaluate(()=>markers.addTo(appMap));
  await page.waitForFunction(()=>appMap.hasLayer(worldMarkers));
  console.log('PASS worldwide map uses original boxes, colours, TAF grouping; Portugal/LEVC not overwritten');
- await page.evaluate(()=>worldMarkers.getLayers().find(x=>x.aviationId==='LFPG').openPopup());
- await page.locator('.leaflet-popup-content').filter({hasText:'LFPG'}).waitFor({state:'visible'});
+ await page.evaluate(()=>{closeAviationHover();worldMarkers.getLayers().find(x=>x.aviationId==='LFPG').openPopup();});
+ await page.locator('.leaflet-popup:not(.mf-aviation-hover-popup) .leaflet-popup-content').filter({hasText:'LFPG'}).waitFor({state:'visible'});
  await mkdir('capturas',{recursive:true});
  await page.screenshot({path:'capturas/world-aviation-popup.png'});
 
