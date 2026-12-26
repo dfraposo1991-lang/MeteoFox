@@ -14,8 +14,8 @@ const stations=Object.keys(fixture.metar).map(station=>{
 });
 const android='Mozilla/5.0 (Linux; Android 15; Pixel 8; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/133.0.0.0 Mobile Safari/537.36';
 const revisionA='a'.repeat(64),revisionB='b'.repeat(64);
-async function setup(browser,viewport,mobile=false,fresh=false){
- const page=await browser.newPage({viewport,deviceScaleFactor:1,...(mobile?{userAgent:android,hasTouch:true,isMobile:true}:{})});
+async function setup(browser,viewport,mobile=false,fresh=false,timezoneId='Europe/Lisbon',locale='pt-PT'){
+ const page=await browser.newPage({viewport,deviceScaleFactor:1,timezoneId,locale,...(mobile?{userAgent:android,hasTouch:true,isMobile:true}:{})});
  await page.clock.install({time:new Date('2026-12-26T11:30:00Z')});
  let docCount=0,markerCount=0;
  await page.route('**/*',r=>{
@@ -136,6 +136,36 @@ async function menuOpen(page){
  await page.waitForTimeout(500);
  assert.equal(counts().docCount,2,'once-only replacement of stale UI');
  output.push({freshness:counts()});await page.close();
+
+ // International first launch: a Portuguese-language phone in Spain opens English.
+ const foreign=(await setup(browser,{width:390,height:844},true,false,'Europe/Madrid','pt-PT')).page;
+ await foreign.goto('https://meteofox.pt/mapa.html',{waitUntil:'domcontentloaded'});
+ assert.equal(await foreign.locator('html').getAttribute('lang'),'en-GB');
+ assert.equal(await foreign.evaluate(()=>localStorage.getItem('meteofox.language')),null);
+ await foreign.goto('https://meteofox.pt/index.html?tab=overview',{waitUntil:'domcontentloaded'});
+ await foreign.waitForFunction(()=>document.querySelector('#mfMyLocation>span')?.textContent.trim()==='My location');
+ assert.equal(await foreign.locator('html').getAttribute('lang'),'en-GB');
+ let firstMenu=await menuOpen(foreign);
+ // Deliberately choosing the already selected automatic default locks it without reloading.
+ let navigations=0;
+ foreign.on('framenavigated',frame=>{if(frame===foreign.mainFrame())navigations++;});
+ await firstMenu.locator('button[lang="en-GB"]').click();
+ assert.equal(await foreign.evaluate(()=>localStorage.getItem('meteofox.language')),'en');
+ assert.equal(await firstMenu.isVisible(),false);
+ assert.equal(navigations,0);
+ firstMenu=await menuOpen(foreign);
+ await Promise.all([foreign.waitForNavigation({waitUntil:'domcontentloaded'}),firstMenu.locator('button[lang="pt-PT"]').click()]);
+ await foreign.waitForFunction(()=>document.documentElement.lang==='pt-PT'&&document.querySelector('#mfMyLocation>span')?.textContent.trim()==='A minha localização');
+ await foreign.goto('https://meteofox.pt/mapa.html',{waitUntil:'domcontentloaded'});
+ assert.equal(await foreign.locator('html').getAttribute('lang'),'pt-PT');
+ await foreign.close();
+ // Conversely a foreign-language browser in mainland Portugal defaults to Portuguese.
+ const domestic=(await setup(browser,{width:1280,height:900},false,false,'Europe/Lisbon','en-GB')).page;
+ await domestic.goto('https://meteofox.pt/index.html?tab=overview',{waitUntil:'domcontentloaded'});
+ assert.equal(await domestic.locator('html').getAttribute('lang'),'pt-PT');
+ assert.equal(await domestic.evaluate(()=>localStorage.getItem('meteofox.language')),null);
+ await domestic.close();
+ output.push({initialLocale:'foreign and domestic defaults, same-language click pinned, manual override survives navigation'});
  await browser.close();
  console.log(JSON.stringify(output,null,2));console.log('PASS 9 languages, bounded selector, preserved raw TAF, one UI revision refresh.');
 })().catch(e=>{console.error(e);process.exit(1)});

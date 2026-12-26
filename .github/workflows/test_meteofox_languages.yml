@@ -18,6 +18,7 @@ jobs:
       - name: Validar traduções, atualização e versão do pacote
         run: |
           node tests/test_meteofox_languages.cjs
+          node tests/test_locale_country_worker.mjs
           node tests/test_meteofox_ui_freshness.cjs
           PYTHONPATH=. python tests/test_meteofox_ui_revision.py
       - name: Instalar Chromium e dependências do portal
