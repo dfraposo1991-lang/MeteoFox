@@ -79,7 +79,18 @@ def verify_fixture(fetch=gh,root=ROOT,run_id=RUN_ID):
             raise RuntimeError("Production collector/policy/schema differs from tested fixture; rerun fixture")
     print("Successful fixture workflow and exact collector/policy/schema verified.",flush=True)
 
-def get_prod_db():
+def verified_fixture_db():
+    rows=cf.api('GET','/d1/database?name='+cf.DB_NAME)
+    matches=[r for r in rows if r.get('name')==cf.DB_NAME]
+    if len(matches)!=1:raise RuntimeError('Exact tested fixture DB not found')
+    db=matches[0].get('uuid','')
+    if not re.fullmatch(r'[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}',db):raise RuntimeError('Invalid fixture database id')
+    actual=cf.api('GET','/d1/database/'+db)
+    if actual.get('uuid')!=db or actual.get('name')!=cf.DB_NAME or actual.get('jurisdiction')!='eu':
+        raise RuntimeError('Fixture D1 metadata mismatch')
+    return db
+
+def get_prod_db(fixture_db):
     rows=cf.api("GET","/d1/database?name="+PROD_DB)
     matches=[r for r in rows if r.get("name")==PROD_DB]
     if len(matches)>1:raise RuntimeError("Ambiguous production analytics DB")
@@ -88,7 +99,7 @@ def get_prod_db():
     if not re.fullmatch(r"[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}",db):
         raise RuntimeError("Invalid production database id")
     actual=cf.api("GET","/d1/database/"+db)
-    if actual.get("name")!=PROD_DB or actual.get("jurisdiction")!="eu" or actual.get("uuid")!=db:
+    if db==fixture_db or actual.get("name")!=PROD_DB or actual.get("jurisdiction")!="eu" or actual.get("uuid")!=db:
         raise RuntimeError("Not the exact production EU analytics database")
     return db
 
@@ -153,7 +164,8 @@ def main():
         raise RuntimeError("Account does not have the confirmed analytics subdomain")
     # Check before creating or touching a production DB. Never disable a later live collector.
     assert_existing_disabled()
-    db=get_prod_db()
+    fixture_db=verified_fixture_db()
+    db=get_prod_db(fixture_db)
     assert_existing_disabled(db)
     empty_schema(db)
     with tempfile.TemporaryDirectory(prefix="meteofox-prod-disabled-") as tmp:

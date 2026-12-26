@@ -10,6 +10,7 @@ from unittest.mock import patch
 import deploy_production_disabled as prod
 
 DB="12345678-1234-1234-1234-123456789abc"
+FIXTURE_DB="87654321-4321-4321-4321-cba987654321"
 RUN="51958360911"
 SHA="a"*40
 
@@ -34,6 +35,10 @@ class MockAPI:
             return {"enabled":self.route,"previews_enabled":False}
         if method=="GET" and path=="/workers/scripts/"+prod.COLLECTOR+"/secrets":
             return [{"name":"ANALYTICS_HMAC_KEY","type":"secret_text"}] if self.existing_secret else []
+        if method=="GET" and path=="/d1/database?name="+prod.cf.DB_NAME:
+            return [{"name":prod.cf.DB_NAME,"uuid":FIXTURE_DB}]
+        if method=="GET" and path=="/d1/database/"+FIXTURE_DB:
+            return {"name":prod.cf.DB_NAME,"uuid":FIXTURE_DB,"jurisdiction":"eu"}
         if method=="GET" and path=="/d1/database?name="+prod.PROD_DB:
             return [{"name":prod.PROD_DB,"uuid":DB}] if self.db_created else []
         if method=="POST" and path=="/d1/database":
@@ -71,14 +76,14 @@ class MockAPI:
         else:raise AssertionError("Unexpected Wrangler command "+str(args))
 
 class Tests(unittest.TestCase):
-    def fixture_response(self,path,**changes):
-        if path=="/actions/runs/"+RUN:
+    def fixture_response(self,request_path,**changes):
+        if request_path=="/actions/runs/"+RUN:
             return {"id":int(RUN),"path":".github/workflows/meteofox_analytics_fixture.yml",
                 "head_branch":"main","event":"workflow_dispatch","head_repository":{"full_name":prod.REPO},"status":"completed","conclusion":"success","head_sha":SHA,**changes}
         for filename in prod.FILES:
-            if path==f"/contents/experiments/analytics/{filename}?ref={SHA}":
+            if request_path==f"/contents/experiments/analytics/{filename}?ref={SHA}":
                 return {"type":"file","encoding":"base64","content":base64.b64encode((prod.ROOT/filename).read_bytes()).decode()}
-        raise AssertionError(path)
+        raise AssertionError(request_path)
     def test_exact_fixture(self):
         with contextlib.redirect_stdout(io.StringIO()):
             prod.verify_fixture(self.fixture_response,run_id=RUN)
