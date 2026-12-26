@@ -5,6 +5,9 @@ ROOT=Path(__file__).resolve().parents[1]
 EXP=ROOT/'experiments'
 page=(EXP/'MeteoFox-perfil-nuvens-V2a-V2b.html').read_text()
 fixture=json.loads((EXP/'cloud-profile-v2c-fixture.json').read_text())
+for point in fixture['points']:
+ if point['id']=='thunder':
+  point['name']='Atlântico — potencial de convecção profunda'
 core=(ROOT/'scripts/cloud_profile_v2c_core.mjs').read_text()
 core=re.sub(r'^import .*?;\n','',core,flags=re.M).replace('export ','')
 outline=(ROOT/'scripts/cloud_profile_v2c_outline.mjs').read_text().replace('export ','')
@@ -21,7 +24,7 @@ change('MeteoFox · Perfil de nuvens: V2a vs V2b','MeteoFox · Perfil de nuvens:
 change('Mesmo ciclo IFS, grelha, localização, prazos e representação gráfica. A V2b utiliza os índices V26 de convecção e trovoada (IFS, GFS e ICON) apenas onde existe suporte no perfil IFS.',
        'Mesmo ciclo, localização, prazos e representação gráfica. A V2c utiliza MUCAPE do IFS e precipitação convectiva GFS/ICON já recolhidas, além dos índices V26. Visibilidade ECMWF em ambos os painéis.')
 change('Temperatura de superfície do perfil; visibilidade não extraída (—). Valores de superfície comuns aos dois painéis; podem diferir da área B de maior resolução do mapa. Perfil e bases são estimativas, não observação. A V2b não determina a presença, base ou topo de CB; o índice não é uma probabilidade.',
-       'Temperatura de superfície do perfil; visibilidade da carta ECMWF ENS Control do mesmo ciclo (— = sem classe válida; não estimada pela chuva). Valores de superfície comuns aos dois painéis; podem diferir da área B de maior resolução do mapa. O laranja mantém o significado original. O contorno vermelho tracejado fechado assinala a continuidade convectiva possível entre amostras IFS; a linha vermelha horizontal mantém o nível de congelação. Não confirma CB/TCU nem a sua base/topo. Nenhum índice é uma probabilidade.')
+       'Temperatura de superfície do perfil; visibilidade da carta ECMWF ENS Control do mesmo ciclo (— = sem classe válida; não estimada pela chuva). Valores de superfície comuns aos dois painéis; podem diferir da área B de maior resolução do mapa. O laranja mantém o significado original. O contorno vermelho tracejado fechado assinala potencial de convecção profunda entre amostras IFS; a linha vermelha horizontal mantém o nível de congelação. Não confirma CB/TCU, trovoada nem a sua base/topo. Nenhum índice é uma probabilidade.')
 change('  const candidate=CloudV2b.reviseConvectiveColumn(words,revised,t,rh,cover,rain,risk);\n  if(candidate.some((w,i)=>(w&2047)!==(words[i]&2047)))throw Error(\'Altitude alterada\');\n  return {step:fixture.steps[idx],cover,risk,old:{...surface,...profile(revised,t,rh,base,low)},new:{...surface,...profile(candidate,t,rh,base,low)}};',
        '''  const baseline=CloudV2b.reviseConvectiveColumn(words,revised,t,rh,cover,rain,risk);
   const evidence=CloudV2c.matchEvidence(fixture.v2c,pair,fixture.run,fixture.steps[idx],point.evidence[idx]);
@@ -32,7 +35,7 @@ change('  const candidate=CloudV2b.reviseConvectiveColumn(words,revised,t,rh,cov
   const baselineData=profile(baseline,t,rh,base,low);
   const convectiveBands=CloudV2cOutline.convectiveOutlineBands(baseline,candidate);
   return {step:fixture.steps[idx],cover,risk,evidence,vis,added,old:{...surface,...baselineData},new:{...surface,...profile(candidate,t,rh,base,low),baselineProfile:baselineData.profile,convectiveBands}};''')
-change("[['V2a · IFS','old'],['V2b · IFS + índices multimodelo','new']]","[['V2b · Índices V26','old'],['V2c · Evidência convectiva direta','new']]")
+change("[['V2a · IFS','old'],['V2b · IFS + índices multimodelo','new']]","[['V2b · Índices V26','old'],['V2c · Potencial de convecção profunda','new']]")
 change('  // Only for the two-panel preview: separate tooltip IDs.',
        '  CloudV2c.applyVisibilityCodes(chart,subset.map(d=>d.vis));\n  // Only for the two-panel preview: separate tooltip IDs.')
 change("stats.added+' sinais fracos acrescentados · '+stats.restored+' níveis com intensidade recuperada.'",
