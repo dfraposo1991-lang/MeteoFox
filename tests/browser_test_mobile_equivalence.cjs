@@ -147,13 +147,81 @@ async function geometry(page){
   await page.goto(base+'/mapa.html',{waitUntil:'domcontentloaded',timeout:45000});
   assert.equal(await page.evaluate(()=>document.documentElement.classList.contains('mf-mobile-layout')),mobile,name+' map mobile identity');
   assert.equal(await page.evaluate(()=>document.documentElement.classList.contains('mf-apk-webview')),name==='apk',name+' native identity');
+  if(!mobile){
+   await page.locator('#toggleMapControls').click();
+   await page.clock.runFor(600);
+   assert.equal(await page.locator('#satTools .mf-observation-products .mf-layer-check').count(),6,'desktop retains existing checkbox controls');
+   await page.locator('#toggleMapControls').click();
+  }
   if(mobile){
    await page.locator('#toggleMapControls').click();
    await page.locator('#mfMobileObservationExtras .mf-language-trigger').waitFor();
    assert.equal(await page.locator('.map-header .mf-language-switch').count(),0);
-   const panel=await page.locator('#mapControlsPanel').boundingBox();
+   // The existing map intentionally replaces the initial satellite buttons
+   // with checkbox controls once initialized. Wait for the settled state,
+   // so Chromium and WebKit screenshots are taken at the same readiness.
+   await page.clock.runFor(600);
+   const compact=page.locator('#satTools .mf-observation-products');
+   const labels=compact.locator('.mf-layer-check'),buttons=compact.locator(':scope > button');
+   await labels.nth(5).waitFor({state:'visible'});
+   assert.equal(await labels.count(),6,name+' settled controls (including METAR/TAF)');
+   assert.equal(await buttons.count(),5,name+' backing observation buttons');
+   const expected=['METAR/TAF','VIS / GeoColour','Cloud Type Modified','RGB Fog','Radar','Descargas elétricas'];
+   const states=await labels.evaluateAll(nodes=>nodes.map(el=>({
+    label:el.textContent.trim(),checked:el.querySelector('input').checked,
+    display:getComputedStyle(el).display
+   })));
+   assert.deepEqual(states.map(x=>x.label),expected,name+' Portuguese observation labels');
+   assert.ok(states.every(x=>x.display!=='none'),JSON.stringify({name,states}));
+   assert.deepEqual(states.slice(1).map(x=>x.checked),[true,false,false,false,false]);
+   assert.ok(await buttons.evaluateAll(nodes=>nodes.every(el=>getComputedStyle(el).display==='none'&&el.dataset.mfCheck==='1')));
+   const panel=await page.locator('#mapControlsPanel').boundingBox(),timeline=await page.locator('#mfUnifiedTime').boundingBox();
    assert.ok(panel.x>=0&&panel.x+panel.width<=viewport.width+1,JSON.stringify({name,panel}));
+   if(timeline){
+    assert.ok(timeline.x>=0&&timeline.x+timeline.width<=viewport.width+1&&timeline.y+timeline.height<=viewport.height+1&&panel.y+panel.height<=timeline.y+1,JSON.stringify({name,panel,timeline}));
+   }
+   const layout=await labels.evaluateAll(nodes=>nodes.map(el=>{const r=el.getBoundingClientRect();return {left:r.left,right:r.right,width:r.width};}));
+   assert.ok(layout.every(x=>x.left>=panel.x-1&&x.right<=panel.x+panel.width+1&&x.width>0),JSON.stringify({name,panel,layout}));
    await page.screenshot({path:'mobile-'+name+'-map.png'});
+   // Native pointer interactions must forward to the real observation
+   // handler, not merely change the checkbox. All weather requests mocked.
+   for(const [i,onLabel,offLabel,initial] of [[0,'VIS: ligado','VIS: desligado',true],[3,'Radar: ligado','Radar: desligado',false],[4,'Descargas: ligado','Descargas: desligado',false]]){
+    const button=buttons.nth(i),check=labels.nth(i+1).locator('input');
+    await check.click();
+    assert.equal(await check.isChecked(),!initial,name+' checkbox toggle');
+    assert.equal(await button.getAttribute('aria-pressed'),String(!initial),name+' backing toggle');
+    assert.ok((await button.textContent()).includes(initial?offLabel:onLabel));
+    await check.click();
+    assert.equal(await check.isChecked(),initial,name+' checkbox restore');
+    assert.equal(await button.getAttribute('aria-pressed'),String(initial),name+' backing restore');
+    assert.ok((await button.textContent()).includes(initial?onLabel:offLabel));
+   }
+   // Satellite mode switching uses these same checkboxes.
+   const modes=await page.evaluate(()=>{
+    const labels=document.querySelectorAll('#satTools .mf-observation-products .mf-layer-check');
+    const buttons=document.querySelectorAll('#satTools .mf-observation-products > button');
+    const changed=[];
+    for(const i of [1,2,0]){labels[i+1].querySelector('input').click();changed.push({selected:buttons[i].getAttribute('aria-pressed'),label:buttons[i].textContent})}
+    return changed;
+   });
+   assert.ok(modes.every(x=>x.selected==='true'&&x.label.includes(': ligado')),JSON.stringify({name,modes}));
+   // Verify the settled dynamically inserted labels receive translation when
+   // language changes via the actual mobile selector. Screenshot in English.
+   if(name==='iphone'||name==='iphone-webkit'||name==='android'||name==='apk'){
+    const switchLanguage=async locale=>{
+     await page.locator('#mfMobileObservationExtras .mf-language-trigger').click();
+     await Promise.all([page.waitForNavigation({waitUntil:'domcontentloaded'}),page.locator('#mf-language-menu button[lang="'+locale+'"]').click()]);
+     await page.locator('#toggleMapControls').click();
+     await page.clock.runFor(600);
+     await page.locator('#satTools .mf-observation-products .mf-layer-check').nth(5).waitFor({state:'visible'});
+    };
+    await switchLanguage('en-GB');
+    await page.waitForFunction(()=>document.querySelectorAll('#satTools .mf-observation-products .mf-layer-check')[5]?.textContent.trim()==='Electrical discharges');
+    const translated=await page.locator('#satTools .mf-observation-products .mf-layer-check').allTextContents();
+    assert.ok(translated[1].trim()==='VIS/GeoColour'&&translated[5].trim()==='Electrical discharges',JSON.stringify({name,translated}));
+    await page.screenshot({path:'mobile-'+name+'-map-en.png'});
+    await switchLanguage('pt-PT');
+   }
    await page.locator('#toggleMapControls').click();
    await page.locator('#fcToggle').click();
    await page.locator('#pointMeteogramToggle').waitFor();
