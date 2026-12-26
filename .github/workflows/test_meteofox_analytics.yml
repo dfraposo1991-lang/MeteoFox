@@ -23,11 +23,28 @@ jobs:
           node experiments/analytics/dashboard.test.mjs
           python3 experiments/analytics/schema.test.py
           PYTHONPATH=. python tests/test_meteofox_ui_revision.py
-      - name: Instalar Chromium e WebKit
+      - name: Instalar Chromium
         run: |
           npm install --no-save playwright@1.58.2 chart.js@4.4.3 leaflet@1.9.4
-          npx playwright install chromium webkit
+          npx playwright install chromium
       - name: Validar interface real com endpoint HTTPS simulado
+        run: node tests/browser_test_analytics.cjs
+
+  webkit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 14
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Instalar WebKit e dependências do motor
+        run: |
+          npm install --no-save playwright@1.58.2 chart.js@4.4.3 leaflet@1.9.4
+          npx playwright install --with-deps webkit
+      - name: Testar entrada PWA iPhone no motor WebKit
         env:
-          MF_TEST_WEBKIT: '1'
+          MF_TEST_WEBKIT_ONLY: '1'
         run: node tests/browser_test_analytics.cjs

@@ -13,6 +13,8 @@ function request(body,opts={}){
 }
 assert.equal(countryCode('PT'),'PT');assert.equal(countryCode('T1'),'XX');assert.equal(countryCode('AA'),'XX');
 assert.equal((await worker.fetch(request(event),{...env,ENABLE_METRICS:'false'})).status,404);
+assert.equal((await worker.fetch(request(event),{...env,FIXTURE_ONLY:'true',FIXTURE_EXPIRES_AT:'0'})).status,404);
+assert.equal((await worker.fetch(request(event),{...env,FIXTURE_ONLY:'true'})).status,404);
 assert.equal((await worker.fetch(request(event,{method:'GET'}),env)).status,405);
 assert.equal((await worker.fetch(request(event,{url:'https://example.test/stats'}),env)).status,404);
 assert.equal((await worker.fetch(request(event,{url:'https://example.test/events?icao=secret'}),env)).status,404);
@@ -26,7 +28,7 @@ assert.equal((await worker.fetch(request([event,{...event,session:'ab'.repeat(16
 assert.equal((await worker.fetch(request([event,event,event,event,event]),env)).status,400);
 assert.equal(calls.length,0);
 const e2={...event,feature:'radar'};
-const res=await worker.fetch(request([event,event,e2]),env);
+const res=await worker.fetch(request([event,event,e2]),{...env,FIXTURE_ONLY:'true',FIXTURE_EXPIRES_AT:String(Date.now()+60000)});
 assert.equal(res.status,204);assert.equal(res.headers.get('access-control-allow-origin'),'https://meteofox.pt');
 assert.equal(calls.length,1);assert.equal(calls[0].length,4);
 const day=calls[0][0].values[0],digest=calls[0][0].values[1];

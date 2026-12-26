@@ -58,6 +58,8 @@ async function fetchEvent(request,env){
  const url=new URL(request.url);
  // Disabled default; no GET/stats/administrative endpoints exposed.
  if(env.ENABLE_METRICS!=='true'||url.pathname!=='/events'||url.search)return reply(404);
+ // Synthetic fixture expires automatically even if its CI cleanup is interrupted.
+ if(env.FIXTURE_ONLY==='true'&&(!/^\d+$/.test(env.FIXTURE_EXPIRES_AT||'')||Date.now()>=Number(env.FIXTURE_EXPIRES_AT)))return reply(404);
  if(request.headers.get('Origin')!==ORIGIN)return reply(403);
  if(request.method!=='POST')return reply(405,true);
  if(request.headers.get('DNT')==='1'||request.headers.get('Sec-GPC')==='1')return reply(204,true);

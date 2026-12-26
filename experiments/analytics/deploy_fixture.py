@@ -12,6 +12,7 @@ import secrets
 import subprocess
 import sys
 import tempfile
+import time
 import urllib.error
 import urllib.request
 
@@ -95,7 +96,7 @@ def cfg(config,db,enabled):
         "name":FIXTURE_NAME,"account_id":ACCOUNT,"main":str(ROOT/"worker.mjs"),
         "compatibility_date":"2026-12-26","workers_dev":True,"preview_urls":False,
         "logpush":False,"observability":{"enabled":False,"logs":{"enabled":False,"invocation_logs":False},"traces":{"enabled":False},"issues":{"enabled":False}},
-        "vars":{"ENABLE_METRICS":"true" if enabled else "false"},
+        "vars":{"ENABLE_METRICS":"true" if enabled else "false","FIXTURE_ONLY":"true","FIXTURE_EXPIRES_AT":str(int((time.time()+600)*1000)) if enabled else "0"},
         "d1_databases":[{"binding":"ANALYTICS","database_name":DB_NAME,"database_id":db}],
         "triggers":{"crons":["0 * * * *"]}
     }),encoding="utf-8")
@@ -137,7 +138,6 @@ def main():
         # Fresh fixture-only secret; no production ID or credential in repository/log.
         wrangle(config,"secret","put","ANALYTICS_HMAC_KEY",secret_input=secrets.token_hex(32)+"\n")
         # Allow first deployment to propagate before validation.
-        import time
         time.sleep(8)
         run("node",str(ROOT/"smoke_collector.mjs"),url,"disabled","--fixture-only")
         print("Dedicated account + EU fixture DB confirmed; collector disabled before test.",flush=True)

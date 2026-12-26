@@ -83,7 +83,16 @@ async function openSettings(s){
  await settings(p).waitFor({state:'visible',timeout:15000});
  await settings(p).click();await panel(p).waitFor({state:'visible'});
 }
+async function testWebKit(){
+ const engine=await webkit.launch({headless:true});
+ const s=await setup(engine,{mobile:true,ua:uaIphone,standalone:true});
+ await go(s,'/app/web/');await accept(s);
+ assert.ok(s.flat().every(e=>e.platform==='pwa'));
+ await s.page.close();await engine.close();
+ console.log('PASS WebKit app/web entrypoint: iPhone standalone consent and platform.');
+}
 (async()=>{
+ if(process.env.MF_TEST_WEBKIT_ONLY==='1'){await testWebKit();return;}
  const browser=await chromium.launch({headless:true,args:['--no-sandbox','--disable-dev-shm-usage']});
  let s=await setup(browser,{enabled:false});
  await go(s,'/index.html?tab=overview');await tick(s,500);
@@ -105,6 +114,11 @@ async function openSettings(s){
  await openSettings(s);await choice(s.page,'accept').click();await tick(s);await waitFor(()=>s.features().includes('map'),'map not measured');
  assert.ok(s.flat().every(e=>e.platform==='android_apk'));
  assert.ok(!s.features().includes('aerodromes'),'pre-consent activity must not be sent');
+ // Observe genuine map layer activation, not icon text (which may be translated).
+ const radar=s.page.locator('#satTools [data-mf-analytics-layer="radar"]');
+ await radar.waitFor({state:'visible',timeout:15000});
+ if(await radar.getAttribute('aria-pressed')!=='true')await radar.click();
+ await tick(s);await waitFor(()=>s.features().includes('radar'),'radar layer never measured');
  const session=s.flat()[0].session;
  await go(s,'/index.html?tab=overview');await tick(s);await waitFor(()=>s.features().includes('overview'),'overview not measured');
  await s.page.locator('[data-tab="aerodromes"]').click();await s.page.locator('#tafColoursOpen').click();
@@ -113,6 +127,7 @@ async function openSettings(s){
  assert.ok(s.features().includes('aerodromes'));assert.ok(s.flat().every(e=>e.session===session));
  await openSettings(s);await choice(s.page,'decline').click();await tick(s);
  const n=s.requests.length;
+ await s.page.evaluate(()=>scrollTo(0,0));await tick(s,350);
  await s.page.locator('[data-tab="models"]').click();await tick(s,300);
  await s.page.clock.fastForward(240000);await delay(250);
  assert.equal(s.requests.length,n);assert.equal(await s.page.evaluate(k=>sessionStorage.getItem(k),sessionKey),null);
@@ -187,12 +202,5 @@ async function openSettings(s){
 
  await browser.close();
  console.log('PASS Chromium real entrypoints: disabled, consent/revoke, genuine feature events, no query/ICAO/referrer, platforms, 9 locales, presence hidden/offline, GPC, iframe, app/PWA, collector failure and UI revision.');
- if(process.env.MF_TEST_WEBKIT==='1'){
-  const engine=await webkit.launch({headless:true});
-  // WebKit engine, simulated iPhone and home-screen flag; not a physical iOS test.
-  s=await setup(engine,{mobile:true,ua:uaIphone,standalone:true});
-  await go(s,'/app/web/');await accept(s);
-  assert.ok(s.flat().every(e=>e.platform==='pwa'));
-  await s.page.close();await engine.close();console.log('PASS WebKit app/web entrypoint: iPhone standalone consent and platform.');
- }
+ if(process.env.MF_TEST_WEBKIT==='1')await testWebKit();
 })().catch(e=>{console.error(e);process.exit(1)});
