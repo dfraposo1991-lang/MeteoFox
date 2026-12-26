@@ -4,7 +4,7 @@ from urllib.parse import urlparse, parse_qs, urlencode
 from urllib.request import Request, urlopen
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
-import json, csv, io, re, time, threading
+import json, csv, io, re, time, threading, gzip
 
 ROOT=Path(__file__).resolve().parent
 STATIONS={'08532':'Sintra / BA1','08509':'Lajes / BA4','08540':'Monte Real / BA5','08534':'Montijo / BA6','08561':'Beja / BA11','08562':'Beja','08544':'Ovar / AM1','08537':'Alverca','08506':'Horta','08512':'Ponta Delgada','08524':'Porto Santo','08531':'Cabo Carvoeiro','08535':'Lisboa / Geofísico','08536':'Lisboa / Portela','08533':'Sagres','08551':'Viana do Castelo','08545':'Porto / Pedras Rubras','08521':'MADEIRA / LPMA','08554':'FARO / LPFR','08558':'Évora','08560':'Viseu'}
@@ -21,11 +21,20 @@ def cached(key,ttl,fn):
     with LOCK:CACHE[key]=(time.time(),val)
     return val
 
-def fetch(url):
-    req=Request(url,headers={'User-Agent':'MeteoFox/4.0 educational weather viewer (+OGIMET attribution)','Accept':'text/plain,application/json,*/*'})
+def fetch(url, compressed=False):
+    headers={'User-Agent':'MeteoFox/4.0 educational weather viewer (+OGIMET attribution)','Accept':'text/plain,application/json,*/*'}
+    if compressed:headers['Accept-Encoding']='gzip'
+    req=Request(url,headers=headers)
     with urlopen(req,timeout=22) as r:
         if r.status!=200:raise RuntimeError('HTTP '+str(r.status))
-        data=r.read(3_000_000)
+        if compressed:
+            wire=r.read(3_000_001)
+            if len(wire)>3_000_000:raise ValueError('SYNOP response too large')
+            if r.headers.get('Content-Encoding','').lower()=='gzip':
+                with gzip.GzipFile(fileobj=io.BytesIO(wire)) as gz:data=gz.read(3_000_001)
+            else:data=wire
+            if len(data)>3_000_000:raise ValueError('SYNOP response too large')
+        else:data=r.read(3_000_000)
     return data.decode('utf-8','replace')
 
 def ogimet(kind,hours=30,block=None):
@@ -34,7 +43,8 @@ def ogimet(kind,hours=30,block=None):
     if kind=='synop':args['block']=block or '085'
     else:args['icao']='LP'
     endpoint='getsynop' if kind=='synop' else 'getmetar'
-    return fetch('https://www.ogimet.com/cgi-bin/'+endpoint+'?'+urlencode(args))
+    url='https://www.ogimet.com/cgi-bin/'+endpoint+'?'+urlencode(args)
+    return fetch(url,compressed=True) if kind=='synop' else fetch(url)
 
 def parse_csv(text):
     rows=[]
