@@ -523,7 +523,7 @@ th{color:#536f84}th,td{border-bottom-color:#e2ebf2}
 body.skew-dialog-open{overflow:hidden}
 @media(max-width:620px){.skew-modal-head h2{font-size:14px}.skew-modal{height:98dvh}}
 </style>
-<script src="./meteofox_fir.js?v=20261221-fir"></script><script src="./meteofox_aviation_codes.js"></script><script src="./meteofox_taf_colours.js?v=5"></script><script src="./meteofox_aviation_snapshot.js?v=20261208"></script>
+<script src="./meteofox_fir.js?v=20261221-fir"></script><script src="./meteofox_aviation_codes.js"></script><script src="./meteofox_taf_colours.js?v=5"></script><script src="./meteofox_aviation_snapshot.js?v=20261208"></script><script src="./meteofox_world_aviation.js?v=1"></script>
 <script>
 async function nativeOverview(lat,lon,continental,ru,{signal,onProgress}){
  async function get(file){
@@ -888,23 +888,32 @@ const AVIATION_AIRPORTS=[
 ];
 let aviationData=null,aviationLoading=null,aviationLoadedAt=0;
 const aviationRefreshInterval=5*60*1000;
-let worldAviation=null,worldLoading=null;
-const WORLD_AVIATION_URL='https://raw.githubusercontent.com/dfraposo1991-lang/MeteoFox/main/data/aviation_world.json.gz';
-async function loadWorldAviation(){
- if(worldAviation)return worldAviation;
- if(worldLoading)return worldLoading;
- worldLoading=(async()=>{
-   const response=await fetch(WORLD_AVIATION_URL+'?v='+Date.now(),{cache:'no-store'});
-   if(!response.ok)throw Error('Dados internacionais ainda não publicados (HTTP '+response.status+')');
-   if(!('DecompressionStream' in window))throw Error('Este navegador não suporta ficheiros gzip. Atualiza o Chrome ou Edge.');
-   const decompressed=response.body.pipeThrough(new DecompressionStream('gzip'));
-   const text=await new Response(decompressed).text();
-   const data=JSON.parse(text);
-   if(!data.metar||!data.taf||!data.speci)throw Error('Formato de dados internacionais inválido');
-   worldAviation=data;window.mfTafColoursPanel?.refresh();
-   return data;
+let worldAviation=null;
+const nationalICAO=id=>/^LP[A-Z]{2}$/.test(id);
+let worldNationalLoading=null,worldNationalAttempt=0;
+async function loadWorldAviation(force=false){
+ const loader=window.MeteoFoxWorldAviation;
+ if(!loader)throw Error('Consulta internacional indisponível');
+ const d=await loader.load(force);
+ worldAviation=d;
+ window.mfTafColoursPanel?.refresh();
+ return d;
+}
+// A national ICAO in worldwide search must still use the existing Cloudflare
+// snapshot. Reuse an in-flight or fresh national result; never fall back to NOAA.
+async function loadNationalForWorld(force=false){
+ if(aviationLoading){await aviationLoading;return aviationData;}
+ if(worldNationalLoading)return worldNationalLoading;
+ if(!force&&aviationData&&Date.now()-aviationLoadedAt<aviationRefreshInterval)return aviationData;
+ if(!force&&Date.now()-worldNationalAttempt<aviationRefreshInterval)return aviationData;
+ worldNationalAttempt=Date.now();
+ worldNationalLoading=(async()=>{
+   const d=await fetchMeteoFoxData('aviation');
+   aviationData=d;aviationLoadedAt=Date.now();
+   window.mfTafColoursPanel?.refresh();
+   return d;
  })();
- try{return await worldLoading}finally{worldLoading=null}
+ try{return await worldNationalLoading;}finally{worldNationalLoading=null;}
 }
 
 function aviationDateUTC(value){
@@ -962,14 +971,16 @@ function aviationRenderWorld(){
   $('airportReports').innerHTML='<p class="aviation-empty">Escreve um ou vários códigos ICAO de quatro letras, separados por espaços. Exemplo: <strong>EGLL LFPG KJFK</strong>.</p>';
   return;
  }
- if(!worldAviation){$('airportReports').innerHTML='<p class="aviation-empty">A obter os boletins mundiais…</p>';return;}
- const origin='NOAA Aviation Weather Center';
+
  const notices=[];
  if(invalid.length)notices.push('<p class="aviation-empty">Códigos ignorados (formato inválido): '+safe(invalid.join(', '))+'</p>');
  const results=codes.map(id=>{
-  const m=worldAviation.metar?.[id],sp=currentSpeci(m,worldAviation.speci?.[id]),t=worldAviation.taf?.[id];
+  const national=nationalICAO(id);
+  const own=national?aviationData:worldAviation;
+  const origin=national?'Cloudflare':'NOAA Aviation Weather Center';
+  const m=own?.metar?.[id],spec=own?.speci?.[id],sp=national?currentSpeci(m,spec):spec&&(!m||Date.parse(spec.utc)>Date.parse(m.utc))?spec:null,t=own?.taf?.[id];
   const isAmd=/\bAMD\b/i.test(t?.raw||'');
-  return `<article class="aviation-card" data-icao="${id}"><div class="aviation-card-head"><div><h3>${id} · Consulta mundial</h3>${aviationCodeBadges(obsClasses(sp||m))}<small>Última recolha: ${safe(aviationDateUTC(worldAviation.checked_utc))} · A cobertura depende da NOAA</small></div></div>
+  return `<article class="aviation-card" data-icao="${id}"><div class="aviation-card-head"><div><h3>${id} · Consulta mundial</h3>${aviationCodeBadges(obsClasses(sp||m))}<small>Última recolha: ${safe(aviationDateUTC(national?own?.snapshot_utc:own?.checked_utc))} · ${safe(origin)}</small></div></div>
   <div class="aviation-bulletins">
   ${aviationReport('METAR',m,origin)}
   ${sp?.raw?.trim()?aviationReport('SPECI',sp,origin):''}
@@ -978,20 +989,24 @@ function aviationRenderWorld(){
  });
  $('airportReports').innerHTML=notices.join('')+results.join('');
 }
-function requestWorldAviation(){
- if($('airportRegion').value!=='mundo')return;
+function requestWorldAviation(force=false){
+ if($('airportRegion').value!=='mundo')return Promise.resolve();
  aviationRenderWorld();
  const {codes}=worldAirportCodes();
- if(!codes.length||worldAviation)return;
- $('aviationStatus').textContent='A obter dados internacionais…';
- loadWorldAviation().then(()=>{
-  $('aviationStatus').textContent='NOAA · '+aviationDateUTC(worldAviation.checked_utc);
-  if($('airportRegion').value==='mundo')aviationRenderWorld();
- }).catch(e=>{
-  $('aviationStatus').textContent='Consulta internacional indisponível';
-  if($('airportRegion').value==='mundo')$('airportReports').innerHTML='<p class="aviation-empty error">'+safe(e.message)+'</p>';
+ if(!codes.length)return Promise.resolve();
+ const national=codes.some(nationalICAO),international=codes.some(id=>!nationalICAO(id));
+ const jobs=[];
+ if(national)jobs.push(loadNationalForWorld(force));
+ if(international)jobs.push(loadWorldAviation(force));
+ $('aviationStatus').textContent='A obter boletins…';
+ return Promise.allSettled(jobs).then(results=>{
+  if($('airportRegion').value!=='mundo')return;
+  const failure=results.some(r=>r.status==='rejected');
+  $('aviationStatus').textContent=(national?'Portugal · Cloudflare':'')+(national&&international?' | ':'')+(international?'NOAA · '+aviationDateUTC(worldAviation?.checked_utc):'')+(failure?' · consulta incompleta':'');
+  aviationRenderWorld();
  });
 }
+
 function aviationRender(){
  const region=$('airportRegion').value;
  if(region==='mundo'){aviationRenderWorld();renderAviationMap();return;}
@@ -1020,8 +1035,15 @@ function aviationRender(){
  }).join('');
 }
 async function loadAerodromes(force=false){
- if($('airportRegion').value==='mundo'){if(force)worldAviation=null;requestWorldAviation();return;}
+ if($('airportRegion').value==='mundo')return requestWorldAviation(force);
  if(aviationLoading)return aviationLoading;
+ if(worldNationalLoading){
+  try{await worldNationalLoading;}catch{}
+  if(aviationData){
+   $('aviationStatus').textContent=mfCheckSummary(aviationData);
+   aviationRender();renderAviationMap();return;
+  }
+ }
  if(aviationData&&!force&&Date.now()-aviationLoadedAt<aviationRefreshInterval){aviationRender();return;}
  $('aviationStatus').textContent='A consultar…';
  aviationRender();
@@ -1046,7 +1068,7 @@ $('airportSearch').addEventListener('input',()=>{aviationRender();requestWorldAv
 $('airportRegion').addEventListener('change',()=>{aviationRender();requestWorldAviation();renderAviationMap();});
 $('refreshAviation').addEventListener('click',()=>loadAerodromes(true));
 function refreshVisibleAerodromes(){
- if(!document.hidden&&$('aerodromes').classList.contains('active')&&$('airportRegion').value!=='mundo')loadAerodromes();
+ if(!document.hidden&&$('aerodromes').classList.contains('active'))loadAerodromes();
 }
 setInterval(refreshVisibleAerodromes,aviationRefreshInterval);
 document.addEventListener('visibilitychange',refreshVisibleAerodromes);
@@ -1055,7 +1077,7 @@ $('airportReports').addEventListener('click',async(event)=>{
  if(!button)return;
  const card=button.closest('[data-icao]');
  const kind=button.dataset.copyKind,id=card?.dataset.icao;
- const data=($('airportRegion').value==='mundo'?worldAviation:aviationData);
+ const data=($('airportRegion').value==='mundo'&&!nationalICAO(id)?worldAviation:aviationData);
  const item=data?.[kind.toLowerCase()]?.[id];
  if(!item?.raw)return;
  try{await navigator.clipboard.writeText(String(item.raw));button.textContent='Copiado';setTimeout(()=>button.textContent='Copiar',1700)}
@@ -1775,17 +1797,10 @@ el('aviHistoryClose').onclick=()=>el('aviHistory').close();el('aviHistorySearch'
 <script src="./meteofox_warning_preview.js?v=auto31"></script>
 <script>
 window.mfTafColoursPanel=window.MeteoFoxTafColours?.mount({
- localCodes:new Set(AVIATION_AIRPORTS.map(a=>a.id)),
+ localCodes:{has:nationalICAO},
  military:MILITARY_SCALE,flight:flightColors,
  getLocal:()=>aviationData,getWorld:()=>worldAviation,
- loadLocal:async()=>{
-  if(aviationLoading)await aviationLoading;
-  if(aviationData)return aviationData;
-  // Same existing snapshot, only if not already loaded by Aeródromos.
-  aviationData=await fetchMeteoFoxData('aviation');
-  aviationLoadedAt=Date.now();
-  return aviationData;
- },
+ loadLocal:()=>loadNationalForWorld(),
  loadWorld:()=>loadWorldAviation()
 });
 </script>

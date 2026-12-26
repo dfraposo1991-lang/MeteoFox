@@ -1,5 +1,7 @@
 import { chromium } from 'playwright';
 import assert from 'node:assert/strict';
+import { gzipSync } from 'node:zlib';
+import { mkdir } from 'node:fs/promises';
 
 const browser=await chromium.launch({headless:true,args:['--no-sandbox']});
 const page=await browser.newPage({viewport:{width:1440,height:900},locale:'pt-PT',timezoneId:'Europe/Lisbon'});
@@ -65,6 +67,19 @@ await page.route('**/api/aviation/public-snapshot',route=>{
     {kind:'METAR',raw:'METAR LPPT 191030Z 25006KT CAVOK 16/12 Q1022',issued_utc:new Date(Date.parse(utc)-3600000).toISOString(),nil:false}
    ]}]
  }});
+});
+// Deliberately include Portugal and LEVC in the worldwide fixture to prove
+// the browser rejects overlap even before the next filtered collector run.
+let worldFetches=0;
+await page.route('**/raw.githubusercontent.com/**/data/aviation_world.json.gz*',r=>{
+ worldFetches++;
+ const utc=new Date().toISOString();
+ const report=raw=>({raw,utc});
+ const stalePT=report('METAR LPPT 191100Z 00000KT 0100 FG OVC001 10/10 Q0999');
+ const lfpg=report('METAR LFPG 262230Z 22005KT 1600 BKN003 15/14 Q1015');
+ const taf=report('TAF LFPG 262200Z 2623/2723 25008KT CAVOK PROB30 TEMPO 2701/2705 3000 TSRA BKN010CB BECMG 2706/2708 27012KT FM271100 28015G25KT 9999 SCT030');
+ const payload={checked_utc:utc,metar:{LPPT:stalePT,LFPG:lfpg,LEVC:report('METAR LEVC 262230Z 9999 CAVOK')},speci:{},taf:{LPPT:report('TAF LPPT INVALID WORLD'),LFPG:taf,LEVC:report('TAF LEVC CAVOK')},positions:{LPPT:[38.781,-9.136],LFPG:[49.0097,2.5479],LEVC:[39.4893,-.4816]}};
+ return r.fulfill({status:200,contentType:'application/gzip',headers:{'access-control-allow-origin':'*'},body:gzipSync(JSON.stringify(payload))});
 });
 await page.route('**/raw.githubusercontent.com/**/data/aviation.json*',r=>r.fulfill({status:200,contentType:'application/json',headers:{'access-control-allow-origin':'*'},body:JSON.stringify({metar:{LPPT:{raw:'METAR LPPT 191100Z 27007KT 9999 BKN030 16/12 Q1022'}},taf:{},speci:{},metar_checked_utc:new Date().toISOString()})}));
 await page.route('**/raw.githubusercontent.com/**/data/aviation_valencia.json*',r=>r.fulfill({status:200,contentType:'application/json',headers:{'access-control-allow-origin':'*'},body:JSON.stringify({
@@ -352,6 +367,47 @@ try{
  assert.equal(popupLayout.maxHeight,'none','Sem cortes verticais no TAF');
  assert.ok(popupLayout.popupWidth<680,'Popup curta não ocupa largura fixa 680px: '+JSON.stringify(popupLayout));
  console.log('MAP POPUP DIMENSIONS',JSON.stringify(popupLayout));
+ // World layer loads only after zooming, never merges into national data.
+ await page.evaluate(()=>appMap.setView([49.0097,2.5479],8));
+ await page.waitForFunction(()=>worldMarkers?.getLayers().some(x=>x.aviationId==='LFPG'),{timeout:20000});
+ const worldwide=await page.evaluate(()=>{
+  const airport=worldMarkers.getLayers().find(x=>x.aviationId==='LFPG');
+  const box=document.createElement('div');box.className='popup';box.innerHTML=airport.getPopup().getContent()().replace(/^<div class="popup">/,'').replace(/<\/div>$/,'');
+  box.style.cssText='position:absolute;left:-5000px;top:0';document.body.append(box);
+  const codes=[...box.querySelectorAll('.aviation-code')].map(e=>e.textContent);
+  const pre=[...box.querySelectorAll('.aviation-map-report pre')].map(e=>({text:e.textContent,whiteSpace:getComputedStyle(e).whiteSpace}));
+  box.remove();
+  return {codes,pre,worldIds:worldMarkers.getLayers().map(x=>x.aviationId),national:data.metar.LPPT.raw,localIds:markers.getLayers().map(x=>x.aviationId)};
+ });
+ assert.deepEqual(worldwide.codes,['YLO','LIFR'],'O mesmo código de cores é usado internacionalmente');
+ assert.ok(worldwide.pre[0].text.includes('1600 BKN003'),'METAR original');
+ assert.ok(worldwide.pre[1].text.includes('\nPROB30 TEMPO ')&&worldwide.pre[1].text.includes('\nBECMG ')&&worldwide.pre[1].text.includes('\nFM271100 '),'Formatação TAF idêntica');
+ assert.ok(worldwide.pre.every(x=>x.whiteSpace==='pre'),'Caixas sem quebra automática');
+ assert.ok(worldwide.worldIds.every(id=>!id.startsWith('LP')&&id!=='LEVC'),'Sem duplicação Portugal/Valência');
+ assert.ok(worldwide.national.includes('27007KT'),'NOAA nunca substitui Cloudflare nacional');
+ assert.ok(worldwide.localIds.includes('LPPT'),'Camada nacional intacta');
+ const countBeforeDrag=worldFetches;
+ await page.evaluate(()=>appMap.panBy([30,0],{animate:false}));await page.waitForTimeout(500);
+ assert.equal(worldFetches,countBeforeDrag,'Mover mapa não repete o download mundial');
+ await page.evaluate(()=>appMap.removeLayer(markers));
+ await page.waitForFunction(()=>!appMap.hasLayer(worldMarkers));
+ await page.evaluate(()=>markers.addTo(appMap));
+ await page.waitForFunction(()=>appMap.hasLayer(worldMarkers));
+ console.log('PASS worldwide map uses original boxes, colours, TAF grouping; Portugal/LEVC not overwritten');
+ await page.evaluate(()=>worldMarkers.getLayers().find(x=>x.aviationId==='LFPG').openPopup());
+ await page.locator('.leaflet-popup-content').filter({hasText:'LFPG'}).waitFor({state:'visible'});
+ await mkdir('capturas',{recursive:true});
+ await page.screenshot({path:'capturas/world-aviation-popup.png'});
+
+ // In mixed ICAO search, the same source isolation applies.
+ await page.goto('http://127.0.0.1:8765/index.html',{waitUntil:'domcontentloaded',timeout:45000});
+ await page.locator('[data-tab="aerodromes"]').click();
+ await page.locator('#airportRegion').selectOption('mundo');
+ await page.locator('#airportSearch').fill('LPPT LFPG');
+ await page.waitForFunction(()=>document.querySelector('[data-icao="LPPT"] pre')?.textContent.includes('27007KT')&&document.querySelector('[data-icao="LFPG"] pre')?.textContent.includes('1600 BKN003'));
+ assert.ok((await page.locator('[data-icao="LPPT"]').innerText()).includes('Cloudflare'));
+ assert.ok((await page.locator('[data-icao="LFPG"]').innerText()).includes('NOAA'));
+
 
  }
  if(enabled('mapa')||moduleName==='fir'){
