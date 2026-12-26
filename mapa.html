@@ -2204,9 +2204,21 @@ function snowEquivalent(total,regionalTotal,regionalSnow){
 }
 const pointCloudProducts=['ceiling','cloud_rgb','cloud_profile'];
 const pointMeteogramProducts=['temperature','gust','rain','snow',...pointCloudProducts];
+// Display formatting only; never modify the forecast sample or plotted profile.
+function pointDisplayTemperature(value){
+ if(!Number.isFinite(value))return null;
+ return Math.sign(value)*Math.round(Math.abs(value))||0;
+}
+function pointDisplayWindDirection(value){
+ if(!Number.isFinite(value))return null;
+ // Preserve 360 when a northward bearing rounds up from the end of the circle.
+ // 0 and 360 both represent north; the arrow wraps naturally.
+ return Math.round(value/10)*10||0;
+}
+
 const pointMeteogramRows=[
- ['temperature','Temperatura a 2 m (°C)'],['direction','Direção do vento'],['wind','Vento médio (kt)'],
- ['gust','Rajadas (kt)'],['rain','Precipitação (mm/3 h)'],['clouds','Nuvens'],['visibility','Visibilidade']
+ ['temperature','T. 2m'],['direction','Direção do vento'],['wind','Vento médio (kt)'],
+ ['gust','Rajadas (kt)'],['rain','Prec. 3h'],['clouds','Nuvens'],['visibility','Visibilidade']
 ];
 const pointMeteogramToggle=document.getElementById('pointMeteogramToggle');
 function setPointMeteogramPick(active){
@@ -2696,7 +2708,9 @@ function renderPointMeteogram(samples,withScrollbar){
  for(const [key,label] of pointMeteogramRows){
   const row=body.insertRow();
   row.className='mf-point-'+key+'-row';
-  addHeading(row,label,'row');
+  const labelCell=addHeading(row,label,'row');
+  if(key==='temperature')labelCell.title='Temperatura a 2 m (°C)';
+  if(key==='rain')labelCell.title='Precipitação (mm/3 h)';
   for(const sample of samples){
    const cell=row.insertCell(),value=sample[key];
    if(key==='clouds'){
@@ -2740,13 +2754,14 @@ function renderPointMeteogram(samples,withScrollbar){
     const arrow=document.createElement('span');
     arrow.className='mf-point-wind-arrow';
     arrow.textContent='↑';
-    arrow.style.transform='rotate('+((value+180)%360)+'deg)';
+    const bearing=pointDisplayWindDirection(value);
+    arrow.style.transform='rotate('+((bearing+180)%360)+'deg)';
     arrow.setAttribute('role','img');
-    arrow.setAttribute('aria-label','Vento de '+Math.round(value)%360+'°');
+    arrow.setAttribute('aria-label','Vento de '+bearing+'°');
     cell.title=arrow.getAttribute('aria-label');
     cell.append(arrow);
    }else{
-    cell.textContent=['rain','temperature'].includes(key)?number.format(value):(key==='gust'?'G':'')+Math.round(value);
+    cell.textContent=key==='rain'?number.format(value):key==='temperature'?String(pointDisplayTemperature(value)):(key==='gust'?'G':'')+Math.round(value);
    }
   }
  }
@@ -2771,6 +2786,7 @@ function pointCloudReading({ceiling,middleCloudBase,lowCloudBase,lcc,mcc,hcc},en
   const height=Math.round(lowCloudBase);
   return {text:'BN'+height,unit:' ft',description:(english?'Low cloud base · experimental estimate':lowCloudLabel)+' · '+height+' ft AGL'};
  }
+ if(Number.isFinite(lcc)&&lcc>0&&lcc<=100)return {text:'NB'+Math.max(1,Math.round(lcc))+'%',unit:'',description:english?'Low cloud cover':'Cobertura de nuvens baixas'};
  if(mcc>0)return {text:'NM'+Math.max(1,Math.round(mcc))+'%',unit:'',description:english?'Middle cloud cover':'Cobertura de nuvens médias'};
  if(lcc===0&&mcc===0){
   if(hcc>0)return {text:'NA'+Math.max(1,Math.round(hcc))+'%',unit:'',description:english?'High cloud cover':'Cobertura de nuvens altas'};
