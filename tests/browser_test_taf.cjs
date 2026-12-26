@@ -71,6 +71,14 @@ const snapshot=fixture.local,world=zlib.gzipSync(JSON.stringify(fixture.world));
   assert.ok(size.body<=size.window+2,'table cannot widen page '+JSON.stringify(size));
   assert.equal(await page.locator('#aviationMap').isVisible(),true);
   assert.ok(await page.locator('#airportReports .aviation-card').count()>0);
+  assert.ok(await page.locator('.taf-colour-icao small').evaluateAll(nodes=>nodes.every(e=>e.scrollWidth<=e.clientWidth+1)),'issue times must not overlap cells');
+  assert.equal(await pd.locator('.taf-colour-cell').first().evaluate(e=>getComputedStyle(e).opacity),'1','past hours retain exact category colours');
+  // Show the real preview at the 06–09/07–10 UTC intervals, rather than only expired hours.
+  await page.locator('#tafColoursGrid').evaluate(e=>{
+    const col=[...e.querySelectorAll('th.taf-hour')].find(x=>x.textContent.includes('07–08Z'));
+    const sticky=e.querySelector('.taf-colour-icao');
+    if(col&&sticky)e.scrollLeft=col.offsetLeft-sticky.offsetLeft-sticky.offsetWidth-5;
+  });
   await page.locator('#tafColoursPanel').screenshot({path:'taf-'+name+'.png'});
   await page.locator('#tafColoursIcao').fill('LPPT EGLL KJFK XX');
   await page.locator('#tafColoursSubmit').click();

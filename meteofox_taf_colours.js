@@ -241,7 +241,7 @@
    const table=el('table','taf-colour-table');table.setAttribute('aria-label',tr('Previsão horária TAF UTC','Hourly TAF forecast UTC'));
    const thead=table.createTHead(),header=thead.insertRow();header.append(el('th','taf-colour-icao','ICAO'));
    const hours=[];for(let h=start;h<end;h+=HOUR){
-    hours.push(h);const th=el('th','taf-hour');th.scope='col';th.append(el('small','',date(h)),el('strong','',short(h).slice(0,2)+'–'+short(h+HOUR).slice(0,2)+'Z'));th.title=stamp(h)+'–'+stamp(h+HOUR);header.append(th);
+    hours.push(h);const th=el('th','taf-hour');th.scope='col';if(h+HOUR<=now)th.classList.add('taf-hour-past');th.append(el('small','',date(h)),el('strong','',short(h).slice(0,2)+'–'+short(h+HOUR).slice(0,2)+'Z'));th.title=stamp(h)+'–'+stamp(h+HOUR);header.append(th);
    }
    const tbody=table.createTBody(),mode=scaleSelect.value;
    let maxBands=0;
