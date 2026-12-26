@@ -122,7 +122,10 @@ def portal(nodes, label):
     def foreground_permission(n,l):
         return any(x.get("resource-id","").endswith(":id/permission_allow_foreground_only_button") for x in n)
     def location_visible(n,l):
-        return portal_visible(n,l) and any(x.get("resource-id")=="mfLocationName" and "Lisboa" in (x.get("text","")+x.get("content-desc","")) for x in n)
+        # Android WebView may expose the strong label as merged text without
+        # the DOM id. Require the exact live label sequence AND the placeholder
+        # of the unselected manual dropdown, never the default Lisboa fallback.
+        return portal_visible(n,l) and bool(re.search(r"A minha localização\s+Lisboa\s+Outras localidades\s+Selecionar(?:\s|$)", l))
     nav,_=wait_ui(label+"-portal-or-permission",lambda n,l:foreground_permission(n,l) or (location_visible(n,l) if expect_location else portal_visible(n,l)))
     if foreground_permission(nav,""):
         control=next(x.get("resource-id") for x in nav if x.get("resource-id","").endswith(":id/permission_allow_foreground_only_button"))
