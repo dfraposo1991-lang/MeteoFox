@@ -55,7 +55,7 @@ for(const f of p.frames){
   const bands=convectiveOutlineBands(b,a);
   if(changed){
    assert.ok(eligible&&x&&bands.length);
-   const shapes=convectiveOutlineShapes([{convectiveBands:bands}],[40],80,380,[80]);
+   const shapes=convectiveOutlineShapes([{}, {convectiveBands:bands}, {}],[40,120,200],240,380);
    assert.equal(shapes.length,bands.length);
    stats.changed++;stats.added+=added.length;stats.maxAdded=Math.max(stats.maxAdded,added.length);
    stats.controlsChanged+=+!eligible;stats.changedPortugal+=+!!portugal;
