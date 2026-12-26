@@ -1,0 +1,23 @@
+name: MeteoFox | QA preparação analytics desativada
+on:
+  push:
+    branches: ['test/analytics-production-*']
+permissions:
+  contents: read
+jobs:
+  guards:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Testar guardas e backend com mocks locais, sem credenciais
+        run: |
+          python3 experiments/analytics/deploy_production_disabled.test.py
+          python3 experiments/analytics/read_token_guard.test.py
+          node experiments/analytics/worker.test.mjs
+          python3 experiments/analytics/schema.test.py

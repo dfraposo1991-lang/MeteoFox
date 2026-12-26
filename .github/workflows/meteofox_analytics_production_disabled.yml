@@ -1,0 +1,48 @@
+name: MeteoFox | Preparar analytics em produção (recolha desligada)
+on:
+  workflow_dispatch:
+    inputs:
+      confirmation:
+        description: 'Só preparar D1 EU e collector desativado; nenhuma recolha/ativação'
+        type: choice
+        required: true
+        options:
+          - production-disabled-only
+      fixture_run_id:
+        description: 'ID do ensaio sintético concluído com êxito em main'
+        type: string
+        required: true
+        default: '51958360911'
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: meteofox-analytics-production-disabled
+  cancel-in-progress: false
+jobs:
+  prepare-disabled:
+    if: github.ref_name == 'main' && inputs.confirmation == 'production-disabled-only'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Validar guardas sem rede nem segredos
+        run: |
+          python3 experiments/analytics/deploy_production_disabled.test.py
+          python3 experiments/analytics/read_token_guard.test.py
+          node experiments/analytics/worker.test.mjs
+          python3 experiments/analytics/schema.test.py
+          npm install --no-save wrangler@4.134.0
+      - name: Preparar só a nova base e o collector desativado
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.METEOFOX_ANALYTICS_DEPLOY_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.METEOFOX_ANALYTICS_ACCOUNT_ID }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          MF_ANALYTICS_CONFIRM: ${{ inputs.confirmation }}
+          MF_ANALYTICS_FIXTURE_RUN_ID: ${{ inputs.fixture_run_id }}
+        run: python3 experiments/analytics/deploy_production_disabled.py
