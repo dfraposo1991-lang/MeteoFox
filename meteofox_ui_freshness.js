@@ -7,9 +7,11 @@
       new URLSearchParams(location.search).get('embedded') === '1') return;
   const android = navigator.userAgentData?.platform?.toLowerCase() === 'android' ||
     /\bAndroid\b/i.test(navigator.userAgent) || document.documentElement.classList.contains('mf-apk-webview');
-  // Installed Apple/desktop web apps may keep a page alive between launches.
+  // Apple browsers and installed web apps can keep a page alive between launches.
+  const apple = /iPhone|iPad|iPod/i.test(navigator.userAgent||'') ||
+    (navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
   const standalone = navigator.standalone === true || window.matchMedia?.('(display-mode: standalone)').matches;
-  if (!android && !standalone) return;
+  if (!android && !apple && !standalone) return;
   const current = document.querySelector('meta[name="meteofox-ui-revision"]')?.content;
   const valid = value => typeof value === 'string' && /^[a-f0-9]{64}$/.test(value);
   // Unstamped development or fallback pages don't check the public revision.
@@ -21,9 +23,17 @@
     if (checking || document.visibilityState === 'hidden' || navigator.onLine === false || now-lastCheck < 60000) return;
     lastCheck = now;
     checking = true;
+    let fallbackTimer;
     try {
+      let signal;
+      if (typeof AbortSignal.timeout==='function') signal=AbortSignal.timeout(3500);
+      else {
+        const controller=new AbortController();
+        fallbackTimer=setTimeout(()=>controller.abort(),3500);
+        signal=controller.signal;
+      }
       const result = await fetch('/meteofox_ui_version.json?t='+Math.floor(now/60000), {
-        cache:'no-store', credentials:'same-origin', signal:AbortSignal.timeout(3500)
+        cache:'no-store', credentials:'same-origin', signal
       });
       if (!result.ok || document.visibilityState === 'hidden') return;
       const body = await result.text();
@@ -45,7 +55,7 @@
       // Preserve current tab, query options and hash. Other resources keep normal caching.
       location.replace(next.href);
     } catch { /* no internet / unavailable marker: continue normally */ }
-    finally { checking = false; }
+    finally { if(fallbackTimer!==undefined)clearTimeout(fallbackTimer); checking = false; }
   }
   window.addEventListener('pageshow',check);
   document.addEventListener('visibilitychange',()=>{if(document.visibilityState === 'visible')check();});

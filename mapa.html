@@ -1,4 +1,4 @@
-<!doctype html><html lang="pt-PT"><head><meta charset="utf-8"><meta name="meteofox-ui-revision" content="__MF_UI_REVISION__"><script defer src="./meteofox_ui_freshness.js?v=2"></script><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="stylesheet" href="./meteofox_language.css?v=lang-9-v1"><script src="./meteofox_language.js?v=lang-9-v2"></script><meta name="theme-color" content="#07518b"><link rel="icon" type="image/png" sizes="192x192" href="./meteofox-favicon-192.png"><link rel="icon" type="image/png" sizes="32x32" href="./meteofox-favicon-32.png"><link rel="apple-touch-icon" sizes="192x192" href="./meteofox-favicon-192.png"><link rel="manifest" href="./meteofox.webmanifest"><meta name="apple-mobile-web-app-capable" content="yes"><script defer src="./meteofox_pwa.js?v=1"></script><title>Radar Meteorológico e Mapa Interativo | MeteoFox</title>
+<!doctype html><html lang="pt-PT"><head><meta charset="utf-8"><meta name="meteofox-ui-revision" content="__MF_UI_REVISION__"><script defer src="./meteofox_ui_freshness.js?v=3"></script><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="stylesheet" href="./meteofox_language.css?v=lang-9-v1"><script src="./meteofox_language.js?v=lang-9-v2"></script><meta name="theme-color" content="#07518b"><link rel="icon" type="image/png" sizes="192x192" href="./meteofox-favicon-192.png"><link rel="icon" type="image/png" sizes="32x32" href="./meteofox-favicon-32.png"><link rel="apple-touch-icon" sizes="192x192" href="./meteofox-favicon-192.png"><link rel="manifest" href="./meteofox.webmanifest"><meta name="apple-mobile-web-app-capable" content="yes"><script defer src="./meteofox_pwa.js?v=1"></script><title>Radar Meteorológico e Mapa Interativo | MeteoFox</title>
 <meta name="description" content="Explore radar de precipitação, imagens de satélite, observações e ferramentas meteorológicas num mapa interativo de Portugal e Europa.">
 <link rel="canonical" href="https://meteofox.pt/mapa.html">
 <meta property="og:type" content="website">
@@ -348,15 +348,15 @@ body.mf-map-menus-hidden :is(.map-header,#toggleMapControls,#mapControlsPanel,#f
 .mf-point-wind-arrow{display:inline-block;font-size:1.35em;line-height:1}
 .mf-point-cloud-legend{display:flex;flex-wrap:wrap;gap:2px 9px;margin:0;font-size:clamp(8px,1.25vw,12px);line-height:1.2}
 .mf-point-cloud-legend span::before{content:"";display:inline-block;width:10px;height:6px;margin-right:3px;border-radius:2px;background:var(--swatch)}
-.mf-point-forecast.is-android{--point-android-label-width:clamp(6rem,30dvw,8rem)}
-.mf-point-forecast.is-android .mf-point-chart{overflow-x:auto;overflow-y:hidden;overscroll-behavior-x:contain;scrollbar-width:none}
-.mf-point-forecast.is-android .mf-point-chart::-webkit-scrollbar{display:none}
-.mf-point-forecast.is-android table{--point-label-width:var(--point-android-label-width);--point-hour-width:3.75rem;width:max(100%,calc(var(--point-label-width) + var(--point-hours)*var(--point-hour-width)));font-size:11px}
-.mf-point-forecast.is-android :is(th[scope="row"],.mf-point-cloud-cut .mf-point-cloud-axis){border-right:1px solid #b9d2e2}
-.mf-point-forecast.is-android th[scope="row"]{font-size:10px}
-.mf-point-forecast.is-android thead th[scope="colgroup"]{font-size:11px}
-.mf-point-forecast.is-android .mf-point-cloud-axis span{font-size:9px}
-.mf-point-forecast.is-android .mf-point-cloud-axis span.is-minor{font-size:7px}
+.mf-point-forecast.is-mobile{--point-mobile-label-width:clamp(6rem,30dvw,8rem)}
+.mf-point-forecast.is-mobile .mf-point-chart{overflow-x:auto;overflow-y:hidden;overscroll-behavior-x:contain;scrollbar-width:none}
+.mf-point-forecast.is-mobile .mf-point-chart::-webkit-scrollbar{display:none}
+.mf-point-forecast.is-mobile table{--point-label-width:var(--point-mobile-label-width);--point-hour-width:3.75rem;width:max(100%,calc(var(--point-label-width) + var(--point-hours)*var(--point-hour-width)));font-size:11px}
+.mf-point-forecast.is-mobile :is(th[scope="row"],.mf-point-cloud-cut .mf-point-cloud-axis){border-right:1px solid #b9d2e2}
+.mf-point-forecast.is-mobile th[scope="row"]{font-size:10px}
+.mf-point-forecast.is-mobile thead th[scope="colgroup"]{font-size:11px}
+.mf-point-forecast.is-mobile .mf-point-cloud-axis span{font-size:9px}
+.mf-point-forecast.is-mobile .mf-point-cloud-axis span.is-minor{font-size:7px}
 .mf-point-scrollbar{flex:none;margin:0;height:22px;accent-color:#16466f}
 @media(max-height:360px){
  .mf-point-forecast{padding:3px;gap:2px}
@@ -389,7 +389,17 @@ html:not(.mf-apk-webview) #mfUnifiedSource{grid-area:1/1/2/4;max-width:100%}
 }
 html.mf-apk-webview #mfUnifiedTime{bottom:calc(5px + env(safe-area-inset-bottom,0px))}
 </style>
-<script>if(/Android/i.test(navigator.userAgent)&&/\bwv\b/i.test(navigator.userAgent))document.documentElement.classList.add('mf-apk-webview');</script>
+<script>// A presentation class shared by Android browsers/WebViews and Apple touch devices.
+// Native APK identity is deliberately separate; iOS never gets mf-apk-webview.
+{
+ const ua=navigator.userAgent||'';
+ const android=navigator.userAgentData?.platform==='Android'||/\bAndroid\b/i.test(ua);
+ const apple=/iPhone|iPad|iPod/i.test(ua)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+ if(android)document.documentElement.classList.add('mf-android');
+ if(android||apple)document.documentElement.classList.add('mf-mobile-layout');
+}
+if(/Android/i.test(navigator.userAgent)&&/\bwv\b/i.test(navigator.userAgent))document.documentElement.classList.add('mf-apk-webview');
+</script>
 <style id="mf-header-lens-style">
 .map-header .header-buttons button:is(#allPortugal,#mainland,#islands,#madeira,#showLegends,#mfMapHelpButton){display:grid;place-items:center;min-width:44px;height:44px;padding:0 3px;border:0;border-radius:6px;background:none;box-shadow:none;color:#153653;opacity:.72;filter:drop-shadow(0 0 2px white) drop-shadow(0 0 1px white);font:750 15px system-ui,sans-serif}
 .map-header .header-buttons button:is(#allPortugal,#mainland,#islands,#madeira,#showLegends,#mfMapHelpButton):hover,.map-header .header-buttons button[aria-expanded=true]{opacity:1;background:none}
@@ -2828,7 +2838,7 @@ async function openForecastPointMeteogram(point,icao=null){
  if(!pointDialog){
   pointDialog=document.createElement('dialog');
   pointDialog.className='mf-point-forecast';
-  pointDialog.classList.toggle('is-android',navigator.userAgentData?.platform==='Android'||/\bAndroid\b/i.test(navigator.userAgent));
+  pointDialog.classList.toggle('is-mobile',document.documentElement.classList.contains('mf-mobile-layout'));
   pointDialog.setAttribute('aria-labelledby','mfPointForecastTitle');
   pointDialog.addEventListener('close',()=>{
    pointDialogRequest++;
@@ -2881,7 +2891,7 @@ async function openForecastPointMeteogram(point,icao=null){
   return;
  }
  if(Number.isFinite(rainRun)){const iso=new Date(rainRun).toISOString();footer.textContent='ECMWF · RUN '+iso.slice(0,10).split('-').reverse().join('/')+' '+iso.slice(11,13)+'Z';}else footer.textContent='ECMWF · RUN indisponível';
- const {chart,scrollbar}=renderPointMeteogram(samples,pointDialog.classList.contains('is-android'));
+ const {chart,scrollbar}=renderPointMeteogram(samples,pointDialog.classList.contains('is-mobile'));
  status.replaceWith(chart,...(scrollbar?[scrollbar]:[]));
  void fillPointMeteogramVisibility(chart,samples,point,rainRun,request);
 }
@@ -3147,7 +3157,7 @@ const unifiedPlay=el('mfUnifiedPlay');
 const unifiedBack=el('mfUnifiedBack'),unifiedNext=el('mfUnifiedNext');
 const mobileTimeSteps=el('mfMobileTimeSteps');
 const desktopPlayback=matchMedia('(min-width:851px) and (hover:hover) and (pointer:fine)');
-const mobilePlatform=/Android|iPhone|iPad|iPod/i.test(navigator.userAgentData?.platform||navigator.userAgent);
+const mobilePlatform=document.documentElement.classList.contains('mf-mobile-layout');
 let unifiedPlaybackOwner=null;
 function syncUnifiedPlayback(){
  const count=Number(unified.max);

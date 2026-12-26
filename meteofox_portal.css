@@ -36,11 +36,11 @@
   object-fit: cover;
   object-position: center 48%;
 }
-.mf-android .visual-hero {
+:is(.mf-android,.mf-mobile-layout) .visual-hero {
   background-position: center;
   background-size: contain;
 }
-.mf-android .visual-video {
+:is(.mf-android,.mf-mobile-layout) .visual-video {
   object-fit: contain;
   object-position: center;
 }
@@ -245,53 +245,53 @@
 #ecmwfPanorama .ecmwf-field canvas{min-height:0;flex:1}
 
 
-/* MeteoFox: split satellite hero + live summary on Android/APK.
+/* MeteoFox: split satellite hero + live summary on Android/APK and Apple touch devices.
    Existing portal tabs, swipe navigation and data sources remain unchanged. */
 @media (max-width: 760px), (pointer: coarse) and (hover: none) {
   .visual-hero { min-height:50dvh; height:50dvh; width:100%; }
   .visual-video { width:100%; height:100%; object-fit:cover; object-position:center; }
-  .mf-android body.visual-trial:has(#overview.active) #visual-dados {
+  :is(.mf-android,.mf-mobile-layout) body.visual-trial:has(#overview.active) #visual-dados {
     box-sizing:border-box; display:flex; flex-direction:column; width:100%;
     height:50dvh; min-height:50dvh; max-height:50dvh; overflow:hidden;
     padding:0; margin:0; scroll-margin-top:0;
   }
-  .mf-android #mfPlaceBar { box-sizing:border-box; flex:0 0 7dvh; min-height:0;
+  :is(.mf-android,.mf-mobile-layout) #mfPlaceBar { box-sizing:border-box; flex:0 0 7dvh; min-height:0;
     margin:0!important; padding:5px 10px; gap:9px; background:#f3f6f9; }
-  .mf-android #mfPlaceBar label { flex:0 0 auto; font-size:clamp(12px,3.2vw,16px); white-space:nowrap; }
-  .mf-android #mfPlaceBar select { flex:1 1 auto; width:1%; min-width:0; height:100%;
+  :is(.mf-android,.mf-mobile-layout) #mfPlaceBar label { flex:0 0 auto; font-size:clamp(12px,3.2vw,16px); white-space:nowrap; }
+  :is(.mf-android,.mf-mobile-layout) #mfPlaceBar select { flex:1 1 auto; width:1%; min-width:0; height:100%;
     margin:0; padding:0 10px; font-size:clamp(14px,3.7vw,18px); }
-  .mf-android #overview.active { display:flex; flex:1 1 auto; flex-direction:column;
+  :is(.mf-android,.mf-mobile-layout) #overview.active { display:flex; flex:1 1 auto; flex-direction:column;
     min-height:0; height:auto; overflow:hidden; margin:0; padding:0; }
-  .mf-android #overview.active #forecastError,
-  .mf-android #overview.active #islandForecasts,
-  .mf-android #overview.active > .grid.two,
-  .mf-android #overview.active > .card:not(.metric) { display:none!important; }
-  .mf-android #overview.active .metrics { display:grid; grid-template-columns:repeat(2,minmax(0,1fr));
+  :is(.mf-android,.mf-mobile-layout) #overview.active #forecastError,
+  :is(.mf-android,.mf-mobile-layout) #overview.active #islandForecasts,
+  :is(.mf-android,.mf-mobile-layout) #overview.active > .grid.two,
+  :is(.mf-android,.mf-mobile-layout) #overview.active > .card:not(.metric) { display:none!important; }
+  :is(.mf-android,.mf-mobile-layout) #overview.active .metrics { display:grid; grid-template-columns:repeat(2,minmax(0,1fr));
     grid-template-rows:repeat(2,minmax(0,1fr)); flex:1 1 auto; width:100%; min-height:0;
     height:100%; gap:0; margin:0; padding:0; }
-  .mf-android #overview.active .metrics .metric { display:flex; position:relative; box-sizing:border-box;
+  :is(.mf-android,.mf-mobile-layout) #overview.active .metrics .metric { display:flex; position:relative; box-sizing:border-box;
     flex-direction:column; justify-content:center; min-width:0; min-height:0; height:100%;
     margin:0; padding:clamp(9px,2.8vw,16px); border:1px solid #e4eaf0; border-radius:0;
     box-shadow:none; overflow:hidden; }
-  .mf-android #overview.active .metrics .metric .ico { position:absolute; top:9px; right:10px;
+  :is(.mf-android,.mf-mobile-layout) #overview.active .metrics .metric .ico { position:absolute; top:9px; right:10px;
     font-size:clamp(16px,4vw,22px); }
-  .mf-android #overview.active .metrics .metric .k { max-width:calc(100% - 25px);
+  :is(.mf-android,.mf-mobile-layout) #overview.active .metrics .metric .k { max-width:calc(100% - 25px);
     font-size:clamp(11px,3vw,15px); line-height:1.15; }
-  .mf-android #overview.active .metrics .metric .v { margin-top:5px;
+  :is(.mf-android,.mf-mobile-layout) #overview.active .metrics .metric .v { margin-top:5px;
     font-size:clamp(23px,7vw,38px); line-height:1.05; white-space:nowrap; }
-  .mf-android #overview.active .metrics .metric .u { margin-top:5px;
+  :is(.mf-android,.mf-mobile-layout) #overview.active .metrics .metric .u { margin-top:5px;
     font-size:clamp(10px,2.8vw,14px); line-height:1.15; }
-  .mf-android #overview.active .metrics .visual-primary-metric { border-color:#1769aa; }
-  .mf-android body.visual-trial:not(:has(#overview.active)) #visual-dados {
+  :is(.mf-android,.mf-mobile-layout) #overview.active .metrics .visual-primary-metric { border-color:#1769aa; }
+  :is(.mf-android,.mf-mobile-layout) body.visual-trial:not(:has(#overview.active)) #visual-dados {
     height:auto; min-height:calc(100dvh - 50dvh); max-height:none; overflow:visible; padding:0 10px 24px;
   }
 }
 
 
-/* Android WebView correction: exact half-screen hero, full-page scrolling,
+/* Mobile correction: exact half-screen hero, full-page scrolling,
    and unchanged visual tab controls. */
 @media (max-width: 760px), (pointer: coarse) and (hover: none) {
-  .mf-android .visual-hero {
+  :is(.mf-android,.mf-mobile-layout) .visual-hero {
     box-sizing: border-box;
     height: 50dvh !important;
     min-height: 50dvh !important;
@@ -300,13 +300,13 @@
     background-size: cover !important;
     background-position: center !important;
   }
-  .mf-android .visual-video {
+  :is(.mf-android,.mf-mobile-layout) .visual-video {
     width: 100% !important;
     height: 100% !important;
     object-fit: cover !important;
     object-position: center !important;
   }
-  .mf-android body.visual-trial #visual-dados {
+  :is(.mf-android,.mf-mobile-layout) body.visual-trial #visual-dados {
     display: block !important;
     box-sizing: border-box;
     width: 100%;
@@ -318,14 +318,14 @@
     padding: 0 0 calc(24px + env(safe-area-inset-bottom)) !important;
     scroll-margin-top: 0 !important;
   }
-  .mf-android #mfPlaceBar {
+  :is(.mf-android,.mf-mobile-layout) #mfPlaceBar {
     box-sizing: border-box;
     height: 7dvh;
     min-height: 44px;
     margin: 0 !important;
     padding: 5px 10px;
   }
-  .mf-android #overview.active {
+  :is(.mf-android,.mf-mobile-layout) #overview.active {
     display: flex !important;
     box-sizing: border-box;
     flex-direction: column;
@@ -337,7 +337,7 @@
     margin: 0;
     padding: 0;
   }
-  .mf-android #overview.active .metrics {
+  :is(.mf-android,.mf-mobile-layout) #overview.active .metrics {
     display: grid !important;
     grid-template-columns: repeat(2,minmax(0,1fr));
     grid-template-rows: repeat(2,minmax(0,1fr));
@@ -349,7 +349,7 @@
     margin: 0;
     padding: 0;
   }
-  .mf-android #overview.active .metrics .metric {
+  :is(.mf-android,.mf-mobile-layout) #overview.active .metrics .metric {
     min-width: 0;
     min-height: 0;
     height: 100%;
@@ -357,7 +357,7 @@
     border-radius: 0;
     box-shadow: none;
   }
-  .mf-android body.visual-trial:not(:has(#overview.active)) #visual-dados {
+  :is(.mf-android,.mf-mobile-layout) body.visual-trial:not(:has(#overview.active)) #visual-dados {
     height: auto !important;
     min-height: 0 !important;
     max-height: none !important;
@@ -367,21 +367,21 @@
 }
 
 
-/* APK/WebView: retain all overview sections and let the document scroll. */
+/* Android/APK and Apple mobile: retain all overview sections and let the document scroll. */
 @media (max-width: 760px), (pointer: coarse) and (hover: none) {
-  html.mf-android body.visual-trial .visual-intro {
+  html:is(.mf-android,.mf-mobile-layout) body.visual-trial .visual-intro {
     min-height: 0 !important;
     height: auto !important;
     overflow: visible !important;
   }
-  html.mf-android body.visual-trial .visual-hero {
+  html:is(.mf-android,.mf-mobile-layout) body.visual-trial .visual-hero {
     height: 50dvh !important;
     min-height: 50dvh !important;
     max-height: 50dvh !important;
     overflow: hidden !important;
     background: #12282f !important;
   }
-  html.mf-android body.visual-trial .visual-video {
+  html:is(.mf-android,.mf-mobile-layout) body.visual-trial .visual-video {
     display: block !important;
     position: absolute !important;
     inset: 0 !important;
@@ -390,7 +390,7 @@
     object-fit: cover !important;
     object-position: center !important;
   }
-  html.mf-android body.visual-trial #visual-dados {
+  html:is(.mf-android,.mf-mobile-layout) body.visual-trial #visual-dados {
     display: block !important;
     width: 100% !important;
     height: auto !important;
@@ -400,7 +400,7 @@
     padding: 0 0 calc(24px + env(safe-area-inset-bottom)) !important;
     margin: 0 !important;
   }
-  html.mf-android body.visual-trial #mfPlaceBar {
+  html:is(.mf-android,.mf-mobile-layout) body.visual-trial #mfPlaceBar {
     display: flex !important;
     box-sizing: border-box;
     height: 7dvh;
@@ -408,7 +408,7 @@
     margin: 0 !important;
     padding: 5px 10px;
   }
-  html.mf-android body.visual-trial #overview.active {
+  html:is(.mf-android,.mf-mobile-layout) body.visual-trial #overview.active {
     display: block !important;
     width: 100% !important;
     height: auto !important;
@@ -418,7 +418,7 @@
     margin: 0 !important;
     padding: 0 !important;
   }
-  html.mf-android body.visual-trial #overview.active .metrics {
+  html:is(.mf-android,.mf-mobile-layout) body.visual-trial #overview.active .metrics {
     display: grid !important;
     box-sizing: border-box;
     grid-template-columns: repeat(2,minmax(0,1fr)) !important;
@@ -431,7 +431,7 @@
     margin: 0 !important;
     padding: 0 !important;
   }
-  html.mf-android body.visual-trial #overview.active .metrics .metric {
+  html:is(.mf-android,.mf-mobile-layout) body.visual-trial #overview.active .metrics .metric {
     min-width: 0;
     min-height: 0;
     height: 100%;
@@ -439,20 +439,20 @@
     border-radius: 0;
     box-shadow: none;
   }
-  html.mf-android body.visual-trial #overview.active #forecastError,
-  html.mf-android body.visual-trial #overview.active #islandForecasts,
-  html.mf-android body.visual-trial #overview.active > .grid.two,
-  html.mf-android body.visual-trial #overview.active > .card:not(.metric) {
+  html:is(.mf-android,.mf-mobile-layout) body.visual-trial #overview.active #forecastError,
+  html:is(.mf-android,.mf-mobile-layout) body.visual-trial #overview.active #islandForecasts,
+  html:is(.mf-android,.mf-mobile-layout) body.visual-trial #overview.active > .grid.two,
+  html:is(.mf-android,.mf-mobile-layout) body.visual-trial #overview.active > .card:not(.metric) {
     display: revert !important;
   }
-  html.mf-android body.visual-trial #overview.active > .grid.two {
+  html:is(.mf-android,.mf-mobile-layout) body.visual-trial #overview.active > .grid.two {
     display: grid !important;
   }
-  html.mf-android body.visual-trial #overview.active > .card:not(.metric) {
+  html:is(.mf-android,.mf-mobile-layout) body.visual-trial #overview.active > .card:not(.metric) {
     display: block !important;
   }
-  html.mf-android body.visual-trial #overview.active #forecastError[hidden],
-  html.mf-android body.visual-trial #overview.active #islandForecasts[style*="display:none"] {
+  html:is(.mf-android,.mf-mobile-layout) body.visual-trial #overview.active #forecastError[hidden],
+  html:is(.mf-android,.mf-mobile-layout) body.visual-trial #overview.active #islandForecasts[style*="display:none"] {
     display: none !important;
   }
 }
@@ -614,18 +614,18 @@
 /* Final override: Android/APK summary cards must match the rounded desktop cards.
    Higher specificity intentionally overrides the older square-card WebView rules. */
 @media screen and (max-width: 760px) {
-  html.mf-android body.visual-trial #overview.active .metrics {
+  html:is(.mf-android,.mf-mobile-layout) body.visual-trial #overview.active .metrics {
     gap: 10px !important;
     padding: 0 5px !important;
   }
-  html.mf-android body.visual-trial #overview.active .metrics .metric {
+  html:is(.mf-android,.mf-mobile-layout) body.visual-trial #overview.active .metrics .metric {
     border-radius: 13px !important;
     overflow: hidden !important;
     box-shadow: 0 3px 14px rgb(27 54 78 / 5.5%) !important;
   }
 }
 
-/* Automatic location and existing choices, same bar on desktop and Android. */
+/* Automatic location and existing choices, same bar on desktop and mobile. */
 #mfPlaceBar{display:flex;align-items:center;justify-content:space-between;gap:12px;min-width:0;margin:12px 0}
 #mfMyLocation{display:flex;flex-direction:column;justify-content:center;align-items:flex-start;gap:2px;min-width:0;max-width:52%;padding:5px 12px;border:1px solid #bfd2e3;border-radius:8px;background:#fff;color:#16466f;text-align:left;line-height:1.15;cursor:pointer}
 #mfMyLocation[aria-pressed=true]{border-color:#175c8c;background:#eaf4fb}
