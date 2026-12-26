@@ -80,14 +80,15 @@ const snapshot=fixture.local,world=zlib.gzipSync(JSON.stringify(fixture.world));
         square:boxes.every(x=>Math.abs(x.getBoundingClientRect().height-x.getBoundingClientRect().width)<0.51&&getComputedStyle(x).borderRadius==='0px'),
         aligned:boxes.every((x,i)=>Math.abs(x.getBoundingClientRect().top-rows[i].getBoundingClientRect().top)<0.51),
         cellSize:rows[0].querySelector('td').getBoundingClientRect().width,
-        labelsFit:[...b.querySelectorAll('.taf-band-label,.taf-hour strong,.taf-label-box,.taf-row-status')].every(x=>x.scrollWidth<=x.clientWidth+1&&x.scrollHeight<=x.clientHeight+1),
+        overflow:[...b.querySelectorAll('.taf-band-label,.taf-hour strong,.taf-label-box,.taf-row-status')].filter(x=>x.scrollWidth>x.clientWidth+1||x.scrollHeight>x.clientHeight+1).slice(0,4).map(x=>({text:x.textContent,cls:x.className,w:x.clientWidth,sw:x.scrollWidth,h:x.clientHeight,sh:x.scrollHeight})),
         hourLine:getComputedStyle(b.querySelector('button')||b.querySelector('td')).borderRightWidth};
     });
     return {blocks:blocks.length,checks,headers,body:document.documentElement.scrollWidth,window:innerWidth};
   });
+  await page.locator('#tafColoursPanel').screenshot({path:'taf-'+name+'.png'});
   assert.equal(new Set(layout.headers).size,layout.headers.length,'no repeated or lost hours');
   assert.equal(layout.headers.length,await page.locator('.taf-time-table tr[data-icao=LPPT] td').count(),'all periods for each aerodrome');
-  assert.ok(layout.checks.every(c=>c.fit&&c.separate&&c.square&&c.aligned&&c.labelsFit&&c.cellSize<=37&&c.hourLine==='1px'),JSON.stringify(layout));
+  assert.ok(layout.checks.every(c=>c.fit&&c.separate&&c.square&&c.aligned&&c.overflow.length===0&&c.cellSize<=37&&c.hourLine==='1px'),JSON.stringify(layout));
   assert.ok(layout.body<=layout.window+2,'table cannot widen page');
   if(name==='desktop')assert.equal(layout.blocks,1,'desktop must show the entire forecast in one table');
   else assert.ok(layout.blocks>1,'mobile wraps instead of horizontal scrolling');
@@ -95,7 +96,6 @@ const snapshot=fixture.local,world=zlib.gzipSync(JSON.stringify(fixture.world));
   assert.ok(await page.locator('#airportReports .aviation-card').count()>0);
   assert.equal(await pd.locator('.taf-colour-cell').first().evaluate(e=>getComputedStyle(e).opacity),'1','past hours retain exact category colours');
   const size={blocks:layout.blocks,headers:layout.headers.length};
-  await page.locator('#tafColoursPanel').screenshot({path:'taf-'+name+'.png'});
   if(name==='desktop'){
    await page.setViewportSize({width:390,height:844});
    await page.waitForFunction(()=>document.querySelectorAll('.taf-grid-block').length>1);

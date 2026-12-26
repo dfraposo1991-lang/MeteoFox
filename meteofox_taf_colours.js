@@ -247,8 +247,8 @@
    const rows=forecasts.map(({id,f})=>({id,f,cells:hours.map(h=>cell(f,h,mode,options.military,options.flight))}));
    const maxBands=rows.reduce((n,r)=>r.cells.reduce((m,c)=>Math.max(m,c?.bands.length||0),n),0);
    const rowSize=Math.max(48,13+17*maxBands);
-   const available=Math.max(32,lastWidth-rowSize);
-   const perBlock=Math.max(1,Math.floor(available/32));
+   const available=Math.max(34,lastWidth-rowSize);
+   const perBlock=Math.max(1,Math.floor(available/34));
    const hourSize=Math.min(36,Math.floor(available/Math.min(hours.length,perBlock)));
    grid.style.setProperty('--taf-size',rowSize+'px');
    grid.style.setProperty('--taf-hour-size',hourSize+'px');
@@ -263,7 +263,7 @@
    const table=el('table','taf-colour-table taf-time-table');table.setAttribute('aria-label',tr('Previsão horária TAF UTC','Hourly TAF forecast UTC'));
    const thead=table.createTHead(),header=thead.insertRow();
    for(const h of blockHours){
-    const th=el('th','taf-hour');th.scope='col';if(h+HOUR<=now)th.classList.add('taf-hour-past');th.append(el('small','',date(h)),el('strong','',short(h).slice(0,2)+'–'+short(h+HOUR).slice(0,2)+'Z'));th.title=stamp(h)+'–'+stamp(h+HOUR);header.append(th);
+    const th=el('th','taf-hour');th.scope='col';if(h+HOUR<=now)th.classList.add('taf-hour-past');th.append(el('small','',date(h)),el('strong','',short(h).slice(0,2)+'–'+short(h+HOUR).slice(0,2)));th.title=stamp(h)+'–'+stamp(h+HOUR);header.append(th);
    }
    const tbody=table.createTBody();
    for(const {id,f,cells} of rows){
