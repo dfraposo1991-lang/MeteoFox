@@ -78,7 +78,7 @@ await page.route('**/raw.githubusercontent.com/**/data/aviation_world.json.gz*',
  const stalePT=report('METAR LPPT 191100Z 00000KT 0100 FG OVC001 10/10 Q0999');
  const lfpg=report('METAR LFPG 262230Z 22005KT 1600 BKN003 15/14 Q1015');
  const taf=report('TAF LFPG 262200Z 2623/2723 25008KT CAVOK PROB30 TEMPO 2701/2705 3000 TSRA BKN010CB BECMG 2706/2708 27012KT FM271100 28015G25KT 9999 SCT030');
- const payload={checked_utc:utc,metar:{LPPT:stalePT,LFPG:lfpg,LEVC:report('METAR LEVC 262230Z 9999 CAVOK')},speci:{},taf:{LPPT:report('TAF LPPT INVALID WORLD'),LFPG:taf,LEVC:report('TAF LEVC CAVOK')},positions:{LPPT:[38.781,-9.136],LFPG:[49.0097,2.5479],LEVC:[39.4893,-.4816]}};
+ const payload={checked_utc:utc,metar:{LPPT:stalePT,LFPG:lfpg,GMMN:report('METAR GMMN 262230Z 18005KT CAVOK'),LEVC:report('METAR LEVC 262230Z 9999 CAVOK')},speci:{},taf:{LPPT:report('TAF LPPT INVALID WORLD'),LFPG:taf,LEVC:report('TAF LEVC CAVOK')},positions:{LPPT:[38.781,-9.136],LFPG:[49.0097,2.5479],GMMN:[33.367,-7.59],LEVC:[39.4893,-.4816]}};
  return r.fulfill({status:200,contentType:'application/gzip',headers:{'access-control-allow-origin':'*'},body:gzipSync(JSON.stringify(payload))});
 });
 await page.route('**/raw.githubusercontent.com/**/data/aviation.json*',r=>r.fulfill({status:200,contentType:'application/json',headers:{'access-control-allow-origin':'*'},body:JSON.stringify({metar:{LPPT:{raw:'METAR LPPT 191100Z 27007KT 9999 BKN030 16/12 Q1022'}},taf:{},speci:{},metar_checked_utc:new Date().toISOString()})}));
@@ -367,7 +367,16 @@ try{
  assert.equal(popupLayout.maxHeight,'none','Sem cortes verticais no TAF');
  assert.ok(popupLayout.popupWidth<680,'Popup curta não ocupa largura fixa 680px: '+JSON.stringify(popupLayout));
  console.log('MAP POPUP DIMENSIONS',JSON.stringify(popupLayout));
- // World layer loads only after zooming, never merges into national data.
+ // World layer is visible on the initial overview, including the narrow
+ // phone viewport. Still lazy/independent of the existing Cloudflare state.
+ await page.waitForFunction(()=>worldMarkers?.getLayers().some(x=>x.aviationId==='GMMN'),{timeout:20000});
+ const initial=await page.evaluate(()=>({zoom:appMap.getZoom(),national:markers.getLayers().some(x=>x.aviationId==='LPPT'),world:worldMarkers.getLayers().some(x=>x.aviationId==='GMMN')}));
+ assert.ok(initial.world&&initial.national&&initial.zoom<6,'A vista inicial mostra também aeródromos internacionais');
+ await page.setViewportSize({width:390,height:844});
+ await page.evaluate(()=>appMap.setView([37.6,-14.9],5));
+ await page.waitForFunction(()=>appMap.getZoom()===5&&worldMarkers.getLayers().some(x=>x.aviationId==='GMMN'),{timeout:20000});
+ assert.ok(await page.evaluate(()=>markers.getLayers().some(x=>x.aviationId==='LPPT')),'Portugal continua presente no telemóvel');
+ await page.setViewportSize({width:1440,height:900});
  await page.evaluate(()=>appMap.setView([49.0097,2.5479],8));
  await page.waitForFunction(()=>worldMarkers?.getLayers().some(x=>x.aviationId==='LFPG'),{timeout:20000});
  const worldwide=await page.evaluate(()=>{
