@@ -1,0 +1,23 @@
+// EXAMPLE ONLY. Invalid placeholders intentionally prevent accidental deploy.
+// Make a private config only after selecting the DEDICATED analytics account,
+// provision EU D1 database there, set scoped worker/D1 permissions, and verify.
+{
+ "name": "meteofox-analytics-private",
+ "account_id": "REPLACE_WITH_ISOLATED_ANALYTICS_ACCOUNT_ID",
+ "main": "./worker.mjs",
+ "compatibility_date": "2026-12-26",
+ "workers_dev": false,
+ "preview_urls": false,
+ "logpush": false,
+ "observability": {
+   "enabled": false,
+   "logs": { "enabled": false, "invocation_logs": false },
+   "traces": { "enabled": false },
+   "issues": { "enabled": false }
+ },
+ "vars": { "ENABLE_METRICS": "false" },
+ "d1_databases": [
+  {"binding": "ANALYTICS", "database_name": "meteofox-analytics-eu", "database_id": "REPLACE_WITH_NEW_EU_DB_ID"}
+ ],
+ "triggers": { "crons": ["0 * * * *"] }
+}

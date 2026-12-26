@@ -405,6 +405,7 @@ if(/Android/i.test(navigator.userAgent)&&/\bwv\b/i.test(navigator.userAgent))doc
 .map-header .header-buttons button:is(#allPortugal,#mainland,#islands,#madeira,#showLegends,#mfMapHelpButton):hover,.map-header .header-buttons button[aria-expanded=true]{opacity:1;background:none}
 .map-header .header-buttons #mfMapHelpButton{font-size:27px}
 </style>
+<script defer src="./meteofox_analytics_boot.js?v=1"></script>
 </head><body>
 <header class="map-header"><a class="map-brand" href="./index.html" title="Abrir portal MeteoFox"><span class="map-brand-icon"><img class="map-brand-logo" src="./MeteoFox_icon_v1_solid.svg" onerror="this.onerror=null;this.src='./meteofox-logo.png'" width="44" height="44" alt=""></span><strong>MeteoFox</strong><span>Mapa meteorológico</span></a><nav class="header-buttons" aria-label="Regiões e ferramentas do mapa">
 <button id="allPortugal" type="button" title="Portugal e Ilhas" aria-label="Portugal e Ilhas">PT</button><button id="mainland" type="button" title="Portugal Continental" aria-label="Portugal Continental">ML PT</button><button id="islands" type="button" title="Açores" aria-label="Açores">AZ</button><button id="madeira" type="button" title="Madeira" aria-label="Madeira">MD</button><button id="showLegends" type="button" title="Legendas" aria-label="Legendas" aria-expanded="false" aria-controls="mapLegends"><svg width="25" height="25" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M8 5h13M8 12h13M8 19h13M3 5h.1M3 12h.1M3 19h.1"/></svg></button>
@@ -517,7 +518,7 @@ if(/Android/i.test(navigator.userAgent)&&/\bwv\b/i.test(navigator.userAgent))doc
 
 </aside>
 </main><script src="./meteofox_fir.js?v=20261222-fir"></script><script src="./meteofox_aviation_codes.js"></script><script src="./meteofox_aviation_snapshot.js?v=recent-observations-v1"></script>
-<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script><script src="./meteofox_popup_layout.js?v=20261209-language"></script><script src="./meteofox_fog_mask.js"></script><script src="./meteofox_satelite.js?v=20261221-observations"></script><script src="./meteofox_ru_aviation.js"></script><script src="./meteofox_warning_aviation.js?v=20261208"></script><script>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script><script src="./meteofox_popup_layout.js?v=20261209-language"></script><script src="./meteofox_fog_mask.js"></script><script src="./meteofox_satelite.js?v=20261221-observations&analytics=1"></script><script src="./meteofox_ru_aviation.js"></script><script src="./meteofox_warning_aviation.js?v=20261208"></script><script>
 const $=id=>document.getElementById(id);
 let airportRenderer=null;
 const VALENCIA_DATA_URL='https://raw.githubusercontent.com/dfraposo1991-lang/MeteoFox/main/data/aviation_valencia.json';

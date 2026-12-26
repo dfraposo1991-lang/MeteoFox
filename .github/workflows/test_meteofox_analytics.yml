@@ -1,0 +1,33 @@
+name: MeteoFox | QA estatísticas privadas (isolado)
+on:
+  push:
+    branches: ['test/analytics-web-*']
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 14
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Validar política, backend e dashboard sem ligações externas
+        run: |
+          cmp experiments/analytics/analytics_policy.cjs meteofox_analytics_policy.js
+          node experiments/analytics/analytics_policy.test.cjs
+          node experiments/analytics/worker.test.mjs
+          node experiments/analytics/dashboard.test.mjs
+          python3 experiments/analytics/schema.test.py
+          PYTHONPATH=. python tests/test_meteofox_ui_revision.py
+      - name: Instalar Chromium e WebKit
+        run: |
+          npm install --no-save playwright@1.58.2 chart.js@4.4.3 leaflet@1.9.4
+          npx playwright install chromium webkit
+      - name: Validar interface real com endpoint HTTPS simulado
+        env:
+          MF_TEST_WEBKIT: '1'
+        run: node tests/browser_test_analytics.cjs
