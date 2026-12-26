@@ -3,8 +3,8 @@
 set -euo pipefail
 umask 077
 cd "$(dirname "$0")"
-version="${METEOFOX_VERSION_NAME:-1.0.3}"
-code="${METEOFOX_VERSION_CODE:-4}"
+version="${METEOFOX_VERSION_NAME:-1.0.4}"
+code="${METEOFOX_VERSION_CODE:-5}"
 [[ "$version" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]] || { echo "Versão inválida"; exit 2; }
 [[ "$code" =~ ^[1-9][0-9]{0,9}$ ]] && (( code <= 2147483647 )) || { echo "versionCode inválido"; exit 2; }
 sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"

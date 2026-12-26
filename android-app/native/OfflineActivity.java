@@ -30,6 +30,8 @@ public class OfflineActivity extends BridgeActivity {
 
     @Override public void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        // Never allow device location in the local reserve WebView.
+        getBridge().getWebView().getSettings().setGeolocationEnabled(false);
         attachReserveBanner();
         getBridge().getWebView().setWebViewClient(new BridgeWebViewClient(getBridge()) {
             @Override public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {

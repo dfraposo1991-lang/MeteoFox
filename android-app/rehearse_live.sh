@@ -7,8 +7,8 @@ root="${RUNNER_TEMP:?RUNNER_TEMP required}/meteofox-live-qa"
 mkdir -p "$root"
 sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
 tools="$sdk/build-tools/36.0.0"
-version="${METEOFOX_VERSION_NAME:-1.0.3}"
-code="${METEOFOX_VERSION_CODE:-4}"
+version="${METEOFOX_VERSION_NAME:-1.0.4}"
+code="${METEOFOX_VERSION_CODE:-5}"
 if [[ "${1:-}" == build ]]; then
     bash test_live_navigation.sh
     bash test_direct_update.sh

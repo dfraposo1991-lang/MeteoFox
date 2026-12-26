@@ -1,4 +1,4 @@
-"""Add the non-exported, local-only fallback Activity to generated Capacitor manifest."""
+"""Configure the internal reserve and foreground-only location permissions."""
 from pathlib import Path
 import copy
 import sys
@@ -10,7 +10,8 @@ ET.register_namespace("android", NS)
 
 def configure(path: Path):
     tree = ET.parse(path)
-    app = tree.getroot().find("application")
+    manifest = tree.getroot()
+    app = manifest.find("application")
     if app is None:
         raise ValueError("Missing application")
     activities = app.findall("activity")
@@ -32,8 +33,18 @@ def configure(path: Path):
         # activity is already present; reject duplicates/unsafe configurations.
         if len(existing) != 1 or existing[0].attrib != offline.attrib or len(existing[0]):
             raise ValueError("Unexpected existing OfflineActivity configuration")
-        return
-    app.append(offline)
+    else:
+        app.append(offline)
+    wanted = {"android.permission.ACCESS_COARSE_LOCATION", "android.permission.ACCESS_FINE_LOCATION"}
+    permissions = manifest.findall("uses-permission") + manifest.findall("uses-permission-sdk-23")
+    names = [p.get(A+"name") for p in permissions]
+    if "android.permission.ACCESS_BACKGROUND_LOCATION" in names:
+        raise ValueError("Background location is not allowed")
+    for name in sorted(wanted):
+        if names.count(name) > 1:
+            raise ValueError("Duplicate location permission")
+        if name not in names:
+            manifest.insert(list(manifest).index(app), ET.Element("uses-permission", {A+"name": name}))
     tree.write(path, encoding="utf-8", xml_declaration=True)
 
 if __name__ == "__main__":

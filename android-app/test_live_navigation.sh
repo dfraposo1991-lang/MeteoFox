@@ -29,6 +29,8 @@ with tempfile.TemporaryDirectory() as d:
  main, fallback = ET.parse(p).getroot().find("application").findall("activity")
  assert main.get(A+"name")==".MainActivity" and main.get(A+"exported")=="true" and main.find("intent-filter") is not None
  assert fallback.get(A+"name")=="pt.meteofox.visual.OfflineActivity" and fallback.get(A+"exported")=="false" and fallback.find("intent-filter") is None
+ permissions=[a.get(A+"name") for a in ET.parse(p).getroot().findall("uses-permission")]
+ assert permissions==["android.permission.ACCESS_COARSE_LOCATION","android.permission.ACCESS_FINE_LOCATION"]
  first=p.read_bytes()
  configure(p)
  assert p.read_bytes()==first
@@ -45,5 +47,11 @@ with tempfile.TemporaryDirectory() as d:
  try: configure(p)
  except ValueError: pass
  else: raise AssertionError("must reject an exported fallback")
- print("PASS: same launcher, non-exported fallback, idempotent preparation, duplicates and unsafe fallback rejected")
+ tree=ET.fromstring(first)
+ tree.insert(0,ET.Element("uses-permission",{A+"name":"android.permission.ACCESS_BACKGROUND_LOCATION"}))
+ ET.ElementTree(tree).write(p)
+ try: configure(p)
+ except ValueError: pass
+ else: raise AssertionError("must reject background location")
+ print("PASS: same launcher, non-exported fallback, foreground-only location, idempotent preparation, duplicates and unsafe fallback rejected")
 PY

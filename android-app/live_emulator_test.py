@@ -11,7 +11,8 @@ root = Path(sys.argv[1])
 qa = root / "reports"
 qa.mkdir(exist_ok=True)
 fresh = "--fresh" in sys.argv
-expected_code = int(os.environ.get("METEOFOX_VERSION_CODE", "4"))
+expected_code = int(os.environ.get("METEOFOX_VERSION_CODE", "5"))
+expect_location = os.environ.get("METEOFOX_EXPECT_LOCATION") == "1"
 P = "pt.meteofox.app"
 MAIN = P + "/pt.meteofox.visual.MainActivity"
 FALLBACK = P + "/pt.meteofox.visual.OfflineActivity"
@@ -78,7 +79,19 @@ def measured_gaps(nodes, name):
 
 def portal(nodes, label):
     tap(nodes,"MeteoFox")
-    nav,_=wait_ui(label+"-portal",lambda n,l:"Localidade" in l and "Aeródromos" in l and "Comparador" in l)
+    def portal_visible(n,l):
+        return ("Localidade" in l or "Outras localidades" in l) and "Aeródromos" in l and "Comparador" in l
+    def foreground_permission(n,l):
+        return any(x.get("resource-id","").endswith(":id/permission_allow_foreground_only_button") for x in n)
+    def location_visible(n,l):
+        return portal_visible(n,l) and any(x.get("resource-id")=="mfLocationName" and "Lisboa" in (x.get("text","")+x.get("content-desc","")) for x in n)
+    nav,_=wait_ui(label+"-portal-or-permission",lambda n,l:foreground_permission(n,l) or (location_visible(n,l) if expect_location else portal_visible(n,l)))
+    if foreground_permission(nav,""):
+        control=next(x.get("resource-id") for x in nav if x.get("resource-id","").endswith(":id/permission_allow_foreground_only_button"))
+        tap(nav,control)
+        nav,_=wait_ui(label+"-portal",portal_visible)
+    if expect_location:
+        nav,_=wait_ui(label+"-automatic-location",location_visible,limit=60)
     return nav
 
 def tab_heading(nodes, tab, heading, label, require_clear=True):
@@ -108,6 +121,10 @@ try:
     (qa/"webview.txt").write_text(adb("shell","dumpsys","webviewupdate",check=False))
     adb("shell","wm","size","1080x2400")
     adb("shell","wm","density","420")
+    if expect_location:
+        # Emulator only, fixed simulated location; never use the real owner device.
+        adb("shell","cmd","location","set-location-enabled","true","--user","0",check=False)
+        adb("emu","geo","fix","-9.139","38.722")
     time.sleep(2)
     if fresh:
         baseline, old_time = "n/a", "n/a"
