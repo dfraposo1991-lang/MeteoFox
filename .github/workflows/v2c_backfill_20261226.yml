@@ -1,0 +1,90 @@
+name: MeteoFox | Reprocessar V2c 12Z (snapshot existente)
+on:
+  push:
+    branches: ['ops/v2c-backfill-20261226-12z']
+    paths: ['.github/workflows/v2c_backfill_20261226.yml']
+permissions:
+  contents: read
+jobs:
+  backfill:
+    if: github.ref == 'refs/heads/ops/v2c-backfill-20261226-12z'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    concurrency:
+      group: meteofox-precipitacao-auto
+      cancel-in-progress: false
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Instalar apenas dependências do processamento local
+        run: python -m pip install numpy 'shapely>=2.1' pyproj
+      - name: Reprocessar exclusivamente o snapshot V26 existente
+        shell: bash
+        run: |
+          set -euo pipefail
+          ref=refs/heads/meteofox-auto-v16d-data
+          # No model endpoints, collectors, GRIB recovery, or workflow dispatch.
+          git fetch --no-tags --depth=1 origin "$ref"
+          base=$(git rev-parse FETCH_HEAD)
+          work=$(mktemp -d "$RUNNER_TEMP/v2c-backfill.XXXXXX")
+          git archive "$base" convection-v26.json | tar -xf - -C "$work"
+          export BACKFILL_ROOT="$work"
+          # Don't roll back a newer cohort or touch an already upgraded one.
+          python - <<'PY'
+          import os, json
+          from pathlib import Path
+          from datetime import datetime
+          root=Path(os.environ['BACKFILL_ROOT'])
+          p=json.loads((root/'convection-v26.json').read_text())
+          expected={'ifs':'2026-12-26T06:00:00+00:00','gfs':'2026-12-26T12:00:00+00:00','icon':'2026-12-26T12:00:00+00:00'}
+          assert p['version']==26 and p['run_utc']==expected['gfs'] and p['runs']==expected, 'A different V26 cohort is published; refusing rollback'
+          assert [f['step'] for f in p['frames']]==list(range(9,49,3)), 'Unexpected common forecast hours'
+          if p.get('cloud_profile_mask_version')==1 and all(f.get('cloud_profile_mask') for f in p['frames']):
+              (root/'already_done').touch()
+          PY
+          if test -f "$work/already_done"; then
+            echo 'The same cohort already contains all V2c masks.'
+            exit 0
+          fi
+          test "$(git hash-object "$work/convection-v26.json")" = '4d858f776507711997571742add13e007285a45a'
+          git archive "$base" fields/2026122606/v26 fields/2026122612/v26 coordinates | tar -xf - -C "$work"
+          python - <<'PY'
+          import os, sys, json, base64
+          from pathlib import Path
+          import numpy as np
+          sys.path.insert(0,'scripts')
+          import convection26 as v
+          root=Path(os.environ['BACKFILL_ROOT']); path=root/v.FILE
+          old=json.loads(path.read_text()); runs=v.cycles(old)
+          pair=v.build(root/'fields/2026122612/v26', runs=runs, include_cloud_mask=True)
+          assert v.without_cloud_profile_mask(pair)==old, 'Legacy V26 scores differ; refusing publication'
+          assert pair['cloud_profile_mask_version']==1 and len(pair['frames'])==14
+          cells=int(np.prod(v.SHAPE)); masks=[]
+          for f in pair['frames']:
+              mask=base64.b64decode(f['cloud_profile_mask'],validate=True)
+              assert len(mask)==(cells+7)//8
+              bits=np.unpackbits(np.frombuffer(mask,dtype='u1'),bitorder='little')
+              assert not bits[cells:].any()
+              masks.append(int(bits[:cells].sum()))
+          assert sum(masks)>0, 'No direct evidence in this cohort; refusing unexpected result'
+          # Only recalculate the optional bit mask. All existing fields stay byte-equivalent as JSON values.
+          path.write_text(json.dumps(pair,separators=(',',':'),allow_nan=False))
+          print('Validated all 14 frames; existing V26 index arrays identical.')
+          PY
+          # Follow the existing root-only recovery snapshot pattern. A leased push
+          # fails closed if the normal producer has changed the ref in the meantime.
+          export GIT_INDEX_FILE="$work/git-index"
+          git read-tree "$base"
+          blob=$(git hash-object -w "$work/convection-v26.json")
+          git update-index --cacheinfo "100644,$blob,convection-v26.json"
+          tree=$(git write-tree)
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          snapshot=$(git commit-tree "$tree" -m 'V2c: completar máscara 12Z a partir do snapshot existente')
+          test "$(git diff --name-only "$base" "$snapshot")" = 'convection-v26.json'
+          git push --force-with-lease="$ref:$base" origin "$snapshot:$ref"
+          echo 'Published only the optional V2c mask; no weather collection performed.'
