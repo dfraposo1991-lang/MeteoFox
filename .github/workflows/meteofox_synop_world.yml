@@ -10,17 +10,60 @@ on:
       - 'recolher_observacoes.py'
       - '.github/workflows/meteofox_synop_world.yml'
   schedule:
+    # Aviação mundial: manter a frequência original.
     - cron: '15,30,45 * * * *'
+    # Precipitação observada SYNOP/IPMA: 02, 08, 14 e 20 UTC.
+    - cron: '0 2,8,14,20 * * *'
 
 permissions:
   contents: write
 
-concurrency:
-  group: meteofox-synop-world
-  cancel-in-progress: false
-
 jobs:
   consultar:
+    # A aviação não depende da recolha ou validação SYNOP.
+    if: github.event_name != 'schedule' || github.event.schedule == '15,30,45 * * * *'
+    concurrency:
+      group: meteofox-synop-world
+      cancel-in-progress: false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - name: Obter repositório
+        uses: actions/checkout@v4
+      - name: Instalar Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Atualizar boletins mundiais NOAA (sem descodificação)
+        run: python recolher_aviacao_mundial.py
+      - name: Publicar apenas as últimas mensagens
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/aviation_world.json.gz data/aviation_valencia.json
+          if git diff --cached --quiet; then
+            echo "Não houve alterações."
+            exit 0
+          fi
+          git commit -m "Atualizar observações MeteoFox [skip ci]"
+          for attempt in 1 2 3; do
+            if git pull --rebase origin main; then
+              if git push origin HEAD:main; then exit 0; fi
+            else
+              git rebase --abort
+              echo "Conflito de observações: preservar dados publicados e repetir na próxima recolha."
+              exit 1
+            fi
+            sleep 5
+          done
+          exit 1
+
+  synop:
+    # Apenas o agendamento de seis horas ou pedido manual explícito.
+    if: github.event_name == 'workflow_dispatch' || github.event.schedule == '0 2,8,14,20 * * *'
+    concurrency:
+      group: meteofox-synop-precipitation
+      cancel-in-progress: false
     runs-on: ubuntu-24.04
     timeout-minutes: 12
     steps:
@@ -34,18 +77,16 @@ jobs:
         run: python -m unittest discover -s tests -p test_synop.py -v
       - name: Consultar dados meteorológicos
         run: python recolher_observacoes.py synop
-      - name: Atualizar boletins mundiais NOAA (sem descodificação)
-        run: python recolher_aviacao_mundial.py
-      - name: Publicar apenas as últimas mensagens
+      - name: Publicar apenas a precipitação observada
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add data/synop.json data/aviation_world.json.gz data/aviation_valencia.json
+          git add data/synop.json
           if git diff --cached --quiet; then
             echo "Não houve alterações."
             exit 0
           fi
-          git commit -m "Atualizar observações MeteoFox [skip ci]"
+          git commit -m "Atualizar precipitação observada SYNOP/IPMA [skip ci]"
           for attempt in 1 2 3; do
             if git pull --rebase origin main; then
               if git push origin HEAD:main; then exit 0; fi
