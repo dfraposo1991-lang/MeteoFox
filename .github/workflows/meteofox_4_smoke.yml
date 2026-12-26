@@ -46,18 +46,48 @@ jobs:
       - name: Validar sintaxe dos scripts integrados
         run: |
           python3 - <<'PY'
-          import re
+          import json
+          import subprocess
+          from html.parser import HTMLParser
           from pathlib import Path
+
+          class InlineScripts(HTMLParser):
+              def __init__(self):
+                  super().__init__()
+                  self.scripts = []
+                  self.current = None
+
+              def handle_starttag(self, tag, attrs):
+                  if tag == 'script':
+                      self.current = (dict(attrs).get('type') or '', [])
+
+              def handle_data(self, data):
+                  if self.current is not None:
+                      self.current[1].append(data)
+
+              def handle_endtag(self, tag):
+                  if tag == 'script' and self.current is not None:
+                      mime, parts = self.current
+                      self.scripts.append((mime.strip().lower(), ''.join(parts)))
+                      self.current = None
+
           for name in ('index.html','mapa.html'):
-              html=Path(name).read_text()
-              scripts=re.findall(r'<script(?:\s[^>]*)?>([\s\S]*?)</script>',html)
-              assert scripts, f'Não foi encontrado JavaScript em {name}'
-              for i,js in enumerate(scripts):
-                  if not js.strip(): continue
-                  p=Path(f'/tmp/meteofox_{name}_{i}.js')
-                  p.write_text(js)
-                  import subprocess
+              parser = InlineScripts()
+              parser.feed(Path(name).read_text(encoding='utf-8'))
+              parser.close()
+              assert parser.current is None, f'Script não terminado em {name}'
+              checked_js = 0
+              for i, (mime, source) in enumerate(parser.scripts):
+                  if mime == 'application/ld+json':
+                      json.loads(source)
+                      print(f'JSON-LD válido: {name} #{i}')
+                      continue
+                  if not source.strip(): continue
+                  p = Path(f'/tmp/meteofox_{name}_{i}.js')
+                  p.write_text(source, encoding='utf-8')
                   subprocess.run(['node','--check',str(p)],check=True)
+                  checked_js += 1
+              assert checked_js, f'Não foi encontrado JavaScript em {name}'
           subprocess.run(['node','--check','meteofox_satelite.js'],check=True)
           subprocess.run(['node','--check','meteofox_ru_aviation.js'],check=True)
           subprocess.run(['node','--check','fox_verified.js'],check=True)
