@@ -164,6 +164,7 @@ async function geometry(page){
    await page.locator('#largeMap').click({position:{x:Math.round(viewport.width*.75),y:Math.round(viewport.height*.65)}});
   }else await page.evaluate(()=>window.__mfTestOpenPoint({lat:38.72,lng:-9.14}));
   await page.locator('.mf-point-forecast[open] .mf-point-chart table').waitFor({timeout:15000});
+  if(mobile)await page.locator('.mf-point-scrollbar').waitFor({state:'visible',timeout:10000});
   const m=await page.locator('.mf-point-forecast').evaluate(e=>{
    const d=e.getBoundingClientRect(),chart=e.querySelector('.mf-point-chart'),slider=e.querySelector('.mf-point-scrollbar'),r=chart.getBoundingClientRect();
    return {mobile:e.classList.contains('is-mobile'),fit:d.left>=0&&d.right<=innerWidth+1&&d.top>=0&&d.bottom<=innerHeight+1&&r.right<=d.right+1,hours:chart.querySelectorAll('thead th[scope=col]').length,
