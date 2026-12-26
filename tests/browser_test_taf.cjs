@@ -5,7 +5,7 @@ const snapshot=fixture.local,world=zlib.gzipSync(JSON.stringify(fixture.world));
 (async()=>{
  const browser=await chromium.launch({headless:true,args:['--no-sandbox','--disable-dev-shm-usage']});
  let all=[];
- for(const [name,viewport] of [['desktop',{width:1280,height:900}],['android',{width:390,height:844}]]){
+ for(const [name,viewport] of [['desktop',{width:1280,height:900}],['android',{width:390,height:844}],['narrow',{width:320,height:780}]]){
   const page=await browser.newPage({viewport,deviceScaleFactor:1});
   let localCount=0,worldCount=0,errs=[];
   page.on('pageerror',e=>errs.push(e.message));
@@ -45,16 +45,16 @@ const snapshot=fixture.local,world=zlib.gzipSync(JSON.stringify(fixture.world));
   await page.locator('#tafColoursIcao').fill('LPPD LPPT LPAZ LPST');
   await page.locator('#tafColoursSubmit').click();
   await page.locator('#tafColoursGrid .taf-time-table tbody tr').first().waitFor({timeout:10000});
-  assert.equal(await page.locator('#tafColoursGrid .taf-time-table tbody tr').count(),4);
-  const pd=page.locator('#tafColoursGrid .taf-time-table tbody tr').nth(0);
+  assert.equal(await page.locator('#tafColoursGrid .taf-grid-block').first().locator('.taf-time-table tbody tr').count(),4);
+  const pd=page.locator('#tafColoursGrid .taf-time-table tbody tr[data-icao=LPPD]');
   assert.equal(await pd.locator('.taf-colour-cell').count(),24);
-  const continuous=await pd.locator('.taf-colour-cell').evaluateAll(nodes=>nodes.slice(1).every((e,i)=>Math.abs(e.getBoundingClientRect().left-nodes[i].getBoundingClientRect().right)<0.51&&getComputedStyle(e).borderRadius==='0px'));
+  const continuous=await pd.locator('.taf-colour-cell').evaluateAll(nodes=>nodes.slice(1).every((e,i)=>(e.closest('tr')!==nodes[i].closest('tr')||Math.abs(e.getBoundingClientRect().left-nodes[i].getBoundingClientRect().right)<0.51)&&getComputedStyle(e).borderRadius==='0px'));
   assert.ok(continuous,'Adjacent hourly squares must touch with no horizontal gap or rounded corners');
   assert.ok(await pd.getByText('PROB30 TEMPO',{exact:true}).count()>0);
   assert.ok(await pd.getByText('TEMPO',{exact:true}).count()>0);
-  assert.ok(await page.locator('#tafColoursGrid .taf-time-table tbody tr').nth(2).getByText('PROB40 TEMPO',{exact:true}).count()>0);
+  assert.ok(await page.locator('#tafColoursGrid .taf-time-table tbody tr[data-icao=LPAZ]').getByText('PROB40 TEMPO',{exact:true}).count()>0);
   assert.ok((await page.locator('#tafColoursGrid .taf-label-table tbody tr').nth(3).textContent()).includes('TAF expirado'));
-  assert.equal(await page.locator('#tafColoursGrid .taf-time-table tbody tr').nth(3).locator('.taf-colour-cell').count(),0);
+  assert.equal(await page.locator('#tafColoursGrid .taf-time-table tbody tr[data-icao=LPST]').locator('.taf-colour-cell').count(),0);
   assert.equal(localCount,baseline,'local query must reuse existing snapshot');
   assert.equal(worldCount,0,'local query must not load world data');
   await pd.locator('.taf-colour-cell').first().click();
@@ -64,37 +64,47 @@ const snapshot=fixture.local,world=zlib.gzipSync(JSON.stringify(fixture.world));
   assert.ok(await pd.locator('[aria-label*=VFR]').count()>0);
   assert.ok(await pd.locator('[aria-label*=LIFR]').count()>0);
   assert.equal(await pd.locator('.taf-base').first().textContent(),'');
-  const lppt=page.locator('#tafColoursGrid .taf-time-table tbody tr').nth(1);
+  const lppt=page.locator('#tafColoursGrid .taf-time-table tbody tr[data-icao=LPPT]');
   assert.equal(await lppt.locator('.taf-base[data-transition=becmg]').count(),4);
   assert.ok((await lppt.locator('.taf-base[data-transition=becmg]').first().evaluate(e=>e.style.backgroundImage)).includes('135deg'));
   assert.equal(localCount,baseline);assert.equal(worldCount,0);
-  const size=await page.locator('#tafColoursGrid .taf-time-scroll').evaluate(e=>({scroll:e.scrollWidth,client:e.clientWidth,body:document.documentElement.scrollWidth,window:innerWidth}));
-  assert.ok(size.scroll>size.client,'table must scroll horizontally');
-  assert.ok(size.body<=size.window+2,'table cannot widen page '+JSON.stringify(size));
+  const layout=await page.locator('#tafColoursGrid').evaluate(e=>{
+    const blocks=[...e.querySelectorAll('.taf-grid-block')];
+    const headers=[...e.querySelectorAll('th.taf-hour')].map(x=>x.title);
+    const checks=blocks.map(b=>{
+      const sc=b.querySelector('.taf-time-scroll'),labels=b.querySelector('.taf-label-table');
+      const boxes=[...labels.querySelectorAll('tbody .taf-label-box')];
+      const rows=[...sc.querySelectorAll('tbody tr')];
+      return {fit:sc.scrollWidth<=sc.clientWidth+1&&b.scrollWidth<=b.clientWidth+1,
+        separate:labels.getBoundingClientRect().right<=sc.getBoundingClientRect().left+0.1,
+        square:boxes.every(x=>Math.abs(x.getBoundingClientRect().height-x.getBoundingClientRect().width)<0.51&&getComputedStyle(x).borderRadius==='0px'),
+        aligned:boxes.every((x,i)=>Math.abs(x.getBoundingClientRect().top-rows[i].getBoundingClientRect().top)<0.51),
+        cellSize:rows[0].querySelector('td').getBoundingClientRect().width,
+        overflow:[...b.querySelectorAll('.taf-band-label,.taf-hour strong,.taf-label-box,.taf-row-status')].filter(x=>x.scrollWidth>x.clientWidth+1||x.scrollHeight>x.clientHeight+1).slice(0,4).map(x=>({text:x.textContent,cls:x.className,w:x.clientWidth,sw:x.scrollWidth,h:x.clientHeight,sh:x.scrollHeight})),
+        hourLine:getComputedStyle(b.querySelector('button')||b.querySelector('td')).borderRightWidth};
+    });
+    return {blocks:blocks.length,checks,headers,body:document.documentElement.scrollWidth,window:innerWidth};
+  });
+  await page.locator('#tafColoursPanel').screenshot({path:'taf-'+name+'.png'});
+  assert.equal(new Set(layout.headers).size,layout.headers.length,'no repeated or lost hours');
+  assert.equal(layout.headers.length,await page.locator('.taf-time-table tr[data-icao=LPPT] td').count(),'all periods for each aerodrome');
+  assert.ok(layout.checks.every(c=>c.fit&&c.separate&&c.square&&c.aligned&&c.overflow.length===0&&c.cellSize<=37&&c.hourLine==='1px'),JSON.stringify(layout));
+  assert.ok(layout.body<=layout.window+2,'table cannot widen page');
+  if(name==='desktop')assert.equal(layout.blocks,1,'desktop must show the entire forecast in one table');
+  else assert.ok(layout.blocks>1,'mobile wraps instead of horizontal scrolling');
   assert.equal(await page.locator('#aviationMap').isVisible(),true);
   assert.ok(await page.locator('#airportReports .aviation-card').count()>0);
-  assert.ok(await page.locator('.taf-colour-icao small').evaluateAll(nodes=>nodes.every(e=>e.scrollWidth<=e.clientWidth+1)),'issue times must not overlap cells');
   assert.equal(await pd.locator('.taf-colour-cell').first().evaluate(e=>getComputedStyle(e).opacity),'1','past hours retain exact category colours');
-  // Show the real preview at the 06–09/07–10 UTC intervals, rather than only expired hours.
-  await page.locator('#tafColoursGrid .taf-time-scroll').evaluate(e=>{
-    const col=[...e.querySelectorAll('th.taf-hour')].find(x=>x.textContent.includes('07–08Z'));
-    if(col)e.scrollLeft=col.getBoundingClientRect().left-e.getBoundingClientRect().left+e.scrollLeft;
-  });
-  // The fixed ICAO labels are square and outside the scroller, with
-  // identical row heights and no content behind their corners.
-  const layout=await page.locator('#tafColoursGrid').evaluate(e=>{
-    const sc=e.querySelector('.taf-time-scroll'),labels=e.querySelector('.taf-label-table');
-    const boxes=[...labels.querySelectorAll('tbody .taf-label-box')];
-    const rows=[...sc.querySelectorAll('tbody tr')];
-    return {separate:labels.getBoundingClientRect().right<=sc.getBoundingClientRect().left+0.1,
-     square:boxes.every(x=>Math.abs(x.getBoundingClientRect().height-x.getBoundingClientRect().width)<0.51&&getComputedStyle(x).borderRadius==='0px'),
-     aligned:boxes.every((x,i)=>Math.abs(x.getBoundingClientRect().top-rows[i].getBoundingClientRect().top)<0.51),
-     cellSize:rows[0].querySelector('button').getBoundingClientRect().width,
-     hourLine:getComputedStyle(rows[0].querySelector('button')).borderRightWidth};
-  });
-  assert.ok(layout.separate&&layout.square&&layout.aligned,JSON.stringify(layout));
-  assert.ok(layout.cellSize<=66&&layout.hourLine==='1px',JSON.stringify(layout));
-  await page.locator('#tafColoursPanel').screenshot({path:'taf-'+name+'.png'});
+  const size={blocks:layout.blocks,headers:layout.headers.length};
+  if(name==='desktop'){
+   await page.setViewportSize({width:390,height:844});
+   await page.waitForFunction(()=>document.querySelectorAll('.taf-grid-block').length>1);
+   assert.equal(await pd.locator('.taf-colour-cell').count(),24);
+   await page.setViewportSize(viewport);
+   await page.waitForFunction(()=>document.querySelectorAll('.taf-grid-block').length===1);
+   assert.equal(await pd.locator('.taf-colour-cell').count(),24);
+   assert.equal(localCount,baseline);assert.equal(worldCount,0);
+  }
   await page.locator('#tafColoursIcao').fill('LPPT EGLL KJFK XX');
   await page.locator('#tafColoursSubmit').click();
   await page.locator('#tafColoursGrid .taf-time-table tbody tr').nth(2).waitFor({timeout:15000});
@@ -106,7 +116,7 @@ const snapshot=fixture.local,world=zlib.gzipSync(JSON.stringify(fixture.world));
   await page.locator('#tafColoursOpen').click();
   assert.equal(await page.locator('#tafColoursPanel').isVisible(),false);
   assert.ok(!errs.some(e=>/MeteoFoxTafColours|tafColours|taf-colour|prevailingAt|parseState/.test(e)),errs.join(';'));
-  all.push({name,baseline,localCount,worldCount,size,layout,errs:errs.slice(0,4)});
+  all.push({name,baseline,localCount,worldCount,size,checks:layout.checks,errs:errs.slice(0,4)});
   await page.close();
  }
  await browser.close();console.log(JSON.stringify(all,null,2));console.log('PASS desktop/mobile: local cache reuse, mixed ICAO, no extra world download, scale toggle, original reports and map, scroll confined');

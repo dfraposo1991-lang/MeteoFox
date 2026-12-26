@@ -222,25 +222,26 @@ th{color:#536f84}th,td{border-bottom-color:#e2ebf2}
 #tafColoursPanel .aviation-field{max-width:340px}
 #tafColoursPanel input{text-transform:uppercase}
 .taf-colour-note,.taf-colour-status{margin:8px 0}
- .taf-colour-scroll{display:flex;align-items:flex-start;max-width:100%;min-width:0;overflow:hidden;outline-offset:2px;--taf-size:64px}
-.taf-time-scroll{flex:1;min-width:0;overflow-x:auto;overflow-y:hidden;overscroll-behavior-x:contain;scrollbar-width:thin;scroll-snap-type:x proximity}
+ .taf-colour-scroll{display:flex;flex-direction:column;align-items:flex-start;gap:6px;width:100%;max-width:100%;min-width:0;outline-offset:2px;--taf-size:48px;--taf-hour-size:34px}
+.taf-grid-block{display:flex;align-items:flex-start;width:100%;min-width:0}
+.taf-time-scroll{flex:1;min-width:0}
 .taf-colour-table{border-collapse:separate;border-spacing:0 3px;width:max-content;max-width:none;table-layout:fixed;font-variant-numeric:tabular-nums;margin:0}
 .taf-colour-table th,.taf-colour-table td{padding:0;border:0;text-align:center;vertical-align:middle;box-sizing:border-box}
 .taf-label-table{flex:0 0 var(--taf-size);width:var(--taf-size);min-width:var(--taf-size);max-width:var(--taf-size)}
 .taf-label-table th{width:var(--taf-size);max-width:var(--taf-size)}
-.taf-label-box{box-sizing:border-box;display:flex;flex-direction:column;justify-content:center;align-items:center;width:var(--taf-size);height:var(--taf-size);overflow:hidden;background:#e3edf5;border:1px solid #c9dce9;color:#164463;border-radius:0;padding:2px;font-size:13px;font-weight:600;white-space:normal;overflow-wrap:anywhere;line-height:1.15}
+.taf-label-box{box-sizing:border-box;display:flex;flex-direction:column;justify-content:center;align-items:center;width:var(--taf-size);height:var(--taf-size);overflow:hidden;background:#e3edf5;border:1px solid #c9dce9;color:#164463;border-radius:0;padding:2px;font-size:12px;font-weight:600;white-space:normal;overflow-wrap:anywhere;line-height:1.15}
 .taf-label-table thead .taf-label-box{height:31px}
-.taf-label-box small{display:block;font-size:9px;font-weight:500;line-height:1.15;margin-top:3px;white-space:normal;overflow-wrap:anywhere}
-.taf-time-table th.taf-hour{width:var(--taf-size);min-width:var(--taf-size);max-width:var(--taf-size);height:31px;color:#164463;font-size:11px;scroll-snap-align:start;border-right:1px solid #cdd9e1}
+.taf-label-box small{display:block;font-size:9px;font-weight:500;line-height:1.15;margin-top:2px;white-space:pre-line;overflow-wrap:anywhere}
+.taf-time-table th.taf-hour{width:var(--taf-hour-size);min-width:var(--taf-hour-size);max-width:var(--taf-hour-size);height:31px;color:#164463;font-size:9px;border-right:1px solid #cdd9e1}
 .taf-hour small,.taf-hour strong{display:block}
-.taf-hour small{font-weight:400;font-size:9px;color:#577587}
-.taf-time-table td{width:var(--taf-size);min-width:var(--taf-size);max-width:var(--taf-size);height:var(--taf-size)}
+.taf-hour small{font-weight:400;font-size:8px;color:#577587}
+.taf-time-table td{width:var(--taf-hour-size);min-width:var(--taf-hour-size);max-width:var(--taf-hour-size);height:var(--taf-size)}
 .taf-time-table td.taf-outside{background:#edf1f4;border-radius:0;border-top:1px solid #cfdbe4;border-bottom:1px solid #cfdbe4;border-right:1px solid #cfdbe4}
-.taf-colour-cell{display:flex;flex-direction:column;justify-content:stretch;align-items:stretch;width:var(--taf-size);height:var(--taf-size);padding:0;border:0;border-top:1px solid #415d70;border-bottom:1px solid #415d70;border-right:1px solid rgba(30,50,70,.46);border-radius:0;overflow:hidden;cursor:pointer;background:#89939e;font-family:inherit;font-weight:700;line-height:1;box-sizing:border-box}
+.taf-colour-cell{display:flex;flex-direction:column;justify-content:stretch;align-items:stretch;width:var(--taf-hour-size);height:var(--taf-size);padding:0;border:0;border-top:1px solid #415d70;border-bottom:1px solid #415d70;border-right:1px solid rgba(30,50,70,.46);border-radius:0;overflow:hidden;cursor:pointer;background:#89939e;font-family:inherit;font-weight:700;line-height:1;box-sizing:border-box}
 .taf-colour-cell:focus-visible{outline:2px solid #1c6391;outline-offset:-2px}
 .taf-colour-part{display:flex;flex-direction:column;justify-content:center;align-items:center;min-height:17px;flex:0 0 17px;font-size:9px;border-top:1px solid rgba(255,255,255,.55);overflow:hidden;box-sizing:border-box}
 .taf-colour-part.taf-base{flex:1 1 0;min-height:11px;border:0}
-.taf-band-label{font-size:8px;white-space:normal;line-height:1;text-align:center;padding:0 1px}
+.taf-band-label{font-size:7.5px;white-space:normal;line-height:1.04;text-align:center;padding:0}
 .taf-legend{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;font-size:11px;color:#164463}.taf-legend-key{display:inline-flex;align-items:center;gap:4px}.taf-legend-key i{width:12px;height:12px;border:1px solid #536571;border-radius:2px}
 .taf-hour.taf-hour-past{color:#607787}.taf-hour.taf-hour-past small{color:#8293a0}
 .taf-colour-detail{margin:10px 0 0;padding:10px;border:1px solid #dce8ef;border-radius:8px;background:#fbfdff;color:#15374d}
@@ -511,7 +512,7 @@ if(navigator.userAgentData?.platform==='Android'||/\bAndroid\b/i.test(navigator.
 body.skew-dialog-open{overflow:hidden}
 @media(max-width:620px){.skew-modal-head h2{font-size:14px}.skew-modal{height:98dvh}}
 </style>
-<script src="./meteofox_fir.js?v=20261221-fir"></script><script src="./meteofox_aviation_codes.js"></script><script src="./meteofox_taf_colours.js?v=1"></script><script src="./meteofox_aviation_snapshot.js?v=20261208"></script>
+<script src="./meteofox_fir.js?v=20261221-fir"></script><script src="./meteofox_aviation_codes.js"></script><script src="./meteofox_taf_colours.js?v=2"></script><script src="./meteofox_aviation_snapshot.js?v=20261208"></script>
 <script>
 async function nativeOverview(lat,lon,continental,ru,{signal,onProgress}){
  async function get(file){
