@@ -17,7 +17,7 @@ def change(old,new):
  page=page.replace(old,new)
 page=re.sub(r'const fixture=.*?;\n','const fixture='+json.dumps(fixture,ensure_ascii=False)+';\n',page,count=1)
 change('return {reviseConvectiveColumn};})();','return {reviseConvectiveColumn,reviseColumnV2b};})();\n'+
-       'const CloudV2c=(()=>{const {PRESSURE_LEVELS,inferSurfacePressure}=CloudV2;const {reviseColumnV2b}=CloudV2b;\n'+core+'\nreturn {reviseConvectiveContinuity,matchEvidence,applyVisibilityCodes,visibilityCell};})();\n'+
+       'const CloudV2c=(()=>{const {PRESSURE_LEVELS,inferSurfacePressure}=CloudV2;const {reviseColumnV2b}=CloudV2b;\n'+core+'\nreturn {reviseConvectiveContinuity,alignV26Frame,matchEvidence,applyVisibilityCodes,visibilityCell};})();\n'+
        'const CloudV2cOutline=(()=>{'+outline+'\nreturn {convectiveOutlineBands,convectiveOutlineShapes,withConvectiveOutline};})();')
 change('MeteoFox · Comparação do perfil de nuvens V2a / V2b','MeteoFox · Comparação do perfil de nuvens V2b / V2c')
 change('MeteoFox · Perfil de nuvens: V2a vs V2b','MeteoFox · Perfil de nuvens: V2b vs V2c')
@@ -25,6 +25,9 @@ change('Mesmo ciclo IFS, grelha, localização, prazos e representação gráfic
        'Mesmo ciclo, localização, prazos e representação gráfica. O único acrescento visual da V2c é o contorno tracejado do potencial de convecção profunda.')
 change('Temperatura de superfície do perfil; visibilidade não extraída (—). Valores de superfície comuns aos dois painéis; podem diferir da área B de maior resolução do mapa. Perfil e bases são estimativas, não observação. A V2b não determina a presença, base ou topo de CB; o índice não é uma probabilidade.',
        'Temperatura de superfície do perfil; visibilidade da carta ECMWF ENS Control do mesmo ciclo (— = sem classe válida; não estimada pela chuva). Valores de superfície comuns aos dois painéis; podem diferir da área B de maior resolução do mapa. O laranja mantém o significado original. O contorno vermelho tracejado une as regiões contíguas de potencial de convecção profunda entre amostras IFS; a linha vermelha horizontal mantém o nível de congelação. Não confirma CB/TCU, trovoada nem a sua base/topo. Nenhum índice é uma probabilidade.')
+# Index support is matched by validity too: mixed fixtures must stamp risk rows.
+change("  const pair=fixture.v26,runs=['ifs','gfs','icon'].map(m=>Date.parse(pair.runs[m]));\n  const matched=pair.version===26&&pair.models.join(',')==='ifs,gfs,icon'&&runs[0]===Date.parse(fixture.run)&&runs.every(v=>v===Date.parse(pair.run_utc));",
+       "  const pair=fixture.v26,aligned=CloudV2c.alignV26Frame(pair,fixture.run,fixture.steps[idx]);\n  const matched=!!aligned&&(!aligned.mixed||Date.parse(point.risk_valid_utc?.[idx])===Date.parse(aligned.valid_utc));")
 change('  const candidate=CloudV2b.reviseConvectiveColumn(words,revised,t,rh,cover,rain,risk);\n  if(candidate.some((w,i)=>(w&2047)!==(words[i]&2047)))throw Error(\'Altitude alterada\');\n  return {step:fixture.steps[idx],cover,risk,old:{...surface,...profile(revised,t,rh,base,low)},new:{...surface,...profile(candidate,t,rh,base,low)}};',
        '''  const baseline=CloudV2b.reviseConvectiveColumn(words,revised,t,rh,cover,rain,risk);
   const evidence=CloudV2c.matchEvidence(fixture.v2c,pair,fixture.run,fixture.steps[idx],point.evidence[idx]);
