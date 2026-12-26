@@ -9,6 +9,9 @@ on:
       - 'recolher_observacoes.py'
       - 'tests/test_synop.py'
       - 'meteofox_analysis.js'
+      - 'meteofox_world_aviation.js'
+      - 'tests/test_world_aviation.cjs'
+      - 'tests/test_world_aviation.py'
       - 'meteofox_keyboard.js'
       - 'meteofox_meteograma.js'
       - 'meteofox_meteograma.css'
@@ -93,6 +96,11 @@ jobs:
           subprocess.run(['node','--check','fox_verified.js'],check=True)
           print('Sintaxe dos scripts: OK')
           PY
+      - name: Validar origem dos boletins mundiais
+        if: matrix.module == 'aerodromos'
+        run: |
+          python3 -m unittest discover -s tests -p test_world_aviation.py -v
+          node tests/test_world_aviation.cjs
       - name: Instalar Playwright e Chromium
         run: |
           npm install --no-save playwright@1.58.2
@@ -106,6 +114,14 @@ jobs:
           else
             node tests/meteofox_4_smoke.mjs '${{ matrix.module }}'
           fi
+      - name: Guardar exemplo da aviação mundial
+        if: always() && matrix.module == 'aerodromos'
+        uses: actions/upload-artifact@v4
+        with:
+          name: aviacao-mundial-popup
+          path: capturas/world-aviation-popup.png
+          if-no-files-found: ignore
+          retention-days: 7
       - name: Guardar capturas Skew-T desktop e telemóvel
         if: always() && matrix.module == 'skewt'
         uses: actions/upload-artifact@v4

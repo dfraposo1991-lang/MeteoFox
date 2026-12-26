@@ -11,6 +11,7 @@ from xml.etree import ElementTree as ET
 import gzip
 import json
 import re
+import math
 
 BASE='https://aviationweather.gov/data/cache/'
 URLS={'metar':'metars.cache.xml.gz','taf':'tafs.cache.xml.gz'}
@@ -37,6 +38,22 @@ def val(element, tag):
     return ''.join(found.itertext()).strip() if found is not None else ''
 
 
+def international(code):
+    # Portugal has an independent, authoritative Cloudflare feed. The NOAA
+    # bulk archive inevitably includes LP reports, but never publish them here.
+    return bool(re.fullmatch(r'[A-Z]{4}', code)) and not code.startswith('LP')
+
+
+def position(el):
+    try:
+        lat,lon=float(val(el,'latitude')),float(val(el,'longitude'))
+        if math.isfinite(lat) and math.isfinite(lon) and -90 <= lat <= 90 and -180 <= lon <= 180:
+            return [round(lat,4),round(lon,4)]
+    except (ValueError,TypeError):
+        pass
+    return None
+
+
 def parse_xml(raw, node):
     root=ET.fromstring(raw)
     output=[]
@@ -44,38 +61,46 @@ def parse_xml(raw, node):
         code=val(el,'station_id').upper()
         report=val(el,'raw_text')
         utc=val(el,'observation_time') or val(el,'issue_time')
-        if not re.fullmatch(r'[A-Z]{4}',code) or not report:continue
-        output.append((code,{'raw':report,'utc':utc}))
+        if not international(code) or not report or not utc:continue
+        try:
+            issued=datetime.fromisoformat(utc.replace('Z','+00:00'))
+            if issued.tzinfo is None:continue
+            utc=issued.astimezone(timezone.utc).isoformat().replace('+00:00','Z')
+        except ValueError:
+            continue
+        kind='speci' if node=='METAR' and (val(el,'metar_type').upper()=='SPECI' or re.match(r'^\s*SPECI\b',report,re.I)) else node.lower()
+        output.append((code,{'raw':report,'utc':utc},position(el),kind))
     return output
 
 
-def main():
-    result={'checked_utc':stamp(),'source':'NOAA Aviation Weather Center (worldwide cache)',
-            'metar':{},'speci':{},'taf':{}}
-    all_metars=parse_xml(download(URLS['metar']),'METAR')
-    for code,item in all_metars:
-        kind='speci' if re.match(r'^\s*SPECI\b',item['raw'],re.I) else 'metar'
+def build_snapshot(metar_xml, taf_xml, checked_utc):
+    # Exactly one current snapshot; never append records or retain arbitrary
+    # old stations. A failed/incomplete download preserves the previous file.
+    result={'checked_utc':checked_utc,'source':'NOAA Aviation Weather Center (worldwide cache)',
+            'metar':{},'speci':{},'taf':{},'positions':{}}
+    all_metars=parse_xml(metar_xml,'METAR')
+    pos_time={}
+    def set_position(code,item,coords):
+        if coords is not None and (code not in pos_time or item['utc']>=pos_time[code]):
+            result['positions'][code]=coords
+            pos_time[code]=item['utc']
+    for code,item,coords,kind in all_metars:
+        set_position(code,item,coords)
         old=result[kind].get(code)
         if old is None or item['utc']>=old['utc']:
             result[kind][code]=item
-    for code,item in parse_xml(download(URLS['taf']),'TAF'):
+    for code,item,coords,_ in parse_xml(taf_xml,'TAF'):
+        set_position(code,item,coords)
         old=result['taf'].get(code)
         if old is None or item['utc']>=old['utc']:
             result['taf'][code]=item
     if not result['metar'] or not result['taf']:
         raise RuntimeError('Dados NOAA incompletos: preservar ficheiro anterior')
-    # Se não houver novo boletim de um aeródromo, preservar o último emitido,
-    # mas sempre com a hora original visível, sem o apresentar como atual.
-    if OUT.exists():
-        try:
-            previous=json.loads(gzip.decompress(OUT.read_bytes()).decode('utf-8'))
-            for kind in ('metar','speci','taf'):
-                for code, old in previous.get(kind,{}).items():
-                    current=result[kind].get(code)
-                    if current is None or old.get('utc','')>current.get('utc',''):
-                        result[kind][code]=old
-        except (OSError,ValueError,EOFError):
-            pass
+    return result
+
+
+def main():
+    result=build_snapshot(download(URLS['metar']),download(URLS['taf']),stamp())
     OUT.parent.mkdir(exist_ok=True)
     blob=json.dumps(result,ensure_ascii=False,separators=(',',':')).encode('utf-8')
     temp=OUT.with_suffix('.tmp')

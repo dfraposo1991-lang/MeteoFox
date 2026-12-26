@@ -10,8 +10,8 @@ on:
       - 'recolher_observacoes.py'
       - '.github/workflows/meteofox_synop_world.yml'
   schedule:
-    # Aviação mundial: manter a frequência original.
-    - cron: '15,30,45 * * * *'
+    # Aviação mundial NOAA: apenas GitHub, a cada dez minutos.
+    - cron: '5-55/10 * * * *'
     # Precipitação observada SYNOP/IPMA: 02, 08, 14 e 20 UTC.
     - cron: '0 2,8,14,20 * * *'
 
@@ -21,7 +21,7 @@ permissions:
 jobs:
   consultar:
     # A aviação não depende da recolha ou validação SYNOP.
-    if: github.event_name != 'schedule' || github.event.schedule == '15,30,45 * * * *'
+    if: github.event_name != 'schedule' || github.event.schedule == '5-55/10 * * * *'
     concurrency:
       group: meteofox-synop-world
       cancel-in-progress: false
@@ -34,6 +34,8 @@ jobs:
         uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+      - name: Validar isolamento da rede mundial
+        run: python -m unittest discover -s tests -p test_world_aviation.py -v
       - name: Atualizar boletins mundiais NOAA (sem descodificação)
         run: python recolher_aviacao_mundial.py
       - name: Publicar apenas as últimas mensagens
