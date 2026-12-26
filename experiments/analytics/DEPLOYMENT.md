@@ -37,3 +37,13 @@
 - Retirar telemetria: desligar config do boot e ENABLE_METRICS=false no Worker, manter cron purge; não alterar dados meteorológicos. Se quota saturar, métricas interrompidas, serviço weather intacto; nunca upgrade automático. Confirmar explicitamente que não há recolha inadvertida depois de desligar.
 
 Documentação: [D1 preço](https://developers.cloudflare.com/d1/platform/pricing/), [D1 EU](https://developers.cloudflare.com/d1/configuration/data-location/), [Time Travel](https://developers.cloudflare.com/d1/reference/time-travel/), [Cloudflare Access](https://developers.cloudflare.com/workers/configuration/cloudflare-access/), [D1 Read](https://developers.cloudflare.com/api/d1/methods/query/), [CNPD consentimento](https://www.cnpd.pt/organizacoes/areas-tematicas/consentimento/).
+
+## Alternativa automatizada — ensaio fixture por GitHub Actions
+
+O workflow manual `.github/workflows/meteofox_analytics_fixture.yml` inclui apenas teste sintético e não tem opções de produção. GitHub exige que um workflow novo com workflow_dispatch esteja no ramo default **main** antes de aparecer “Run workflow”; integrar primeiro esta preparação inerte mediante aprovação explícita. Não executar através de push ou PR. [Documentação GitHub](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/manually-run-a-workflow).
+
+No repo → Settings → Secrets and variables → Actions → New repository secret, o proprietário introduz:
+- METEOFOX_ANALYTICS_DEPLOY_TOKEN: token exclusivamente da nova conta MeteoFox Analytics; Account > Workers Scripts Edit/Write + D1 Edit/Write; não Zone/DNS, não Access, não aviação.
+- METEOFOX_ANALYTICS_ACCOUNT_ID: ID da nova conta verificada. Nunca solicitar/expor token em chat. O script valida SHA-256 do ID exato verificado antes de efetuar qualquer pedido. Tokens e IDs não são impressos; restringir tempo de validade e revogar token de deploy quando não necessário.
+
+Criar o workers.dev subdomain **na nova conta** se ainda não existir; GET subdomain é coberto por Workers Scripts Write. Run workflow em main, opção fixture-only, depois de autorização para esse ensaio. Workflow cria/verifica DB fixture EU, aplica schema, deploy fixture desativada, guarda segredo só naquele Worker, testa 404, habilita temporariamente apenas fixture, envia eventos sintéticos, verifica dedupe/agregados e rollback do cap através de D1 real, e desativa de novo no finally. Não usa site, APK, DNS, nenhuma base meteorológica nem deploy de produção/painel. Se houver erro, confirmar kill switch fixture. O novo dashboard Access e D1 Read token são configurados no passo separado, após autenticação autorizada, sem ampliar permissões do token de deploy. 

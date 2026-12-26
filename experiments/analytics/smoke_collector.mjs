@@ -9,7 +9,7 @@ const token=randomBytes(16).toString('hex');
 const e={v:1,kind:'feature',platform:'browser',session:token,feature:'map'};
 async function send(body,options={}){
  const method=options.method||'POST';
- const r=await fetch(target.href,{method,headers:{Origin:'https://meteofox.pt','Content-Type':'text/plain;charset=UTF-8',...options.headers},
+ const r=await fetch(target.href,{method,headers:{Origin:'https://meteofox.pt','Content-Type':'text/plain;charset=UTF-8','User-Agent':'MeteoFoxFixture/1.0 (+https://meteofox.pt)',...options.headers},
   ...(method==='POST'?{body:JSON.stringify(body)}:{}),redirect:'manual',signal:AbortSignal.timeout(6000)});
  return r.status;
 }
