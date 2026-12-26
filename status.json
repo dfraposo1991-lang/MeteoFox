@@ -1,0 +1,824 @@
+{
+  "schema": 1,
+  "last_attempt_utc": "2026-12-26T16:00:35.064647+00:00",
+  "published_run": "2026-12-26T12:00:00+00:00",
+  "state": "published",
+  "not_before": "2026-12-21T18:00:00+00:00",
+  "candidates": {
+    "2026122606": {
+      "run": "2026-12-26T06:00:00+00:00",
+      "models": {
+        "ifs/0p1": {
+          "required": 51,
+          "valid": 51,
+          "missing": []
+        },
+        "ifs/0p25": {
+          "required": 51,
+          "valid": 51,
+          "missing": []
+        },
+        "aifs-single/0p25": {
+          "required": 63,
+          "valid": 63,
+          "missing": []
+        },
+        "gfs/0p25": {
+          "required": 196,
+          "valid": 196,
+          "missing": []
+        },
+        "icon/native": {
+          "required": 147,
+          "valid": 147,
+          "missing": []
+        }
+      },
+      "errors": {},
+      "shared_required": 125,
+      "shared_imported_this_attempt": 0,
+      "shared_pending": [],
+      "state": "fields_complete",
+      "aifs_reference": {
+        "state": "compared",
+        "intervals_checked": 8,
+        "exact_intervals": 8,
+        "maximum_difference_mm": 0.0,
+        "used_for_v16d": false
+      }
+    },
+    "2026122612": {
+      "run": "2026-12-26T12:00:00+00:00",
+      "models": {
+        "ifs/0p1": {
+          "required": 51,
+          "valid": 0,
+          "missing": [
+            "ifs/0p1/+006/mucape",
+            "ifs/0p1/+006/tprate",
+            "ifs/0p1/+006/tp",
+            "ifs/0p1/+009/mucape",
+            "ifs/0p1/+009/tprate",
+            "ifs/0p1/+009/tp",
+            "ifs/0p1/+012/mucape",
+            "ifs/0p1/+012/tprate",
+            "ifs/0p1/+012/tp",
+            "ifs/0p1/+015/mucape",
+            "ifs/0p1/+015/tprate",
+            "ifs/0p1/+015/tp",
+            "ifs/0p1/+018/mucape",
+            "ifs/0p1/+018/tprate",
+            "ifs/0p1/+018/tp",
+            "ifs/0p1/+021/mucape",
+            "ifs/0p1/+021/tprate",
+            "ifs/0p1/+021/tp",
+            "ifs/0p1/+024/mucape",
+            "ifs/0p1/+024/tprate",
+            "ifs/0p1/+024/tp",
+            "ifs/0p1/+027/mucape",
+            "ifs/0p1/+027/tprate",
+            "ifs/0p1/+027/tp",
+            "ifs/0p1/+030/mucape",
+            "ifs/0p1/+030/tprate",
+            "ifs/0p1/+030/tp",
+            "ifs/0p1/+033/mucape",
+            "ifs/0p1/+033/tprate",
+            "ifs/0p1/+033/tp",
+            "ifs/0p1/+036/mucape",
+            "ifs/0p1/+036/tprate",
+            "ifs/0p1/+036/tp",
+            "ifs/0p1/+039/mucape",
+            "ifs/0p1/+039/tprate",
+            "ifs/0p1/+039/tp",
+            "ifs/0p1/+042/mucape",
+            "ifs/0p1/+042/tprate",
+            "ifs/0p1/+042/tp",
+            "ifs/0p1/+045/mucape",
+            "ifs/0p1/+045/tprate",
+            "ifs/0p1/+045/tp",
+            "ifs/0p1/+048/mucape",
+            "ifs/0p1/+048/tprate",
+            "ifs/0p1/+048/tp",
+            "ifs/0p1/+051/mucape",
+            "ifs/0p1/+051/tprate",
+            "ifs/0p1/+051/tp",
+            "ifs/0p1/+054/mucape",
+            "ifs/0p1/+054/tprate",
+            "ifs/0p1/+054/tp"
+          ]
+        },
+        "ifs/0p25": {
+          "required": 51,
+          "valid": 0,
+          "missing": [
+            "ifs/0p25/+006/mucape",
+            "ifs/0p25/+006/tprate",
+            "ifs/0p25/+006/tp",
+            "ifs/0p25/+009/mucape",
+            "ifs/0p25/+009/tprate",
+            "ifs/0p25/+009/tp",
+            "ifs/0p25/+012/mucape",
+            "ifs/0p25/+012/tprate",
+            "ifs/0p25/+012/tp",
+            "ifs/0p25/+015/mucape",
+            "ifs/0p25/+015/tprate",
+            "ifs/0p25/+015/tp",
+            "ifs/0p25/+018/mucape",
+            "ifs/0p25/+018/tprate",
+            "ifs/0p25/+018/tp",
+            "ifs/0p25/+021/mucape",
+            "ifs/0p25/+021/tprate",
+            "ifs/0p25/+021/tp",
+            "ifs/0p25/+024/mucape",
+            "ifs/0p25/+024/tprate",
+            "ifs/0p25/+024/tp",
+            "ifs/0p25/+027/mucape",
+            "ifs/0p25/+027/tprate",
+            "ifs/0p25/+027/tp",
+            "ifs/0p25/+030/mucape",
+            "ifs/0p25/+030/tprate",
+            "ifs/0p25/+030/tp",
+            "ifs/0p25/+033/mucape",
+            "ifs/0p25/+033/tprate",
+            "ifs/0p25/+033/tp",
+            "ifs/0p25/+036/mucape",
+            "ifs/0p25/+036/tprate",
+            "ifs/0p25/+036/tp",
+            "ifs/0p25/+039/mucape",
+            "ifs/0p25/+039/tprate",
+            "ifs/0p25/+039/tp",
+            "ifs/0p25/+042/mucape",
+            "ifs/0p25/+042/tprate",
+            "ifs/0p25/+042/tp",
+            "ifs/0p25/+045/mucape",
+            "ifs/0p25/+045/tprate",
+            "ifs/0p25/+045/tp",
+            "ifs/0p25/+048/mucape",
+            "ifs/0p25/+048/tprate",
+            "ifs/0p25/+048/tp",
+            "ifs/0p25/+051/mucape",
+            "ifs/0p25/+051/tprate",
+            "ifs/0p25/+051/tp",
+            "ifs/0p25/+054/mucape",
+            "ifs/0p25/+054/tprate",
+            "ifs/0p25/+054/tp"
+          ]
+        },
+        "aifs-single/0p25": {
+          "required": 63,
+          "valid": 0,
+          "missing": [
+            "aifs-single/0p25/+006/tp",
+            "aifs-single/0p25/+006/cp",
+            "aifs-single/0p25/+006/t850",
+            "aifs-single/0p25/+006/t700",
+            "aifs-single/0p25/+006/t500",
+            "aifs-single/0p25/+006/q850",
+            "aifs-single/0p25/+006/q700",
+            "aifs-single/0p25/+012/tp",
+            "aifs-single/0p25/+012/cp",
+            "aifs-single/0p25/+012/t850",
+            "aifs-single/0p25/+012/t700",
+            "aifs-single/0p25/+012/t500",
+            "aifs-single/0p25/+012/q850",
+            "aifs-single/0p25/+012/q700",
+            "aifs-single/0p25/+018/tp",
+            "aifs-single/0p25/+018/cp",
+            "aifs-single/0p25/+018/t850",
+            "aifs-single/0p25/+018/t700",
+            "aifs-single/0p25/+018/t500",
+            "aifs-single/0p25/+018/q850",
+            "aifs-single/0p25/+018/q700",
+            "aifs-single/0p25/+024/tp",
+            "aifs-single/0p25/+024/cp",
+            "aifs-single/0p25/+024/t850",
+            "aifs-single/0p25/+024/t700",
+            "aifs-single/0p25/+024/t500",
+            "aifs-single/0p25/+024/q850",
+            "aifs-single/0p25/+024/q700",
+            "aifs-single/0p25/+030/tp",
+            "aifs-single/0p25/+030/cp",
+            "aifs-single/0p25/+030/t850",
+            "aifs-single/0p25/+030/t700",
+            "aifs-single/0p25/+030/t500",
+            "aifs-single/0p25/+030/q850",
+            "aifs-single/0p25/+030/q700",
+            "aifs-single/0p25/+036/tp",
+            "aifs-single/0p25/+036/cp",
+            "aifs-single/0p25/+036/t850",
+            "aifs-single/0p25/+036/t700",
+            "aifs-single/0p25/+036/t500",
+            "aifs-single/0p25/+036/q850",
+            "aifs-single/0p25/+036/q700",
+            "aifs-single/0p25/+042/tp",
+            "aifs-single/0p25/+042/cp",
+            "aifs-single/0p25/+042/t850",
+            "aifs-single/0p25/+042/t700",
+            "aifs-single/0p25/+042/t500",
+            "aifs-single/0p25/+042/q850",
+            "aifs-single/0p25/+042/q700",
+            "aifs-single/0p25/+048/tp",
+            "aifs-single/0p25/+048/cp",
+            "aifs-single/0p25/+048/t850",
+            "aifs-single/0p25/+048/t700",
+            "aifs-single/0p25/+048/t500",
+            "aifs-single/0p25/+048/q850",
+            "aifs-single/0p25/+048/q700",
+            "aifs-single/0p25/+054/tp",
+            "aifs-single/0p25/+054/cp",
+            "aifs-single/0p25/+054/t850",
+            "aifs-single/0p25/+054/t700",
+            "aifs-single/0p25/+054/t500",
+            "aifs-single/0p25/+054/q850",
+            "aifs-single/0p25/+054/q700"
+          ]
+        },
+        "gfs/0p25": {
+          "required": 196,
+          "valid": 196,
+          "missing": []
+        },
+        "icon/native": {
+          "required": 147,
+          "valid": 147,
+          "missing": []
+        }
+      },
+      "errors": {
+        "aifs-single/0p25/+006/cp": {
+          "kind": "source_unavailable",
+          "error": "HTTP Error 404: Not Found"
+        },
+        "ifs/0p25/+006/mucape": {
+          "kind": "source_unavailable",
+          "error": "HTTP Error 404: Not Found"
+        },
+        "ifs/0p1/+006/mucape": {
+          "kind": "source_unavailable",
+          "error": "HTTP Error 404: Not Found"
+        },
+        "ifs/0p25/+006/tprate": {
+          "kind": "source_unavailable",
+          "error": "HTTP Error 404: Not Found"
+        },
+        "ifs/0p1/+006/tprate": {
+          "kind": "source_unavailable",
+          "error": "HTTP Error 404: Not Found"
+        },
+        "aifs-single/0p25/+006/t850": {
+          "kind": "source_unavailable",
+          "error": "HTTP Error 404: Not Found"
+        },
+        "ifs/0p1/+009/mucape": {
+          "kind": "source_unavailable",
+          "error": "HTTP Error 404: Not Found"
+        },
+        "ifs/0p25/+009/tprate": {
+          "kind": "source_unavailable",
+          "error": "HTTP Error 404: Not Found"
+        },
+        "aifs-single/0p25/+006/t700": {
+          "kind": "source_unavailable",
+          "error": "HTTP Error 404: Not Found"
+        },
+        "ifs/0p1/+009/tprate": {
+          "kind": "source_unavailable",
+          "error": "HTTP Error 404: Not Found"
+        },
+        "ifs/0p25/+012/tprate": {
+          "kind": "source_unavailable",
+          "error": "HTTP Error 404: Not Found"
+        },
+        "aifs-single/0p25/+006/t500": {
+          "kind": "source_unavailable",
+          "error": "HTTP Error 404: Not Found"
+        },
+        "ifs/0p1/+012/mucape": {
+          "kind": "source_unavailable",
+          "error": "HTTP Error 404: Not Found"
+        },
+        "ifs/0p25/+015/tprate": {
+          "kind": "source_unavailable",
+          "error": "HTTP Error 404: Not Found"
+        },
+        "aifs-single/0p25/+006/q850": {
+          "kind": "source_unavailable",
+          "error": "HTTP Error 404: Not Found"
+        },
+        "ifs/0p1/+012/tprate": {
+          "kind": "source_unavailable",
+          "error": "HTTP Error 404: Not Found"
+        },
+        "ifs/0p25/+018/tprate": {
+          "kind": "source_unavailable",
+          "error": "HTTP Error 404: Not Found"
+        },
+        "aifs-single/0p25/+006/q700": {
+          "kind": "source_unavailable",
+          "error": "HTTP Error 404: Not Found"
+        },
+        "ifs/0p1/+015/mucape": {
+          "kind": "source_unavailable",
+          "error": "HTTP Error 404: Not Found"
+        },
+        "ifs/0p25/+021/tprate": {
+          "kind": "source_unavailable",
+          "error": "HTTP Error 404: Not Found"
+        },
+        "aifs-single/0p25/+012/cp": {
+          "kind": "source_unavailable",
+          "error": "HTTP Error 404: Not Found"
+        },
+        "ifs/0p25/+024/tprate": {
+          "kind": "source_unavailable",
+          "error": "HTTP Error 404: Not Found"
+        },
+        "ifs/0p1/+015/tprate": {
+          "kind": "source_unavailable",
+          "error": "HTTP Error 404: Not Found"
+        },
+        "aifs-single/0p25/+012/t850": {
+          "kind": "source_unavailable",
+          "error": "HTTP Error 404: Not Found"
+        },
+        "ifs/0p1/+018/mucape": {
+          "kind": "source_unavailable",
+          "error": "HTTP Error 404: Not Found"
+        },
+        "ifs/0p25/+027/tprate": {
+          "kind": "source_unavailable",
+          "error": "HTTP Error 404: Not Found"
+        },
+        "aifs-single/0p25/+012/t700": {
+          "kind": "source_unavailable",
+          "error": "HTTP Error 404: Not Found"
+        },
+        "ifs/0p1/+018/tprate": {
+          "kind": "source_unavailable",
+          "error": "HTTP Error 404: Not Found"
+        },
+        "ifs/0p25/+030/tprate": {
+          "kind": "source_unavailable",
+          "error": "HTTP Error 404: Not Found"
+        },
+        "aifs-single/0p25/+012/t500": {
+          "kind": "source_unavailable",
+          "error": "HTTP Error 404: Not Found"
+        },
+        "ifs/0p1/+021/mucape": {
+          "kind": "source_unavailable",
+          "error": "HTTP Error 404: Not Found"
+        },
+        "ifs/0p25/+033/tprate": {
+          "kind": "source_unavailable",
+          "error": "HTTP Error 404: Not Found"
+        },
+        "aifs-single/0p25/+012/q850": {
+          "kind": "source_unavailable",
+          "error": "HTTP Error 404: Not Found"
+        },
+        "ifs/0p25/+036/tprate": {
+          "kind": "source_unavailable",
+          "error": "HTTP Error 404: Not Found"
+        },
+        "ifs/0p1/+021/tprate": {
+          "kind": "source_unavailable",
+          "error": "HTTP Error 404: Not Found"
+        },
+        "aifs-single/0p25/+012/q700": {
+          "kind": "source_unavailable",
+          "error": "HTTP Error 404: Not Found"
+        },
+        "ifs/0p1/+024/mucape": {
+          "kind": "source_unavailable",
+          "error": "HTTP Error 404: Not Found"
+        },
+        "ifs/0p25/+039/tprate": {
+          "kind": "source_unavailable",
+          "error": "HTTP Error 404: Not Found"
+        },
+        "aifs-single/0p25/+018/cp": {
+          "kind": "source_unavailable",
+          "error": "HTTP Error 404: Not Found"
+        },
+        "ifs/0p1/+024/tprate": {
+          "kind": "source_unavailable",
+          "error": "HTTP Error 404: Not Found"
+        },
+        "ifs/0p25/+042/tprate": {
+          "kind": "source_unavailable",
+          "error": "HTTP Error 404: Not Found"
+        },
+        "aifs-single/0p25/+018/t850": {
+          "kind": "source_unavailable",
+          "error": "HTTP Error 404: Not Found"
+        },
+        "ifs/0p1/+027/mucape": {
+          "kind": "source_unavailable",
+          "error": "HTTP Error 404: Not Found"
+        },
+        "ifs/0p25/+045/tprate": {
+          "kind": "source_unavailable",
+          "error": "HTTP Error 404: Not Found"
+        },
+        "aifs-single/0p25/+018/t700": {
+          "kind": "source_unavailable",
+          "error": "HTTP Error 404: Not Found"
+        },
+        "ifs/0p1/+027/tprate": {
+          "kind": "source_unavailable",
+          "error": "HTTP Error 404: Not Found"
+        },
+        "ifs/0p25/+048/tprate": {
+          "kind": "source_unavailable",
+          "error": "HTTP Error 404: Not Found"
+        },
+        "aifs-single/0p25/+018/t500": {
+          "kind": "source_unavailable",
+          "error": "HTTP Error 404: Not Found"
+        },
+        "ifs/0p1/+030/mucape": {
+          "kind": "source_unavailable",
+          "error": "HTTP Error 404: Not Found"
+        },
+        "ifs/0p25/+051/tprate": {
+          "kind": "source_unavailable",
+          "error": "HTTP Error 404: Not Found"
+        },
+        "aifs-single/0p25/+018/q850": {
+          "kind": "source_unavailable",
+          "error": "HTTP Error 404: Not Found"
+        },
+        "ifs/0p1/+030/tprate": {
+          "kind": "source_unavailable",
+          "error": "HTTP Error 404: Not Found"
+        },
+        "ifs/0p25/+054/tprate": {
+          "kind": "source_unavailable",
+          "error": "HTTP Error 404: Not Found"
+        },
+        "aifs-single/0p25/+018/q700": {
+          "kind": "source_unavailable",
+          "error": "HTTP Error 404: Not Found"
+        },
+        "ifs/0p1/+033/mucape": {
+          "kind": "source_unavailable",
+          "error": "HTTP Error 404: Not Found"
+        },
+        "aifs-single/0p25/+024/cp": {
+          "kind": "source_unavailable",
+          "error": "HTTP Error 404: Not Found"
+        },
+        "ifs/0p1/+033/tprate": {
+          "kind": "source_unavailable",
+          "error": "HTTP Error 404: Not Found"
+        },
+        "aifs-single/0p25/+024/t850": {
+          "kind": "source_unavailable",
+          "error": "HTTP Error 404: Not Found"
+        },
+        "ifs/0p1/+036/mucape": {
+          "kind": "source_unavailable",
+          "error": "HTTP Error 404: Not Found"
+        },
+        "aifs-single/0p25/+024/t700": {
+          "kind": "source_unavailable",
+          "error": "HTTP Error 404: Not Found"
+        },
+        "ifs/0p1/+036/tprate": {
+          "kind": "source_unavailable",
+          "error": "HTTP Error 404: Not Found"
+        },
+        "aifs-single/0p25/+024/t500": {
+          "kind": "source_unavailable",
+          "error": "HTTP Error 404: Not Found"
+        },
+        "ifs/0p1/+039/mucape": {
+          "kind": "source_unavailable",
+          "error": "HTTP Error 404: Not Found"
+        },
+        "aifs-single/0p25/+024/q850": {
+          "kind": "source_unavailable",
+          "error": "HTTP Error 404: Not Found"
+        },
+        "ifs/0p1/+039/tprate": {
+          "kind": "source_unavailable",
+          "error": "HTTP Error 404: Not Found"
+        },
+        "aifs-single/0p25/+024/q700": {
+          "kind": "source_unavailable",
+          "error": "HTTP Error 404: Not Found"
+        },
+        "ifs/0p1/+042/mucape": {
+          "kind": "source_unavailable",
+          "error": "HTTP Error 404: Not Found"
+        },
+        "aifs-single/0p25/+030/cp": {
+          "kind": "source_unavailable",
+          "error": "HTTP Error 404: Not Found"
+        },
+        "ifs/0p1/+042/tprate": {
+          "kind": "source_unavailable",
+          "error": "HTTP Error 404: Not Found"
+        },
+        "ifs/0p1/+045/mucape": {
+          "kind": "source_unavailable",
+          "error": "HTTP Error 404: Not Found"
+        },
+        "aifs-single/0p25/+030/t850": {
+          "kind": "source_unavailable",
+          "error": "HTTP Error 404: Not Found"
+        },
+        "aifs-single/0p25/+030/t700": {
+          "kind": "source_unavailable",
+          "error": "HTTP Error 404: Not Found"
+        },
+        "ifs/0p1/+045/tprate": {
+          "kind": "source_unavailable",
+          "error": "HTTP Error 404: Not Found"
+        },
+        "ifs/0p1/+048/mucape": {
+          "kind": "source_unavailable",
+          "error": "HTTP Error 404: Not Found"
+        },
+        "aifs-single/0p25/+030/t500": {
+          "kind": "source_unavailable",
+          "error": "HTTP Error 404: Not Found"
+        },
+        "aifs-single/0p25/+030/q850": {
+          "kind": "source_unavailable",
+          "error": "HTTP Error 404: Not Found"
+        },
+        "ifs/0p1/+048/tprate": {
+          "kind": "source_unavailable",
+          "error": "HTTP Error 404: Not Found"
+        },
+        "aifs-single/0p25/+030/q700": {
+          "kind": "source_unavailable",
+          "error": "HTTP Error 404: Not Found"
+        },
+        "ifs/0p1/+051/mucape": {
+          "kind": "source_unavailable",
+          "error": "HTTP Error 404: Not Found"
+        },
+        "ifs/0p1/+051/tprate": {
+          "kind": "source_unavailable",
+          "error": "HTTP Error 404: Not Found"
+        },
+        "aifs-single/0p25/+036/cp": {
+          "kind": "source_unavailable",
+          "error": "HTTP Error 404: Not Found"
+        },
+        "ifs/0p1/+054/mucape": {
+          "kind": "source_unavailable",
+          "error": "HTTP Error 404: Not Found"
+        },
+        "aifs-single/0p25/+036/t850": {
+          "kind": "source_unavailable",
+          "error": "HTTP Error 404: Not Found"
+        },
+        "ifs/0p1/+054/tprate": {
+          "kind": "source_unavailable",
+          "error": "HTTP Error 404: Not Found"
+        },
+        "aifs-single/0p25/+036/t700": {
+          "kind": "source_unavailable",
+          "error": "HTTP Error 404: Not Found"
+        },
+        "aifs-single/0p25/+036/t500": {
+          "kind": "source_unavailable",
+          "error": "HTTP Error 404: Not Found"
+        },
+        "aifs-single/0p25/+036/q850": {
+          "kind": "source_unavailable",
+          "error": "HTTP Error 404: Not Found"
+        },
+        "aifs-single/0p25/+036/q700": {
+          "kind": "source_unavailable",
+          "error": "HTTP Error 404: Not Found"
+        },
+        "aifs-single/0p25/+042/cp": {
+          "kind": "source_unavailable",
+          "error": "HTTP Error 404: Not Found"
+        },
+        "aifs-single/0p25/+042/t700": {
+          "kind": "source_unavailable",
+          "error": "HTTP Error 404: Not Found"
+        },
+        "aifs-single/0p25/+042/t850": {
+          "kind": "source_unavailable",
+          "error": "HTTP Error 404: Not Found"
+        },
+        "aifs-single/0p25/+042/q850": {
+          "kind": "source_unavailable",
+          "error": "HTTP Error 404: Not Found"
+        },
+        "aifs-single/0p25/+042/t500": {
+          "kind": "source_unavailable",
+          "error": "HTTP Error 404: Not Found"
+        },
+        "aifs-single/0p25/+042/q700": {
+          "kind": "source_unavailable",
+          "error": "HTTP Error 404: Not Found"
+        },
+        "aifs-single/0p25/+048/cp": {
+          "kind": "source_unavailable",
+          "error": "HTTP Error 404: Not Found"
+        },
+        "aifs-single/0p25/+048/t700": {
+          "kind": "source_unavailable",
+          "error": "HTTP Error 404: Not Found"
+        },
+        "aifs-single/0p25/+048/t850": {
+          "kind": "source_unavailable",
+          "error": "HTTP Error 404: Not Found"
+        },
+        "aifs-single/0p25/+048/t500": {
+          "kind": "source_unavailable",
+          "error": "HTTP Error 404: Not Found"
+        },
+        "aifs-single/0p25/+048/q850": {
+          "kind": "source_unavailable",
+          "error": "HTTP Error 404: Not Found"
+        },
+        "aifs-single/0p25/+054/cp": {
+          "kind": "source_unavailable",
+          "error": "HTTP Error 404: Not Found"
+        },
+        "aifs-single/0p25/+054/t850": {
+          "kind": "source_unavailable",
+          "error": "HTTP Error 404: Not Found"
+        },
+        "aifs-single/0p25/+048/q700": {
+          "kind": "source_unavailable",
+          "error": "HTTP Error 404: Not Found"
+        },
+        "aifs-single/0p25/+054/q850": {
+          "kind": "source_unavailable",
+          "error": "HTTP Error 404: Not Found"
+        },
+        "aifs-single/0p25/+054/q700": {
+          "kind": "source_unavailable",
+          "error": "HTTP Error 404: Not Found"
+        },
+        "aifs-single/0p25/+054/t700": {
+          "kind": "source_unavailable",
+          "error": "HTTP Error 404: Not Found"
+        },
+        "aifs-single/0p25/+054/t500": {
+          "kind": "source_unavailable",
+          "error": "HTTP Error 404: Not Found"
+        }
+      },
+      "shared_required": 125,
+      "shared_imported_this_attempt": 49,
+      "shared_pending": [
+        "ifs/0p1/+006/tp",
+        "ifs/0p1/+009/tp",
+        "ifs/0p1/+012/tp",
+        "ifs/0p1/+015/tp",
+        "ifs/0p1/+018/tp",
+        "ifs/0p1/+021/tp",
+        "ifs/0p1/+024/tp",
+        "ifs/0p1/+027/tp",
+        "ifs/0p1/+030/tp",
+        "ifs/0p1/+033/tp",
+        "ifs/0p1/+036/tp",
+        "ifs/0p1/+039/tp",
+        "ifs/0p1/+042/tp",
+        "ifs/0p1/+045/tp",
+        "ifs/0p1/+048/tp",
+        "ifs/0p1/+051/tp",
+        "ifs/0p1/+054/tp",
+        "ifs/0p25/+006/tp",
+        "ifs/0p25/+009/mucape",
+        "ifs/0p25/+009/tp",
+        "ifs/0p25/+012/mucape",
+        "ifs/0p25/+012/tp",
+        "ifs/0p25/+015/mucape",
+        "ifs/0p25/+015/tp",
+        "ifs/0p25/+018/mucape",
+        "ifs/0p25/+018/tp",
+        "ifs/0p25/+021/mucape",
+        "ifs/0p25/+021/tp",
+        "ifs/0p25/+024/mucape",
+        "ifs/0p25/+024/tp",
+        "ifs/0p25/+027/mucape",
+        "ifs/0p25/+027/tp",
+        "ifs/0p25/+030/mucape",
+        "ifs/0p25/+030/tp",
+        "ifs/0p25/+033/mucape",
+        "ifs/0p25/+033/tp",
+        "ifs/0p25/+036/mucape",
+        "ifs/0p25/+036/tp",
+        "ifs/0p25/+039/mucape",
+        "ifs/0p25/+039/tp",
+        "ifs/0p25/+042/mucape",
+        "ifs/0p25/+042/tp",
+        "ifs/0p25/+045/mucape",
+        "ifs/0p25/+045/tp",
+        "ifs/0p25/+048/mucape",
+        "ifs/0p25/+048/tp",
+        "ifs/0p25/+051/mucape",
+        "ifs/0p25/+051/tp",
+        "ifs/0p25/+054/mucape",
+        "ifs/0p25/+054/tp",
+        "aifs-single/0p25/+006/tp",
+        "aifs-single/0p25/+012/tp",
+        "aifs-single/0p25/+018/tp",
+        "aifs-single/0p25/+024/tp",
+        "aifs-single/0p25/+030/tp",
+        "aifs-single/0p25/+036/tp",
+        "aifs-single/0p25/+042/tp",
+        "aifs-single/0p25/+048/tp",
+        "aifs-single/0p25/+054/tp"
+      ],
+      "state": "pending",
+      "aifs_reference": {
+        "state": "different_cycle"
+      }
+    }
+  },
+  "expected_fields_per_cycle": 508,
+  "incomplete": {
+    "PT": {
+      "IFS": [
+        "2026-12-26T12:00:00+00:00"
+      ],
+      "AIFS": [
+        "2026-12-26T12:00:00+00:00"
+      ]
+    },
+    "Açores": {
+      "IFS": [
+        "2026-12-26T12:00:00+00:00"
+      ]
+    },
+    "Madeira": {
+      "IFS": [
+        "2026-12-26T12:00:00+00:00"
+      ]
+    }
+  },
+  "coverage": {
+    "PT": {
+      "IFS": {
+        "IFS": "2026-12-26T06:00:00+00:00"
+      },
+      "AIFS": {
+        "AIFS": "2026-12-26T06:00:00+00:00"
+      },
+      "GFS": {
+        "GFS": "2026-12-26T12:00:00+00:00"
+      },
+      "ICON": {
+        "ICON": "2026-12-26T12:00:00+00:00"
+      },
+      "combined": {
+        "IFS": "2026-12-26T06:00:00+00:00",
+        "GFS": "2026-12-26T12:00:00+00:00",
+        "ICON": "2026-12-26T12:00:00+00:00",
+        "AIFS": "2026-12-26T06:00:00+00:00"
+      }
+    },
+    "Açores": {
+      "IFS": {
+        "IFS": "2026-12-26T06:00:00+00:00"
+      },
+      "GFS": {
+        "GFS": "2026-12-26T12:00:00+00:00"
+      },
+      "combined": {
+        "IFS": "2026-12-26T06:00:00+00:00",
+        "GFS": "2026-12-26T12:00:00+00:00",
+        "ICON": "2026-12-26T12:00:00+00:00"
+      },
+      "ICON": {
+        "ICON": "2026-12-26T12:00:00+00:00"
+      }
+    },
+    "Madeira": {
+      "IFS": {
+        "IFS": "2026-12-26T06:00:00+00:00"
+      },
+      "GFS": {
+        "GFS": "2026-12-26T12:00:00+00:00"
+      },
+      "combined": {
+        "IFS": "2026-12-26T06:00:00+00:00",
+        "GFS": "2026-12-26T12:00:00+00:00",
+        "ICON": "2026-12-26T12:00:00+00:00"
+      },
+      "ICON": {
+        "ICON": "2026-12-26T12:00:00+00:00"
+      }
+    }
+  },
+  "candidate_run": "2026-12-26T12:00:00+00:00",
+  "finished_utc": "2026-12-26T16:00:44.772592+00:00",
+  "workflow_result": {
+    "recover": "success",
+    "publish": "success"
+  },
+  "checkpoint_utc": "2026-12-26T16:00:54.463308+00:00"
+}
