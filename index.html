@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="pt">
 <head>
-<meta charset="utf-8"><meta name="meteofox-ui-revision" content="__MF_UI_REVISION__"><script defer src="./meteofox_ui_freshness.js?v=1"></script>
+<meta charset="utf-8"><meta name="meteofox-ui-revision" content="__MF_UI_REVISION__"><script defer src="./meteofox_ui_freshness.js?v=3"></script>
 <style>html.visual-summary-entry .visual-intro{visibility:hidden}</style>
 <script>
 if (location.pathname.endsWith("/") && !new URLSearchParams(location.search).has("tab") && !location.hash) {
@@ -11,9 +11,9 @@ if (location.hash === "#visual-dados") {
   document.documentElement.classList.add("visual-summary-entry");
 }
 </script>
-<meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="./meteofox_language.css?v=lang-9-v1"><script src="./meteofox_language.js?v=lang-9-v1"></script>
+<meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="./meteofox_language.css?v=lang-9-v1"><script src="./meteofox_language.js?v=lang-9-v2"></script>
 <meta name="theme-color" content="#07111f">
-<link rel="icon" type="image/png" sizes="192x192" href="./meteofox-favicon-192.png"><link rel="icon" type="image/png" sizes="32x32" href="./meteofox-favicon-32.png"><link rel="apple-touch-icon" sizes="192x192" href="./meteofox-favicon-192.png">
+<link rel="icon" type="image/png" sizes="192x192" href="./meteofox-favicon-192.png"><link rel="icon" type="image/png" sizes="32x32" href="./meteofox-favicon-32.png"><link rel="apple-touch-icon" sizes="192x192" href="./meteofox-favicon-192.png"><link rel="manifest" href="./meteofox.webmanifest"><meta name="apple-mobile-web-app-capable" content="yes"><script defer src="./meteofox_pwa.js?v=1"></script>
 
 <title>MeteoFox | Meteorologia para Meteorologistas e Aficionados</title>
 <meta name="description" content="Mapa interativo de meteorologia para meteorologistas e aficionados: radar, satélite, aeronáutica, previsão numérica e avisos. Portugal, Europa e mundo.">
@@ -277,8 +277,8 @@ th{color:#536f84}th,td{border-bottom-color:#e2ebf2}
 .metar-table h3{font-size:13px;margin:0 0 9px;color:#1a3d5a}.metar-table table{width:100%;border-collapse:collapse;font-size:12px}.metar-table td,.metar-table th{padding:7px 5px;text-align:left;border-bottom:1px solid #e2e9ef;white-space:nowrap}.metar-chip{display:inline-block;min-width:62px;text-align:center;font-weight:800;border-radius:5px;padding:5px 7px}.metar-caveat{font-size:11px;color:#58778b;line-height:1.5}.metar-table-grid .metar-table{max-width:100%}
 @media(max-width:780px){.metar-table-grid{grid-template-columns:1fr}}
 </style><link rel="stylesheet" href="./meteofox_meteograma.css"><link rel="stylesheet" href="./fox_verified.css?v=lightbox20261119">
-<style>#models .heading{flex-wrap:wrap}#models .heading>div{min-width:0;max-width:100%}#models .heading h2{white-space:nowrap}</style><style id="mf-responsive-safe-area">@media (pointer:coarse), (max-width:850px){.leaflet-container:has(.mf-warning-popup) :is([aria-label="Legenda de avisos"],[aria-label="Warning legend"]){visibility:hidden!important}.mf-warning-popup .leaflet-popup-content{max-height: min(65dvh, 480px);overflow-y:auto;overscroll-behavior:contain}.mf-warning-popup .leaflet-popup-close-button{z-index:10!important}}@media (pointer:coarse), (max-width:850px){body{padding-top:env(safe-area-inset-top,0px);padding-left:env(safe-area-inset-left,0px);padding-right:env(safe-area-inset-right,0px);padding-bottom:env(safe-area-inset-bottom,0px)}}</style><style id="mf-android-header">
-.mf-android #ecmwfExpand{display:none}
+<style>#models .heading{flex-wrap:wrap}#models .heading>div{min-width:0;max-width:100%}#models .heading h2{white-space:nowrap}</style><style id="mf-responsive-safe-area">@media (pointer:coarse), (max-width:850px){.leaflet-container:has(.mf-warning-popup) :is([aria-label="Legenda de avisos"],[aria-label="Warning legend"]){visibility:hidden!important}.mf-warning-popup .leaflet-popup-content{max-height: min(65dvh, 480px);overflow-y:auto;overscroll-behavior:contain}.mf-warning-popup .leaflet-popup-close-button{z-index:10!important}}@media (pointer:coarse), (max-width:850px){body{padding-top:env(safe-area-inset-top,0px);padding-left:env(safe-area-inset-left,0px);padding-right:env(safe-area-inset-right,0px);padding-bottom:env(safe-area-inset-bottom,0px)}}</style><style id="mf-mobile-header">
+.mf-mobile-layout #ecmwfExpand{display:none}
 #aviHistory{
  position:fixed;inset:50vh auto auto 50vw;top:50dvh;transform:translate(-50%,-50%);margin:0;
  box-sizing:border-box;width:min(900px,calc(100vw - 24px));max-height:85vh;max-height:85dvh;
@@ -287,7 +287,7 @@ th{color:#536f84}th,td{border-bottom-color:#e2ebf2}
 }
 #aviHistory label,#aviHistory input,#aviHistory select{max-width:100%;box-sizing:border-box}
 #aviHistoryRows p{overflow-wrap:anywhere}
-.mf-android .top {
+.mf-mobile-layout .top {
  display:grid;
  grid-template-columns:minmax(0,1fr) auto;
  align-items:center;
@@ -295,22 +295,28 @@ th{color:#536f84}th,td{border-bottom-color:#e2ebf2}
  min-height:0;
  padding-block:6px;
 }
-.mf-android .top > .brand {grid-area:1 / 1}
-.mf-android .top > .mf-language-switch {grid-area:1 / 2;justify-self:end}
-.mf-android .top > .topright,
-.mf-android .top .brand-copy small {display:none}
-.mf-android .top .brand .logo,
-.mf-android .top .brand .logo img {
+.mf-mobile-layout .top > .brand {grid-area:1 / 1}
+.mf-mobile-layout .top > .mf-language-switch {grid-area:1 / 2;justify-self:end}
+.mf-mobile-layout .top > .topright,
+.mf-mobile-layout .top .brand-copy small {display:none}
+.mf-mobile-layout .top .brand .logo,
+.mf-mobile-layout .top .brand .logo img {
  width:36px!important;
  height:36px!important;
  min-width:36px!important;
  min-height:36px!important;
 }
-.mf-android .top .brand .logo {flex-basis:36px!important}
+.mf-mobile-layout .top .brand .logo {flex-basis:36px!important}
 </style>
 <script>
-if(navigator.userAgentData?.platform==='Android'||/\bAndroid\b/i.test(navigator.userAgent)){
- document.documentElement.classList.add('mf-android');
+// A presentation class shared by Android browsers/WebViews and Apple touch devices.
+// Native APK identity is deliberately separate; iOS never gets mf-apk-webview.
+{
+ const ua=navigator.userAgent||'';
+ const android=navigator.userAgentData?.platform==='Android'||/\bAndroid\b/i.test(ua);
+ const apple=/iPhone|iPad|iPod/i.test(ua)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+ if(android)document.documentElement.classList.add('mf-android');
+ if(android||apple)document.documentElement.classList.add('mf-mobile-layout');
 }
 </script>
 <style>
@@ -318,7 +324,7 @@ if(navigator.userAgentData?.platform==='Android'||/\bAndroid\b/i.test(navigator.
 .aviation-code{font:bold 12px/1.3 system-ui;color:#183c54;background:#edf3f7;border:1px solid #d5dee6;border-left:6px solid;padding:4px 7px;border-radius:6px}
 .metar-table [data-aviation-scale] :is(th,td){text-align:center;padding:3px 6px}
 .metar-table [data-aviation-scale] td:nth-child(2){font-weight:bold;width:4em}
-</style><link rel="stylesheet" href="./meteofox_portal.css?v=lang-9-v1"></head>
+</style><link rel="stylesheet" href="./meteofox_portal.css?v=mobile-apple-v1"></head>
 <body class="visual-trial">
 <div class="visual-intro">
 <div class="visual-masthead">
@@ -345,6 +351,7 @@ if(navigator.userAgentData?.platform==='Android'||/\bAndroid\b/i.test(navigator.
     <source src="./meteofox_satelite_fundo.mp4?v=satellite-summary-v2" type="video/mp4">
   </video>
   <a href="https://meteofox.pt/app/" class="mf-app-download" id="mfAndroidAppDownload" style="position:absolute;z-index:3;right:max(12px,env(safe-area-inset-right));bottom:max(12px,env(safe-area-inset-bottom));display:none;align-items:center;min-height:44px;padding:9px 13px;border-radius:10px;border:1px solid #ffffff99;background:#123754e8;color:white;font:650 13px system-ui,sans-serif;text-decoration:none">↓ Descarregar app Android</a>
+  <a href="https://meteofox.pt/app/web/" data-mf-pwa-install hidden style="position:absolute;z-index:3;right:max(12px,env(safe-area-inset-right));bottom:max(12px,env(safe-area-inset-bottom));min-height:44px;padding:12px 13px;border-radius:10px;border:1px solid #ffffff99;background:#123754e8;color:white;font:650 13px system-ui,sans-serif;text-decoration:none">Instalar no iPhone/iPad</a>
   <script id="mf-android-browser-download">{
   const ua=navigator.userAgent||"";
   const android=navigator.userAgentData?.platform?.toLowerCase()==="android"||/\bAndroid\b/i.test(ua);
@@ -514,7 +521,7 @@ if(navigator.userAgentData?.platform==='Android'||/\bAndroid\b/i.test(navigator.
 body.skew-dialog-open{overflow:hidden}
 @media(max-width:620px){.skew-modal-head h2{font-size:14px}.skew-modal{height:98dvh}}
 </style>
-<script src="./meteofox_fir.js?v=20261221-fir"></script><script src="./meteofox_aviation_codes.js"></script><script src="./meteofox_taf_colours.js?v=4"></script><script src="./meteofox_aviation_snapshot.js?v=20261208"></script>
+<script src="./meteofox_fir.js?v=20261221-fir"></script><script src="./meteofox_aviation_codes.js"></script><script src="./meteofox_taf_colours.js?v=5"></script><script src="./meteofox_aviation_snapshot.js?v=20261208"></script>
 <script>
 async function nativeOverview(lat,lon,continental,ru,{signal,onProgress}){
  async function get(file){

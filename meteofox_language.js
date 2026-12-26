@@ -15,7 +15,26 @@
     {code:'uk',label:'Українська',locale:'uk-UA',choose:'Мова'},
     {code:'zh',label:'简体中文 · Chinese',locale:'zh-CN',choose:'语言'}
   ];
-  const selectedLanguage = languages.find(x => x.code === savedLanguage) || languages[0];
+  // A device's civil time zone is a local hint, not network-geolocation.
+  // Never transmit it, request permissions, or save an inferred language as a choice.
+  function initialLanguageCode() {
+    try {
+      const zone = String(Intl.DateTimeFormat().resolvedOptions().timeZone || '').toLowerCase();
+      if (['europe/lisbon', 'atlantic/madeira', 'atlantic/azores', 'portugal'].includes(zone)) return 'pt';
+      if (/^[a-z_]+\/[a-z_]+(?:\/[a-z_]+)?$/.test(zone) && !zone.startsWith('etc/')) return 'en';
+    } catch {}
+    // UTC, fixed offsets and unavailable time zone: prefer the device's region hint.
+    try {
+      const hint = String(navigator.language || navigator.languages?.[0] || '').toLowerCase();
+      const parts = hint.split('-');
+      const region = parts[1]?.length === 4 ? parts[2] : parts[1];
+      if (region === 'pt') return 'pt';
+      if (hint) return hint === 'pt' ? 'pt' : 'en';
+    } catch {}
+    return 'pt';
+  }
+  const selectedLanguage = languages.find(x => x.code === savedLanguage) ||
+    languages.find(x => x.code === initialLanguageCode()) || languages[0];
   const language = selectedLanguage.locale;
   document.documentElement.lang = language;
 
@@ -109,9 +128,10 @@
       text.textContent = label;
       button.append(text);
       button.addEventListener('click', () => {
-        if (locale === language) { close(true); return; }
         try {
+          // A deliberate click is a choice even when it matches the automatic default.
           localStorage.setItem(storageKey, code);
+          if (locale === language) { close(true); return; }
           location.reload();
         } catch { close(true); }
       });

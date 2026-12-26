@@ -1,0 +1,52 @@
+name: MeteoFox | Validar instalação web
+on:
+  push:
+    branches:
+      - 'test/pwa-*'
+permissions:
+  contents: read
+jobs:
+  browser:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install pillow
+      - run: python -m unittest discover -s tests -p test_meteofox_pwa.py
+      - run: python -m unittest discover -s tests -p test_meteofox_ui_revision.py
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node tests/test_meteofox_ui_freshness.cjs
+      - run: npm install --no-save playwright@1.58.2 chart.js@4.4.3 leaflet@1.9.4
+      - run: npx playwright install chromium
+      - run: node tests/browser_test_pwa.cjs
+      - run: node tests/browser_test_mobile_equivalence.cjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pwa-preview
+          path: |
+            pwa-*.png
+            mobile-*.png
+  apple-webkit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --no-save playwright@1.58.2 chart.js@4.4.3 leaflet@1.9.4
+      - run: npx playwright install --with-deps webkit
+      - run: MF_BROWSER=webkit node tests/browser_test_mobile_equivalence.cjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: mobile-webkit-preview
+          path: 'mobile-*.png'

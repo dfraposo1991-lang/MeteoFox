@@ -247,13 +247,13 @@
    const start=Math.min(...usable.map(x=>x.f.start)),end=Math.max(...usable.map(x=>x.f.end));
    const hours=[];for(let h=start;h<end;h+=HOUR)hours.push(h);
    const mode=scaleSelect.value;
-   // Compute all valid hours first. Android, including the native WebView,
-   // uses one uninterrupted row per ICAO with a horizontally scrollable timeline.
+   // Compute all valid hours first. Android/APK and Apple touch devices
+   // use one uninterrupted row per ICAO with a horizontally scrollable timeline.
    const rows=forecasts.map(({id,f})=>({id,f,cells:hours.map(h=>cell(f,h,mode,options.military,options.flight))}));
    const maxBands=rows.reduce((n,r)=>r.cells.reduce((m,c)=>Math.max(m,c?.bands.length||0),n),0);
    const rowSize=Math.max(48,13+17*maxBands);
    const available=Math.max(34,lastWidth-rowSize);
-   const mobile=navigator.userAgentData?.platform?.toLowerCase()==='android'||/\bAndroid\b/i.test(navigator.userAgent)||d.documentElement.classList.contains('mf-apk-webview')||matchMedia('(max-width:650px), (pointer:coarse) and (hover:none)').matches;
+   const mobile=d.documentElement.classList.contains('mf-mobile-layout')||navigator.userAgentData?.platform?.toLowerCase()==='android'||/\bAndroid\b|iPhone|iPad|iPod/i.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1)||d.documentElement.classList.contains('mf-apk-webview')||matchMedia('(max-width:650px), (pointer:coarse) and (hover:none)').matches;
    const perBlock=mobile?hours.length:Math.max(1,Math.floor(available/34));
    const hourSize=Math.max(34,Math.min(36,Math.floor(available/Math.min(hours.length,perBlock))));
    grid.style.setProperty('--taf-size',rowSize+'px');

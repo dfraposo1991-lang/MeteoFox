@@ -19,7 +19,7 @@ REQUIRED = (
     "meteofox_portal.css", "meteofox_portal.js",
     "meteofox_satelite_fundo.mp4", "meteofox_satelite_fundo.jpg",
 )
-OPTIONAL = ("favicon.ico", "MeteoFox_logo_v1.svg", "robots.txt", "sitemap.xml", "app/index.html", "meteofox_location.js", "meteofox_location_regions.json", "meteofox_taf_colours.js", "meteofox_ui_freshness.js")
+OPTIONAL = ("favicon.ico", "MeteoFox_logo_v1.svg", "robots.txt", "sitemap.xml", "app/index.html", "meteofox_location.js", "meteofox_location_regions.json", "meteofox_taf_colours.js", "meteofox_ui_freshness.js", "meteofox.webmanifest", "meteofox-pwa-512.png", "meteofox_pwa.js", "app/web/index.html")
 
 
 import json, math
@@ -368,6 +368,10 @@ def stamp_ui_revision(public, source_root=ROOT):
         app = source_root / "app" / "index.html"
         if app.is_file():
             files.append(app)
+        for pwa in ("app/web/index.html", "meteofox.webmanifest", "meteofox-pwa-512.png"):
+            path = source_root / pwa
+            if path.is_file():
+                files.append(path)
         digest = hashlib.sha256()
         for file in sorted(files, key=lambda p: p.relative_to(source_root).as_posix()):
             name = file.relative_to(source_root).as_posix().encode("utf-8")
@@ -384,6 +388,17 @@ def stamp_ui_revision(public, source_root=ROOT):
     except (OSError, UnicodeError, ValueError) as error:
         print("Optional UI revision stamp unavailable:", error)
         return None
+
+
+def copy_optional_assets(public, source_root=ROOT):
+    """Preserve web-only ancillary files without gating forecast publication."""
+    import shutil
+    for name in OPTIONAL:
+        source = source_root / name
+        if source.is_file():
+            destination = public / name
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(source, destination)
 
 
 def main():
@@ -409,12 +424,7 @@ def main():
             raise RuntimeError(f"Required source missing/empty: {name}")
         # Shared package guarantees identical assets in both deploy workflows.
         shutil.copy2(source, public / name)
-    for name in OPTIONAL:
-        source = ROOT / name
-        if source.is_file():
-            destination = public / name
-            destination.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copy2(source, destination)
+    copy_optional_assets(public)
     for page in ("index.html", "mapa.html"):
         html = (public / page).read_text(encoding="utf-8")
         for asset in ("MeteoFox_icon_v1_solid.svg", "meteofox-favicon-32.png", "meteofox-favicon-192.png"):
