@@ -346,7 +346,7 @@ def preserve_fronts(public):
     (target / "index.json").unlink(missing_ok=True)
 
 
-def stamp_ui_revision(public):
+def stamp_ui_revision(public, source_root=ROOT):
     """Stamp the two online entry documents and their small, same-package UI revision.
     Forecast JSON, images, tiles, and model archives do not affect this stamp.
     A failure is optional: never interrupt meteorological publication for UI refresh.
@@ -362,13 +362,15 @@ def stamp_ui_revision(public):
         originals = [page.read_text(encoding="utf-8") for page in pages]
         if not all(text.count(marker) == 1 for text in originals):
             return None
-        files = [p for p in public.iterdir() if p.is_file() and p.suffix in (".html", ".js", ".css")]
-        app = public / "app" / "index.html"
+        # Use the static source tree, not the differing optional asset sets of
+        # the site-only, recovery and forecast-publication workflows.
+        files = [p for p in source_root.iterdir() if p.is_file() and p.suffix in (".html", ".js", ".css")]
+        app = source_root / "app" / "index.html"
         if app.is_file():
             files.append(app)
         digest = hashlib.sha256()
-        for file in sorted(files, key=lambda p: p.relative_to(public).as_posix()):
-            name = file.relative_to(public).as_posix().encode("utf-8")
+        for file in sorted(files, key=lambda p: p.relative_to(source_root).as_posix()):
+            name = file.relative_to(source_root).as_posix().encode("utf-8")
             content = file.read_bytes()
             digest.update(len(name).to_bytes(4, "big"))
             digest.update(name)
