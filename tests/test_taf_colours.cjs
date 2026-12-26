@@ -58,9 +58,27 @@ assert.ok(parse({raw,utc:issue},'EGLL').error);
 const patch=parse({utc:issue,raw:'TAF LPPT 260500Z 2606/2615 9999 BKN005 BECMG 2608/2610 NSW SCT015 TEMPO 2611/2613 21020G35KT PROB30 2612/2615 3000'},'LPPT');
 assert.equal(get(patch,patch.start+2*HOUR).main.code,'YLO');
 assert.equal(get(patch,patch.start+4*HOUR).main.code,'BLU');
-assert.equal(get(patch,patch.start+6*HOUR).bands[0].code,'BLU');
-assert.equal(get(patch,patch.start+6*HOUR).bands[1].label,'PROB30');
-assert.equal(get(patch,patch.start+6*HOUR).bands[1].code,'YLO');
+assert.deepEqual(get(patch,patch.start+6*HOUR).bands.map(b=>[b.label,b.code]),[['PROB30','YLO']]);
+assert.equal(get(patch,patch.start+5*HOUR).bands.length,0);
+// A visibility change can matter in one scale but not in the other.
+const same=parse({utc:issue,raw:'TAF LPPT 260500Z 2606/2615 CAVOK TEMPO 2607/2609 8000 SCT010 PROB40 2607/2609 21020G35KT'},'LPPT');
+assert.equal(get(same,same.start+HOUR,'military').bands.length,0);
+assert.deepEqual(get(same,same.start+HOUR,'flight').bands.map(b=>[b.label,b.code]),[['TEMPO','MVFR']]);
+// BECMG: compare each possible prevailing state rather than only the worst.
+// A conditional group may change one state but not the other.
+const changing=parse({utc:issue,raw:'TAF LPPT 260500Z 2606/2615 CAVOK BECMG 2608/2610 4000 BKN008 TEMPO 2608/2611 4000 BKN008 PROB30 2608/2611 21020G35KT'},'LPPT');
+for(const mode of ['military','flight']){
+ assert.deepEqual(get(changing,changing.start+2*HOUR,mode).bands.map(b=>b.label),['TEMPO']);
+ assert.equal(get(changing,changing.start+4*HOUR,mode).bands.length,0);
+}
+// Exact LPMT bulletin reported by the user: wind TEMPO stays BLU (or VFR).
+const lpmt=parse({utc:'2026-12-26T11:08:00Z',raw:'TAF LPMT 261108Z 2612/2712 05005KT CAVOK TEMPO 2618/2708 33008KT PROB30 2703/2708 6000 BCFG SCT008'},'LPMT');
+for(const mode of ['military','flight']){
+ const all=Array.from({length:24},(_,i)=>get(lpmt,lpmt.start+i*HOUR,mode));
+ assert.equal(all.flatMap(c=>c.bands).length,5);
+ assert.ok(all.flatMap(c=>c.bands).every(b=>b.label==='PROB30'&&b.code===(mode==='military'?'WHT':'MVFR')));
+ assert.ok(lpmt.raw.includes('TEMPO 2618/2708 33008KT'));
+}
 if(fs.existsSync('tests/taf_colours_fixture.json')){
  const snapshot=JSON.parse(fs.readFileSync('tests/taf_colours_fixture.json')).local;
  let actual=0;
