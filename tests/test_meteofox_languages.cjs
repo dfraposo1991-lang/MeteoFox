@@ -31,3 +31,40 @@ for(const [code,locale,expected] of langs){
 }
 assert.equal(engine('invalid')[0],'pt-PT');
 console.log('PASS 9 locales, '+Object.keys(english).length+' entries, all numeric tokens and raw bulletin codes preserved.');
+
+
+function automatic(saved, zone, browserLanguage, storageBlocked=false){
+ const d={documentElement:{},addEventListener(){}},window={};
+ vm.runInNewContext(source,{
+  document:d,window,
+  localStorage:{getItem:()=>{if(storageBlocked)throw Error('blocked');return saved;},
+   setItem:()=>{throw Error('inferred preference must not be written');}},
+  Intl:{DateTimeFormat:()=>({resolvedOptions:()=>({timeZone:zone})})},
+  navigator:{language:browserLanguage},
+  fetch:()=>{throw Error('unexpected network request');}
+ });
+ return [d.documentElement.lang,window.MeteoFoxLanguage.translate];
+}
+for(const [saved,zone,locale,expected] of [
+ [null,'Europe/Lisbon','en-US','pt-PT'],
+ [null,'Atlantic/Azores','fr-FR','pt-PT'],
+ [null,'Atlantic/Madeira','de-DE','pt-PT'],
+ [null,'Portugal','ja-JP','pt-PT'],
+ [null,'Europe/Madrid','pt-PT','en-GB'],
+ [null,'America/Sao_Paulo','pt-BR','en-GB'],
+ [null,'Asia/Shanghai','zh-CN','en-GB'],
+ [null,'UTC','en-PT','pt-PT'],
+ [null,'UTC','pt-PT','pt-PT'],
+ [null,'Etc/GMT+1','en-GB','en-GB'],
+ [null,'','pt-BR','en-GB'],
+ [null,'','','pt-PT'],
+ ['pt','Europe/Madrid','fr-FR','pt-PT'],
+ ['fr','Europe/Lisbon','en-US','fr-FR'],
+ ['invalid','Europe/Paris','pt-PT','en-GB']
+]){
+ const [got,t]=automatic(saved,zone,locale);
+ assert.equal(got,expected,[saved,zone,locale].join('/'));
+ assert.equal(t('METAR LPMT 261100Z 05005KT CAVOK 11/07 Q1034'),'METAR LPMT 261100Z 05005KT CAVOK 11/07 Q1034');
+}
+assert.equal(automatic(null,'Europe/Madrid','pt-PT',true)[0],'en-GB');
+console.log('PASS 16 initial locale cases (including storage denied), no auto-save or network request.');
