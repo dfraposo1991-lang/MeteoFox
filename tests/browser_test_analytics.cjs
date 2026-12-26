@@ -116,9 +116,10 @@ async function testWebKit(){
  assert.ok(!s.features().includes('aerodromes'),'pre-consent activity must not be sent');
  // Observe genuine map layer activation, not icon text (which may be translated).
  const radar=s.page.locator('#satTools [data-mf-analytics-layer="radar"]');
- if(!await radar.isVisible())await s.page.locator('#toggleMapControls').click();
- await radar.waitFor({state:'visible',timeout:15000});
- if(await radar.getAttribute('aria-pressed')!=='true')await radar.click();
+ const radarVisible=s.page.locator('#satTools [data-mf-analytics-layer="radar"]+label input');
+ if(!await radarVisible.isVisible())await s.page.locator('#toggleMapControls').click();
+ await radarVisible.waitFor({state:'visible',timeout:15000});
+ if(await radar.getAttribute('aria-pressed')!=='true')await radarVisible.check();
  await tick(s);await waitFor(()=>s.features().includes('radar'),'radar layer never measured');
  const session=s.flat()[0].session;
  await go(s,'/index.html?tab=overview');await tick(s);await waitFor(()=>s.features().includes('overview'),'overview not measured');
