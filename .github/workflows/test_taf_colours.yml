@@ -25,7 +25,7 @@ jobs:
       - name: Instalar navegador e dependências do portal
         run: |
           npm install --no-save playwright@1.58.2 chart.js@4.4.3 leaflet@1.9.4
-          npx playwright install --with-deps chromium
+          npx playwright install chromium
       - name: Validar interface de desktop e Android (dados em fixture, sem rede)
         run: node tests/browser_test_taf.cjs
       - uses: actions/upload-artifact@v4

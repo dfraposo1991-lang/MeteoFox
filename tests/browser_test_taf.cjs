@@ -48,6 +48,8 @@ const snapshot=fixture.local,world=zlib.gzipSync(JSON.stringify(fixture.world));
   assert.equal(await page.locator('#tafColoursGrid tbody tr').count(),4);
   const pd=page.locator('#tafColoursGrid tbody tr').nth(0);
   assert.equal(await pd.locator('.taf-colour-cell').count(),24);
+  const continuous=await pd.locator('.taf-colour-cell').evaluateAll(nodes=>nodes.slice(1).every((e,i)=>Math.abs(e.getBoundingClientRect().left-nodes[i].getBoundingClientRect().right)<0.51&&getComputedStyle(e).borderRadius==='0px'));
+  assert.ok(continuous,'Adjacent hourly squares must touch with no horizontal gap or rounded corners');
   assert.ok(await pd.getByText('PROB30 TEMPO',{exact:true}).count()>0);
   assert.ok(await pd.getByText('TEMPO',{exact:true}).count()>0);
   assert.ok(await page.locator('#tafColoursGrid tbody tr').nth(2).getByText('PROB40 TEMPO',{exact:true}).count()>0);
