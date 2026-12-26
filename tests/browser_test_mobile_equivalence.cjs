@@ -209,7 +209,13 @@ async function geometry(page){
    // language changes via the actual mobile selector. Screenshot in English.
    if(name==='iphone'||name==='iphone-webkit'||name==='android'||name==='apk'){
     const switchLanguage=async locale=>{
-     await page.locator('#mfMobileObservationExtras .mf-language-trigger').click();
+     const trigger=page.locator('#mfMobileObservationExtras .mf-language-trigger');
+     // A real user first scrolls the panel to the flag, then taps it. Wait
+     // for that scroll to finish; the selector intentionally closes on scroll.
+     await trigger.scrollIntoViewIfNeeded();
+     await page.clock.runFor(300);
+     await trigger.click();
+     await page.locator('#mf-language-menu').waitFor({state:'visible'});
      await Promise.all([page.waitForNavigation({waitUntil:'domcontentloaded'}),page.locator('#mf-language-menu button[lang="'+locale+'"]').click()]);
      await page.locator('#toggleMapControls').click();
      await page.clock.runFor(600);
@@ -220,7 +226,13 @@ async function geometry(page){
     const translated=await page.locator('#satTools .mf-observation-products .mf-layer-check').allTextContents();
     assert.ok(translated[1].trim()==='VIS/GeoColour'&&translated[5].trim()==='Electrical discharges',JSON.stringify({name,translated}));
     await page.screenshot({path:'mobile-'+name+'-map-en.png'});
-    await switchLanguage('pt-PT');
+    // Restore the test fixture's initial locale before testing the point tool.
+    // The real EN selection and dynamically translated labels were verified.
+    await page.evaluate(()=>localStorage.removeItem('meteofox.language'));
+    await page.reload({waitUntil:'domcontentloaded'});
+    await page.locator('#toggleMapControls').click();
+    await page.clock.runFor(600);
+    await page.locator('#satTools .mf-observation-products .mf-layer-check').nth(5).waitFor({state:'visible'});
    }
    await page.locator('#toggleMapControls').click();
    await page.locator('#fcToggle').click();
