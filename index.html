@@ -11,7 +11,7 @@ if (location.hash === "#visual-dados") {
   document.documentElement.classList.add("visual-summary-entry");
 }
 </script>
-<meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="./meteofox_language.css?v=1"><script src="./meteofox_language.js?v=idiomas-portal"></script>
+<meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="./meteofox_language.css?v=1"><script src="./meteofox_language.js?v=localizacao-v1"></script>
 <meta name="theme-color" content="#07111f">
 <link rel="icon" type="image/png" sizes="192x192" href="./meteofox-favicon-192.png"><link rel="icon" type="image/png" sizes="32x32" href="./meteofox-favicon-32.png"><link rel="apple-touch-icon" sizes="192x192" href="./meteofox-favicon-192.png">
 
@@ -280,7 +280,7 @@ if(navigator.userAgentData?.platform==='Android'||/\bAndroid\b/i.test(navigator.
 .aviation-code{font:bold 12px/1.3 system-ui;color:#183c54;background:#edf3f7;border:1px solid #d5dee6;border-left:6px solid;padding:4px 7px;border-radius:6px}
 .metar-table [data-aviation-scale] :is(th,td){text-align:center;padding:3px 6px}
 .metar-table [data-aviation-scale] td:nth-child(2){font-weight:bold;width:4em}
-</style><link rel="stylesheet" href="./meteofox_portal.css?v=android-webview-layout-v3"></head>
+</style><link rel="stylesheet" href="./meteofox_portal.css?v=localizacao-v1"></head>
 <body class="visual-trial">
 <div class="visual-intro">
 <div class="visual-masthead">
@@ -317,8 +317,10 @@ if(navigator.userAgentData?.platform==='Android'||/\bAndroid\b/i.test(navigator.
 </div>
 <div class="wrap" id="visual-dados">
 <span id="updated" hidden></span>
-<div id="mfPlaceBar" style="margin:12px 0;display:flex;align-items:center;gap:10px"><label for="place" style="font-weight:600">Localidade</label><select id="place" class="select" aria-label="Localidade">
- <option value="Viana do Castelo">Viana do Castelo</option><option value="Braga">Braga</option><option value="Porto">Porto</option><option value="Coimbra">Coimbra</option><option value="Castelo Branco">Castelo Branco</option><option value="Santarém">Santarém</option><option value="Lisboa" selected>Lisboa</option><option value="Valência">Valência · Валенсия</option><option value="Setúbal">Setúbal</option><option value="Évora">Évora</option><option value="Faro">Faro</option><option value="Madeira">Madeira</option><option value="Açores">Açores</option></select></div>
+<div id="mfPlaceBar">
+ <button id="mfMyLocation" type="button" aria-pressed="true" title="Utiliza a localização apenas quando autorizada, sem registo de posições. A previsão consulta o ponto aproximado."><span>A minha localização</span><strong id="mfLocationName" aria-live="polite">A localizar…</strong></button>
+ <div id="mfOtherPlaces"><label for="place">Outras localidades</label><select id="place" class="select" aria-label="Outras localidades"><option value="" disabled selected>Selecionar</option>
+ <option value="Viana do Castelo">Viana do Castelo</option><option value="Braga">Braga</option><option value="Porto">Porto</option><option value="Coimbra">Coimbra</option><option value="Castelo Branco">Castelo Branco</option><option value="Santarém">Santarém</option><option value="Lisboa">Lisboa</option><option value="Valência">Valência · Валенсия</option><option value="Setúbal">Setúbal</option><option value="Évora">Évora</option><option value="Faro">Faro</option><option value="Madeira">Madeira</option><option value="Açores">Açores</option></select></div></div>
 <section id="overview" class="section active" tabindex="-1" aria-label="Síntese meteorológica">
  <p class="note" id="forecastError" role="status" hidden></p>
  <div id="islandForecasts" class="grid two" style="display:none;margin:12px 0"></div>
@@ -518,7 +520,7 @@ async function nativeOverview(lat,lon,continental,ru,{signal,onProgress}){
  return rows;
 }
 </script>
-<script src="./meteofox_meteograma.js?v=20261217-ampliacao"></script>
+<script src="./meteofox_meteograma.js?v=localizacao-v1"></script>
 <script>
 (function(){
 'use strict';
@@ -554,12 +556,82 @@ window.addEventListener('message',event=>{if(event.origin===location.origin&&eve
 <script src="./meteofox_product_maps.js?v=produtos-rodape"></script><script src="./meteofox_keyboard.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script><script src="./meteofox_popup_layout.js?v=20261209-language"></script>
+<script src="./meteofox_location.js?v=1"></script>
 <script>
 const places={
 "Lisboa":[38.7813,-9.1359],"Valência":[39.4893,-0.4816],"Porto":[41.2481,-8.6814],"Coimbra":[40.2033,-8.4103],"Faro":[37.0144,-7.9659],"Braga":[41.5454,-8.4265],"Santarém":[39.2362,-8.6850],"Setúbal":[38.5244,-8.8882],"Castelo Branco":[39.8222,-7.4909],"Évora":[38.5714,-7.9135],"Madeira":[32.6979,-16.7745],"Açores":[38.7618,-27.0908],"Viana do Castelo":[41.6932,-8.8329]
 };
 window.meteofoxOverviewToken=0;
 let overviewRequest;
+let manualPlace='Lisboa', useMyLocation=true, locationFix=null;
+let locationLabel='Localização atual', locationRegions, watchId=null, geoDenied=false;
+let overviewStarted=false, mapStarted=false, geoFallbackTimer=null, geoRefreshTimer=null, refreshToken=0;
+let lastForecastFix=null, lastForecastAt=0;
+function chosenManualPlace(){return manualPlace}
+const locationText=pt=>window.MeteoFoxLanguage?.translate(pt)??pt;
+function locationStatus(value){$('mfLocationName').textContent=locationText(value);}
+function showLocationSelection(){
+ const active=useMyLocation&&!!locationFix;
+ $('mfMyLocation').setAttribute('aria-pressed',String(active));
+ $('place').value=active?'':manualPlace;
+}
+function summaryVisible(){return !document.hidden&&$('overview').classList.contains('active')&&!document.querySelector('dialog[open]')&&new URLSearchParams(location.search).get('avisos')!=='auto'}
+async function lookupLocation(lat,lon){
+ if(!window.MeteoFoxLocation)return null;
+ if(!locationRegions)locationRegions=fetch('./meteofox_location_regions.json?v=1',{cache:'force-cache'}).then(r=>r.ok?r.json():null).catch(()=>null);
+ const data=await locationRegions;
+ return window.MeteoFoxLocation.name(data,lat,lon);
+}
+function refreshLocationForecast(){
+ if(!useMyLocation||!locationFix||!summaryVisible())return;
+ if(lastForecastFix&&window.MeteoFoxLocation.distance(lastForecastFix,locationFix)<5)return;
+ lastForecastFix={lat:locationFix.lat,lon:locationFix.lon};lastForecastAt=Date.now();
+ showLocationSelection();refreshOverview(false);
+}
+function acceptLocation(position){
+ if(!summaryVisible()){stopLocation();return;}
+ const raw=position?.coords,point=window.MeteoFoxLocation?.forecastPoint(raw?.latitude,raw?.longitude);
+ if(!point)return;
+ clearTimeout(geoFallbackTimer);geoFallbackTimer=null;
+ const fix={...point,rawLat:raw.latitude,rawLon:raw.longitude,label:locationLabel};
+ locationFix=fix;
+ locationStatus(locationLabel);
+ lookupLocation(fix.rawLat,fix.rawLon).then(label=>{
+  if(locationFix!==fix)return;
+  locationLabel=label|| (window.MeteoFoxLocation.area(fix.lat,fix.lon)?'Localização atual':'Fora da Área A');
+  fix.label=locationLabel;locationStatus(locationLabel);
+  if(useMyLocation&&lastForecastFix&&lastForecastFix.lat===fix.lat&&lastForecastFix.lon===fix.lon)window.MeteoFoxMeteogram?.rename?.(locationLabel);
+ });
+ if(!useMyLocation)return;
+ // Weather grids are 0.1°/0.25°. Avoid a new full forecast for GPS jitter.
+ if(lastForecastFix&&window.MeteoFoxLocation.distance(lastForecastFix,fix)<5)return;
+ const wait=lastForecastFix?Math.max(0,120000-(Date.now()-lastForecastAt)):0;
+ clearTimeout(geoRefreshTimer);
+ if(wait)geoRefreshTimer=setTimeout(refreshLocationForecast,wait);else refreshLocationForecast();
+}
+function useFallback(message){
+ if(message)locationStatus(message);
+ if(!overviewStarted){showLocationSelection();refreshOverview(false)}
+}
+function locationFailure(error){
+ if(error?.code===1){const wasLocal=useMyLocation&&!!locationFix&&overviewStarted;geoDenied=true;stopLocation();locationFix=null;lastForecastFix=null;showLocationSelection();useFallback('Localização não autorizada');if(wasLocal)refreshOverview(false);return;}
+ if(!locationFix)useFallback('Localização indisponível');
+}
+function stopLocation(){
+ const id=watchId;watchId=null;
+ if(id!==null)try{navigator.geolocation?.clearWatch(id)}catch{}
+ clearTimeout(geoFallbackTimer);geoFallbackTimer=null;clearTimeout(geoRefreshTimer);geoRefreshTimer=null;
+}
+function startLocation(){
+ if(!summaryVisible()||geoDenied||watchId!==null)return;
+ if(!navigator.geolocation||!window.MeteoFoxLocation){useFallback('Localização indisponível');return;}
+ if(!locationFix)locationStatus('A localizar…');
+ try{watchId=navigator.geolocation.watchPosition(acceptLocation,locationFailure,{enableHighAccuracy:false,maximumAge:60000,timeout:6000});}
+ catch{useFallback('Localização indisponível');return;}
+ if(!overviewStarted)geoFallbackTimer=setTimeout(()=>useFallback(locationFix?null:'A localizar…'),6500);
+}
+function syncLocationVisibility(){if(summaryVisible())startLocation();else{stopLocation();if(!overviewStarted)useFallback(null)}}
+
 const REGIONS={
  "Madeira":[{name:"Madeira",lat:32.6979,lon:-16.7745,icao:"LPMA"},{name:"Porto Santo",lat:33.0734,lon:-16.3499,icao:"LPPS"}],
  "Açores":[{name:"Terceira",lat:38.7618,lon:-27.0908,icao:"LPLA"},{name:"Ponta Delgada",lat:37.7412,lon:-25.6979,icao:"LPPD"}]
@@ -572,7 +644,7 @@ const fmt=(v,d=0)=>v==null||!Number.isFinite(Number(v))?"—":Number(v).toFixed(
 function chart(id,labels,datasets,type='line',opts={}){if(!window.Chart)return; if(charts[id])charts[id].destroy();charts[id]=new Chart($(id),{type,data:{labels,datasets:datasets.map(dataset=>({...dataset,label:window.MeteoFoxLanguage?.translate(dataset.label)??dataset.label}))},options:{responsive:true,maintainAspectRatio:false,interaction:{mode:'index',intersect:false},plugins:{legend:{labels:{color:'#a9bdce',boxWidth:10,font:{size:10}}}},scales:{x:{ticks:{color:'#8098ad',maxTicksLimit:8},grid:{color:'#1b3043'}},y:{ticks:{color:'#8098ad'},grid:{color:'#1b3043'},...(opts.y||{})}},...opts.options}})}
 function timesLabels(times){return times.map(t=>new Date(t+'Z').toLocaleTimeString(document.documentElement.lang,{hour:'2-digit',minute:'2-digit',timeZone:'UTC'}))}
 function dailyLabels(times){return times.map(t=>new Date(t+'T12:00').toLocaleDateString(document.documentElement.lang,{weekday:'short',day:'2-digit'}))}
-async function getForecast(lat,lon,model=null,windUnit='kn'){const hourly='temperature_2m,relative_humidity_2m,apparent_temperature,precipitation,precipitation_probability,wind_speed_10m,wind_direction_10m,wind_gusts_10m,pressure_msl,dew_point_2m,cloud_cover,weather_code';const daily='temperature_2m_max,temperature_2m_min,precipitation_sum,precipitation_probability_max,uv_index_max,weather_code';let url=`https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current=temperature_2m,relative_humidity_2m,apparent_temperature,precipitation,wind_speed_10m,wind_direction_10m,wind_gusts_10m,pressure_msl,dew_point_2m&hourly=${hourly}&daily=${daily}&forecast_days=7&timezone=GMT&wind_speed_unit=${windUnit}`;if(model)url+=`&models=${model}`;let r=await fetch(url);if(!r.ok)throw Error('API meteorológica indisponível ('+r.status+')');return r.json()}
+async function getForecast(lat,lon,model=null,windUnit='kn',signal){const hourly='temperature_2m,relative_humidity_2m,apparent_temperature,precipitation,precipitation_probability,wind_speed_10m,wind_direction_10m,wind_gusts_10m,pressure_msl,dew_point_2m,cloud_cover,weather_code';const daily='temperature_2m_max,temperature_2m_min,precipitation_sum,precipitation_probability_max,uv_index_max,weather_code';let url=`https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current=temperature_2m,relative_humidity_2m,apparent_temperature,precipitation,wind_speed_10m,wind_direction_10m,wind_gusts_10m,pressure_msl,dew_point_2m&hourly=${hourly}&daily=${daily}&forecast_days=7&timezone=GMT&wind_speed_unit=${windUnit}`;if(model)url+=`&models=${model}`;let r=await fetch(url,{signal});if(!r.ok)throw Error('API meteorológica indisponível ('+r.status+')');return r.json()}
 function weatherIcon(code){if(code===0)return'☀️';if([1,2].includes(code))return'🌤️';if(code===3)return'☁️';if([45,48].includes(code))return'🌫️';if([51,53,55,56,57].includes(code))return'🌦️';if([61,63,65,66,67,80,81,82].includes(code))return'🌧️';if([71,73,75,77,85,86].includes(code))return'🌨️';if([95,96,99].includes(code))return'⛈️';return'🌡️'}
 function setOverviewLocale(ru){
  const labels=document.querySelectorAll('#overview .metrics .metric .k');
@@ -596,7 +668,7 @@ function setOverviewLocale(ru){
  $('meteoLargeSvg').setAttribute('aria-label',ru?'Подробная метеограмма для Валенсии':'Meteograma ampliado da localidade selecionada');
 }
 async function loadOverview(){
- const name=$('place').value,ru=name==='Valência',island=REGIONS[name];
+ const automatic=useMyLocation&&!!locationFix,name=automatic?'__location':manualPlace,ru=name==='Valência',island=REGIONS[name];
  setOverviewLocale(ru);
  if(island){
   const token=++regionToken,selected=activeIsland[name]||0;
@@ -605,28 +677,34 @@ async function loadOverview(){
   $('islandForecasts').querySelectorAll('[data-island]').forEach(b=>b.onclick=()=>{activeIsland[name]=Number(b.dataset.island);loadOverview();modelData={};if($('models').classList.contains('active'))loadModels()});
   Promise.all(island.map(async(p,i)=>{try{const d=await getForecast(p.lat,p.lon,'ecmwf_ifs025');if(token!==regionToken||$('place').value!==name)return;const c=d.current;$('islandData'+i).textContent=`${fmt(c.temperature_2m,1)} °C · Vento ${fmt(c.wind_speed_10m)} kt · Rajada ${fmt(c.wind_gusts_10m)} kt · Precipitação ${fmt(c.precipitation,1)} mm`;}catch(e){if(token===regionToken)$('islandData'+i).textContent='Previsão indisponível';}}));
  }else{regionToken++;$('islandForecasts').style.display='none';$('islandForecasts').innerHTML='';}
- const [lat,lon]=island?[island[activeIsland[name]||0].lat,island[activeIsland[name]||0].lon]:places[name];
- current=[lat,lon];const selected=ru?'Валенсия':island?island[activeIsland[name]||0].name:name;
+ const [lat,lon]=automatic?[locationFix.lat,locationFix.lon]:island?[island[activeIsland[name]||0].lat,island[activeIsland[name]||0].lon]:places[name];
+ current=[lat,lon];const selected=automatic?locationLabel:ru?'Валенсия':island?island[activeIsland[name]||0].name:name;
+ const forecastName=()=>automatic&&locationFix?.lat===lat&&locationFix?.lon===lon?locationLabel:selected;
  const token=++window.meteofoxOverviewToken;
- const selectedIcao=island?island[activeIsland[name]||0].icao:({"Lisboa":"LPPT","Porto":"LPPR","Faro":"LPFR","Valência":"LEVC"}[name]||null);
+ for(const field of ['temp','humidity','rain','wind'])$(field).textContent='—';
+ $('feels').textContent=ru?'Ощущается как —':'Sensação —';$('gust').textContent=ru?'Порывы —':'Rajada —';
+ $('daily').replaceChildren();$('hours').replaceChildren();
+ const selectedIcao=automatic?null:island?island[activeIsland[name]||0].icao:({"Lisboa":"LPPT","Porto":"LPPR","Faro":"LPFR","Valência":"LEVC"}[name]||null);
+ $('wind').removeAttribute('title');$('gust').removeAttribute('title');
  if(selectedIcao)updateObservedWind(selectedIcao,token);
  overviewRequest?.abort();
  overviewRequest=new AbortController();
  window.MeteoFoxMeteogram?.loading(selected);
  $('forecastError').hidden=true;
- const nativeForecast=nativeOverview(lat,lon,!island&&!ru,ru,{
+ const nativeArea=automatic?window.MeteoFoxLocation?.area(lat,lon):'A';
+ const nativeForecast=(automatic&&!nativeArea?Promise.reject(Error('Fora da cobertura das grelhas A/B')):nativeOverview(lat,lon,automatic?nativeArea==='B':!island&&!ru,ru,{
   signal:overviewRequest.signal,
   onProgress(rows,pending){
    if(token!==window.meteofoxOverviewToken)return;
-   window.MeteoFoxMeteogram?.setForecast(selected,rows,{pending});
+   window.MeteoFoxMeteogram?.setForecast(forecastName(),rows,{pending});
   }
- }).catch(error=>{
-  if(token===window.meteofoxOverviewToken)window.MeteoFoxMeteogram?.error(selected,error);
+ })).catch(error=>{
+  if(token===window.meteofoxOverviewToken)window.MeteoFoxMeteogram?.error(forecastName(),error);
   return [];
  });
 
  try{
-  const d=await getForecast(lat,lon,'ecmwf_ifs025',ru?'kmh':'kn');
+  const d=await getForecast(lat,lon,'ecmwf_ifs025',ru?'kmh':'kn',overviewRequest.signal);
   if(token!==window.meteofoxOverviewToken)return;
   const c=d.current,h=d.hourly,day=d.daily,unit=ru?'км/ч':'kt',dateLang=ru?'ru-RU':document.documentElement.lang;
   nativeForecast.then(rows=>{if(token!==window.meteofoxOverviewToken)return;const cards=$('daily').children;day.time.forEach((t,i)=>{const end=Date.parse(t+'T00:00:00Z')+86400000;const rr=rows.filter(r=>Date.parse(r.valid_utc)>end-86400000&&Date.parse(r.valid_utc)<=end);if(rr.length!==8||rr.some(r=>![r.temp_c,r.rain_3h_mm,r.cloud_percent].every(Number.isFinite)))return;const card=cards[i];if(!card)return;card.querySelector('.symbol').textContent=rr.reduce((a,b)=>b.rain_3h_mm>a.rain_3h_mm?b:a,rr[3]).icon;card.querySelector('strong').textContent=fmt(Math.max(...rr.map(r=>r.temp_c)))+'°';const small=card.querySelectorAll('small');small[0].textContent=fmt(Math.min(...rr.map(r=>r.temp_c)))+'° '+(ru?'мин.':'min');small[1].textContent='☔ '+fmt(rr.reduce((a,b)=>a+b.rain_3h_mm,0),1)+' '+(ru?'мм':'mm');card.title='MeteoFox / ECMWF';});});
@@ -858,7 +936,7 @@ function aviationRender(){
  const region=$('airportRegion').value;
  if(region==='mundo'){aviationRenderWorld();renderAviationMap();return;}
  const search=$('airportSearch').value.trim().normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
- const city=$('place').value;
+ const city=chosenManualPlace();
  let airports=AVIATION_AIRPORTS.filter(a=>{
     const inRegion=region==='portugal'||a.region===region;
     const text=(a.id+' '+a.name).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
@@ -951,7 +1029,7 @@ function renderSynopTable(d){
  renderSynopMap();
  const format=p=>!p?'Sem dados no período':p.trace?'Traços':fmt(p.mm,1);
  const order={'08551':0,'08545':1,'08544':2,'08540':3,'08531':4,'08552':5,'08539':6,'08537':7,'08536':8,'08535':9,'08532':10,'08534':11,'08562':12,'08533':13,'08522':14,'08524':15,'08506':16,'08509':16,'08508':17,'08512':18,'08521':20};
- const chosen=$('place').value;const selectedStations=chosen==='Madeira'?d.stations.filter(st=>synopZone(st)[0]==='Madeira'):chosen==='Açores'?d.stations.filter(st=>synopZone(st)[0]==='Açores'):d.stations;const sorted=[...selectedStations].sort((a,b)=>synopZone(a)[1]-synopZone(b)[1] || (order[a.station]??99)-(order[b.station]??99));
+ const chosen=chosenManualPlace();const selectedStations=chosen==='Madeira'?d.stations.filter(st=>synopZone(st)[0]==='Madeira'):chosen==='Açores'?d.stations.filter(st=>synopZone(st)[0]==='Açores'):d.stations;const sorted=[...selectedStations].sort((a,b)=>synopZone(a)[1]-synopZone(b)[1] || (order[a.station]??99)-(order[b.station]??99));
  let zone='';$('precipRows').innerHTML=sorted.map(st=>{
   const z=synopZone(st)[0];let head='';if(z!==zone){zone=z;head=`<tr class="zone-row"><td colspan="6">${safe(z)}</td></tr>`;}
   return head+`<tr><td>${safe(st.name)}</td><td>${safe(st.station)}</td>${[6,12,24].map(h=>{const p=recentSynopPeriod(st,h);return `<td title="${safe(synopPeriods(st)[String(h)]?.suspect?'Rejeitado pelo controlo de qualidade':synopPeriodLabel(p,h))}">${synopPeriods(st)[String(h)]?.suspect?'Suspeito':format(p)}</td>`}).join('')}<td>${safe(st.latest_utc||'—')}</td></tr>`;
@@ -1005,7 +1083,7 @@ function initMap(){if(!window.L)return;map=L.map('radarMap',{zoomControl:false,s
  })(map);L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{attribution:'© OpenStreetMap contributors',maxZoom:18}).addTo(map);map.setView(current,6);loadRadar()}
 async function loadRadar(){try{const r=await fetch('https://api.rainviewer.com/public/weather-maps.json');if(!r.ok)throw Error('RainViewer indisponível');const j=await r.json();const past=j.radar?.past||[],now=j.radar?.nowcast||[];radarFrames=[...past,...now];if(!radarFrames.length)throw Error('Sem imagens disponíveis');$('radarStatus').textContent=`${past.length} imagens anteriores · ${now.length} previsão`;showRadar(radarFrames.length-1)}catch(e){$('radarStatus').innerHTML='<span class="error">Radar indisponível: '+e.message+'</span>'}}
 function showRadar(i){if(!radarFrames.length||!map)return;radarIndex=Math.max(0,Math.min(i,radarFrames.length-1));if(radarLayer)map.removeLayer(radarLayer);let frame=radarFrames[radarIndex];radarLayer=L.tileLayer(`https://tilecache.rainviewer.com${frame.path}/256/{z}/{x}/{y}/2/1_1.png`,{opacity:.72,zIndex:10,attribution:'Radar © RainViewer'});if(radarOn)radarLayer.addTo(map);let d=new Date(frame.time*1000);$('radarTime').textContent=d.toLocaleString(document.documentElement.lang,{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'});}
-function selectTab(id,writeURL=false){if(id==='precipGust'&&new URLSearchParams(location.search).get('vista')!=='ecmwf'){location[writeURL?'assign':'replace']('./modelos-lab.html?vista=mapa');return;}$('mfPlaceBar').style.display=['overview','models'].includes(id)?'flex':'none';if(writeURL){const url=new URL(location.href);if(id==='overview')url.searchParams.delete('tab');else url.searchParams.set('tab',id);history.replaceState(history.state,'',url.pathname+url.search+url.hash);}document.querySelectorAll('.tab').forEach(b=>b.classList.toggle('active',b.dataset.tab===id));document.querySelectorAll('.section').forEach(s=>s.classList.toggle('active',s.id===id));if(id==='satRadar'&&map&&$('radarPane').style.display!=='none')setTimeout(()=>map.invalidateSize(),100);if(id==='precipGust'){showProductsView(new URLSearchParams(location.search).get('vista')==='ecmwf');}if(id==='models'&&!modelData.loaded)loadModels();if(id==='aerodromes'){loadAerodromes();setTimeout(renderAviationMap,120)}if(id==='synop'){loadSynop();setTimeout(renderSynopMap,120)}}
+function selectTab(id,writeURL=false){if(id==='precipGust'&&new URLSearchParams(location.search).get('vista')!=='ecmwf'){location[writeURL?'assign':'replace']('./modelos-lab.html?vista=mapa');return;}$('mfPlaceBar').style.display=['overview','models'].includes(id)?'flex':'none';if(writeURL){const url=new URL(location.href);if(id==='overview')url.searchParams.delete('tab');else url.searchParams.set('tab',id);history.replaceState(history.state,'',url.pathname+url.search+url.hash);}document.querySelectorAll('.tab').forEach(b=>b.classList.toggle('active',b.dataset.tab===id));document.querySelectorAll('.section').forEach(s=>s.classList.toggle('active',s.id===id));if(id==='satRadar'&&map&&$('radarPane').style.display!=='none')setTimeout(()=>map.invalidateSize(),100);if(id==='precipGust'){showProductsView(new URLSearchParams(location.search).get('vista')==='ecmwf');}if(id==='models'&&!modelData.loaded)loadModels();if(id==='aerodromes'){loadAerodromes();setTimeout(renderAviationMap,120)}if(id==='synop'){loadSynop();setTimeout(renderSynopMap,120)}syncLocationVisibility()}
 document.querySelectorAll('.tab[data-tab]').forEach(b=>b.addEventListener('click',()=>selectTab(b.dataset.tab,true)));
 window.addEventListener('message',event=>{
  if(event.origin!==location.origin||event.source!==$('spaceWeatherFrame')?.contentWindow)return;
@@ -1033,11 +1111,37 @@ function switchObservation(which){
 $('showRadar').onclick=()=>switchObservation('radar');
 $('showSatellite').onclick=()=>switchObservation('satellite');
 
-$('place').addEventListener('change',async()=>{await loadOverview();const [lat,lon]=current;if(map)map.setView([lat,lon],6);$('satFrame').src=`https://embed.windy.com/embed2.html?lat=${lat}&lon=${lon}&detailLat=${lat}&detailLon=${lon}&width=650&height=450&zoom=5&level=surface&overlay=satellite&product=satellite&menu=&message=true&marker=&calendar=now&pressure=true&type=map&location=coordinates&detail=&metricWind=kt&metricTemp=%C2%B0C`;modelData={};if($('models').classList.contains('active'))loadModels();if($('aerodromes').classList.contains('active'))loadAerodromes();if($('synop').classList.contains('active'))loadSynop()});
+async function refreshOverview(manual=false){
+ const token=++refreshToken;overviewStarted=true;const task=loadOverview();
+ if(!mapStarted){mapStarted=true;task.then(()=>initMap()).catch(()=>{});}
+ await task;if(token!==refreshToken)return;
+ const [lat,lon]=current;if(map)map.setView([lat,lon],6);
+ // Do not share device coordinates with an unrelated satellite embed.
+ if(manual)$('satFrame').src=`https://embed.windy.com/embed2.html?lat=${lat}&lon=${lon}&detailLat=${lat}&detailLon=${lon}&width=650&height=450&zoom=5&level=surface&overlay=satellite&product=satellite&menu=&message=true&marker=&calendar=now&pressure=true&type=map&location=coordinates&detail=&metricWind=kt&metricTemp=%C2%B0C`;
+ modelData={};if($('models').classList.contains('active'))loadModels();if(manual&&$('aerodromes').classList.contains('active'))loadAerodromes();if(manual&&$('synop').classList.contains('active'))loadSynop()
+}
+$('place').addEventListener('change',()=>{
+ if(!places[$('place').value])return;manualPlace=$('place').value;useMyLocation=false;clearTimeout(geoRefreshTimer);showLocationSelection();refreshOverview(true)
+});
+$('mfMyLocation').addEventListener('click',()=>{
+ if(useMyLocation&&locationFix)return;
+ useMyLocation=true;geoDenied=false;showLocationSelection();
+ if(locationFix){lastForecastFix=null;refreshLocationForecast();}else startLocation()
+});
+document.addEventListener('visibilitychange',syncLocationVisibility);
+window.addEventListener('pagehide',stopLocation);
+window.addEventListener('pageshow',syncLocationVisibility);
+
 $('radarToggle').onclick=()=>{radarOn=!radarOn;$('radarToggle').textContent='Radar: '+(radarOn?'ligado':'desligado');$('radarToggle').classList.toggle('active',radarOn);if(radarLayer){if(radarOn)radarLayer.addTo(map);else map.removeLayer(radarLayer)}};
 $('radarLatest').onclick=()=>showRadar(radarFrames.length-1);
 $('radarPlay').onclick=()=>{if(radarTimer){clearInterval(radarTimer);radarTimer=null;$('radarPlay').textContent='▶ Animar'}else{$('radarPlay').textContent='Ⅱ Pausar';radarTimer=setInterval(()=>showRadar((radarIndex+1)%radarFrames.length),650)}};
-(async()=>{await loadOverview();initMap()})();
+document.addEventListener('DOMContentLoaded',()=>{
+ // A direct link to Avisos, Aeródromos, etc. must not request position.
+ const requested=new URLSearchParams(location.search).get('tab');
+ if((requested&&requested!=='overview')||new URLSearchParams(location.search).get('avisos')==='auto'){useFallback(null);return;}
+ syncLocationVisibility();
+ for(const dialog of document.querySelectorAll('dialog'))new MutationObserver(syncLocationVisibility).observe(dialog,{attributes:true,attributeFilter:['open']});
+},{once:true});
 
 
 const modelProductsFrame=$('modelProductsFrame');
@@ -1525,7 +1629,7 @@ function renderSynopMap(){
  renderSynopLegend();
  const data=synopMapData;
  if(!data?.stations){$('synopMapStatus').textContent='A aguardar SYNOP';return;}
- const city=$('place').value;
+ const city=chosenManualPlace();
  const shown=city==='Madeira'?data.stations.filter(s=>synopZone(s)[0]==='Madeira'):
   city==='Açores'?data.stations.filter(s=>synopZone(s)[0]==='Açores'):data.stations;
  const points=[];

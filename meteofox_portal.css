@@ -624,3 +624,21 @@
     box-shadow: 0 3px 14px rgb(27 54 78 / 5.5%) !important;
   }
 }
+
+/* Automatic location and existing choices, same bar on desktop and Android. */
+#mfPlaceBar{display:flex;align-items:center;justify-content:space-between;gap:12px;min-width:0;margin:12px 0}
+#mfMyLocation{display:flex;flex-direction:column;justify-content:center;align-items:flex-start;gap:2px;min-width:0;max-width:52%;padding:5px 12px;border:1px solid #bfd2e3;border-radius:8px;background:#fff;color:#16466f;text-align:left;line-height:1.15;cursor:pointer}
+#mfMyLocation[aria-pressed=true]{border-color:#175c8c;background:#eaf4fb}
+#mfMyLocation>span,#mfOtherPlaces label{font-size:12px;font-weight:600;color:#46627c;white-space:nowrap;line-height:1.15}
+#mfLocationName{display:block;color:#16466f;font-size:15px;font-weight:750;line-height:1.15;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#mfOtherPlaces{display:flex;align-items:center;gap:8px;min-width:0;max-width:48%;margin-left:auto}
+#mfOtherPlaces select{min-width:0;max-width:100%;width:clamp(120px,20vw,245px)}
+@media(max-width:760px),(pointer:coarse) and (hover:none){
+ #mfPlaceBar{gap:7px!important;align-items:stretch}
+ #mfMyLocation,#mfOtherPlaces{flex:1 1 0;max-width:50%;min-width:0}
+ #mfMyLocation{padding:3px 6px;min-height:42px}
+ #mfMyLocation>span,#mfOtherPlaces label{font-size:clamp(10px,2.9vw,13px)!important}
+ #mfLocationName{font-size:clamp(12px,3.55vw,16px)}
+ #mfOtherPlaces{flex-direction:column;align-items:stretch;justify-content:center;gap:3px;margin:0}
+ #mfOtherPlaces select{width:100%!important;height:auto!important;min-height:26px;flex:0 1 auto!important;padding:2px 6px!important;font-size:clamp(12px,3.2vw,16px)!important}
+}
