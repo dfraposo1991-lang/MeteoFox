@@ -3,6 +3,7 @@ import os
 import re
 import subprocess as sp
 import sys
+import threading
 import time
 import xml.etree.ElementTree as ET
 from pathlib import Path
@@ -16,8 +17,45 @@ expect_location = os.environ.get("METEOFOX_EXPECT_LOCATION") == "1"
 P = "pt.meteofox.app"
 MAIN = P + "/pt.meteofox.visual.MainActivity"
 FALLBACK = P + "/pt.meteofox.visual.OfflineActivity"
+mock_stop=threading.Event()
+mock_thread=None
+mock_providers=[]
 def adb(*args, check=True, timeout=30):
     return sp.run(["adb", *args], text=True, capture_output=True, check=check, timeout=timeout).stdout.strip()
+
+def setup_mock_location():
+    # The console injects GPS only. WebView requests a low-power fix and can
+    # select the Android network/fused provider instead. Seed all applicable
+    # providers in the throwaway emulator, continuously through system consent.
+    assert adb("shell","getprop","ro.kernel.qemu")=="1"
+    adb("shell","cmd","location","set-location-enabled","true","--user","0",check=False)
+    adb("shell","appops","set","com.android.shell","android:mock_location","allow")
+    for provider, flags in (("network",["--requiresNetwork"]),("gps",["--requiresSatellite"]),("fused",[])):
+        result=sp.run(["adb","shell","cmd","location","providers","add-test-provider",provider,*flags,"--accuracy","1"],text=True,capture_output=True,timeout=10)
+        print("mock provider",provider,result.returncode,result.stdout.strip(),result.stderr.strip(),flush=True)
+        if result.returncode==0:
+            enabled=sp.run(["adb","shell","cmd","location","providers","set-test-provider-enabled",provider,"true"],text=True,capture_output=True,timeout=10)
+            if enabled.returncode==0: mock_providers.append(provider)
+    assert mock_providers, "No test location provider could be installed"
+    def feed():
+        while not mock_stop.is_set():
+            for provider in mock_providers:
+                try:
+                    adb("shell","cmd","location","providers","set-test-provider-location",provider,"--location","38.722,-9.139","--accuracy","10",check=False,timeout=5)
+                except sp.SubprocessError: pass
+            try: adb("emu","geo","fix","-9.139","38.722",check=False,timeout=5)
+            except sp.SubprocessError: pass
+            mock_stop.wait(1)
+    global mock_thread
+    mock_thread=threading.Thread(target=feed,daemon=True);mock_thread.start()
+
+def stop_mock_location():
+    mock_stop.set()
+    if mock_thread is not None:mock_thread.join(8)
+    for provider in mock_providers:
+        adb("shell","cmd","location","providers","remove-test-provider",provider,check=False)
+    if mock_providers:adb("shell","appops","set","com.android.shell","android:mock_location","default",check=False)
+    mock_providers.clear()
 
 def save_screen(name):
     with (qa / (name + ".png")).open("wb") as f:
@@ -88,10 +126,17 @@ def portal(nodes, label):
     nav,_=wait_ui(label+"-portal-or-permission",lambda n,l:foreground_permission(n,l) or (location_visible(n,l) if expect_location else portal_visible(n,l)))
     if foreground_permission(nav,""):
         control=next(x.get("resource-id") for x in nav if x.get("resource-id","").endswith(":id/permission_allow_foreground_only_button"))
+        # Select precise within the emulator's consent screen if exposed.
+        for item in nav:
+            rid=item.get("resource-id","")
+            if rid.endswith(":id/permission_location_accuracy_radio_fine"):
+                tap(nav,rid);break
         tap(nav,control)
         nav,_=wait_ui(label+"-portal",portal_visible)
     if expect_location:
         nav,_=wait_ui(label+"-automatic-location",location_visible,limit=60)
+        (qa/"location-provider-state.txt").write_text(adb("shell","dumpsys","location",check=False))
+        stop_mock_location()
     return nav
 
 def tab_heading(nodes, tab, heading, label, require_clear=True):
@@ -123,8 +168,7 @@ try:
     adb("shell","wm","density","420")
     if expect_location:
         # Emulator only, fixed simulated location; never use the real owner device.
-        adb("shell","cmd","location","set-location-enabled","true","--user","0",check=False)
-        adb("emu","geo","fix","-9.139","38.722")
+        setup_mock_location()
     time.sleep(2)
     if fresh:
         baseline, old_time = "n/a", "n/a"
@@ -223,6 +267,9 @@ try:
     assert "live-ready" in reconnect_logs
     print("PASS: Android 16 viewport and portal headings, live map, native fallback and reconnection" + (" (fresh install)" if fresh else " (upgrade)"),flush=True)
 finally:
+    if mock_providers:
+        (qa/"location-provider-state.txt").write_text(adb("shell","dumpsys","location",check=False))
+        stop_mock_location()
     adb("shell","cmd","connectivity","airplane-mode","disable",check=False)
     adb("shell","svc","wifi","enable",check=False)
     adb("shell","svc","data","enable",check=False)
