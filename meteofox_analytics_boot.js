@@ -2,10 +2,10 @@
 (() => {
  'use strict';
  const config=Object.freeze({
-  enabled:false,
-  endpoint:'',
-  controller:'',
-  contact:''
+  enabled:true,
+  endpoint:'https://meteofox-analytics-private.meteofox-analytics.workers.dev/events',
+  controller:'dfraposo',
+  contact:'dfraposo@sapo.pt'
  });
  if(!config.enabled||window.top!==window||location.origin!=='https://meteofox.pt'||!['/index.html','/mapa.html','/modelos-lab.html','/app/','/app/index.html','/app/web/','/app/web/index.html'].includes(location.pathname))return;
  try{
@@ -19,8 +19,8 @@
    script.onload=()=>{try{next?.();}catch(_){}};
    (document.head||document.documentElement).append(script);
   }
-  load('/meteofox_analytics_policy.js?v=1',()=>{
-   if(window.MeteoFoxAnalyticsPolicy)load('/meteofox_analytics.js?v=1');
+  load('/meteofox_analytics_policy.js?v=2',()=>{
+   if(window.MeteoFoxAnalyticsPolicy)load('/meteofox_analytics.js?v=2');
   });
  }catch(_){}
 })();

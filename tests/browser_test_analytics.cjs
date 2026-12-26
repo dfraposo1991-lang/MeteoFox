@@ -1,6 +1,13 @@
 const {chromium,webkit}=require('playwright');
 const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
-const endpoint='https://meteofox-analytics-private.fixture-account.workers.dev/events';
+// The exact released bootstrap is exercised, but every request is intercepted
+// in Playwright. No live telemetry or network access to the collector.
+const liveBootstrap=fs.readFileSync('meteofox_analytics_boot.js','utf8');
+const endpoint=liveBootstrap.match(/endpoint:'([^']+)'/)[1];
+assert.equal(endpoint,'https://meteofox-analytics-private.meteofox-analytics.workers.dev/events');
+assert.ok(liveBootstrap.includes('enabled:true,'));
+const publicController=liveBootstrap.match(/controller:'([^']+)'/)[1];
+const publicContact=liveBootstrap.match(/contact:'([^']+)'/)[1];
 const consentKey='meteofox.analytics-consent.v1',sessionKey='meteofox.analytics-session.v1';
 const revision='a'.repeat(64),nextRevision='b'.repeat(64);
 const uaAndroid='Mozilla/5.0 (Linux; Android 15; Pixel 8; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/133.0.0.0 Mobile Safari/537.36';
@@ -46,10 +53,8 @@ async function setup(browser,options={}){
   if(u.hostname==='meteofox.pt'){
    if(u.pathname==='/meteofox_ui_version.json')return r.fulfill({json:{revision:options.fresh?nextRevision:revision}});
    if(u.pathname==='/fixture-frame')return r.fulfill({contentType:'text/html',body:'<iframe src="/modelos-lab.html"></iframe>'});
-   if(u.pathname==='/meteofox_analytics_boot.js'&&options.enabled!==false){
-    const src=fs.readFileSync('meteofox_analytics_boot.js','utf8').replace('enabled:false,','enabled:true,')
-     .replace("endpoint:'',","endpoint:'"+endpoint+"',").replace("controller:'',","controller:'Fixture MeteoFox',")
-     .replace("contact:''","contact:'fixture@example.invalid'");
+   if(u.pathname==='/meteofox_analytics_boot.js'){
+    const src=options.enabled===false?liveBootstrap.replace('enabled:true,','enabled:false,'):liveBootstrap;
     return r.fulfill({contentType:'application/javascript',body:src});
    }
    let pathname=u.pathname;
@@ -174,6 +179,8 @@ async function testWebKit(){
   s=await setup(browser,{language});await go(s,'/index.html?tab=overview');await consentPrompt(s);
   assert.equal(await choice(s.page,'accept').textContent(),dictionary[language][2]);
   assert.equal(await choice(s.page,'decline').textContent(),dictionary[language][3]);
+  const notice=await panel(s.page).locator('details').textContent();
+  assert.ok(notice.includes(publicController)&&notice.includes(publicContact));
   assert.equal(s.requests.length,0);
   await s.page.close();
  }
