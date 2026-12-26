@@ -32,3 +32,11 @@ test('existing cloud renderer receives baseline not added orange, even when outl
  decorate({},[{profile:next,baselineProfile:base,convectiveBands:[]}],[]);
  assert.deepEqual(rendered[0].profile,base);assert.equal(next[1].kind,3);
 });
+test('duplicate 0 ft surface references do not hide an otherwise valid outline',()=>{
+ const b=[baseline[0],pack(0),...baseline.slice(1)];
+ const a=[candidate[0],pack(0),...candidate.slice(1)];
+ assert.deepEqual(convectiveOutlineBands(b,a),[{bottom:5600,top:16000}]);
+ const bad=[...b];bad[3]=pack(3200);
+ const badA=[...a];badA[3]=pack(3200,3);
+ assert.deepEqual(convectiveOutlineBands(bad,badA),[]);
+});
