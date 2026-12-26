@@ -5,8 +5,10 @@ const snapshot=fixture.local,world=zlib.gzipSync(JSON.stringify(fixture.world));
 (async()=>{
  const browser=await chromium.launch({headless:true,args:['--no-sandbox','--disable-dev-shm-usage']});
  let all=[];
- for(const [name,viewport] of [['desktop',{width:1280,height:900}],['android',{width:390,height:844}],['narrow',{width:320,height:780}]]){
-  const page=await browser.newPage({viewport,deviceScaleFactor:1});
+ for(const [name,viewport] of [['desktop',{width:1280,height:900}],['android',{width:390,height:844}],['narrow',{width:320,height:780}],['landscape',{width:900,height:430}]]){
+  const mobile=name!=='desktop';
+  const userAgent=mobile?'Mozilla/5.0 (Linux; Android 15; Pixel 8'+(name==='narrow'||name==='landscape'?'; wv':'')+') AppleWebKit/537.36 (KHTML, like Gecko) Chrome/133.0.0.0 Mobile Safari/537.36':undefined;
+  const page=await browser.newPage({viewport,deviceScaleFactor:1,...(mobile?{userAgent,hasTouch:true,isMobile:true}:{})});
   let localCount=0,worldCount=0,errs=[];
   page.on('pageerror',e=>errs.push(e.message));
   await page.clock.install({time:new Date('2026-12-26T11:30:00Z')});
@@ -75,7 +77,7 @@ const snapshot=fixture.local,world=zlib.gzipSync(JSON.stringify(fixture.world));
       const sc=b.querySelector('.taf-time-scroll'),labels=b.querySelector('.taf-label-table');
       const boxes=[...labels.querySelectorAll('tbody .taf-label-box')];
       const rows=[...sc.querySelectorAll('tbody tr')];
-      return {fit:sc.scrollWidth<=sc.clientWidth+1&&b.scrollWidth<=b.clientWidth+1,
+      return {fit:b.scrollWidth<=b.clientWidth+1,horizontalScroll:sc.scrollWidth>sc.clientWidth+1,
         separate:labels.getBoundingClientRect().right<=sc.getBoundingClientRect().left+0.1,
         square:boxes.every(x=>Math.abs(x.getBoundingClientRect().height-x.getBoundingClientRect().width)<0.51&&getComputedStyle(x).borderRadius==='0px'),
         aligned:boxes.every((x,i)=>Math.abs(x.getBoundingClientRect().top-rows[i].getBoundingClientRect().top)<0.51),
@@ -90,18 +92,27 @@ const snapshot=fixture.local,world=zlib.gzipSync(JSON.stringify(fixture.world));
   assert.equal(layout.headers.length,await page.locator('.taf-time-table tr[data-icao=LPPT] td').count(),'all periods for each aerodrome');
   assert.ok(layout.checks.every(c=>c.fit&&c.separate&&c.square&&c.aligned&&c.overflow.length===0&&c.cellSize<=37&&c.hourLine==='1px'),JSON.stringify(layout));
   assert.ok(layout.body<=layout.window+2,'table cannot widen page');
-  if(name==='desktop')assert.equal(layout.blocks,1,'desktop must show the entire forecast in one table');
-  else assert.ok(layout.blocks>1,'mobile wraps instead of horizontal scrolling');
+  assert.equal(layout.blocks,1,'all 30 hours must stay on the same row of each ICAO');
+  assert.equal(layout.checks[0].horizontalScroll,mobile,'mobile scrolls, desktop fits');
+  if(mobile){
+   const scroll=page.locator('.taf-time-scroll');
+   await scroll.evaluate(e=>{e.scrollLeft=10000;});
+   const before=await scroll.evaluate(e=>({position:e.scrollLeft,visible:e.clientWidth,total:e.scrollWidth}));
+   assert.ok(before.position>0&&before.position+before.visible>=before.total-2,'last hour must be reachable');
+   await page.locator('#tafColoursScale').selectOption('military');
+   assert.ok(await scroll.evaluate(e=>e.scrollLeft)>0,'scale toggle should retain horizontal position');
+   assert.equal(await pd.locator('.taf-colour-cell').count(),24);
+  }
   assert.equal(await page.locator('#aviationMap').isVisible(),true);
   assert.ok(await page.locator('#airportReports .aviation-card').count()>0);
   assert.equal(await pd.locator('.taf-colour-cell').first().evaluate(e=>getComputedStyle(e).opacity),'1','past hours retain exact category colours');
   const size={blocks:layout.blocks,headers:layout.headers.length};
   if(name==='desktop'){
    await page.setViewportSize({width:390,height:844});
-   await page.waitForFunction(()=>document.querySelectorAll('.taf-grid-block').length>1);
+   await page.waitForFunction(()=>{const e=document.querySelector('.taf-mobile-scroll .taf-time-scroll');return e&&e.scrollWidth>e.clientWidth;});
    assert.equal(await pd.locator('.taf-colour-cell').count(),24);
    await page.setViewportSize(viewport);
-   await page.waitForFunction(()=>document.querySelectorAll('.taf-grid-block').length===1);
+   await page.waitForFunction(()=>!document.querySelector('.taf-mobile-scroll')&&document.querySelectorAll('.taf-grid-block').length===1);
    assert.equal(await pd.locator('.taf-colour-cell').count(),24);
    assert.equal(localCount,baseline);assert.equal(worldCount,0);
   }

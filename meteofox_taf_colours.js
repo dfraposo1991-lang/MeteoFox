@@ -218,6 +218,7 @@
   }
   function render(){
    if(panel.hidden||waiting)return;
+   const oldScroll=grid.querySelector('.taf-mobile-scroll .taf-time-scroll')?.scrollLeft||0;
    lastWidth=grid.clientWidth;
    grid.replaceChildren();detail.hidden=true;
    if(legend){
@@ -246,25 +247,26 @@
    const start=Math.min(...usable.map(x=>x.f.start)),end=Math.max(...usable.map(x=>x.f.end));
    const hours=[];for(let h=start;h<end;h+=HOUR)hours.push(h);
    const mode=scaleSelect.value;
-   // Compute the same complete timeline before laying out any visual blocks.
-   // Narrow windows wrap the timeline into consecutive sections with repeated ICAO
-   // labels, rather than hiding hours behind a scrollbar or unreadably thin cells.
+   // Compute all valid hours first. Android, including the native WebView,
+   // uses one uninterrupted row per ICAO with a horizontally scrollable timeline.
    const rows=forecasts.map(({id,f})=>({id,f,cells:hours.map(h=>cell(f,h,mode,options.military,options.flight))}));
    const maxBands=rows.reduce((n,r)=>r.cells.reduce((m,c)=>Math.max(m,c?.bands.length||0),n),0);
    const rowSize=Math.max(48,13+17*maxBands);
    const available=Math.max(34,lastWidth-rowSize);
-   const perBlock=Math.max(1,Math.floor(available/34));
-   const hourSize=Math.min(36,Math.floor(available/Math.min(hours.length,perBlock)));
+   const mobile=navigator.userAgentData?.platform?.toLowerCase()==='android'||/\bAndroid\b/i.test(navigator.userAgent)||d.documentElement.classList.contains('mf-apk-webview')||matchMedia('(max-width:650px), (pointer:coarse) and (hover:none)').matches;
+   const perBlock=mobile?hours.length:Math.max(1,Math.floor(available/34));
+   const hourSize=Math.max(34,Math.min(36,Math.floor(available/Math.min(hours.length,perBlock))));
    grid.style.setProperty('--taf-size',rowSize+'px');
    grid.style.setProperty('--taf-hour-size',hourSize+'px');
    for(let offset=0;offset<hours.length;offset+=perBlock){
-   const blockHours=hours.slice(offset,offset+perBlock),block=el('div','taf-grid-block');
+   const blockHours=hours.slice(offset,offset+perBlock),block=el('div','taf-grid-block'+(mobile?' taf-mobile-scroll':''));
    // Two sibling tables: the ICAO column never overlays the time columns.
    const labels=el('table','taf-colour-table taf-label-table');labels.setAttribute('aria-label','ICAO');
    const leftHead=labels.createTHead().insertRow(),leftTitle=el('th','taf-colour-icao');leftTitle.scope='col';
    leftTitle.append(el('div','taf-label-box','ICAO'));leftHead.append(leftTitle);
    const labelBody=labels.createTBody(),timeScroll=el('div','taf-time-scroll');
-   timeScroll.setAttribute('aria-label',tr('Períodos horários','Hourly periods'));
+   timeScroll.setAttribute('aria-label',mobile?tr('Períodos horários, deslocar horizontalmente','Hourly periods, scroll horizontally'):tr('Períodos horários','Hourly periods'));
+   if(mobile)timeScroll.tabIndex=0;
    const table=el('table','taf-colour-table taf-time-table');table.setAttribute('aria-label',tr('Previsão horária TAF UTC','Hourly TAF forecast UTC'));
    const thead=table.createTHead(),header=thead.insertRow();
    for(const h of blockHours){
@@ -303,6 +305,7 @@
     }
    }
    timeScroll.append(table);block.append(labels,timeScroll);grid.append(block);
+   if(mobile)timeScroll.scrollLeft=oldScroll;
    }
   }
   async function submit(event){
