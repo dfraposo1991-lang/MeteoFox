@@ -37,7 +37,14 @@ const fixtureAvailable=fs.existsSync(fixtureURL)&&fs.existsSync(previewURL);
 test('optional local evaluation: same IFS heights, surfaces, cloud text and actual renderer', {skip:fixtureAvailable?false:'Generate the authorized local fixture and HTML first; no recovered data committed.'},()=>{
  const read=u=>fs.readFileSync(u,'utf8'),f=JSON.parse(read(fixtureURL)),preview=read(previewURL),prior=read(new URL('../experiments/MeteoFox-perfil-nuvens-V2a-V2b.html',import.meta.url));
  const exact=s=>s.slice(s.indexOf('const pointMeteogramRows='),s.indexOf('const expected='));
- assert.equal(exact(preview),exact(prior));assert.equal(preview.match(/<style>[\s\S]*?<\/style>/)[0],prior.match(/<style>[\s\S]*?<\/style>/)[0]);
+ const original=exact(preview)
+  .replace("['temperature','T. 2m']","['temperature','Temperatura a 2 m (°C)']")
+  .replace("['rain','Prec. 3h']","['rain','Precipitação (mm/3 h)']")
+  .replace("  const labelCell=addHeading(row,label,'row');\n  if(key==='temperature')labelCell.title='Temperatura a 2 m (°C)';\n  if(key==='rain')labelCell.title='Precipitação (mm/3 h)';","  addHeading(row,label,'row');")
+  .replace("    const bearing=pointDisplayWindDirection(value);\n    arrow.style.transform='rotate('+((bearing+180)%360)+'deg)';","    arrow.style.transform='rotate('+((value+180)%360)+'deg)';")
+  .replace("    arrow.setAttribute('aria-label','Vento de '+bearing+'°');","    arrow.setAttribute('aria-label','Vento de '+Math.round(value)%360+'°');")
+  .replace("cell.textContent=key==='rain'?number.format(value):key==='temperature'?String(pointDisplayTemperature(value)):(key==='gust'?'G':'')+Math.round(value);","cell.textContent=['rain','temperature'].includes(key)?number.format(value):(key==='gust'?'G':'')+Math.round(value);");
+ assert.equal(original,exact(prior));assert.equal(preview.match(/<style>[\s\S]*?<\/style>/)[0],prior.match(/<style>[\s\S]*?<\/style>/)[0]);
  const el={add(){},addEventListener(){}},context=vm.createContext({console,atob,Option:function(){},document:{querySelector(){return el}},window:{}});
  vm.runInContext(preview.match(/<script>([\s\S]*)<\/script>/)[1].replace(/\brender\(\);\s*$/,''),context);
  const rows=vm.runInContext('caseData',context),reading=vm.runInContext('pointCloudReading',context);
