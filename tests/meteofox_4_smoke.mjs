@@ -448,29 +448,46 @@ try{
   station('IPMA:E','Lisboa sem dados',38.73,-9.14,null,null,null,null),
   station('IPMA:F','Funchal',32.65,-16.91,period(24,0,ref,{trace:true}),period(6,0),period(12,0),null),
   station('IPMA:G','São Jorge',38.66,-28.17,period(24,39.1),period(6,0),period(12,8.7),null),
-  station('IPMA:H','Cabo Raso',38.709008,-9.485383,null,period(6,1),period(12,2),null)
+  station('IPMA:H','Cabo Raso',38.709008,-9.485383,null,period(6,1),period(12,2),null),
+  station('IPMA:I','Faro seco',37.02,-7.93,period(24,0),period(6,0),period(12,0),null)
  ]};
  let synopRequests=0,geoRequests=0;
  await page.route('**/data/synop.json*',r=>{synopRequests++;return mockJSON(synopFixture)(r)});
  await page.route('**/avisos_limites.json*',r=>{geoRequests++;return mockJSON(boundaries)(r)});
  await page.goto('http://127.0.0.1:8765/index.html?tab=synop',{waitUntil:'domcontentloaded',timeout:45000});
- await page.waitForFunction(()=>obsSynopLayer?.getLayers().length===8);
+ await page.waitForFunction(()=>obsSynopLayer?.getLayers().length===9);
  assert.equal(geoRequests,0,'A vista de estações não descarrega limites');
+ await page.waitForFunction(()=>[...document.querySelectorAll('#synopRainLegend span')].some(el=>el.textContent.trim()==='0 mm'&&getComputedStyle(el.querySelector('i')).backgroundColor==='rgb(240, 240, 240)'));
  const fetches=synopRequests;
  await page.locator('[data-synop-mode="municipalities"]').click();
  const regions=async names=>page.evaluate(names=>{
   const layer=obsSynopLayer.getLayers()[0];
   return Object.fromEntries(layer.getLayers().filter(l=>names.includes(l.feature.properties.name)).map(l=>[l.feature.properties.name,{
-   color:l.options.fillColor,popup:l.getPopup().getContent(),tooltip:l.getTooltip().getContent()
+   color:l.options.fillColor,opacity:l.options.fillOpacity,popup:l.getPopup().getContent(),tooltip:l.getTooltip().getContent()
   }]));
  },names);
  await page.waitForFunction(()=>obsSynopLayer?.getLayers()[0]?.getLayers?.().length===308);
- let view=await regions(['Lisboa','Oeiras','Funchal','Velas','Borba']);
+ let view=await regions(['Lisboa','Oeiras','Funchal','Velas','Borba','Faro']);
  assert.match(view.Lisboa.popup,/20 mm/);assert.match(view.Lisboa.popup,/Estações<\/span>: <strong>2<\/strong>/);
  assert.equal(view.Lisboa.color,'#f18b32');assert.equal(view.Oeiras.color,'#f4cf42');
  assert.match(view.Funchal.popup,/Traços/);assert.equal(view.Funchal.color,'#83c9eb');
  assert.match(view.Velas.popup,/39.1 mm/);assert.match(view.Velas.popup,/junto ao limite/);
  assert.equal(view.Borba.color,'#9ba5af');assert.match(view.Borba.popup,/Sem dados/);assert.match(view.Borba.popup,/<strong>0<\/strong>/);
+ assert.equal(view.Borba.opacity,.36,'Sem dados continua cinzento');
+ assert.equal(view.Faro.opacity,0,'Município seco transparente');
+ assert.match(view.Faro.popup,/<strong>0 mm<\/strong>/);
+ assert.match(view.Faro.popup,/Estações<\/span>: <strong>1<\/strong>/);
+ assert.equal(view.Funchal.opacity,.78,'Traços não são ausência de chuva');
+ await page.waitForFunction(()=>[...document.querySelectorAll('#synopRainLegend span')].some(el=>el.textContent.trim()==='0 mm'&&getComputedStyle(el.querySelector('i')).backgroundColor==='rgba(0, 0, 0, 0)'));
+ // A transparent municipality remains selectable in its interior.
+ await page.evaluate(()=>obsSynopMap.setView([37.02,-7.93],11,{animate:false}));
+ await page.locator('#synopMap').scrollIntoViewIfNeeded();
+ const dryTap=await page.evaluate(()=>{const p=obsSynopMap.latLngToContainerPoint([37.02,-7.93]),r=obsSynopMap.getContainer().getBoundingClientRect();return {x:r.x+p.x,y:r.y+p.y};});
+ await page.mouse.click(dryTap.x,dryTap.y);
+ await page.locator('#synopMap .leaflet-popup').filter({hasText:'Faro'}).filter({hasText:'0 mm'}).waitFor({state:'visible'});
+ await page.locator('#synopMap .leaflet-popup-close-button').click();
+ await page.locator('#synopMap .leaflet-popup').waitFor({state:'hidden'});
+ await page.mouse.move(0,0);
  assert.equal(view.Lisboa.tooltip,view.Lisboa.popup);
  // Real tap/click on the coloured area, rather than a synthetic Leaflet event.
  await page.evaluate(()=>obsSynopMap.setView([38.72,-9.14],11,{animate:false}));
@@ -485,14 +502,25 @@ try{
  assert.ok(desktopPopup.width<=200&&desktopPopup.height<=100,'Caixa regional compacta');
  await page.locator('[data-synop-mode="districts"]').click();
  await page.waitForFunction(()=>obsSynopLayer?.getLayers()[0]?.getLayers?.().length===20);
- view=await regions(['Lisboa','Açores','Madeira']);
+ view=await regions(['Lisboa','Açores','Madeira','Faro']);
+ assert.equal(view.Faro.opacity,0,'Distrito seco transparente');
  assert.match(view.Lisboa.popup,/16.67 mm/);assert.match(view.Lisboa.popup,/Estações<\/span>: <strong>3<\/strong>/);
  assert.equal(view.Lisboa.color,'#f4cf42');
  await page.locator('[data-synop-hours="6"]').click();
  await page.waitForFunction(()=>obsSynopLayer.getLayers()[0]?.getLayers?.().some(l=>l.feature.properties.name==='Lisboa'&&l.getPopup().getContent().includes('2.75 mm')));
- view=await regions(['Lisboa']);assert.match(view.Lisboa.popup,/<strong>4<\/strong>/);
+ view=await regions(['Lisboa','Açores','Madeira','Faro']);assert.match(view.Lisboa.popup,/<strong>4<\/strong>/);
+ assert.equal(view.Açores.opacity,0,'Açores secos transparentes');
+ assert.equal(view.Madeira.opacity,0,'Madeira seca transparente');
+ assert.equal(view.Faro.opacity,0,'Faro seco transparente');
+ await page.locator('[data-synop-mode="municipalities"]').click();
+ await page.waitForFunction(()=>obsSynopLayer?.getLayers()[0]?.getLayers?.().length===308);
+ view=await regions(['Funchal','Velas','Faro','Oeiras']);
+ assert.equal(view.Funchal.opacity,0);assert.equal(view.Velas.opacity,0);assert.equal(view.Faro.opacity,0);assert.equal(view.Oeiras.opacity,0);
+ await page.locator('[data-synop-mode="districts"]').click();
+ await page.waitForFunction(()=>obsSynopLayer?.getLayers()[0]?.getLayers?.().length===20);
  await page.locator('[data-synop-hours="12"]').click();
  await page.waitForFunction(()=>obsSynopLayer.getLayers()[0]?.getLayers?.().some(l=>l.feature.properties.name==='Lisboa'&&l.getPopup().getContent().includes('5 mm')));
+ view=await regions(['Madeira','Faro']);assert.equal(view.Madeira.opacity,0);assert.equal(view.Faro.opacity,0);
  await page.locator('[data-synop-hours="24"]').click();
  await page.locator('#synopReference').selectOption(oldRef);
  await page.waitForFunction(()=>obsSynopLayer.getLayers()[0]?.getLayers?.().some(l=>l.feature.properties.name==='Lisboa'&&l.getPopup().getContent().includes('6 mm')));
@@ -532,15 +560,31 @@ try{
    if(mode==='districts')await touchPage.screenshot({path:'capturas/synop-municipalidades-mobile.png'});
    await popup.locator('.leaflet-popup-close-button').tap();
    await popup.waitFor({state:'hidden'});
+   // Allow the previous touch's popup fade and Leaflet double-tap window to finish.
+   await touchPage.waitForTimeout(550);
+   await touchPage.evaluate(()=>obsSynopMap.setView([37.02,-7.93],11,{animate:false}));
+   await touchPage.locator('#synopMap').scrollIntoViewIfNeeded();
+   await touchPage.waitForFunction(()=>{
+    const layer=obsSynopLayer.getLayers()[0].getLayers().find(l=>l.feature.properties.name==='Faro');
+    const p=obsSynopMap.latLngToContainerPoint([37.02,-7.93]),r=obsSynopMap.getContainer().getBoundingClientRect();
+    return document.elementFromPoint(r.x+p.x,r.y+p.y)===layer.getElement();
+   });
+   const dry=await touchPage.evaluate(()=>{const p=obsSynopMap.latLngToContainerPoint([37.02,-7.93]),r=obsSynopMap.getContainer().getBoundingClientRect();return {x:r.x+p.x,y:r.y+p.y};});
+   await touchPage.touchscreen.tap(dry.x,dry.y);
+   try{await popup.filter({hasText:'Faro'}).filter({hasText:'0 mm'}).waitFor({state:'visible',timeout:8000});}
+   catch(e){console.log('Touch dry diagnostic',mode,await touchPage.locator('#synopMap .leaflet-popup').allTextContents());throw e;}
+   assert.equal(await touchPage.locator('#synopMap .leaflet-popup:visible').count(),1);
+   await popup.locator('.leaflet-popup-close-button').tap();
+   await popup.waitFor({state:'hidden'});
   }
  }finally{await touchPage.close();}
 
  await page.locator('[data-synop-mode="stations"]').click();
- await page.waitForFunction(()=>obsSynopLayer?.getLayers().length===8);
+ await page.waitForFunction(()=>obsSynopLayer?.getLayers().length===9);
  assert.equal(synopRequests,fetches,'Mudar o mapa ou período não consulta novas observações');
  assert.equal(geoRequests,1,'Geometria estática reutilizada nas duas vistas');
  await page.setViewportSize({width:1440,height:900});
- console.log('PASS SYNOP: estação, município e distrito, média ponderada por estação, períodos, referência histórica, limites costeiros, popups desktop/mobile e sem novas recolhas');
+ console.log('PASS SYNOP: estação, município e distrito, média ponderada por estação, períodos, referência histórica, limites costeiros, popups desktop/mobile, zero transparente no Continente e ilhas e sem novas recolhas');
 
 
  }
