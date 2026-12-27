@@ -2,7 +2,7 @@ name: MeteoFox | QA isolado das legendas do meteograma
 on:
   push:
     branches: ['test/meteogram-legends-live-188']
-    paths: ['.github/workflows/test_meteogram_legend_live.yml']
+    paths: ['.github/workflows/test_meteogram_legend_live.yml', 'tests/test_meteogram_legend_live.mjs']
 permissions:
   contents: read
 jobs:
