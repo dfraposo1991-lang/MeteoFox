@@ -59,13 +59,13 @@ wx.endFollow=()=>{
 let nativeTime=null;
 const pane=map.createPane('synopticIFS');pane.style.cssText='z-index:675;pointer-events:none';
 map.createPane('modelCloud').style.cssText='z-index:525;pointer-events:none';
-const canvas=L.DomUtil.create('canvas','leaflet-zoom-hide',pane);
+const canvas=L.DomUtil.create('canvas','leaflet-zoom-animated',pane);
 canvas.style.cssText='position:absolute;pointer-events:none';
 canvas.style.opacity=String(modelOpacity('f','chart'));
 function render(){
  canvas.hidden=!chart||!lines.length;if(canvas.hidden)return;
  const size=map.getSize(),dpr=Math.min(devicePixelRatio||1,2);
- L.DomUtil.setPosition(canvas,map.containerPointToLayerPoint([0,0]));
+ anchorViewportCanvas(map,canvas);
  canvas.width=size.x*dpr;canvas.height=size.y*dpr;
  canvas.style.width=size.x+'px';canvas.style.height=size.y+'px';
  const c=canvas.getContext('2d');c.scale(dpr,dpr);c.lineJoin='round';c.lineCap='round';
@@ -105,7 +105,8 @@ function render(){
   else{const col=code==='B'?'#ad1535':'#084e98';text(code,x,y-2,col,16);text(p,x,y+11,col,12)}
  }
 }
-map.on('moveend zoomend resize',render);
+map.on('zoom zoomanim',event=>transformViewportCanvas(map,canvas,event.type==='zoomanim'?event:null));
+map.on('moveend resize',render);
 const combinedWind='gust',mapView=true;
 function valueOf(row,product){if(product==="wind_speed_10m_derived")return Number(row.wind_speed_10m_ms??row.value);return Number(row.value)}
 const KNOTS_PER_MS=1.9438444924406;
@@ -164,7 +165,7 @@ function refreshRegionalBarbs(){
  L.marker([lat,lon],{pane:'regionalForecastBarbs',interactive:false,keyboard:false,icon:L.divIcon({className:'mf-wind-barb',html:svg,iconSize:[64,64],iconAnchor:[32,32]})}).addTo(group);
  }group.addTo(map);regionalBarbs?.remove();regionalBarbs=group;
 }
-map.on('moveend zoomend',refreshRegionalBarbs);
+map.on('moveend',refreshRegionalBarbs);
 function clearImage(){
  clearWind();
  if(layer){map.removeLayer(layer);layer=null}
