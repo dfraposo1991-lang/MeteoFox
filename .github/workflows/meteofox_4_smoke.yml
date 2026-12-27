@@ -16,6 +16,9 @@ on:
       - 'meteofox_meteograma.js'
       - 'meteofox_meteograma.css'
       - 'mapa.html'
+      - 'meteofox_rain_worker.js'
+      - 'tests/test_rain_worker.cjs'
+      - 'tests/meteofox_rain_worker.mjs'
       - 'meteofox_satelite.js'
       - 'meteofox_ru_aviation.js'
       - 'fox_verified.js'
@@ -139,3 +142,22 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: python3 -m unittest discover -s tests -p test_synop.py -v
+
+
+  rain-worker:
+    name: Testes · precipitação e cadência
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node tests/test_rain_worker.cjs
+      - run: |
+          npm install --no-save playwright@1.58.2 leaflet@1.9.4
+          npx playwright install chromium
+      - run: |
+          python3 -m http.server 8765 --bind 127.0.0.1 >/tmp/meteofox_rain_http.log 2>&1 &
+          sleep 2
+          node tests/meteofox_rain_worker.mjs
