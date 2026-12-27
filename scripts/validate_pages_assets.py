@@ -19,7 +19,7 @@ REQUIRED = (
     "meteofox_portal.css", "meteofox_portal.js",
     "meteofox_satelite_fundo.mp4", "meteofox_satelite_fundo.jpg",
 )
-OPTIONAL = ("favicon.ico", "MeteoFox_logo_v1.svg", "robots.txt", "sitemap.xml", "app/index.html", "meteofox_location.js", "meteofox_location_regions.json", "meteofox_taf_colours.js", "meteofox_ui_freshness.js", "meteofox.webmanifest", "meteofox-pwa-512.png", "meteofox_pwa.js", "app/web/index.html", "meteofox_analytics_boot.js", "meteofox_analytics_policy.js", "meteofox_analytics.js", "meteofox_world_aviation.js")
+OPTIONAL = ("favicon.ico", "MeteoFox_logo_v1.svg", "robots.txt", "sitemap.xml", "app/index.html", "meteofox_location.js", "meteofox_location_regions.json", "meteofox_taf_colours.js", "meteofox_ui_freshness.js", "meteofox.webmanifest", "meteofox-pwa-512.png", "meteofox_pwa.js", "app/web/index.html", "meteofox_analytics_boot.js", "meteofox_analytics_policy.js", "meteofox_analytics.js", "meteofox_world_aviation.js", "meteofox_airport_places.json")
 
 
 import json, math
@@ -368,8 +368,8 @@ def stamp_ui_revision(public, source_root=ROOT):
         app = source_root / "app" / "index.html"
         if app.is_file():
             files.append(app)
-        for pwa in ("app/web/index.html", "meteofox.webmanifest", "meteofox-pwa-512.png"):
-            path = source_root / pwa
+        for static_asset in ("app/web/index.html", "meteofox.webmanifest", "meteofox-pwa-512.png", "meteofox_airport_places.json"):
+            path = source_root / static_asset
             if path.is_file():
                 files.append(path)
         digest = hashlib.sha256()

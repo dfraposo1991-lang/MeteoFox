@@ -49,6 +49,14 @@ const opera=[-60,-50].map(minutes=>{
  return {time,rate_start:time,rate_end:time,rate:'radar-'+time.slice(0,16).replace(/[-:]/g,'')+'Z-rate.bin.gz'};
 });
 const mockJSON=json=>r=>r.fulfill({headers:{'access-control-allow-origin':'*'},json});
+const airportPlaces=JSON.parse(await readFile('meteofox_airport_places.json','utf8'));
+assert.equal(airportPlaces.schema,1);
+assert.ok(Object.keys(airportPlaces.places).length>8000);
+assert.deepEqual(['EGLL','LFPG','LEMD','GMMN','KJFK'].map(id=>airportPlaces.places[id]),['London','Paris','Madrid','Casablanca','New York']);
+assert.ok(Object.keys(airportPlaces.places).every(id=>/^[A-Z]{4}$/.test(id)&&!id.startsWith('LP')&&id!=='LEVC'));
+let airportPlaceRequests=0;
+await page.route('**/meteofox_airport_places.json*',r=>{airportPlaceRequests++;return mockJSON(airportPlaces)(r);});
+
 await page.route('**/observations-data/observations.json*',mockJSON({version:1,radar:{frames:opera,grid:{bounds:[[-82,-82],[82,82]]}}}));
 await page.route('**/data/satellite_archive_disk/manifest.json*',mockJSON({bbox:[-82,-82,82,82],layers:{geo:[],fog:[]}}));
 await page.route('**/api.rainviewer.com/**',r=>r.fulfill({status:200,contentType:'application/json',headers:{'access-control-allow-origin':'*'},body:JSON.stringify({host:'https://tilecache.rainviewer.com',radar:{past:frames.map((t,i)=>({time:Math.floor(t/1000),path:'/mock'+i}))}})}));
@@ -424,9 +432,16 @@ try{
  await mkdir('capturas',{recursive:true});
  await page.screenshot({path:'capturas/world-aviation-popup.png'});
  // V1: plain observed text at the original geographical point, no new feeds.
- await page.evaluate(()=>{appMap.closePopup();closeAviationHover();appMap.setView([38.78,-9.136],10,{animate:false});});
+ // Start a fresh map after the earlier popup's camera animation. It uses
+ // the same local mocks, and avoids stale Leaflet pan/zoom animation events.
+ await page.goto('http://127.0.0.1:8765/mapa.html?qa=localities',{waitUntil:'domcontentloaded',timeout:45000});
+ await page.waitForFunction(()=>worldMapData&&data?.metar?.LPPT&&markers?.getLayers().length>0);
+ await page.evaluate(()=>appMap.setView([38.78,-9.136],10,{animate:false}));
+ await page.waitForFunction(()=>worldMapTimer===null&&appMap.getBounds().contains([38.78,-9.136]));
+ const cameraBeforeNames=await page.evaluate(()=>({lat:appMap.getCenter().lat,lon:appMap.getCenter().lng,zoom:appMap.getZoom()}));
  if(await page.locator('#mapControlsPanel').isHidden())await page.locator('#toggleMapControls').click();
  const worldRequestsBeforeMode=worldFetches;
+ assert.equal(airportPlaceRequests,0,'Catálogo não é descarregado no METAR/TAF');
  await page.locator('#mfAviationMode-temperature').check();
  await page.waitForFunction(()=>worldMapTimer===null&&markers.getLayers().some(m=>m.aviationId==='LPPT'&&m.observationText));
  const readout=()=>page.evaluate(()=>{
@@ -441,13 +456,33 @@ try{
  assert.deepEqual([shown.name,shown.value],['Lisboa','16 °C']);
  assert.equal(shown.bg,'rgba(0, 0, 0, 0)');assert.equal(shown.border,'0px');assert.equal(shown.shadow,'none');
  assert.ok(shown.gap<=2&&shown.unique&&shown.circles===0,'Texto na posição original, sem duplicação nem bola');
+ // The name catalogue loads asynchronously, once, independently of meteorology.
+ await page.waitForFunction(()=>aviationWorldPlaces.size>8000);
+ assert.equal(airportPlaceRequests,1);
+ assert.deepEqual(await page.evaluate(()=>({lat:appMap.getCenter().lat,lon:appMap.getCenter().lng,zoom:appMap.getZoom()})),cameraBeforeNames,'Catálogo não modifica câmara nem zoom');
+
  await page.locator('#mfAviationMode-wind').check();
- await page.waitForFunction(()=>worldMapTimer===null&&markers.getLayers().some(m=>m.aviationId==='LPPT'&&m.observationText?.value==='280° 8 kt'));
+ try{await page.waitForFunction(()=>worldMapTimer===null&&markers.getLayers().some(m=>m.aviationId==='LPPT'&&m.observationText?.value==='280° 8 kt'),null,{timeout:10000});}
+ catch(e){console.log('Vento diagnóstico',await page.evaluate(()=>({mode:aviationDisplayMode,timer:worldMapTimer,markers:markers.getLayers().map(x=>[x.aviationId,x.observationText?.value]),names:aviationWorldPlaces.size,center:appMap.getCenter(),zoom:appMap.getZoom(),visible:appMap.hasLayer(markers),world:worldMarkers.getLayers().map(x=>x.aviationId),popup:document.querySelector('.leaflet-popup-content')?.textContent?.slice(0,100)})),errors.slice(-10));throw e;}
  shown=await readout();assert.deepEqual([shown.name,shown.value],['Lisboa','280° 8 kt']);
  assert.ok(shown.gap<=2&&shown.unique&&shown.circles===0);
- await page.evaluate(()=>appMap.setView([49.0097,2.5479],11,{animate:false}));
- await page.waitForFunction(()=>worldMapTimer===null&&worldMarkers.getLayers().some(m=>m.aviationId==='LFPG'&&m.observationText?.place==='LFPG'));
+ await page.evaluate(()=>{appMap.stop();appMap.setView([49.0097,2.5479],11,{animate:false});});
+ await page.waitForFunction(()=>worldMapTimer===null&&worldMarkers.getLayers().some(m=>m.aviationId==='LFPG'&&m.observationText?.place==='Paris'));
  assert.equal(await page.evaluate(()=>worldMarkers.getLayers().find(m=>m.aviationId==='LFPG').observationText.value),'220° 5 kt');
+ assert.equal(await page.evaluate(()=>aviationWorldPlace('ZZZZ')),'ZZZZ','Fallback sem inventar nomes');
+ assert.equal(airportPlaceRequests,1,'Um único pedido do catálogo estático');
+ await page.locator('#mfAviationMode-temperature').check();
+ await page.waitForFunction(()=>worldMapTimer===null&&worldMarkers.getLayers().some(m=>m.aviationId==='LFPG'&&m.observationText?.place==='Paris'&&m.observationText?.value==='15 °C'));
+ assert.equal(airportPlaceRequests,1,'Catálogo reutilizado ao mudar o modo');
+ const worldText=await page.evaluate(()=>{const m=worldMarkers.getLayers().find(m=>m.aviationId==='LFPG'),el=m.getElement();return {text:el.textContent,bg:getComputedStyle(el).backgroundColor,lat:m.getLatLng().lat,lon:m.getLatLng().lng};});
+ assert.equal(worldText.text,'Paris15 °C');assert.equal(worldText.bg,'rgba(0, 0, 0, 0)');assert.equal(worldText.lat,49.0097);assert.equal(worldText.lon,2.5479);
+ await page.setViewportSize({width:390,height:844});
+ await page.waitForFunction(()=>worldMapTimer===null&&worldMarkers.getLayers().some(m=>m.aviationId==='LFPG'&&m.observationText?.place==='Paris'));
+ assert.ok(await page.evaluate(()=>document.querySelector('.mf-aviation-text .mf-aviation-name')&&[...document.querySelectorAll('.mf-aviation-text .mf-aviation-name')].some(e=>e.textContent==='Paris')));
+ assert.equal(airportPlaceRequests,1);
+ await page.setViewportSize({width:1440,height:900});
+
+
  await page.locator('#mfAviationMode-metar').check();
  await page.waitForFunction(()=>worldMapTimer===null&&markers.getLayers().some(m=>m.aviationId==='LPPT'&&!m.observationText));
  assert.equal(await page.locator('.mf-aviation-text').count(),0);

@@ -675,6 +675,42 @@ function labelReport(d,id){
  if(!report||Date.parse(d?.metar_nil?.[id]?.utc)>Date.parse(report.utc))return null;
  return report;
 }
+// Static ICAO locality catalogue, downloaded only for the two text views.
+// Weather collection and the original METAR/TAF view never depend on it.
+let aviationWorldPlaces=new Map(),aviationWorldPlacesRequest=null;
+function aviationWorldPlace(id){return aviationWorldPlaces.get(id)||id;}
+function loadAviationWorldPlaces(){
+ if(aviationWorldPlacesRequest)return aviationWorldPlacesRequest;
+ aviationWorldPlacesRequest=(async()=>{
+  const r=await fetch('./meteofox_airport_places.json?v=1',{cache:'force-cache',signal:AbortSignal.timeout(6000)});
+  if(!r.ok)throw Error('HTTP '+r.status);
+  const text=await r.text();
+  if(text.length>500000)throw Error('Catálogo demasiado grande');
+  const catalogue=JSON.parse(text);
+  if(catalogue.schema!==1||!catalogue.places||typeof catalogue.places!=='object'||Array.isArray(catalogue.places))throw Error('Catálogo inválido');
+  const names=new Map();
+  for(const [id,name] of Object.entries(catalogue.places)){
+   if(/^[A-Z]{4}$/.test(id)&&!id.startsWith('LP')&&id!=='LEVC'&&typeof name==='string'&&name.trim()&&name.length<=64)names.set(id,name.trim());
+  }
+  if(names.size<1000)throw Error('Catálogo incompleto');
+  aviationWorldPlaces=names;
+  if(aviationTextMode()&&worldMapVisible())paintWorldMarkers();
+ })().catch(error=>console.warn('MeteoFox: nomes internacionais indisponíveis; mantêm-se os ICAO.',error));
+ return aviationWorldPlacesRequest;
+}
+let aviationNameMeasure=null;
+const aviationNameWidths=new Map();
+function measuredAviationNameWidth(place){
+ if(aviationNameWidths.has(place))return aviationNameWidths.get(place);
+ aviationNameMeasure??=document.createElement('canvas').getContext('2d');
+ let width=Math.ceil(place.length*7.6+8);
+ if(aviationNameMeasure){
+  aviationNameMeasure.font='700 12px Inter,system-ui,sans-serif';
+  width=Math.max(width,Math.ceil(aviationNameMeasure.measureText(place).width+8));
+ }
+ aviationNameWidths.set(place,width);
+ return width;
+}
 function observationText(id,name,report){
  const values=observedMetarValues(report);
  const value=aviationDisplayMode==='temperature'?(values.temperature===null?'—':values.temperature+' °C'):(values.wind||'—');
@@ -682,7 +718,7 @@ function observationText(id,name,report){
  const age=(Date.now()-Date.parse(report?.utc))/60000;
  const stale=Number.isFinite(age)&&age>(/^(LPOV|LPMR|LPAR|LPST|LPMT|LPBJ|LPLA)$/.test(id)?75:45);
  // Reserve the invisible text footprint, not an offset from the observed position.
- const width=Math.max(42,Math.ceil(place.length*7.6+8),Math.ceil(value.length*8.1+8));
+ const width=Math.max(42,measuredAviationNameWidth(place),Math.ceil(value.length*8.1+8));
  return {place,value,stale,width,height:35,time:Date.parse(report?.utc),title:place+' · '+value+(report?.utc?' · '+aviationDateUTC(report.utc):'')+(stale?' · Desatualizado':'')};
 }
 function observationRect(latlng,label){
@@ -908,7 +944,7 @@ function worldMarkerCandidates(d){
   const report=current||d.taf?.[id];
   if(!report)continue;
   const category=cachedWorldCategory(current);
-  const label=aviationTextMode()?observationText(id,id,labelReport(d,id)):null;
+  const label=aviationTextMode()?observationText(id,aviationWorldPlace(id),labelReport(d,id)):null;
   points.push({id,latlng,time:Date.parse(report.utc),category,active:category.color!=='#89939e',label});
  }
  if(aviationTextMode()){
@@ -1652,8 +1688,9 @@ function initialize(){
    }
    if(!wasVisible)markers.addTo(appMap);
    paintMarkers();paintWorldMarkers();
-   // Switching display never initiates a new data request. Re-enabling the
-   // layer uses the same refresh policy that already applied to METAR/TAF.
+   if(aviationTextMode())void loadAviationWorldPlaces();
+   // Switching display never initiates a new meteorological request. Re-enabling
+   // the layer uses the same refresh policy that already applied to METAR/TAF.
    if(!wasVisible)refreshVisibleAviation();
   }
   for(const [mode,name] of modes){
