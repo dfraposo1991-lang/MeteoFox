@@ -20,12 +20,19 @@ const run=async mobile=>{
   const page=await context.newPage();
   const exceptions=[];page.on('pageerror',err=>exceptions.push(String(err)));
   await page.goto(url+'?qa=legend-188',{waitUntil:'domcontentloaded',timeout:60000});
-  await page.waitForFunction(()=>typeof openForecastPointMeteogram==='function',{timeout:60000});
+  await page.locator('#largeMap.leaflet-container').waitFor({state:'visible',timeout:60000});
   assert.equal(await page.evaluate(()=>[...document.scripts].some(s=>s.textContent.includes('BEGIN MF_POINT_LEGEND'))),true);
   const deny=page.getByRole('button',{name:'Recusar',exact:true});if(await deny.isVisible())await deny.click();
-  // Same public map function as the map pick UI, using a fixed forecast point;
-  // no geolocation permission and no meteorological collection workflow.
-  await page.evaluate(()=>{void openForecastPointMeteogram({lat:47.13,lng:3.911});});
+  // Exercise the real map UI with click/tap, no access to private script scopes.
+  const pick=page.locator('#pointMeteogramToggle'),products=page.locator('#fcToggle');
+  if(!(await pick.isVisible()))await products.click();
+  if(mobile)await pick.tap();else await pick.click();
+  await page.waitForFunction(()=>document.querySelector('#pointMeteogramToggle').getAttribute('aria-pressed')==='true',null,{timeout:10000});
+  if(mobile&&await page.locator('#fcBody').isVisible())await products.tap();
+  const map=page.locator('#largeMap'),rect=await map.boundingBox();
+  const point=mobile?{x:Math.round(rect.x+rect.width*.65),y:Math.round(rect.y+rect.height*.55)}:{x:1110,y:174};
+  if(mobile)await page.touchscreen.tap(point.x,point.y);else await page.mouse.click(point.x,point.y);
+  console.log('Selecionado no mapa:',await page.locator('#mfPointForecastTitle').innerText({timeout:15000}));
   const parent=page.locator('.mf-point-forecast'),button=page.getByRole('button',{name:'Legendas do meteograma'}),dialog=page.locator('#mfPointLegend');
   await parent.locator('.mf-point-chart table').waitFor({state:'visible',timeout:90000});
   assert.ok(await parent.locator('.mf-point-cloud-cut canvas').isVisible(),'Perfil gráfico disponível');
@@ -53,9 +60,9 @@ const run=async mobile=>{
    const close=dialog.getByRole('button',{name:'Fechar legendas'});
    if(mobile)await close.tap();else await close.click();
    await dialog.waitFor({state:'hidden',timeout:5000});
-   assert.equal(await button.getAttribute('aria-expanded'),'false');assert.equal(await parent.isVisible(),true);
+   await page.waitForFunction(()=>document.querySelector('.mf-point-legend-button')?.getAttribute('aria-expanded')==='false',null,{timeout:5000});assert.equal(await parent.isVisible(),true);
    assert.deepEqual(await graph.boundingBox(),before,'O gráfico não mudou de dimensão com a legenda');
-   assert.equal(await button.evaluate(el=>document.activeElement===el),true);
+   await page.waitForFunction(()=>document.activeElement===document.querySelector('.mf-point-legend-button'),null,{timeout:5000});
    console.log('PASS '+(mobile?'ANDROID TOUCH':'DESKTOP')+' '+width+'x'+height+' — botão RUN/legendas/X visível, painel dentro do ecrã, símbolos, fecho e gráfico preservado');
   }
   if(!mobile){await button.click();await page.keyboard.press('Escape');await dialog.waitFor({state:'hidden'});assert.equal(await parent.isVisible(),true);}
@@ -63,4 +70,4 @@ const run=async mobile=>{
   console.log('Erros de página:',JSON.stringify(exceptions));assert.ok(!exceptions.some(e=>/createPointMeteogramLegend|mfPointLegend/.test(e)));
  }finally{await context.close();}
 };
-try{await run(false);await run(true);}finally{await browser.close();}
+try{await run(true);await run(false);}finally{await browser.close();}
