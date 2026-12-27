@@ -979,7 +979,7 @@ try{
  assert.ok(mobile.pageWidth<=mobile.viewport+3,'Overflow horizontal na página principal: '+JSON.stringify(mobile));
  console.log('PASS mobile 390px: página sem overflow horizontal');
  }
- if(enabled('mapa')||moduleName==='wind'){
+ if(moduleName==='wind'){
 
  await page.setViewportSize({width:1440,height:900});
  // Exercise the real map entry point with reproducible A and B grids.
@@ -1108,7 +1108,14 @@ try{
  await page.unroute(/\/forecast_[AB]_gust_(index|\d{3})\.json(?:\?.*)?$/);
  console.log('PASS WIND CANVAS: desktop e Android, A/B, prazo, movimento, deslocação, rajadas estáticas, pausa, zero pedidos adicionais');
 
- if(moduleName==='wind'){await browser.close();process.exit(0);}
  }
  assert.deepEqual(errors,[],'Erros JavaScript inesperados');
 }finally{await browser.close();}
+
+// A fresh browser and process isolate synthetic grids and touch emulation.
+if(enabled('mapa')){
+ const {spawnSync}=await import('node:child_process');
+ const wind=spawnSync(process.execPath,[process.argv[1],'wind'],{stdio:'inherit'});
+ if(wind.error)throw wind.error;
+ assert.equal(wind.status,0,'Wind Canvas regression suite');
+}
