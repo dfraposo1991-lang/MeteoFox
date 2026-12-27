@@ -2863,9 +2863,10 @@ const ForecastCanvas=L.Layer.extend({
  setRaster(r){this.bounds=L.latLngBounds(r.bounds);const ctx=this.canvas.getContext('2d');ctx.clearRect(0,0,this.canvas.width,this.canvas.height);ctx.drawImage(r.canvas,0,0,this.canvas.width,this.canvas.height);this.reset();},
  setOpacity(v){this.canvas.style.opacity=String(v);}
 });
-// Only the rain + thunder combination uses this viewport layer.
+// Particle overlays for precipitation with snow or thunder.
 // Sample the same regular V26 grid and thresholds as the filled raster.
-const ThunderSymbols=ForecastCanvas.extend({
+const symbolTiles=new Map();
+const WeatherSymbols=ForecastCanvas.extend({
  onAdd(map){
   ForecastCanvas.prototype.onAdd.call(this,map);
   map.on('move',this.trackPan,this);
@@ -2876,7 +2877,7 @@ const ThunderSymbols=ForecastCanvas.extend({
   const delta=map.containerPointToLayerPoint([0,0]).subtract(this.anchor);
   if(Math.max(Math.abs(delta.x),Math.abs(delta.y))>48)this.reset();
  },
- setRaster(r){this.field=r.thunderField;this.reset();},
+ setRaster(r){this.snow=!!r.snowField;this.field=r.snowField||r.thunderField;this.reset();},
  reset(){
   const map=this._map,f=this.field;
   if(!map||!f)return;
@@ -2889,19 +2890,33 @@ const ThunderSymbols=ForecastCanvas.extend({
   this.bounds=L.latLngBounds(map.layerPointToLatLng(origin),map.layerPointToLatLng(origin.add(size)));
   L.DomUtil.setPosition(canvas,origin);
   const ratio=Math.min(2,window.devicePixelRatio||1);
-  canvas.width=Math.round(size.x*ratio);canvas.height=Math.round(size.y*ratio);
+  // Leaflet may emit zoom, viewreset and moveend for the same view.
+  const layout=[zoom,world.x,world.y,size.x,size.y,ratio].join('|');
+  if(this.lastField===f&&this.layout===layout)return;
+  this.lastField=f;this.layout=layout;
+  const w=Math.round(size.x*ratio),h=Math.round(size.y*ratio);
+  if(canvas.width!==w)canvas.width=w;
+  if(canvas.height!==h)canvas.height=h;
   canvas.style.width=size.x+'px';canvas.style.height=size.y+'px';
-  const ctx=canvas.getContext('2d'),{x,y,tcucb}=f,{levels,colors}=convectionScale;
+  const snow=this.snow,{x,y}=f,values=snow?f.snow:f.tcucb;
+  const ctx=canvas.getContext('2d'),{levels,colors}=snow?scales.snow:convectionScale;
   const particles=[];
-  const bolt=new Path2D('M 2 -6 L -3 0 L 3 0 L -2 6');
-  // Prepare four sprites once per layout, including a soft offset shadow.
-  const sprites=colors.map((color,k)=>{
+  let bolt=new Path2D('M 2 -6 L -3 0 L 3 0 L -2 6');
+  if(snow){
+   const arm=new Path2D('M0 0 V-6 M-1.6 -4.8 L0 -3.2 L1.6 -4.8');
+   bolt=new Path2D();
+   for(let n=0;n<6;n++)bolt.addPath(arm,new DOMMatrix().rotate(n*60));
+  }
+  const tileKey=[snow,ratio,Math.min(8,Math.max(6,zoom))].join('|');
+  let sprites=symbolTiles.get(tileKey);
+  if(!sprites){
+  sprites=colors.map((color,k)=>{
    const tile=document.createElement('canvas');
    tile.width=tile.height=Math.ceil(34*ratio);
    const pen=tile.getContext('2d');
    const boost=Math.max(0,Math.min(1,(8-zoom)/2));
-   const width=2.6+.5*boost;
-   const scale=(14+2*k+boost*(3-k)-width)/12;
+   const width=snow?1.55+.10*k:2.6+.5*boost;
+   const scale=snow?(14+1.15*k+boost-width)/12:(14+2*k+boost*(3-k)-width)/12;
    pen.setTransform(scale*ratio,0,0,scale*ratio,tile.width/2,tile.height/2);
    pen.lineJoin=pen.lineCap='round';
    pen.lineWidth=width/scale;
@@ -2912,8 +2927,11 @@ const ThunderSymbols=ForecastCanvas.extend({
    pen.stroke(bolt);
    return tile;
   });
+  symbolTiles.set(tileKey,sprites);
+  if(symbolTiles.size>8)symbolTiles.delete(symbolTiles.keys().next().value);
+  }
   for(let row=Math.floor(world.y/gap);row*gap<world.y+size.y;row++){
-   const py=row*gap,offset=(row%2)*gap/2;
+   const py=(row+(snow ? .5 : 0))*gap,offset=(row%2)*gap/2+(snow ? .25*gap : 0);
    const lat=map.unproject([world.x,py],zoom).lat;
    const gy=(lat-y[0])/(y[1]-y[0]),j=Math.floor(gy),t=gy-j;
    if(j<0||j>=y.length-1)continue;
@@ -2921,7 +2939,8 @@ const ThunderSymbols=ForecastCanvas.extend({
     const lon=map.unproject([px,py],zoom).lng;
     const gx=(lon-x[0])/(x[1]-x[0]),i=Math.floor(gx),s=gx-i;
     if(i<0||i>=x.length-1)continue;
-    const a=tcucb[j],b=tcucb[j+1];
+    const a=values[j],b=values[j+1];
+    if(snow&&![a[i],a[i+1],b[i],b[i+1]].every(Number.isFinite))continue;
     const v=(a[i]+(a[i+1]-a[i])*s)*(1-t)+(b[i]+(b[i+1]-b[i])*s)*t;
     if(!(v>=levels[0]))continue;
     let k=0;while(k+1<levels.length&&v>=levels[k+1])k++;
@@ -2930,8 +2949,8 @@ const ThunderSymbols=ForecastCanvas.extend({
    }
   }
   cancelAnimationFrame(this.flashFrame);
-  if(!particles.length)return;
-  const periods=[4000,3000,2000,1500];
+  if(!particles.length){ctx.resetTransform();ctx.clearRect(0,0,w,h);return;}
+  const periods=snow?[5200,4800,4400,4000,3600,3200,2800]:[4000,3000,2000,1500];
   const animate=!window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   let last=-Infinity;
   const paint=now=>{
@@ -2943,7 +2962,7 @@ const ThunderSymbols=ForecastCanvas.extend({
    for(const {x,y,k,phase} of particles){
     const pulse=animate ? .58+.42*(.5+.5*Math.cos(2*Math.PI*(now/periods[k]+phase))) : 1;
     const tile=sprites[k];
-    ctx.globalAlpha=(.79+.07*k)*pulse;
+    ctx.globalAlpha=snow?(.82+.03*k)*(.55+.45*pulse):(.79+.07*k)*pulse;
     ctx.drawImage(tile,Math.round(x-tile.width/2),Math.round(y-tile.height/2));
    }
   };
@@ -2951,6 +2970,7 @@ const ThunderSymbols=ForecastCanvas.extend({
  },
  onRemove(map){
   cancelAnimationFrame(this.flashFrame);
+  this.lastField=null;
   map.off('move',this.trackPan,this);
   ForecastCanvas.prototype.onRemove.call(this,map);
  }
@@ -4503,6 +4523,7 @@ function appendCloudLegend(legend){
  }
 }
 function makeRaster(d,mode,f,local,outline){
+ if(mode==='snow'&&outline)return {snowField:f};
  if(mode==='tcucb'&&outline)return {thunderField:f};
  const z=scales[mode];const key=d.run_utc+'|'+mode+'|'+f.step+'|'+(local?'B':'A')+'|'+(f.resampled?'legacy':'native')+'|'+outline+(mode==='cloud_rgb'?'|'+cloudMask.join(','):'');let raster=rasterCache.get(key);if(raster)cacheRaster(key,raster);if(!raster){const c=document.createElement('canvas');c.width=2400;c.height=1800;const ctx=c.getContext('2d'), x=f.x,y=f.y, west=x[0],east=x.at(-1),south=y[0],north=y.at(-1);const merc=v=>Math.log(Math.tan(Math.PI/4+v*Math.PI/360));const sy=merc(south),ny=merc(north);const px=v=>(v-west)/(east-west)*c.width,py=v=>(ny-merc(v))/(ny-sy)*c.height;
 const gustContours=mode==='gust'&&outline;
@@ -4569,7 +4590,7 @@ function paint(field){
      if(gustValues){gustValues[(top+q)*c.width+left+p]=v;continue;}
      if(rain?v<.1-1e-10:mode!=='thetae'&&v<levels[0])continue;
      let lo=0,hi=levels.length;while(hi-lo>1){const mid=(lo+hi)>>1;if(levels[mid]<=v)lo=mid;else hi=mid;}
-     const rgb=rain?window.MeteoFoxGrid.rainRgb(v,levels,palette,lo):(mode==='gust'||mode==='thetae')?window.MeteoFoxGrid.gustRgb(v,levels,palette,lo):palette[Math.min(lo,palette.length-1)],k=(q*w+p)*4;
+     const rgb=rain?window.MeteoFoxGrid.rainRgb(v,levels,palette,lo):(mode==='gust'||mode==='thetae'||mode==='snow')?window.MeteoFoxGrid.gustRgb(v,levels,palette,lo):palette[Math.min(lo,palette.length-1)],k=(q*w+p)*4;
      data[k]=rgb>>16&255;data[k+1]=rgb>>8&255;data[k+2]=rgb&255;data[k+3]=rain?Math.round(255*window.MeteoFoxGrid.rainOpacityFactor(v)):255;
    }
  }
@@ -4645,7 +4666,7 @@ async function prepareNativeFrame(index,stagedWind=null,stillWanted=()=>true){
   const raw=await ensureFrame(d,i);if(!stillWanted())return {p,error:true};if(p==='thetae'&&Date.parse(raw.valid_utc)!==stamp)throw Error('Validade Theta-E incompatível');const f=regionalFrame(raw,p),local=await localFrame(d,p,f.step);
   if(!Array.isArray(f[p])&&!Array.isArray(local?.[p])&&p!=='gust')throw Error('campo ausente');
   if(!stillWanted()||selection!==selectionSequence||sourceGrid!==grid)return {p,error:true};
-  const raster=(Array.isArray(f[p])||Array.isArray(local?.[p]))?makeRaster(d,p,f,local,(p==='gust'?entries.length>1:entries.some(([k])=>k==='rain')&&p==='tcucb')):null;
+  const raster=(Array.isArray(f[p])||Array.isArray(local?.[p]))?makeRaster(d,p,f,local,(p==='gust'?entries.length>1:entries.some(([k])=>k==='rain')&&(p==='tcucb'||p==='snow'))):null;
   return {p,d,f,local,raster};
  }catch(e){return {p,error:true};}}));
  const [windNext,chartReady,thetaExtras]=await Promise.all([windPending,chartPending,thetaPending]);
@@ -4694,7 +4715,7 @@ async function draw(stagedWind=null,play=null,prepared=null,manualSeek=false){
   status.textContent='Animação em pausa · vento indisponível';return false;
  }
  time.value=String(index);el('wxUnavailable').hidden=true;
- removeMulti();const errors=[];for(const item of result){const {p,d,f,local,img,raster}=item;if(item.error){errors.push(productNames[p]);continue;}const name='forecastMulti_'+p,pane=appMap.getPane(name)||appMap.createPane(name);pane.style.zIndex=String(540+Math.max(0,stackOrder.indexOf(p))*10);pane.style.pointerEvents='none';try{let l;if(img)l=L.imageOverlay(img,p==='visibility_ecmwf'?d.bounds:[[25,-40],[50,0]],{pane:name,opacity:1,interactive:false,...(p==='visibility_ecmwf'?{attribution:'ECMWF OpenCharts · CC BY 4.0',className:'mf-visibility-classes'}:{})}).addTo(appMap);else if(Array.isArray(f[p])||Array.isArray(local?.[p])){l=selectedProducts.has("rain")&&p==="tcucb"?new ThunderSymbols():new ForecastCanvas();l.paneName=name;l.addTo(appMap);l.setRaster(raster||makeRaster(d,p,f,local,(p==='gust'?selectedProducts.size>1:selectedProducts.has('rain')&&p==='tcucb')));}if(l){l.setOpacity(forecastOpacityValue(p));multiLayers.set(p,l);}if(p==='gust'){renderedLocal=local;gustFrame=f;gustLocal=local;refreshBarbs();} }catch(e){errors.push(productNames[p]);}}commitThetae(frame.thetaReady);const pointUpdate=forecastPoint&&!pointObservationActive()?refreshPointQuery(stamp,Date.parse(grid.run_utc)):null;if(errors.length&&window.mfAuto?.active)window.wxFail(result.find(item=>item.error).p);if(multiLayers.size)outlineForecastAreas();const legend=el('fcLegend');legend.querySelector('[data-gust-period]')?.remove();const gustResult=result.find(item=>item.p==='gust'&&!item.error);if(gustResult){const note=document.createElement('span');note.dataset.gustPeriod='';note.textContent=Number(gustResult.f.step)===93?'Rajada máxima: últimas 3 h':'Rajada máxima: última 1 h';legend.append(note);} renderedFrame={...target,valid_utc:new Date(stamp).toISOString()};valid.textContent=new Date(stamp).toISOString().slice(0,16)+' UTC';const modelStatus=entries.filter(([,d])=>d.runs?.length===3).map(([p,d])=>productNames[p]+' ('+(new Set(d.runs).size>1?d.runs.map((r,j)=>['IFS','GFS','ICON'][j]+' '+new Date(r).toISOString().slice(0,13)+'Z').join(' · '):d.run_utc.slice(0,16)+'Z')+')').join(' · ');status.textContent=[modelStatus,errors.length?'Indisponível: '+errors.join(', '):''].filter(Boolean).join(' | ');commitAnimatedWind(windNext);if(window.wxTime?.chart)window.wxTime.match(stamp,frame.chartReady);refreshWarnings();window.wxSync();await pointUpdate;return current();}
+ removeMulti();const errors=[];for(const item of result){const {p,d,f,local,img,raster}=item;if(item.error){errors.push(productNames[p]);continue;}const name='forecastMulti_'+p,pane=appMap.getPane(name)||appMap.createPane(name);pane.style.zIndex=String(540+Math.max(0,stackOrder.indexOf(p))*10);pane.style.pointerEvents='none';try{let l;if(img)l=L.imageOverlay(img,p==='visibility_ecmwf'?d.bounds:[[25,-40],[50,0]],{pane:name,opacity:1,interactive:false,...(p==='visibility_ecmwf'?{attribution:'ECMWF OpenCharts · CC BY 4.0',className:'mf-visibility-classes'}:{})}).addTo(appMap);else if(Array.isArray(f[p])||Array.isArray(local?.[p])){l=selectedProducts.has("rain")&&(p==="tcucb"||p==="snow")?new WeatherSymbols():new ForecastCanvas();l.paneName=name;l.addTo(appMap);l.setRaster(raster||makeRaster(d,p,f,local,(p==='gust'?selectedProducts.size>1:selectedProducts.has('rain')&&(p==='tcucb'||p==='snow'))));}if(l){l.setOpacity(forecastOpacityValue(p));multiLayers.set(p,l);}if(p==='gust'){renderedLocal=local;gustFrame=f;gustLocal=local;refreshBarbs();} }catch(e){errors.push(productNames[p]);}}commitThetae(frame.thetaReady);const pointUpdate=forecastPoint&&!pointObservationActive()?refreshPointQuery(stamp,Date.parse(grid.run_utc)):null;if(errors.length&&window.mfAuto?.active)window.wxFail(result.find(item=>item.error).p);if(multiLayers.size)outlineForecastAreas();const legend=el('fcLegend');legend.querySelector('[data-gust-period]')?.remove();const gustResult=result.find(item=>item.p==='gust'&&!item.error);if(gustResult){const note=document.createElement('span');note.dataset.gustPeriod='';note.textContent=Number(gustResult.f.step)===93?'Rajada máxima: últimas 3 h':'Rajada máxima: última 1 h';legend.append(note);} renderedFrame={...target,valid_utc:new Date(stamp).toISOString()};valid.textContent=new Date(stamp).toISOString().slice(0,16)+' UTC';const modelStatus=entries.filter(([,d])=>d.runs?.length===3).map(([p,d])=>productNames[p]+' ('+(new Set(d.runs).size>1?d.runs.map((r,j)=>['IFS','GFS','ICON'][j]+' '+new Date(r).toISOString().slice(0,13)+'Z').join(' · '):d.run_utc.slice(0,16)+'Z')+')').join(' · ');status.textContent=[modelStatus,errors.length?'Indisponível: '+errors.join(', '):''].filter(Boolean).join(' | ');commitAnimatedWind(windNext);if(window.wxTime?.chart)window.wxTime.match(stamp,frame.chartReady);refreshWarnings();window.wxSync();await pointUpdate;return current();}
 let gustFrame=null,gustLocal=null,selectionSequence=0;
 const incompatibleForecasts={thetae:'vis_sim',vis_sim:'thetae'};
 function syncForecastChecks(pending=null){
@@ -4782,7 +4803,12 @@ async function select(m,validTime=null){if(window.wxHandle?.(m,validTime))return
  }
  if(!stackOrder.includes(m)||[...selectedProducts.keys()].some(p=>!stackOrder.includes(p)))selectedProducts.clear();
  syncForecastChecks(m);
- try{status.textContent='A carregar '+productNames[m]+'…';const d=await load(m);if(seq!==selectionSequence)return;selectedProducts.set(m,d);}catch(e){if(seq===selectionSequence)window.wxFail?.(m);}}if(seq!==selectionSequence)return;gustFrame=null;gustLocal=null;removeMulti();mode=[...selectedProducts.keys()].at(-1)||'';grid=selectedProducts.get(mode)||null;forecastOpacityFocus=null;syncForecastOpacity();syncForecastChecks();el('fcLegend').replaceChildren();for(const p of selectedProducts.keys()){const z=scales[p],label=document.createElement('strong');label.dataset.forecastProduct=p;label.textContent=productNames[p]+(p==='gust'&&selectedProducts.size>1?' (contornos)':selectedProducts.has('rain')&&p==='tcucb'?' (símbolos)':'');el('fcLegend').append(label);if(p==='cloud_rgb')appendCloudLegend(el('fcLegend'));if(z.labels&&el('fcLegend').querySelector('[data-v26]'))continue;for(let i=0;i<z.colors.length;i++){const a=document.createElement('span');a.style.cssText='background:'+z.colors[i]+';color:#172b3d;padding:2px 4px;border-radius:2px';a.textContent=p==='rain'&&i===0?'0,1–0,2 '+z.unit:z.labels?.[i]??((p==='thetae'&&i===0?'≤':'')+z.levels[i]+' '+z.unit);if(z.labels){a.dataset.v26='';if(i>=2)a.style.color='white';}el('fcLegend').append(a);}}if(sat){sat.forecastBordersOn=!!mode&&!selectedProducts.has('vis_sim');sat.syncSatelliteBorders();}if(!grid){if(window.wxTime)window.wxTime.pendingTime=null;if(forecastPoint&&!pointObservationActive())refreshPointQuery(oldStamp??NaN,NaN);valid.textContent='';status.textContent='';if(warningsOn)setupWarningTime();updateAnimatedWind();return;}
+ try{status.textContent='A carregar '+productNames[m]+'…';const d=await load(m);if(seq!==selectionSequence)return;selectedProducts.set(m,d);}catch(e){if(seq===selectionSequence)window.wxFail?.(m);}}if(seq!==selectionSequence)return;gustFrame=null;gustLocal=null;removeMulti();mode=[...selectedProducts.keys()].at(-1)||'';grid=selectedProducts.get(mode)||null;forecastOpacityFocus=null;syncForecastOpacity();syncForecastChecks();el('fcLegend').replaceChildren();for(const p of selectedProducts.keys()){const z=scales[p],label=document.createElement('strong');label.dataset.forecastProduct=p;label.textContent=productNames[p]+(p==='gust'&&selectedProducts.size>1?' (contornos)':selectedProducts.has('rain')&&(p==='tcucb'||p==='snow')?' (símbolos)':'');el('fcLegend').append(label);if(p==='cloud_rgb')appendCloudLegend(el('fcLegend'));if(z.labels&&el('fcLegend').querySelector('[data-v26]'))continue;for(let i=0;i<z.colors.length;i++){const a=document.createElement('span');a.style.cssText='background:'+z.colors[i]+';color:#172b3d;padding:2px 4px;border-radius:2px';a.textContent=p==='rain'&&i===0?'0,1–0,2 '+z.unit:z.labels?.[i]??((p==='thetae'&&i===0?'≤':'')+z.levels[i]+' '+z.unit);if(p==='snow'){
+ const symbols=selectedProducts.has('rain');
+ if(symbols)a.textContent='❄ '+a.textContent;
+ else a.style.background='linear-gradient(to right,'+z.colors[i]+','+(z.colors[i+1]||z.colors[i])+')';
+ if(i>=3)a.style.color='white';
+}if(z.labels){a.dataset.v26='';if(i>=2)a.style.color='white';}el('fcLegend').append(a);}}if(sat){sat.forecastBordersOn=!!mode&&!selectedProducts.has('vis_sim');sat.syncSatelliteBorders();}if(!grid){if(window.wxTime)window.wxTime.pendingTime=null;if(forecastPoint&&!pointObservationActive())refreshPointQuery(oldStamp??NaN,NaN);valid.textContent='';status.textContent='';if(warningsOn)setupWarningTime();updateAnimatedWind();return;}
  if(Number.isFinite(validTime)&&!grid.frames.some(f=>frameStamp(grid,f)===validTime)){
   const placeholder={valid_utc:new Date(validTime).toISOString(),missing:true};
   grid={...grid,frames:[...grid.frames,placeholder].sort((a,b)=>frameStamp(grid,a)-frameStamp(grid,b))};
