@@ -424,7 +424,7 @@ def main():
             raise RuntimeError(f"Required source missing/empty: {name}")
         # Shared package guarantees identical assets in both deploy workflows.
         shutil.copy2(source, public / name)
-    copy_optional_assets(public)
+    copy_optional_assets(public, ROOT)
     for page in ("index.html", "mapa.html"):
         html = (public / page).read_text(encoding="utf-8")
         for asset in ("MeteoFox_icon_v1_solid.svg", "meteofox-favicon-32.png", "meteofox-favicon-192.png"):

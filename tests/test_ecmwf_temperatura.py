@@ -100,8 +100,12 @@ class TemperatureTests(unittest.TestCase):
             d = t.build(folder)
             self.assertTrue(d["fine"])
             self.assertEqual(d["heat"]["PT"]["IFS"]["celsius"]["6"], [45, 45, 45])
-            for reg, n in [("PT", 296), ("Açores", 20), ("Madeira", 12)]:
-                self.assertEqual(len(d["cold"][reg]["IFS"]["values"]), n)
+            # Legacy rows remain and individual islands were appended at 328–338.
+            for reg, n, islands in [("PT", 296, set()), ("Açores", 29, set(range(328, 337))), ("Madeira", 14, {337, 338})]:
+                values = d["cold"][reg]["IFS"]["values"]
+                self.assertEqual(len(values), n)
+                self.assertEqual({int(i) for i in values if int(i) >= 328}, islands)
+                self.assertEqual(set(d["heat"][reg]["IFS"]["values"]), set(values))
                 self.assertEqual(set(d["heat"][reg]), {"IFS"})
             self.assertEqual(d["heat"]["PT"]["IFS"]["values"]["6"], [3, 3, 3])
             self.assertEqual(d["heat"]["Açores"]["IFS"]["values"]["2"], [0, 0])
