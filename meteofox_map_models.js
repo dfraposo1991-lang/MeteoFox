@@ -21,6 +21,8 @@ const region=regionalGeometry();
 const regionalBounds=L.latLngBounds(areaB);
 const notice=by('wxUnavailable');
 let m='f',product='',chart=false,layer,lines=[],serial=0,selection=0,series=[],charts,requested='';
+const productOpacityKey=(model=m,key=product)=>key?model+':'+key:null;
+function modelOpacity(model=m,key=product){return window.wxOpacity?.get(productOpacityKey(model,key))??.8;}
 const wx=window.wxTime={
  times:[],index:0,run:0,
  get regional(){return m!=='f'},
@@ -28,6 +30,14 @@ const wx=window.wxTime={
  get model(){return models[m]},
  get active(){return this.times.length>0},
  get chart(){return chart},
+ opacityTarget(){return productOpacityKey()||(chart?'f:chart':null)},
+ setOpacity(key,value){
+  if(key==='f:chart'&&chart)canvas.style.opacity=String(value);
+  if(key===productOpacityKey()){
+   layer?.setOpacity(value);
+   if(product==='gust')map.getPane('regionalForecastBarbs')?.style.setProperty('--wind-barb-opacity',String(value));
+  }
+ },
  get chartRun(){return chart&&lines.length?Date.parse(charts.cycle_utc):null},
  set(index){if(this.times[index]){this.index=index;window.wxRefreshPoint();const ready=paint();window.wxSync();return ready}},
  match(t){if(chart&&charts&&nativeTime!==t){nativeTime=t;if(t===null)resetLayer();else paint(t)}}
@@ -51,6 +61,7 @@ const pane=map.createPane('synopticIFS');pane.style.cssText='z-index:675;pointer
 map.createPane('modelCloud').style.cssText='z-index:525;pointer-events:none';
 const canvas=L.DomUtil.create('canvas','leaflet-zoom-hide',pane);
 canvas.style.cssText='position:absolute;pointer-events:none';
+canvas.style.opacity=String(modelOpacity('f','chart'));
 function render(){
  canvas.hidden=!chart||!lines.length;if(canvas.hidden)return;
  const size=map.getSize(),dpr=Math.min(devicePixelRatio||1,2);
@@ -102,7 +113,7 @@ const RAIN_LIMITS=[0.2,0.5,1,2,3,4,5,7,10,15,20,50];
 const RAIN_COLORS=["#48D0EF","#17BCCC","#19AA80","#21A54A","#57B913","#9AD90B","#DBF000","#FFE324","#FF9D1C","#EF482C","#C8131C","#710A0C"];
 const GUST_LIMITS=[22,23,24,25,26,28,30,32,34,36,38,40,45,50,55,60,70,80,90,100];
 const GUST_COLORS=["#E4D88B","#E9D061","#E9C542","#F0BB1E","#F2D5D5","#E9A1A1","#EE7272","#FF4B4B","#FF2020","#D3B5E1","#C08ED4","#A567B6","#82428F","#C59A46","#B3822C","#996200","#7F5200","#B6B6B6","#9E9E9E","#7C7C7C"];
-const {scale,cloudScale,cloudOpacity}=window.MeteoFoxGrid;
+const {scale,cloudScale}=window.MeteoFoxGrid;
 const rainScale=scale(RAIN_LIMITS,RAIN_COLORS,"mm");
 const gustScale=scale(GUST_LIMITS,GUST_COLORS,"kt");
 const gustLabels=new Set([0,5,10,15,20,25,30,40,50,60,80,100]);
@@ -139,7 +150,7 @@ let regionalWindRows=[],regionalBarbs=null;
 function clearWind(){regionalWindRows=[];regionalBarbs?.remove();regionalBarbs=null;}
 function refreshRegionalBarbs(){
  if(m==='f'||product!=='gust'||!regionalWindRows.length){regionalBarbs?.remove();regionalBarbs=null;return;}
- const pane=map.getPane('regionalForecastBarbs')||map.createPane('regionalForecastBarbs');pane.style.zIndex='620';pane.style.pointerEvents='none';
+ const pane=map.getPane('regionalForecastBarbs')||map.createPane('regionalForecastBarbs');pane.style.zIndex='620';pane.style.pointerEvents='none';pane.style.setProperty('--wind-barb-opacity',String(modelOpacity()));
  const group=L.layerGroup(),occupied=new Map(),bounds=map.getBounds().pad(.1);
  for(const row of regionalWindRows){const lat=row.latitude,lon=row.longitude,u=row.u10_ms,v=row.v10_ms;if(![lat,lon,u,v].every(Number.isFinite)||!bounds.contains([lat,lon]))continue;
  const pt=map.latLngToContainerPoint([lat,lon]),x=Math.floor(pt.x/52),y=Math.floor(pt.y/52);let close=false;
@@ -185,7 +196,7 @@ function gridImage(frame,rows,key,model){
   if(!rows.some(r=>Number.isFinite(r.value)))throw Error(key);
   drawField(ctx,rows,key==='rain'?'precipitation_total':key,ids[model],geometry)
  }
- return L.imageOverlay(image.toDataURL(),zone,{pane:'modelCloud',opacity:cloudOpacity,interactive:false,attribution:model==='g'?'NOAA GFS':model==='i'?'DWD ICON':'ECMWF · CC BY 4.0'})
+ return L.imageOverlay(image.toDataURL(),zone,{pane:'modelCloud',opacity:modelOpacity(model,key),interactive:false,attribution:model==='g'?'NOAA GFS':model==='i'?'DWD ICON':'ECMWF · CC BY 4.0'})
 }
 async function paint(time=wx.times[wx.index]){
  resetLayer(true);const token=serial;
@@ -199,6 +210,7 @@ async function paint(time=wx.times[wx.index]){
     if(token!==serial)return;
     const meta=geo.properties;
     if(meta.area!=='A'||meta.version!==8||Date.parse(meta.valid_utc)!==time||meta.cycle_utc!==charts.cycle_utc)throw Error('chart');
+    canvas.style.opacity=String(modelOpacity('f','chart'));
     lines=geo.features.map(f=>{const p=f.properties;return [p.front_type||p.kind,f.geometry.coordinates,p.pressure_hpa,p.code,p.side]});
     render()
    }catch(e){if(token===serial)unavailable('chart')}
@@ -240,7 +252,7 @@ async function paint(time=wx.times[wx.index]){
   image.once('load',()=>{
    if(token!==serial){image.remove();return}
    pendingImage=null;
-   image.setOpacity(cloudOpacity);
+   image.setOpacity(modelOpacity());
    layer=image;
    regionalWindRows=windRows;refreshRegionalBarbs();
    if(previous&&previous!==image)previous.remove();
@@ -258,7 +270,7 @@ async function paint(time=wx.times[wx.index]){
 let sources;
 const interval=by('gfsInterval');
 const hourlyRain=()=>m==='g'&&product==='rain'&&interval.value==='1';
-interval.onchange=()=>{product='rain';choose()};
+interval.onchange=()=>{product='rain';window.wxOpacity?.focus(productOpacityKey());choose()};
 const iconWide=()=>m==='i'&&product==='rain';
 const wideRain=()=>hourlyRain()||iconWide();
 const iconWidth=1020;
@@ -433,6 +445,7 @@ async function choose(switchTime,loadingNative=false){
   by('fcRain').checked=product==='rain';by('fcGust').checked=product==='gust';by('fcTheta').checked=product==='thetae';
   for(const b of document.querySelectorAll('[data-fc-product]'))b.checked=b.dataset.fcProduct===product
  }
+ window.wxOpacity?.sync();
  window.wxSync();
  window.wxRefreshPoint(true);
  try{
@@ -491,20 +504,20 @@ window.wxHandle=(k,valid)=>{
   requested=window.wxCurrent()===k?'':k;
   product='';choose(valid,true);return false
  }
- product=product===k?'':k;choose();return true
+ product=product===k?'':k;window.wxOpacity?.focus(productOpacityKey());choose();return true
 };
-btn.onclick=()=>{chart=!chart;choose()};
+btn.onclick=()=>{chart=!chart;window.wxOpacity?.focus(chart?'f:chart':null);choose()};
 for(const b of by('modelSet').children)b.onclick=()=>{
  if(m===b.dataset.m)return;
  const valid=window.wxNativeStamp()??wx.times[wx.index]??retainedTime;
  product=product||window.wxCurrent()||requested;
- window.wxReset();requested='';m=b.dataset.m;chart=false;
+ window.wxReset();requested='';m=b.dataset.m;chart=false;window.wxOpacity?.focus(productOpacityKey());
  if(m==='f'&&window.wxNames[product]){window.wxNative(product,valid);return}
  choose(product?valid:null)
 };
 for(const b of document.querySelectorAll('[data-cloud]'))b.onchange=()=>{
  product=b.checked?b.dataset.cloud:'';
- requested='';window.wxReset();choose()
+ requested='';window.wxReset();window.wxOpacity?.focus(productOpacityKey());choose()
 };
 setInterval(async()=>{
  if(document.hidden)return;
