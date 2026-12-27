@@ -1717,7 +1717,7 @@ function obsSynopColor(p){
 }
 function renderSynopLegend(){
  const t=synopThresholds();
- const entries=[['#9ba5af','Sem dados'],...(synopMapMode==='stations'?[['#e3a22d','Suspeito']]:[]),['#f0f0f0','0 mm'],['#83c9eb','Traços'],...synopRainColors.map((c,i)=>[c,i===0?'0 < mm < '+t[0]:i===t.length?'≥ '+t[i-1]+' mm':t[i-1]+'–<'+t[i]+' mm'])];
+ const entries=[['#9ba5af','Sem dados'],...(synopMapMode==='stations'?[['#e3a22d','Suspeito']]:[]),[synopMapMode==='stations'?'#f0f0f0':'transparent','0 mm'],['#83c9eb','Traços'],...synopRainColors.map((c,i)=>[c,i===0?'0 < mm < '+t[0]:i===t.length?'≥ '+t[i-1]+' mm':t[i-1]+'–<'+t[i]+' mm'])];
  $('synopRainLegend').innerHTML=entries.map(([c,l])=>'<span><i class="obs-dot" style="background:'+c+(synopMapMode==='stations'?'':' ;border-radius:2px')+'"></i>'+safe(l)+'</span>').join('');
 }
 // SYNOP regional views use the exact same administrative boundaries as Avisos AUTO.
@@ -1844,7 +1844,10 @@ async function renderSynopRegions(map,shown,city,version){
   && !document.documentElement.classList.contains('mf-mobile-layout');
  const layer=L.geoJSON(features,{bubblingMouseEvents:false,style:f=>{
   const v=values.get(String(f.properties.code));
-  return {color:'#39536b',weight:mode==='districts'?1.5:.75,opacity:.9,fillColor:obsSynopColor(v),fillOpacity:v?.count?0.78:0.36};
+  // A valid dry region is unfilled, but remains interactive. Missing data
+  // stays grey; trace precipitation is never treated as zero.
+  const dry=!!v?.count&&!v.trace&&v.mm===0;
+  return {color:'#39536b',weight:mode==='districts'?1.5:.75,opacity:.9,fill:true,fillColor:obsSynopColor(v),fillOpacity:dry?0:v?.count?0.78:0.36};
  },onEachFeature:(f,l)=>{
   const v=values.get(String(f.properties.code));
   const val=!v?'Sem dados':v.trace?'Traços':v.mm.toFixed(2).replace(/\.00$/,'').replace(/(\.\d)0$/,'$1')+' mm';
