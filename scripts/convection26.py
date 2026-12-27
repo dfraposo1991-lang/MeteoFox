@@ -56,6 +56,26 @@ def cloud_profile_mask(cape, gfs, icon):
     return b64encode(np.packbits(eligible.ravel(), bitorder="little").tobytes()).decode("ascii")
 
 
+# V1 Síntese: exactly the level-one local AUTO gate before territorial aggregation.
+# Only the already computed 3-hour rain of IFS/GFS/ICON is used here.
+def thunder_gate(pc, pt, one_support, three_support):
+    return (pc >= 45) & (pt >= 45) & ((pt >= 65) | one_support | three_support)
+
+
+def pack_point_thunder(bits):
+    return b64encode(np.packbits(np.asarray(bits, dtype=bool).ravel(), bitorder="little").tobytes()).decode("ascii")
+
+
+def has_point_thunder3h(pair):
+    return (pair.get("point_thunder3h_version") == 1 and bool(pair.get("frames")) and
+            all(isinstance(f.get("point_thunder3h"), str) for f in pair["frames"]))
+
+
+def without_point_thunder3h(pair):
+    return {**{k: v for k, v in pair.items() if k != "point_thunder3h_version"},
+            "frames": [{k: v for k, v in f.items() if k != "point_thunder3h"} for f in pair.get("frames", [])]}
+
+
 def has_cloud_profile_mask(pair):
     frames = pair.get("frames", [])
     return (pair.get("cloud_profile_mask_version") == 1 and bool(frames) and
@@ -232,7 +252,7 @@ def cycles(pair):
             pair.get("runs", dict.fromkeys(FIELDS, pair["run_utc"])).items()}
 
 
-def build(folder, storm_rain=None, runs=None, include_cloud_mask=False):
+def build(folder, storm_rain=None, runs=None, include_cloud_mask=False, include_point_thunder=False):
     if runs is None:
         runs = dict.fromkeys(FIELDS, datetime.strptime(folder.parent.name, "%Y%m%d%H").replace(tzinfo=timezone.utc))
     cycle, offsets, steps = alignment(runs)
@@ -315,6 +335,11 @@ def build(folder, storm_rain=None, runs=None, include_cloud_mask=False):
         if include_cloud_mask:
             frame["cloud_profile_mask"] = cloud_profile_mask(cape, (rain["APCP"], rain["ACPCP"]),
                                                                     (rain["TOT_PREC"], rain["RAIN_CON"]))
+        if include_point_thunder:
+            # V27 consumes uint8 scores, not the pre-quantization floats.
+            three_support = np.maximum.reduce([rain[n] for n in ("tp", "APCP", "TOT_PREC")]) >= 15
+            signal = thunder_gate(pc.astype("u1"), pt.astype("u1"), False, three_support)
+            frame["point_thunder3h"] = pack_point_thunder(signal)
         frames.append(frame)
     pair = dict(
         version=26,
@@ -325,6 +350,8 @@ def build(folder, storm_rain=None, runs=None, include_cloud_mask=False):
     )
     if include_cloud_mask:
         pair["cloud_profile_mask_version"] = 1
+    if include_point_thunder:
+        pair["point_thunder3h_version"] = 1
     return pair
 
 
@@ -340,7 +367,7 @@ def publish(root):
     options = sorted(product(folders, repeat=3), key=lambda ts:(max(ts),sorted(ts),ts), reverse=True)
     for times in options:
         runs = dict(zip(FIELDS, times))
-        if (runs == prior and has_cloud_profile_mask(previous)) or any(runs[m] < t for m,t in prior.items()):
+        if (runs == prior and has_cloud_profile_mask(previous) and has_point_thunder3h(previous)) or any(runs[m] < t for m,t in prior.items()):
             continue
         try:
             latest, offsets, steps = alignment(runs)
@@ -358,14 +385,21 @@ def publish(root):
         folder = folders[latest]
         try:
             rain = []
-            pair = build(folder, rain, runs, include_cloud_mask=True)
+            pair = build(folder, rain, runs, include_cloud_mask=True, include_point_thunder=True)
             if runs == prior:
-                # Upgrade an already published cohort only if every legacy score is unchanged.
-                legacy = without_cloud_profile_mask(pair)
+                # Same-cohort upgrade must preserve every existing field, including the cloud mask.
+                legacy = pair
+                previous_legacy = previous
+                if not has_point_thunder3h(previous):
+                    legacy = without_point_thunder3h(legacy)
+                    previous_legacy = without_point_thunder3h(previous_legacy)
+                if not has_cloud_profile_mask(previous):
+                    legacy = without_cloud_profile_mask(legacy)
+                    previous_legacy = without_cloud_profile_mask(previous_legacy)
                 if "runs" not in previous:
                     legacy.pop("runs", None)
-                if legacy != without_cloud_profile_mask(previous):
-                    raise ValueError("V26 scores changed during cloud mask upgrade")
+                if legacy != previous_legacy:
+                    raise ValueError("V26 existing fields changed during mask upgrade")
             from avisos_recovery import atomic_npz
             atomic_npz(folder.parent / "storm-rain.npz", rain=np.asarray(rain),
                        runs=json.dumps(pair["runs"], sort_keys=True))

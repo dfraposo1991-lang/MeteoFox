@@ -46,7 +46,8 @@ class CloudMaskTests(unittest.TestCase):
                 old=v.build(folder,runs=runs); target=root/v.FILE; target.write_text(json.dumps(old))
                 v.publish(root)
                 upgraded=json.loads(target.read_text())
-                self.assertEqual(v.without_cloud_profile_mask(upgraded),old)
+                self.assertEqual(v.without_cloud_profile_mask(v.without_point_thunder3h(upgraded)),old)
+                self.assertTrue(v.has_point_thunder3h(upgraded))
                 self.assertEqual(len(upgraded['frames']),14)
                 self.assertTrue(v.has_cloud_profile_mask(upgraded))
                 for f in upgraded['frames']:

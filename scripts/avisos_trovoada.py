@@ -7,7 +7,8 @@ import numpy as np
 
 import avisos_recovery as recovery
 from avisos_temperatura import land_grids
-from convection26 import FILE, SHAPE, STORM_MASK, X, Y, build, alignment, cycles
+from convection26 import (FILE, SHAPE, STORM_MASK, X, Y, build, alignment, cycles,
+                          has_point_thunder3h, pack_point_thunder, thunder_gate)
 
 
 def cells(x, y):
@@ -44,8 +45,9 @@ def severity(pc, pt, one, three):
         hits = (one >= (10, 20, 40)[level-1]) | (three >= (15, 30, 60)[level-1])
         support = hits.sum(axis=0) >= (2 if level == 3 else 1)
         if level == 1:
-            support |= pt >= 65
-        out[(pc >= threshold) & (pt >= threshold) & support] = level
+            out[thunder_gate(pc, pt, support, False)] = level
+        else:
+            out[(pc >= threshold) & (pt >= threshold) & support] = level
     return out
 
 
@@ -75,7 +77,8 @@ def generate(root, pair):
     if not cache.exists():
         # One-time upgrade for a pair produced before V27.
         rain = []
-        rebuilt = build(folder / "v26", rain, runs, include_cloud_mask=pair.get("cloud_profile_mask_version") == 1)
+        rebuilt = build(folder / "v26", rain, runs, include_cloud_mask=pair.get("cloud_profile_mask_version") == 1,
+                        include_point_thunder=has_point_thunder3h(pair))
         if "runs" not in pair:
             rebuilt.pop("runs")
         if rebuilt != pair:
@@ -86,6 +89,26 @@ def generate(root, pair):
             raise ValueError("Rain and V26 cycles differ")
         three = np.zeros((3, count, np.prod(SHAPE)))
         three[:, :, STORM_MASK.ravel()] = data["rain"].transpose(1, 0, 2)
+    # V1 optional grid: outside warning territories, use only the valid 3h
+    # evidence already computed by V26. Within the territories, union the
+    # exact V27 local 1h/3h signal before district/municipality aggregation.
+    point_thunder = None
+    if has_point_thunder3h(pair):
+        try:
+            n = int(np.prod(SHAPE))
+            masks = []
+            for f in pair["frames"]:
+                raw = b64decode(f["point_thunder3h"], validate=True)
+                if len(raw) != (n+7)//8:
+                    raise ValueError("point mask size")
+                bits = np.unpackbits(np.frombuffer(raw, "u1"), bitorder="little")
+                if bits[n:].any():
+                    raise ValueError("point mask padding")
+                masks.append(bits[:n].astype(bool))
+            point_thunder = np.stack(masks)
+        except Exception as exc:
+            # A damaged optional product must never suppress regional warnings.
+            print("Summary V1 pending", exc)
     grids, offset = land_grids()
     sources = {m.upper(): t.isoformat() for m,t in runs.items()}
     result = dict(version=27, run=stamp, regions={}, runs=sources)
@@ -98,6 +121,10 @@ def generate(root, pair):
         one[1] = hourly(root, cycle, area, "gfs", "0p25", "APCP", offsets["gfs"], count)
         one[2] = hourly(root, cycle, area, "icon", "native", "TOT_PREC", offsets["icon"], count)
         levels = severity(pc, pt, one, three)
+        if point_thunder is not None:
+            # Use only cells with the actual hourly coverage of the warning territory.
+            covered = np.unique(index)
+            point_thunder[:, covered] |= levels[:, covered] > 0
         view = dict(districtPolicy=21, runs=sources,
                     times=[(cycle+timedelta(hours=h-3)).isoformat() for h in steps],
                     values={}, score={}, mm1={}, mm3={})
@@ -113,6 +140,12 @@ def generate(root, pair):
                                  ("mm3",three[:,:,cols].max(0))):
                 view[name][key] = np.where(active, signal, 0).max(1).round(1).tolist()
         result["regions"][region] = {"combined":view}
+    if point_thunder is not None:
+        result["point_thunder"] = {"version": 1,
+            "grid": {"lon0": float(X[0]), "lat0": float(Y[0]), "resolution": .25,
+                     "nx": len(X), "ny": len(Y)},
+            "frames": [{"step": h, "mask": pack_point_thunder(bits)}
+                       for h, bits in zip(steps, point_thunder)]}
     return result
 
 
@@ -123,8 +156,17 @@ def attach(root, published, output):
         pair = json.loads((root / FILE).read_text())
         previous = storm.get("runs", dict.fromkeys(("IFS","GFS","ICON"), storm["run"])) if storm else {}
         new = {m.upper():t.isoformat() for m,t in cycles(pair).items()}
-        if new != previous and all(new[m] >= t for m,t in previous.items()):
-            storm = generate(root, pair)
+        upgrade = (storm is not None and new == previous and
+                   "point_thunder" not in storm and has_point_thunder3h(pair))
+        if upgrade or (new != previous and all(new[m] >= t for m,t in previous.items())):
+            candidate = generate(root, pair)
+            if upgrade:
+                # Add the optional point diagnostic only if the existing warnings are identical.
+                # No existing AUTO level, time, score or precipitation detail may change.
+                if ("point_thunder" not in candidate or
+                        {k:v for k,v in candidate.items() if k != "point_thunder"} != storm):
+                    raise ValueError("Existing V27 warning changed during point mask upgrade")
+            storm = candidate
             print("V27 ready", storm["run"])
     except Exception as exc:
         print("V27 pending", exc)
