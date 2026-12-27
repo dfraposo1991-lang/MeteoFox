@@ -432,8 +432,13 @@ try{
  await mkdir('capturas',{recursive:true});
  await page.screenshot({path:'capturas/world-aviation-popup.png'});
  // V1: plain observed text at the original geographical point, no new feeds.
- await page.evaluate(()=>{appMap.closePopup();closeAviationHover();appMap.stop();appMap.setView([38.78,-9.136],10,{animate:false});});
- await page.waitForFunction(()=>worldMapTimer===null&&Math.abs(appMap.getCenter().lat-38.78)<.01&&Math.abs(appMap.getCenter().lng+9.136)<.01&&appMap.getZoom()===10);
+ // Start a fresh map after the earlier popup's camera animation. It uses
+ // the same local mocks, and avoids stale Leaflet pan/zoom animation events.
+ await page.goto('http://127.0.0.1:8765/mapa.html?qa=localities',{waitUntil:'domcontentloaded',timeout:45000});
+ await page.waitForFunction(()=>worldMapData&&data?.metar?.LPPT&&markers?.getLayers().length>0);
+ await page.evaluate(()=>appMap.setView([38.78,-9.136],10,{animate:false}));
+ await page.waitForFunction(()=>worldMapTimer===null&&appMap.getBounds().contains([38.78,-9.136]));
+ const cameraBeforeNames=await page.evaluate(()=>({lat:appMap.getCenter().lat,lon:appMap.getCenter().lng,zoom:appMap.getZoom()}));
  if(await page.locator('#mapControlsPanel').isHidden())await page.locator('#toggleMapControls').click();
  const worldRequestsBeforeMode=worldFetches;
  assert.equal(airportPlaceRequests,0,'Catálogo não é descarregado no METAR/TAF');
@@ -454,7 +459,7 @@ try{
  // The name catalogue loads asynchronously, once, independently of meteorology.
  await page.waitForFunction(()=>aviationWorldPlaces.size>8000);
  assert.equal(airportPlaceRequests,1);
- assert.ok(await page.evaluate(()=>Math.abs(appMap.getCenter().lat-38.78)<.01&&Math.abs(appMap.getCenter().lng+9.136)<.01&&appMap.getZoom()===10),'Catálogo não modifica câmara nem zoom');
+ assert.deepEqual(await page.evaluate(()=>({lat:appMap.getCenter().lat,lon:appMap.getCenter().lng,zoom:appMap.getZoom()})),cameraBeforeNames,'Catálogo não modifica câmara nem zoom');
 
  await page.locator('#mfAviationMode-wind').check();
  try{await page.waitForFunction(()=>worldMapTimer===null&&markers.getLayers().some(m=>m.aviationId==='LPPT'&&m.observationText?.value==='280° 8 kt'),null,{timeout:10000});}
