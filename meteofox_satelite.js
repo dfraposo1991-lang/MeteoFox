@@ -677,6 +677,8 @@ class MeteoFoxSatellite{
   if(!this.radarOn)return;this.refreshTimeline();
  }
  refreshTimeline(){
+  const resume=this.playing,previous=this.timeline[this.index];
+  if(resume)this.stop();
   this.dropPrefetch();
   this.cancelTransition();
   const sat=this.satOn&&this.satKnown?this.satTimes:[];
@@ -699,8 +701,13 @@ class MeteoFoxSatellite{
   this.slider.max=String(Math.max(0,this.timeline.length-1));
   this.start.textContent=ok?short(this.timeline[0]):'—';
   this.end.textContent=ok?short(this.timeline.at(-1)):'—';
-  if(ok)this.select(this.timeline.length-1);
-  else{
+  if(ok){
+   const index=resume?this.timeline.indexOf(previous):-1,epoch=this.playEpoch;
+   const ready=this.select(index>=0?index:this.timeline.length-1);
+   if(resume)void ready.then(success=>{
+    if(success&&this.playEpoch===epoch&&!this.playing&&!document.hidden)this.togglePlay();
+   });
+  }else{
    if(this.radarOn)this.clearRadar();
    if(this.satOn&&this.satLayer&&this.map.hasLayer(this.satLayer)){this.map.removeLayer(this.satLayer);this.satLayer=null;this.satRenderedTime=null;}
    if(this.fogLayer&&this.map.hasLayer(this.fogLayer)){this.map.removeLayer(this.fogLayer);this.fogLayer=null;this.fogRenderedTime=null;}

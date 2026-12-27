@@ -1421,7 +1421,7 @@ try{
  };
  const checkRegionalPlay=async model=>{
   const result=await page.evaluate(async()=>{
-   const wx=window.wxTime;
+   const wx=window.wxTime,original=wx.index;
    await wx.set(0);
    const img=appMap.getPane('modelCloud').querySelector('img');
    let last=0,commits=[],blank=0,inconsistent=0;
@@ -1434,14 +1434,14 @@ try{
     if(wx.index!==last){commits.push({index:wx.index,expected:(last+1)%wx.times.length,time:wx.times[wx.index]});last=wx.index;if(imgs[0]===img)inconsistent++;}
    }
    window.wxStop();const stopped=wx.index;await new Promise(r=>setTimeout(r,450));
-   return {commits,blank,inconsistent,stopped,after:wx.index};
+   return {commits,blank,inconsistent,stopped,after:wx.index,original};
   });
   console.log('REGIONAL PLAY AUDIT',model,JSON.stringify(result));
   assert.equal(result.commits.length,2,JSON.stringify(result));assert.equal(result.blank,0);assert.equal(result.inconsistent,0);
   assert.equal(result.after,result.stopped);
   for(const f of result.commits)assert.equal(f.index,f.expected);
-  // Restore exact first frame so existing independent opacity/switch tests retain their setup.
-  await page.evaluate(()=>window.wxTime.set(0));
+  // Restore the exact previous frame for independent model switch tests.
+  await page.evaluate(i=>window.wxTime.set(i),result.original);
  };
  await page.evaluate(()=>document.getElementById('gfsInterval').value='3');
  await checkModel('g','GFS',.8);await checkRegionOpacity(42);await checkRegionalPlay('GFS');

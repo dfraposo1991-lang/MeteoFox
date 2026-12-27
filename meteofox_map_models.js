@@ -49,7 +49,7 @@ const wx=window.wxTime={
   if(token!==serial||!preparedMatches(frame,index,time))return false;
   this.index=index;
   commitFrame(frame);
-  window.wxRefreshPoint();window.wxSync();
+  if(staged)window.wxRefreshPoint();window.wxSync();
   return true;
  },
  match(t,ready=null){if(chart&&charts&&nativeTime!==t){nativeTime=t;if(t===null)resetLayer();else return paint(t,ready)}}
