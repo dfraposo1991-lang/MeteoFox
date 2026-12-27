@@ -733,27 +733,6 @@ class MeteoFoxSatellite{
   while(this.tileCache.size>this.tileCacheLimit)this.tileCache.delete(this.tileCache.keys().next().value);
   return entry;
  }
- warmTiles(layer){
-  if(layer?.meteofoxMode==='oca')return;
-  const epoch=++this.tileWarmEpoch;
-  if(document.hidden||!this.satOn)return;
-  const urls=[];
-  for(let offset=1;offset<=Math.min(5,this.timeline.length-1);offset++){
-   const time=this.nearestSat(this.timeline[(this.index+offset)%this.timeline.length]);
-   if(time===null)continue;
-   for(const tile of Object.values(layer._tiles||{})){
-    if(!tile.current||!tile.coords)continue;
-    const url=new URL(layer.getTileUrl(tile.coords));
-    url.searchParams.set('time',new Date(time).toISOString().replace('.000Z','Z'));
-    if(!this.tileCache.has(url.toString()))urls.push(url.toString());
-   }
-  }
-  let cursor=0;
-  const worker=async()=>{while(epoch===this.tileWarmEpoch&&this.satOn&&!document.hidden&&cursor<urls.length){
-   const url=urls[cursor++];try{await this.cachedTile(url).promise;}catch(e){}
-  }};
-  for(let i=0;i<6;i++)worker();
- }
  createSatLayer(time){
   const mode=this.modeForTime(time);
   const layer=L.tileLayer.wms(WMS,{
@@ -899,19 +878,20 @@ class MeteoFoxSatellite{
  }
  // Persistent canvas grid: prepare pixels offscreen, then replace all visible
  // tile contents in one synchronous paint transaction, without replacing the layer.
- async stageFrame(time){
+ async stageFrame(time,play=null){
   this.dropPrefetch();this.cancelTransition();
   const seq=this.transitionSeq,mode=this.satMode;
+  const playValid=()=>!play||(this.playing&&this.playEpoch===play.epoch&&this.timeline[play.index]===time);
   // Do not change validity while a previous zoom level is still displayed.
   // This wait also coalesces rapid gestures and does not issue tile requests.
   const deadline=performance.now()+20000;
   while(this.cameraMoving||performance.now()<this.cameraSettledAt||
        (this.satLayer?.meteofoxZoomPending?.())||
        (this.radarLayer?.meteofoxZoomPending?.())){
-   if(seq!==this.transitionSeq||performance.now()>deadline)return false;
+   if(!playValid()||seq!==this.transitionSeq||performance.now()>deadline)return false;
    await new Promise(resolve=>setTimeout(resolve,35));
   }
-  if(seq!==this.transitionSeq)return false;
+  if(!playValid()||seq!==this.transitionSeq)return false;
   const cameraEpoch=this.cameraEpoch;
   const satTime=this.satOn?this.nearestSat(time):null;
   const radFrame=this.radarOn?this.rainViewerAt(time):null;
@@ -925,8 +905,8 @@ class MeteoFoxSatellite{
   const radarLayer=!radarUrl?null:reuseRadar?oldRadar:smoothWeatherZoom(L.tileLayer(radarUrl,{pane:'meteofoxRadar',opacity:this.radarOpacity,zIndex:450,maxNativeZoom:10,maxZoom:18,attribution:'Radar © RainViewer',keepBuffer:0,updateWhenIdle:true,updateWhenZooming:false}));
   if(radarLayer)radarLayer.meteofoxUrl=radarUrl;
   const fresh=[persistent?null:satLayer,reuseRadar?null:radarLayer].filter(Boolean);
-  const job={layers:fresh,timeout:null,abort:()=>{}};this.transition=job;
-  const valid=()=>this.transition===job&&seq===this.transitionSeq;
+  const job={layers:fresh,timeout:null,abort:()=>{},play};this.transition=job;
+  const valid=()=>this.transition===job&&seq===this.transitionSeq&&playValid();
   const mount=layer=>new Promise((resolve,reject)=>{
    let errors=0;
    layer.on('tileerror',()=>errors++);
@@ -953,6 +933,11 @@ class MeteoFoxSatellite{
     new Promise((_,reject)=>{job.timeout=setTimeout(()=>reject(Error('timeout')),20000);job.abort=()=>reject(Error('cancelled'));})
    ]);
    clearTimeout(job.timeout);
+   if(play&&performance.now()<play.due)await new Promise((resolve,reject)=>{
+    job.timeout=setTimeout(resolve,Math.max(0,play.due-performance.now()));
+    job.abort=()=>reject(Error('cancelled'));
+   });
+   clearTimeout(job.timeout);
    if(!valid())return false;
    if(cameraEpoch!==this.cameraEpoch||this.cameraMoving)throw Error('Viewport changed');
    if(persistent){
@@ -971,6 +956,7 @@ class MeteoFoxSatellite{
    this.radarLayers.clear();if(radarLayer)this.radarLayers.add(radarLayer);
    this.satLayer=satLayer;this.radarLayer=radarLayer;this.radarRenderedTime=radarLayer?Number(radFrame.time)*1000:null;this.fogLayer=null;this.satRenderedTime=satTime;this.satRenderedMode=mode;
    this.radarRenderedFrame=radFrame;
+   if(play){this.index=play.index;this.slider.value=String(play.index);}
    this.transition=null;this.syncSatelliteBorders();this.syncLightning();
    this.observationChanged();
    const info=[];if(satLayer)info.push((mode==='oca'?'Cloud Type Modified':mode==='fog'?'RGB Fog':'GeoColour RGB')+' · '+fmt(satTime)+' · idade '+Math.max(0,Math.round((Date.now()-satTime)/60000))+' min');
@@ -978,16 +964,17 @@ class MeteoFoxSatellite{
     info.push('RainViewer · '+(radFrame?fmt(radFrame.time*1000):'—'));
     info.push('OPERA · '+(opera?fmt(opera.rateEnd):'—'));
    }
-   this.state(info.length?info.join(' · ')+' · '+(satLayer?.meteofoxArchiveUsed?'Arquivo MeteoFox / WMS':'carregado'):'Descargas · '+fmt(time));if(satLayer&&mode!=='oca')this.warmTiles(satLayer);return true;
+   this.state(info.length?info.join(' · ')+' · '+(satLayer?.meteofoxArchiveUsed?'Arquivo MeteoFox / WMS':'carregado'):'Descargas · '+fmt(time));return true;
   }catch(e){
    clearTimeout(job.timeout);if(!valid())return false;
    for(const layer of fresh)if(this.map.hasLayer(layer))this.map.removeLayer(layer);
    this.transition=null;
-   if(e.message==='Viewport changed'&&this.timeline[this.index]===time)return this.stageFrame(time);
+   if(e.message==='Viewport changed'&&(play?playValid():this.timeline[this.index]===time))return this.stageFrame(time,play);
    this.state('Imagem anterior mantida · '+e.message);this.syncLightning();return false;
   }
  }
  select(i){
+  if(this.playing)this.stop();
   if(!this.timeline.length)return Promise.resolve(false);
   this.index=Math.max(0,Math.min(this.timeline.length-1,i));
   this.slider.value=String(this.index);
@@ -997,21 +984,30 @@ class MeteoFoxSatellite{
   return this.stageFrame(time);
  }
  stop(){
-  this.playing=false;this.tileWarmEpoch++;
+  this.playing=false;this.playEpoch=(this.playEpoch||0)+1;this.tileWarmEpoch++;
+  if(this.transition?.play)this.cancelTransition();
+  this.dropPrefetch();
   if(this.frameTimeout){clearTimeout(this.frameTimeout);this.frameTimeout=null;}
   this.play.textContent='▶ Animar';
  }
  togglePlay(){
   if(this.playing){this.stop();return;}
   if(!this.timeline.length)return;
-  this.playing=true;this.play.textContent='Ⅱ Pausar';if(this.satLayer)this.warmTiles(this.satLayer);
+  this.playing=true;this.play.textContent='Ⅱ Pausar';
+  const epoch=this.playEpoch=(this.playEpoch||0)+1;
   const tick=async()=>{
-   if(!this.playing)return;
-   const i=this.index>=this.timeline.length-1?0:this.index+1;
-   await this.select(i);
-   if(this.playing)this.frameTimeout=setTimeout(tick,Math.round(500/this.speeds[this.speedIndex]));
+   while(this.playing&&this.playEpoch===epoch&&!document.hidden&&this.timeline.length>1){
+    const index=(this.index+1)%this.timeline.length,time=this.timeline[index];
+    const due=performance.now()+Math.round(300/this.speeds[this.speedIndex]);
+    const ok=await this.stageFrame(time,{epoch,index,due});
+    if(!this.playing||this.playEpoch!==epoch)return;
+    if(!ok){this.stop();return;} // do not silently skip a failed validity
+    // Yield to the browser between commits, including when a slow load exceeded the target.
+    await new Promise(resolve=>requestAnimationFrame(resolve));
+   }
+   if(this.playEpoch===epoch)this.stop();
   };
-  tick();
+  void tick();
  }
 
 }
