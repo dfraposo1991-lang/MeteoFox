@@ -1160,6 +1160,29 @@ try{
  await page.unroute(windMapRoute);
  await page.unroute(/\/forecast_[AB]_gust_(index|\d{3})\.json(?:\?.*)?$/);
  console.log('PASS WIND CANVAS: desktop e Android, A/B, prazo, movimento, deslocação, rajadas estáticas, pausa, zero pedidos adicionais');
+ // Match Diogo's screenshot: two native IFS layers, no redundant name + run.
+ // Colours, model run on the unified timeline and failure notices remain.
+ await page.route(/\/forecast_A_(rain|snow)_(index|\d{3})\.json(?:\?.*)?$/,r=>{
+  const [,kind,step]=new URL(r.request().url()).pathname.match(/forecast_A_(rain|snow)_(index|\d{3})\.json$/);
+  if(step==='index')return r.fulfill({json:{run_utc:nativeCycle,frames:[9,12].map(step=>({step,valid_utc:new Date(Date.parse(nativeCycle)+step*3600000).toISOString(),file:'forecast_A_'+kind+'_'+String(step).padStart(3,'0')+'.json'}))}});
+  if(kind==='snow'&&step==='012')return r.fulfill({status:404,body:'Unavailable'});
+  return r.fulfill({json:{run_utc:nativeCycle,frame:{step:Number(step),resolution:.25,x:[-10,-9.75,-9.5],y:[39,39.25,39.5],[kind]:[[1,2,1],[1,2,1],[1,2,1]]}}});
+ });
+ await page.route('**/forecast_B_rain_index.json',r=>r.fulfill({json:{run_utc:nativeCycle,frames:[]}}));
+ await page.evaluate(()=>window.wxNative('rain'));
+ await page.waitForFunction(()=>window.__mfWindQA("renderedFrame?.step===9&&multiLayers.has('rain')"));
+ await page.evaluate(()=>window.wxNative('snow'));
+ await page.waitForFunction(()=>window.__mfWindQA("renderedFrame?.step===9&&multiLayers.has('rain')&&multiLayers.has('snow')"));
+ assert.equal(await page.locator('#fcStatus').textContent(),'');
+ assert.equal(await page.locator('#fcStatus').isHidden(),true);
+ assert.ok((await page.locator('#fcLegend').textContent()).includes('Precipitação'));
+ assert.ok((await page.locator('#fcLegend').textContent()).includes('Neve'));
+ await page.waitForFunction(()=>document.getElementById('mfUnifiedRun').textContent.includes('RUN'));
+ await page.evaluate(()=>window.__mfWindQA("time.value='1';draw()"));
+ await page.waitForFunction(()=>document.getElementById('fcStatus').textContent==='Indisponível: Neve');
+ assert.ok(await page.locator('#fcStatus').textContent()==='Indisponível: Neve');
+ console.log('PASS IFS STATUS: nomes/ciclos redundantes ocultos; escalas, RUN e erro preservados');
+
 
  }
  assert.deepEqual(errors,[],'Erros JavaScript inesperados');
