@@ -1399,7 +1399,7 @@ try{
  assert.ok(desktopWind.newerCount>20&&desktopWind.newerCount<=1200);
  assert.ok(desktopWind.oldNodes>20&&desktopWind.newerNodes===1&&desktopWind.motion&&desktopWind.validLocal);
  assert.ok(desktopWind.pixels<=3002000&&desktopWind.expectedSpeed>1.7);
- assert.ok(desktopWind.actualCurvature&&desktopWind.uniformStraight&&desktopWind.originalSilhouette&&desktopWind.strokeWidth===2.2&&desktopWind.phaseMotion&&desktopWind.phaseCount>23);
+ assert.ok(desktopWind.actualCurvature&&desktopWind.uniformStraight&&desktopWind.originalSilhouette&&Math.abs(desktopWind.strokeWidth-2.2)<1e-6&&desktopWind.phaseMotion&&desktopWind.phaseCount>23);
  assert.ok(desktopWind.drawnCount>desktopWind.v1Count,'Densidade superior à V1 desktop: '+JSON.stringify(desktopWind));
  assert.ok(desktopWind.fresh.fps>=desktopWind.v1.fps*.9&&desktopWind.fresh.p95<=Math.max(33,desktopWind.v1.p95*1.25),'Sem regressão significativa desktop: '+JSON.stringify(desktopWind));
  // Mobile viewport + real Chromium touch emulation and reduced CPU.
@@ -1414,7 +1414,7 @@ try{
  assert.ok(mobileWind.newerCount>20&&mobileWind.newerCount<=576&&mobileWind.newerNodes===1);
  assert.ok(mobileWind.oldNodes>20&&mobileWind.motion&&mobileWind.validLocal);
  assert.ok(mobileWind.pixels<=3002000&&mobileWind.fresh.fps>=20,'Canvas frames sustain useful rate: '+JSON.stringify(mobileWind));
- assert.ok(mobileWind.actualCurvature&&mobileWind.uniformStraight&&mobileWind.originalSilhouette&&mobileWind.strokeWidth===2.2&&mobileWind.phaseMotion&&mobileWind.phaseCount>23);
+ assert.ok(mobileWind.actualCurvature&&mobileWind.uniformStraight&&mobileWind.originalSilhouette&&Math.abs(mobileWind.strokeWidth-2.2)<1e-6&&mobileWind.phaseMotion&&mobileWind.phaseCount>23);
  assert.ok(mobileWind.drawnCount>mobileWind.v1Count,'Densidade superior à V1 mobile: '+JSON.stringify(mobileWind));
  assert.ok(mobileWind.fresh.fps>=mobileWind.v1.fps*.9&&mobileWind.fresh.p95<=Math.max(33,mobileWind.v1.p95*1.25),'Sem regressão significativa Android: '+JSON.stringify(mobileWind));
  // Verify a real rendered pixel changes, and viewport stays aligned after panning.
