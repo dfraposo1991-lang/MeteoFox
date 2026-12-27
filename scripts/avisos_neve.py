@@ -1,6 +1,7 @@
 """Experimental AUTO V25. Local IFS snowfall in mm water equivalent."""
 from datetime import timedelta
 import numpy as np
+from avisos_geo import is_district
 from avisos_rajadas import read, utc
 
 
@@ -70,7 +71,7 @@ def build_snow(folder, grids, offset):
         for key, idx in groups.items():
             samples = cells[region][1][idx]
             local = {hours: a[ok][:, samples] for hours, a in sums.items()}
-            view["values"][key] = classify(local, int(key) < offset)
+            view["values"][key] = classify(local, is_district(key, offset))
             for hours, a in local.items():
                 view[f"mm{hours}"][key] = [
                     float(v) if np.isfinite(v) else None for v in a.max(axis=1)

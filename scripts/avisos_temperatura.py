@@ -100,12 +100,13 @@ def land(region, features, offset):
     """Equal-area approximation using municipal land samples. No offshore buffer."""
     ids, polygons, project = zones(region)
     spacing = 1000 if region == "PT" else 250
-    owner, admin, limits, xs, ys = [], [], [], [], []
+    from avisos_geo import is_district, island_id
+    owner, admin, island, limits, xs, ys = [], [], [], [], [], []
     districts = {
         features[int(i)]["properties"]["name"]: i for i in ids if int(i) < offset
     }
     for key, poly in zip(ids, polygons):
-        if int(key) < offset:
+        if is_district(key, offset):
             continue
         props = features[int(key)]["properties"]
         area = props["district"]
@@ -142,15 +143,17 @@ def land(region, features, offset):
         limits.append(local)
         owner.extend([key] * len(x))
         admin.extend([districts[props["district"]]] * len(x))
+        island.extend([island_id(props["code"]) or ""] * len(x))
         xs.append(x)
         ys.append(y)
     lon, lat = project(
         np.concatenate(xs), np.concatenate(ys), direction=TransformDirection.INVERSE
     )
     groups = {}
-    for labels in (np.array(owner), np.array(admin)):
+    for labels in (np.array(owner), np.array(admin), np.array(island)):
         for key in np.unique(labels):
-            groups[str(key)] = np.flatnonzero(labels == key)
+            if key:
+                groups[str(key)] = np.flatnonzero(labels == key)
     return lon, lat, np.concatenate(limits), groups
 
 
@@ -182,9 +185,9 @@ def frame(folder, area, run, h):
 
 
 def land_grids():
-    db = read(Path("avisos_limites.json"))
-    offset = len(db["districts"])
-    features = db["districts"] + db["municipalities"]
+    from avisos_geo import features as geography_features, LEGACY_DISTRICTS
+    offset = LEGACY_DISTRICTS
+    features = geography_features()
     grids = {region: land(region, features, offset) for region in TZ}
     return grids, offset
 
