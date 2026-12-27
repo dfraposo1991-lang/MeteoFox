@@ -212,7 +212,7 @@ function smoothWeatherZoom(layer){
   const target=layer._tileZoom,levels=layer._levels||{};
   if(target===undefined){displayed=null;return;}
   if(displayed===null||(promote&&ready()))displayed=target;
-  for(const [z,level] of Object.entries(levels))level.el.style.opacity=Number(z)===displayed?'':'0';
+  for(const [z,level] of Object.entries(levels))level.el.style.opacity=Number(z)===displayed?'1':'0';
  }
  layer._updateLevels=function(){const result=updateLevels.call(this);sync(false);return result;};
  layer._pruneTiles=function(){
@@ -226,6 +226,20 @@ function smoothWeatherZoom(layer){
    return;
   }
   return prune.call(this);
+ };
+ // The native 200 ms fade resets already-loaded tile opacity on subsequent
+ // zooms. These products swap whole levels instead, so use full tile opacity
+ // and keep the user-selected opacity on the layer container only.
+ layer._updateOpacity=function(){
+  if(!this._map||!this._container)return;
+  L.DomUtil.setOpacity(this._container,this.options.opacity);
+  if(!this._tiles)return;
+  for(const tile of Object.values(this._tiles||{})){
+   if(!tile.loaded||!tile.el.classList.contains('leaflet-tile-loaded'))continue;
+   tile.el.style.setProperty('opacity','1','important');
+   tile.active=true;
+  }
+  if(!this._noPrune)this._pruneTiles();
  };
  // Scale the existing level during zoom; request the final resolution once.
  layer._animateZoom=function(e){this._setView(e.center,e.zoom,true,true);};
