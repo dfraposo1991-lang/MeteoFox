@@ -1005,6 +1005,35 @@ try{
   if(step==='index')return r.fulfill({json:{run_utc:nativeCycle,frames:[9,12,15].map(step=>({step,valid_utc:new Date(Date.parse(nativeCycle)+step*3600000).toISOString(),file:'forecast_'+area+'_gust_'+String(step).padStart(3,'0')+'.json'}))}});
   return r.fulfill({json:{run_utc:nativeCycle,frame:{...(area==='A'?fixtureA:fixtureB),step:Number(step),valid_utc:new Date(Date.parse(nativeCycle)+Number(step)*3600000).toISOString()}}});
  });
+ // Register all model fixtures before opening the map: the point panel can
+ // preload the shared manifest before the regional opacity tests begin.
+ // Deterministic regional GFS grid (357 points, actual 3-hour loader).
+ const regularGrid=Array.from({length:357},(_,i)=>[37+Math.floor(i/17)*.25,-10+(i%17)*.25]);
+ const gfsFixture=gzipSync(JSON.stringify({cycle:nativeCycle,grid:regularGrid,frames:Array.from({length:54},()=>regularGrid.map(()=>1))}));
+ let modelRequests=0;
+ const cors={'access-control-allow-origin':'*'};
+ await page.route('**/meteofox-gfs-hourly/regional.json.gz',r=>{modelRequests++;return r.fulfill({body:gfsFixture,contentType:'application/gzip',headers:cors});});
+ // ICON renderer uses its published IC03 binary layout and native density.
+ const iconCount=19040,icon=Buffer.alloc(12+18*iconCount*4);
+ icon.writeUInt32BE(0x49433033,0);icon.writeUInt32LE(Date.parse(nativeCycle)/1000,4);icon.writeUInt32LE(iconCount,8);
+ for(let i=0;i<iconCount;i++){
+  icon.writeFloatLE(22.5+Math.floor(i/140)*28/135,12+i*4);
+  icon.writeFloatLE(-49+(i%140)*68/139,12+(iconCount+i)*4);
+  for(let j=2;j<18;j++)icon.writeFloatLE(3,12+(j*iconCount+i)*4);
+ }
+ const iconFixture=gzipSync(icon);
+ await page.route('**/icon-rain-3h.bin.gz',r=>{modelRequests++;return r.fulfill({body:iconFixture,contentType:'application/gzip',headers:cors});});
+ // AIFS official model manifest shape, 6h accumulation and cloud field.
+ const aifsSha='a'.repeat(40),shortCycle=nativeCycle.slice(0,13)+'Z';
+ const aifsEntry={status:'success',cycle:shortCycle,steps:Object.fromEntries([6,12,18].map(lead=>[String(lead),{lead_hours:lead,valid_time:new Date(Date.parse(nativeCycle)+lead*3600000).toISOString().slice(0,13)+'Z',fields:{
+  precipitation_total:{status:'success',file:'rain_'+lead+'.csv',temporal:{step_type:'accum',start_step:lead-6,end_step:lead}},
+  cloud_total:{status:'success',file:'cloud_'+lead+'.csv'}
+ }}]))};
+ await page.route('**/git/matching-refs/meteofox-model-data-*',r=>{modelRequests++;return r.fulfill({json:[{ref:'refs/heads/meteofox-model-data-aifs_single',object:{sha:aifsSha}}],headers:cors});});
+ await page.route('**/'+aifsSha+'/current/entry.json',r=>{modelRequests++;return r.fulfill({json:aifsEntry,headers:cors});});
+ await page.route('**/'+aifsSha+'/status.json',r=>r.fulfill({json:{status:'success'},headers:cors}));
+ await page.route(new RegExp('/'+aifsSha+'/current/(rain|cloud)_\d+\.csv$'),r=>{modelRequests++;const value=r.request().url().includes('cloud_')?65:3;return r.fulfill({body:'latitude,longitude,value\n'+regularGrid.map(([lat,lon])=>lat+','+lon+','+value).join('\n'),contentType:'text/csv',headers:cors});});
+
  // Insert a strictly test-local inspection hook inside the map's private
  // forecast closure. No production global or instrumentation is shipped.
  const windMapRoute='**/mapa.html';
@@ -1240,32 +1269,6 @@ try{
  const setOpacity=async value=>page.evaluate(value=>{const e=document.getElementById('fcOpacity');e.value=String(value);e.dispatchEvent(new Event('input',{bubbles:true}));},value);
  await setOpacity(55);
  assert.equal(await page.evaluate(()=>window.__mfWindQA("multiLayers.get('rain').canvas.style.opacity")),'0.55');
- // Deterministic regional GFS grid (357 points, actual 3-hour loader).
- const regularGrid=Array.from({length:357},(_,i)=>[37+Math.floor(i/17)*.25,-10+(i%17)*.25]);
- const gfsFixture=gzipSync(JSON.stringify({cycle:nativeCycle,grid:regularGrid,frames:Array.from({length:54},()=>regularGrid.map(()=>1))}));
- let modelRequests=0;
- const cors={'access-control-allow-origin':'*'};
- await page.route('**/meteofox-gfs-hourly/regional.json.gz',r=>{modelRequests++;return r.fulfill({body:gfsFixture,contentType:'application/gzip',headers:cors});});
- // ICON renderer uses its published IC03 binary layout and native density.
- const iconCount=19040,icon=Buffer.alloc(12+18*iconCount*4);
- icon.writeUInt32BE(0x49433033,0);icon.writeUInt32LE(Date.parse(nativeCycle)/1000,4);icon.writeUInt32LE(iconCount,8);
- for(let i=0;i<iconCount;i++){
-  icon.writeFloatLE(22.5+Math.floor(i/140)*28/135,12+i*4);
-  icon.writeFloatLE(-49+(i%140)*68/139,12+(iconCount+i)*4);
-  for(let j=2;j<18;j++)icon.writeFloatLE(3,12+(j*iconCount+i)*4);
- }
- const iconFixture=gzipSync(icon);
- await page.route('**/icon-rain-3h.bin.gz',r=>{modelRequests++;return r.fulfill({body:iconFixture,contentType:'application/gzip',headers:cors});});
- // AIFS official model manifest shape, 6h accumulation and cloud field.
- const aifsSha='a'.repeat(40),shortCycle=nativeCycle.slice(0,13)+'Z';
- const aifsEntry={status:'success',cycle:shortCycle,steps:Object.fromEntries([6,12,18].map(lead=>[String(lead),{lead_hours:lead,valid_time:new Date(Date.parse(nativeCycle)+lead*3600000).toISOString().slice(0,13)+'Z',fields:{
-  precipitation_total:{status:'success',file:'rain_'+lead+'.csv',temporal:{step_type:'accum',start_step:lead-6,end_step:lead}},
-  cloud_total:{status:'success',file:'cloud_'+lead+'.csv'}
- }}]))};
- await page.route('**/git/matching-refs/meteofox-model-data-*',r=>{modelRequests++;return r.fulfill({json:[{ref:'refs/heads/meteofox-model-data-aifs_single',object:{sha:aifsSha}}],headers:cors});});
- await page.route('**/'+aifsSha+'/current/entry.json',r=>{modelRequests++;return r.fulfill({json:aifsEntry,headers:cors});});
- await page.route('**/'+aifsSha+'/status.json',r=>r.fulfill({json:{status:'success'},headers:cors}));
- await page.route(new RegExp('/'+aifsSha+'/current/(rain|cloud)_\d+\.csv$'),r=>{modelRequests++;const value=r.request().url().includes('cloud_')?65:3;return r.fulfill({body:'latitude,longitude,value\n'+regularGrid.map(([lat,lon])=>lat+','+lon+','+value).join('\n'),contentType:'text/csv',headers:cors});});
  const checkModel=async(code,model,opacity)=>{
   await page.evaluate(code=>document.querySelector('#modelSet [data-m="'+code+'"]').click(),code);
   try{await page.waitForFunction(({model,opacity})=>window.wxTime.model===model&&[...appMap.getPane('modelCloud').querySelectorAll('img')].some(e=>Number(e.style.opacity)===opacity),{model,opacity},{timeout:45000});}catch(error){console.log('MODEL OPACITY DIAGNOSTIC',model,await page.evaluate(()=>({model:window.wxTime.model,missing:window.wxTime.missing,target:window.wxTime.opacityTarget(),notice:document.getElementById('wxUnavailable').textContent,imgs:[...appMap.getPane('modelCloud').querySelectorAll('img')].map(e=>e.style.opacity),slider:document.getElementById('fcOpacity').value})),modelRequests);throw error;}
