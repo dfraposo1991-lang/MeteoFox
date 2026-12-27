@@ -278,3 +278,79 @@ class SynopTwoSourcesTests(unittest.TestCase):
         self.assertEqual(station['periods']['6']['mm'],4)
         self.assertEqual(station['wmo'],'08578')
         self.assertEqual(station['lat'],38.7256)
+
+
+class SynopScheduleTests(unittest.TestCase):
+    def test_exact_UTC_slots_and_midnight(self):
+        import recolher_synop_agendado as scheduled
+        for day,h,m,expected_day,expected_h in [
+            (27,1,59,26,20),(27,2,0,27,2),(27,7,59,27,2),
+            (27,8,0,27,8),(27,14,0,27,14),(27,20,0,27,20),(28,0,0,27,20)]:
+            now=datetime(2026,12,day,h,m,tzinfo=timezone.utc)
+            self.assertEqual(scheduled.slot(now),datetime(2026,12,expected_day,expected_h,tzinfo=timezone.utc))
+
+    def test_native_external_serialize_and_deduplicate_without_new_data(self):
+        import recolher_synop_agendado as scheduled
+        from unittest.mock import patch
+        import tempfile,json
+        now=datetime(2026,12,27,14,0,tzinfo=timezone.utc)
+        with tempfile.TemporaryDirectory() as td, patch.object(scheduled.collector,'DATA',Path(td)), \
+             patch.object(scheduled.collector,'update_synop',return_value=0) as collect, \
+             patch.object(scheduled.collector,'update_aviation') as aviation:
+            weather=Path(td)/'synop.json'
+            weather.write_text('{"reference_utc":"2026-12-27T12:00:00Z"}')
+            old=weather.read_bytes()
+            self.assertTrue(scheduled.run_scheduled(now))
+            self.assertFalse(scheduled.run_scheduled(now+timedelta(minutes=30)))
+            self.assertFalse(scheduled.run_scheduled(now+timedelta(hours=5,minutes=30)))
+            collect.assert_called_once_with()
+            self.assertEqual(weather.read_bytes(),old)
+            marker=json.loads((Path(td)/scheduled.MARKER).read_text())
+            self.assertFalse(marker['updated'])
+            self.assertEqual(marker['slot_utc'],'2026-12-27T14:00:00Z')
+            self.assertTrue(scheduled.run_scheduled(now+timedelta(hours=6)))
+            self.assertEqual(collect.call_count,2)
+            aviation.assert_not_called()
+
+    def test_delayed_native_boundary_does_not_duplicate(self):
+        import recolher_synop_agendado as scheduled
+        from unittest.mock import patch
+        import tempfile
+        with tempfile.TemporaryDirectory() as td, patch.object(scheduled.collector,'DATA',Path(td)), \
+             patch.object(scheduled.collector,'update_synop',return_value=1) as collect:
+            before=datetime(2026,12,27,19,59,tzinfo=timezone.utc)
+            self.assertTrue(scheduled.run_scheduled(before))
+            self.assertFalse(scheduled.run_scheduled(before+timedelta(minutes=1)))
+            collect.assert_called_once_with()
+            self.assertTrue(scheduled.run_scheduled(before+timedelta(minutes=45)))
+            self.assertEqual(collect.call_count,2)
+
+    def test_bootstrap_snapshot_and_invalid_markers(self):
+        import recolher_synop_agendado as scheduled
+        from unittest.mock import patch
+        import tempfile
+        now=datetime(2026,12,27,20,15,tzinfo=timezone.utc)
+        with tempfile.TemporaryDirectory() as td, patch.object(scheduled.collector,'DATA',Path(td)), \
+             patch.object(scheduled.collector,'update_synop',return_value=1) as collect:
+            previous=now-timedelta(minutes=14)
+            scheduled.collector.save('synop.json',{'source':'OGIMET SYNOP + IPMA','stations':[{}],
+               'checked_utc':scheduled.fmt(previous),'reference_utc':'2026-12-27T19:00:00Z'})
+            self.assertFalse(scheduled.run_scheduled(now))
+            collect.assert_not_called()
+            self.assertTrue(scheduled.run_scheduled(now+timedelta(hours=6)))
+            marker=Path(td)/scheduled.MARKER
+            marker.write_text('corrupt')
+            self.assertTrue(scheduled.run_scheduled(now+timedelta(hours=12)))
+            self.assertEqual(collect.call_count,2)
+            self.assertIsNone(scheduled.last_attempt({'version':1,'slot_utc':scheduled.fmt(scheduled.slot(now+timedelta(days=1))),
+                  'attempted_utc':scheduled.fmt(now+timedelta(days=1)), 'updated':True},{},now))
+
+    def test_dispatch_selection_isolated(self):
+        workflow=Path('.github/workflows/meteofox_synop_world.yml').read_text()
+        aviation,synop=workflow.split('  synop:\n')
+        self.assertIn("inputs.collection == 'world' || inputs.collection == 'both'",aviation)
+        self.assertNotIn("inputs.collection == 'synop_scheduled'",aviation)
+        self.assertIn("inputs.collection == 'synop_scheduled'",synop)
+        self.assertIn("github.event.schedule == '0 2,8,14,20 * * *'",synop)
+        self.assertIn("ref: main",synop)
+        self.assertIn("group: meteofox-synop-precipitation",synop)

@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       collection:
-        description: 'Recolha a executar (o agendador externo usa world)'
+        description: 'Recolha a executar (agendadores externos usam world ou synop_scheduled)'
         type: choice
         required: true
         default: both
@@ -12,6 +12,7 @@ on:
           - both
           - world
           - synop
+          - synop_scheduled
   push:
     branches: [main]
     paths:
@@ -74,8 +75,8 @@ jobs:
           exit 1
 
   synop:
-    # Apenas o agendamento de seis horas ou pedido manual explícito.
-    if: github.ref == 'refs/heads/main' && (github.event.schedule == '0 2,8,14,20 * * *' || (github.event_name == 'workflow_dispatch' && (inputs.collection == 'synop' || inputs.collection == 'both')))
+    # Horário nativo como reserva do QStash; ambos usam o mesmo bloqueio.
+    if: github.ref == 'refs/heads/main' && (github.event.schedule == '0 2,8,14,20 * * *' || (github.event_name == 'workflow_dispatch' && (inputs.collection == 'synop' || inputs.collection == 'both' || inputs.collection == 'synop_scheduled')))
     concurrency:
       group: meteofox-synop-precipitation
       cancel-in-progress: false
@@ -84,19 +85,27 @@ jobs:
     steps:
       - name: Obter repositório
         uses: actions/checkout@v4
+        # Re-read the current snapshot and marker after acquiring the lock.
+        with:
+          ref: main
       - name: Instalar Python
         uses: actions/setup-python@v5
         with:
           python-version: '3.12'
       - name: Validate SYNOP decoder
         run: python -m unittest discover -s tests -p test_synop.py -v
-      - name: Consultar dados meteorológicos
+      - name: Consultar SYNOP agendado, sem duplicação
+        if: github.event_name == 'schedule' || inputs.collection == 'synop_scheduled'
+        run: python recolher_synop_agendado.py
+      - name: Consultar dados meteorológicos (pedido manual)
+        if: github.event_name == 'workflow_dispatch' && (inputs.collection == 'synop' || inputs.collection == 'both')
         run: python recolher_observacoes.py synop
       - name: Publicar apenas a precipitação observada
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add data/synop.json
+          if [ -f data/synop_schedule.json ]; then git add data/synop_schedule.json; fi
           if git diff --cached --quiet; then
             echo "Não houve alterações."
             exit 0
