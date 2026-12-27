@@ -29,18 +29,54 @@ concurrency:
 
 jobs:
   publicar:
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: Validar relógio e proteção contra duplicação
+        run: python3 -m unittest discover -s tests -p test_oca_schedule.py -v
+      - name: Consultar apenas o estado do arquivo GitHub
+        id: freshness
+        shell: bash
+        run: |
+          set -euo pipefail
+          archive_ref=refs/heads/oca-global-data
+          previous=$(git ls-remote --heads origin "$archive_ref" | cut -f1)
+          collect=true
+          if [[ -n "$previous" ]]; then
+            git fetch --no-tags --depth=1 origin "$archive_ref"
+            test "$(git rev-parse FETCH_HEAD)" = "$previous"
+            test "$(git show "$previous:archive-format.txt")" = 'MeteoFox OCA global rolling data v1'
+            git show "$previous:manifest.json" > "$RUNNER_TEMP/oca-freshness.json"
+            if python3 - "$RUNNER_TEMP/oca-freshness.json" <<'PY'
+          from datetime import datetime, timezone
+          import json, sys
+          from scripts.oca.atualizar import recently_checked
+          with open(sys.argv[1]) as file:
+              payload=json.load(file)
+          sys.exit(0 if recently_checked(payload,datetime.now(timezone.utc)) else 1)
+          PY
+            then
+              collect=false
+              echo 'Consulta OCA recente: evitar segunda consulta ao EUMETSAT.'
+            fi
+          fi
+          echo "collect=$collect" >> "$GITHUB_OUTPUT"
+          echo "checked_utc=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_OUTPUT"
       - name: Preparar conversor
+        if: steps.freshness.outputs.collect == 'true'
         run: |
           sudo apt-get update
           sudo apt-get install -y python3-gdal python3-numpy python3-venv libnetcdf-dev
           /usr/bin/python3 -m venv .venv-oca
           .venv-oca/bin/python -m pip install 'eumdac>=2,<4'
       - name: Recolher e publicar apenas a janela OCA
+        if: steps.freshness.outputs.collect == 'true'
         env:
+          OCA_CHECKED_AT: ${{ steps.freshness.outputs.checked_utc }}
           EUMETSAT_CONSUMER_KEY: ${{ secrets.EUMETSAT_CONSUMER_KEY }}
           EUMETSAT_CONSUMER_SECRET: ${{ secrets.EUMETSAT_CONSUMER_SECRET }}
         shell: bash
@@ -61,7 +97,7 @@ jobs:
             git read-tree --empty
           fi
 
-          .venv-oca/bin/python scripts/oca/atualizar.py --slots 25 --out "$output"
+          .venv-oca/bin/python scripts/oca/atualizar.py --slots 25 --out "$output" --checked-at "$OCA_CHECKED_AT"
 
           python3 - "$output" <<'PY'
           from datetime import datetime, timedelta, timezone
