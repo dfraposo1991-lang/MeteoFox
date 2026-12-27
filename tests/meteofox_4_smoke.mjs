@@ -412,6 +412,8 @@ try{
  assert.ok(Math.max(markerOrder.greyWorld.z,markerOrder.greyLocal.z)<Math.min(markerOrder.lisboa.z,markerOrder.paris.z),'Todos os METAR ativos à frente de todos os cinzentos');
  assert.ok(markerOrder.greyWorld.radius<markerOrder.paris.radius&&markerOrder.greyLocal.radius<markerOrder.lisboa.radius,'Cinzentos mantêm-se menores');
  assert.ok(Object.values(markerOrder).every(m=>m.svg),'Marcadores continuam interativos no SVG');
+ assert.ok(await page.evaluate(()=>[markers,worldMarkers].every(group=>group.getLayers().every(m=>!m.getTooltip()))),'Sem caixas pequenas de ICAO/cores nos aeródromos');
+
 
  const markerSizes=await page.evaluate(()=>[markers,worldMarkers].map(group=>group.getLayers().map(layer=>({radius:layer.getRadius(),weight:layer.options.weight,color:layer.options.fillColor}))));
  for(const layer of markerSizes){
@@ -427,8 +429,19 @@ try{
  await page.evaluate(()=>markers.addTo(appMap));
  await page.waitForFunction(()=>appMap.hasLayer(worldMarkers));
  console.log('PASS worldwide map uses original boxes, colours, TAF grouping; Portugal/LEVC not overwritten');
- await page.evaluate(()=>{closeAviationHover();worldMarkers.getLayers().find(x=>x.aviationId==='LFPG').openPopup();});
+ // Hover still exposes the full report on desktop, and selection leaves one popup.
+ await page.evaluate(()=>{appMap.closePopup();closeAviationHover();});
+ await page.waitForFunction(()=>worldMapTimer===null&&worldMarkers.getLayers().some(x=>x.aviationId==='LFPG'));
+ await page.mouse.move(1,1);
+ const lfpgPoint=await page.evaluate(()=>{const r=worldMarkers.getLayers().find(x=>x.aviationId==='LFPG').getElement().getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2};});
+ await page.mouse.move(lfpgPoint.x,lfpgPoint.y);
+ await page.locator('.mf-aviation-hover-popup .leaflet-popup-content').filter({hasText:'LFPG'}).waitFor({state:'visible'});
+ assert.equal(await page.locator('#largeMap .leaflet-tooltip').count(),0);
+ await page.mouse.click(lfpgPoint.x,lfpgPoint.y);
  await page.locator('.leaflet-popup:not(.mf-aviation-hover-popup) .leaflet-popup-content').filter({hasText:'LFPG'}).waitFor({state:'visible'});
+ await page.locator('.mf-aviation-hover-popup').waitFor({state:'hidden'});
+ assert.equal(await page.locator('#largeMap .leaflet-popup:visible').count(),1);
+ assert.equal(await page.locator('#largeMap .leaflet-tooltip').count(),0);
  await mkdir('capturas',{recursive:true});
  await page.screenshot({path:'capturas/world-aviation-popup.png'});
  // V1: plain observed text at the original geographical point, no new feeds.
@@ -456,6 +469,7 @@ try{
  assert.deepEqual([shown.name,shown.value],['Lisboa','16 °C']);
  assert.equal(shown.bg,'rgba(0, 0, 0, 0)');assert.equal(shown.border,'0px');assert.equal(shown.shadow,'none');
  assert.ok(shown.gap<=2&&shown.unique&&shown.circles===0,'Texto na posição original, sem duplicação nem bola');
+ assert.ok(await page.evaluate(()=>[markers,worldMarkers].every(group=>group.getLayers().every(m=>!m.getTooltip()))),'Textos também não geram caixa pequena');
  // The name catalogue loads asynchronously, once, independently of meteorology.
  await page.waitForFunction(()=>aviationWorldPlaces.size>8000);
  assert.equal(airportPlaceRequests,1);
@@ -489,6 +503,46 @@ try{
  assert.ok(await page.evaluate(()=>[markers,worldMarkers].every(group=>group.getLayers().every(m=>m.getRadius()===(m.options.fillColor==='#89939e'?4.32:7.2)&&m.options.weight===1.6))));
  assert.equal(worldFetches,worldRequestsBeforeMode,'Modos de apresentação não recolhem mais dados');
  console.log('PASS V1: temperatura e vento observados, textos transparentes, sem duplicação, METAR e dados preservados');
+ // Actual touch interaction, unlike a desktop viewport resized to phone dimensions.
+ const aeroTouch=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true,locale:'pt-PT',timezoneId:'Europe/Lisbon',userAgent:'Mozilla/5.0 (Linux; Android 15; SM-S921B) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/133.0.0.0 Mobile Safari/537.36'});
+ try{
+  await aeroTouch.addInitScript(()=>{localStorage.setItem('mf-map-tour-completed','1');localStorage.setItem('meteofox.main-map.camera.v1',JSON.stringify({center:[38.78,-9.136],zoom:10}));});
+  // No external meteorological requests from this additional test context.
+  await aeroTouch.route('**/*',r=>{
+   const u=new URL(r.request().url());
+   if(u.hostname==='127.0.0.1'||['unpkg.com','cdn.jsdelivr.net','fonts.googleapis.com','fonts.gstatic.com'].includes(u.hostname))return r.continue();
+   if(r.request().resourceType()==='image')return respondPNG(r);
+   return r.fulfill({status:404,body:'',headers:{'access-control-allow-origin':'*'}});
+  });
+  const utc=new Date().toISOString();
+  await aeroTouch.route('**/api/aviation/public-snapshot',mockJSON({ok:true,revision:2,utc,stations:[{station:'LPPT',
+   metar:{raw:'METAR LPPT 191100Z 27007KT 9999 BKN030 16/12 Q1022',issued_utc:utc},
+   taf:{raw:'TAF LPPT 191000Z 1912/2012 25008KT CAVOK',issued_utc:utc}
+  }]}));
+  const report=raw=>({raw,utc});
+  await aeroTouch.route('**/raw.githubusercontent.com/**/data/aviation_world.json.gz*',r=>r.fulfill({status:200,contentType:'application/gzip',headers:{'access-control-allow-origin':'*'},body:gzipSync(JSON.stringify({checked_utc:utc,
+   metar:{LFPG:report('METAR LFPG 262230Z 22005KT 1600 BKN003 15/14 Q1015')},speci:{},taf:{LFPG:report('TAF LFPG 262200Z 2623/2723 25008KT CAVOK')},positions:{LFPG:[49.0097,2.5479]}}))}));
+  await aeroTouch.route('**/meteofox_airport_places.json*',mockJSON(airportPlaces));
+  await aeroTouch.goto('http://127.0.0.1:8765/mapa.html',{waitUntil:'domcontentloaded',timeout:45000});
+  await aeroTouch.waitForFunction(()=>data?.metar?.LPPT&&worldMapData&&markers?.getLayers().length>0);
+  const pop=aeroTouch.locator('#largeMap .leaflet-popup:not(.mf-aviation-hover-popup)');
+  for(const [id,coord,group] of [['LPPT',[38.78,-9.136],'national'],['LFPG',[49.0097,2.5479],'world']]){
+   await aeroTouch.evaluate(coord=>{appMap.stop();appMap.setView(coord,11,{animate:false});},coord);
+   await aeroTouch.waitForFunction(([id,group])=>worldMapTimer===null&&(group==='national'?markers:worldMarkers).getLayers().some(m=>m.aviationId===id),[id,group]);
+   const pt=await aeroTouch.evaluate(([id,group])=>{const el=(group==='national'?markers:worldMarkers).getLayers().find(m=>m.aviationId===id).getElement(),r=el.getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2};},[id,group]);
+   await aeroTouch.touchscreen.tap(pt.x,pt.y);
+   await pop.filter({hasText:id}).waitFor({state:'visible'});
+   assert.equal(await aeroTouch.locator('#largeMap .leaflet-popup:visible').count(),1,'Uma única caixa completa no Android');
+   assert.equal(await aeroTouch.locator('#largeMap .leaflet-tooltip').count(),0,'Sem caixa pequena no Android');
+   assert.ok((await pop.innerText()).includes('METAR'));
+   assert.ok((await pop.innerText()).includes('TAF'));
+   await pop.locator('.leaflet-popup-close-button').tap();
+   await pop.waitFor({state:'hidden'});
+   await aeroTouch.waitForTimeout(550);
+  }
+  console.log('PASS aeródromos: hover desktop e seleção em Android com uma única caixa completa, sem tooltip de ICAO/cores');
+ }finally{await aeroTouch.close();}
+
 
 
  // In mixed ICAO search, the same source isolation applies.

@@ -870,7 +870,6 @@ function bindAviationHover(marker){
   if(appMap.getContainer().classList.contains('mf-meteogram-pick')||!aviationHoverEnabled.matches||pointer?.pointerType==='touch'||pointer?.sourceCapabilities?.firesTouchEvents)return;
   if(markers.getLayers().some(layer=>layer.isPopupOpen())||worldMarkers?.getLayers().some(layer=>layer.isPopupOpen()))return;
   closeAviationHover();
-  marker.closeTooltip();
   aviationHoverMarker=marker;
   const popup=marker.getPopup();
   aviationHoverPopup ||= L.popup({
@@ -880,7 +879,8 @@ function bindAviationHover(marker){
   aviationHoverPopup.setLatLng(marker.getLatLng()).setContent(popup.getContent()(marker)).addTo(appMap);
  });
  marker.on('mouseout remove',()=>{if(aviationHoverMarker===marker)closeAviationHover();});
- marker.on('click',closeAviationHover);
+ // A selected aerodrome has only the full bulletin popup, never a tooltip.
+ marker.on('click popupopen',closeAviationHover);
 }
 function paintMarkers(){
  const opened=markers.getLayers().find(layer=>layer.isPopupOpen())?.aviationId;
@@ -893,7 +893,6 @@ function paintMarkers(){
   if(unavailable&&!aviationTextMode())marker.bringToBack();
   marker.getElement()?.setAttribute('data-meteogram-icao',a.id);
   marker.on('add',()=>marker.getElement()?.setAttribute('data-meteogram-icao',a.id));
-  marker.bindTooltip(a.id+' · '+c.code+' · '+c.flight+(a.label?' · '+a.label.title:''));
   marker.bindPopup(()=>{
    const m=data?.metar?.[a.id],t=data?.taf?.[a.id],s=currentSpeci(m,data?.speci?.[a.id]);
    if(a.id==='LEVC'){
@@ -998,7 +997,6 @@ function paintWorldMarkers(){
   const c=a.category;
   const unavailable=c.color==='#89939e';
   const marker=makeObservationMarker(a.latlng,c,true,a.label).addTo(worldMarkers);
-  marker.bindTooltip(a.id+' · '+c.code+' · '+c.flight+(a.label?' · '+a.label.title:''));
   marker.bindPopup(()=>{
    const d=worldMapData,t=d?.taf?.[a.id],observations=worldObservationBlock(d,a.id);
    return '<div class="popup"><h3>'+safe(a.id)+'</h3>'+
@@ -1007,7 +1005,7 @@ function paintWorldMarkers(){
     (!observations&&!t?.raw?'<p>Sem boletins disponíveis.</p>':'')+
     '<p class="aviation-report-meta">NOAA · '+safe(aviationDateUTC(d.checked_utc))+'</p></div>';
   },{maxWidth:960});
-  bindAviationHover(marker);marker.on('popupopen',closeAviationHover);marker.aviationId=a.id;
+  bindAviationHover(marker);marker.aviationId=a.id;
   if(opened===a.id){marker.getPopup().options.autoPan=false;marker.openPopup();marker.getPopup().options.autoPan=true;}
  }
 }
