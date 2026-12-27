@@ -1327,7 +1327,8 @@ try{
 
  const compareSource="function legacyDrawBarbs(f,local=null,trailsOnly=false){const pane=appMap.getPane('forecastBarbs')||appMap.createPane('forecastBarbs');pane.classList.toggle('mf-wind-animated',windAnimationActive);pane.style.zIndex='620';pane.style.pointerEvents='none';pane.style.setProperty('--wind-barb-opacity',String(forecastOpacity.get('gust')??1));barbs??=L.layerGroup().addTo(appMap);const occupied=[];const targetSpacing=trailsOnly?13:52;const inside=(lat,lon)=>local&&lat>=local.y[0]&&lat<=local.y.at(-1)&&lon>=local.x[0]&&lon<=local.x.at(-1);for(const field of [local,f].filter(Boolean)){const x=field.x,y=field.y;const spacing=Math.max(1,Math.ceil(targetSpacing/Math.max(1,Math.abs(appMap.latLngToContainerPoint([y[0],x[1]]).x-appMap.latLngToContainerPoint([y[0],x[0]]).x))));const bounds=appMap.getBounds().pad(.1);const first=(a,min)=>{const i=a.findIndex(v=>v>=min);return i<0?a.length:Math.ceil(i/spacing)*spacing;};for(let j=first(y,bounds.getSouth());j<y.length&&y[j]<=bounds.getNorth();j+=spacing)for(let i=first(x,bounds.getWest());i<x.length&&x[i]<=bounds.getEast();i+=spacing){if(field===f&&inside(y[j],x[i]))continue;const u=field.u?.[j]?.[i],v=field.v?.[j]?.[i];if(!Number.isFinite(u)||!Number.isFinite(v))continue;const pt=appMap.latLngToContainerPoint([y[j],x[i]]);const speed=Math.hypot(u,v);\nif(trailsOnly&&speed*1.9438444924406<2.5)continue;\nconst trailStyle=trailsOnly?windTrailStyle(speed):null;\nconst minimumSpacing=trailStyle?.spacing??40;\nif(occupied.some(({point,spacing})=>point.distanceTo(pt)<(spacing+minimumSpacing)/2))continue;\noccupied.push({point:pt,spacing:minimumSpacing});let k=Math.round(speed*1.9438444924406/5)*5;const angle=Math.atan2(-u,-v)*180/Math.PI;const calm=k===0;let paths=calm?'<circle cx=\"0\" cy=\"0\" r=\"3\" fill=\"none\"/>':'<path d=\"M0 0V-25\"/>';let p=-25;while(k>=50){paths+='<path d=\"M0 '+p+' L10 '+(p+4)+' L0 '+(p+8)+' Z\" fill=\"#172B3D\"/>';p+=8;k-=50;}while(k>=10){paths+='<path d=\"M0 '+p+' l10 -4\"/>';p+=4;k-=10;}if(k===5){if(p===-25)p+=4;paths+='<path d=\"M0 '+p+' l5 -2\"/>';}const showBarb=!trailsOnly;\nif(!showBarb&&calm)continue;\nconst barb=showBarb?'<g class=\"mf-wind-barb-symbol\" transform=\"rotate('+angle+')\" stroke=\"#172B3D\" stroke-width=\"1.6\" fill=\"none\" stroke-linecap=\"round\">'+paths+'</g>':'';\nlet trail='';\nif(trailsOnly&&!calm){\n const dx=u/speed,dy=-v/speed,offset=selectedProducts.has('gust')?7:0;\n const x0=-dy*offset,y0=dx*offset;\n const duration=trailStyle.duration;\n const delay=-duration*((i*17+j*31)%23)/23;\n const tailSegments=[[-10,-7,.16],[-7,-4,.36],[-4,-1,.64],[-1,3,1]];\n const lines=tailSegments.map(([start,end,opacity])=>\n  '<line x1=\"'+(x0+dx*start).toFixed(2)+'\" y1=\"'+(y0+dy*start).toFixed(2)+\n  '\" x2=\"'+(x0+dx*end).toFixed(2)+'\" y2=\"'+(y0+dy*end).toFixed(2)+'\" opacity=\"'+opacity+'\"/>'\n ).join('');\n trail='<g class=\"mf-wind-trail\" style=\"'+(trailStyle.color?'--wind-color:'+trailStyle.color+';':'')+'--wind-x:'+(dx*15).toFixed(2)+'px;--wind-y:'+(dy*15).toFixed(2)+'px;--wind-duration:'+duration+'s;--wind-delay:'+delay+'s\" stroke-linecap=\"round\" stroke-width=\"1.4\">'+lines+'</g>';\n}\nconst svg='<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"64\" height=\"64\" viewBox=\"-32 -32 64 64\">'+barb+trail+'</svg>';L.marker([y[j],x[i]],{pane:'forecastBarbs',interactive:false,keyboard:false,icon:L.divIcon({className:'mf-wind-barb',html:svg,iconSize:[64,64],iconAnchor:[32,32]})}).addTo(barbs);}}}\n";
  const compareCSS=".mf-wind-trail{display:none;stroke:var(--wind-color,#000)}\n#largeMap:is([data-base-map=\"blueMarble\"],[data-base-map=\"worldImagery\"]) .mf-wind-trail{stroke:var(--wind-color,#8ddcff)}\n.mf-wind-animated .mf-wind-trail{display:inline;animation:mf-wind-flow var(--wind-duration) linear var(--wind-delay) infinite}\n@keyframes mf-wind-flow{\n 0%{transform:translate(0,0);opacity:0}\n 18%,72%{opacity:.9}\n 100%{transform:translate(var(--wind-x),var(--wind-y));opacity:0}\n}\n";
- const compare=async label=>await page.evaluate(args=>window.__mfWindQA('('+ (async({label,compareSource,compareCSS})=>{
+ const v1SampleSource="function sampleWindTrails(f,local,size){\n const mobile=matchMedia('(pointer:coarse)').matches||size.x<=720;\n const limit=mobile?480:1000;\n const factor=Math.max(1,Math.sqrt(size.x*size.y/(limit*400)));\n const targetSpacing=13*factor, bucketSize=48*factor, buckets=new Map(), samples=[];\n const bounds=appMap.getBounds().pad(.1);\n const offset=selectedProducts.has('gust')?7:0;\n const inside=(lat,lon)=>local&&lat>=local.y[0]&&lat<=local.y.at(-1)&&lon>=local.x[0]&&lon<=local.x.at(-1);\n for(const field of [local,f].filter(Boolean)){\n  const {x,y}=field;\n  if(!x||!y||x.length<2||y.length<2)continue;\n  const spacing=Math.max(1,Math.ceil(targetSpacing/Math.max(1,Math.abs(appMap.latLngToContainerPoint([y[0],x[1]]).x-appMap.latLngToContainerPoint([y[0],x[0]]).x))));\n  const first=(a,min)=>{const i=a.findIndex(v=>v>=min);return i<0?a.length:Math.ceil(i/spacing)*spacing;};\n  for(let j=first(y,bounds.getSouth());j<y.length&&y[j]<=bounds.getNorth();j+=spacing)\n   for(let i=first(x,bounds.getWest());i<x.length&&x[i]<=bounds.getEast();i+=spacing){\n    if(field===f&&inside(y[j],x[i]))continue;\n    const u=field.u?.[j]?.[i],v=field.v?.[j]?.[i];\n    if(!Number.isFinite(u)||!Number.isFinite(v))continue;\n    const speed=Math.hypot(u,v);\n    if(speed*1.9438444924406<2.5)continue;\n    const point=appMap.latLngToContainerPoint([y[j],x[i]]);\n    if(point.x < -40||point.y < -40||point.x>size.x+40||point.y>size.y+40)continue;\n    const style=windTrailStyle(speed), minimum=style.spacing*factor;\n    const bx=Math.floor(point.x/bucketSize),by=Math.floor(point.y/bucketSize);\n    let collision=false;\n    for(let b=by-1;b<=by+1&&!collision;b++)for(let a=bx-1;a<=bx+1&&!collision;a++)\n     for(const other of buckets.get(a+','+b)||[]){\n      const r=(minimum+other.spacing)/2,dx=point.x-other.px,dy=point.y-other.py;\n      if(dx*dx+dy*dy<r*r){collision=true;break;}\n     }\n    if(collision)continue;\n    const dx=u/speed,dy=-v/speed,particle={px:point.x,py:point.y,spacing:minimum,\n      x:point.x-dy*offset,y:point.y+dx*offset,dx,dy,color:style.color,\n      duration:style.duration*1000,phase:((i*17+j*31)%23)/23};\n    const key=bx+','+by;\n    if(!buckets.has(key))buckets.set(key,[]);\n    buckets.get(key).push(particle);samples.push(particle);\n   }\n }\n // If an unusually dense viewport hits the cap, sample uniformly instead of\n // dropping one geographical edge or the regional field.\n return samples.length<=limit?samples:Array.from({length:limit},(_,i)=>samples[Math.floor(i*samples.length/limit)]);\n}\n";
+ const compare=async label=>await page.evaluate(args=>window.__mfWindQA('('+ (async({label,compareSource,compareCSS,v1SampleSource})=>{
   const frames=async()=>{
    let last=null,start=null,intervals=[];
    await new Promise(resolve=>{const f=t=>{if(start===null)start=t;if(last!==null)intervals.push(t-last);last=t;if(t-start<1400)requestAnimationFrame(f);else resolve();};requestAnimationFrame(f);});
@@ -1343,6 +1344,34 @@ try{
   const pixels=windCanvas.width*windCanvas.height;
   const expectedSpeed=windTrailDistance/15;
   const fresh=await frames();
+  const drawnCount=windRenderParticles.length,budget=windRenderFraction,phaseCount=new Set(windParticles.map(p=>p.phase)).size;
+  const phaseMotion=windParticles.every(p=>p.times.every((t,i)=>i===0||t>p.times[i-1])&&p.duration>0);
+  // Compare to the published Canvas V1 on the same viewport and throttle.
+  // Both painters use the same canvas and source U/V grids, never extra requests.
+  if(windRaf!==null)cancelAnimationFrame(windRaf);windRaf=null;
+  const v1Sampler=eval('('+v1SampleSource+')'),size=appMap.getSize();
+  const t1=measure(),v1Particles=v1Sampler(animatedWindFrame,animatedWindLocal,size),v1Build=measure()-t1;
+  const v1Ctx=windContext;v1Ctx.lineWidth=1.4;
+  let v1Raf=null;
+  const paintV1=now=>{
+   v1Ctx.clearRect(0,0,size.x+1,size.y+1);
+   const base=appMap.getContainer().dataset.baseMap,fallback=base==='blueMarble'||base==='worldImagery'?'#8ddcff':'#000';
+   for(const p of v1Particles){
+    const phase=(now/p.duration+p.phase)%1,distance=26*phase,opacity=.9*Math.min(1,phase/.18,(1-phase)/.28);
+    const x=p.x+p.dx*distance,y=p.y+p.dy*distance;v1Ctx.strokeStyle=p.color||fallback;
+    for(const [start,end,fade] of [[-10,-7,.16],[-7,-4,.36],[-4,-1,.64],[-1,3,1]]){
+     v1Ctx.globalAlpha=opacity*fade;v1Ctx.beginPath();v1Ctx.moveTo(x+p.dx*start,y+p.dy*start);v1Ctx.lineTo(x+p.dx*end,y+p.dy*end);v1Ctx.stroke();
+    }
+   }
+   v1Ctx.globalAlpha=1;v1Raf=requestAnimationFrame(paintV1);
+  };
+  v1Raf=requestAnimationFrame(paintV1);const v1=await frames();cancelAnimationFrame(v1Raf);
+  const t2=measure();const candidate=sampleWindTrails(animatedWindFrame,animatedWindLocal,size);const v2Build=measure()-t2;
+  const sampleFlow=(x,y)=>{const u=2,v=1+x/30,speed=Math.hypot(u,v);return {dx:u/speed,dy:-v/speed,speed};};
+  const curve=windFlowPath(0,0,sampleFlow(0,0),sampleFlow);
+  const flat=windFlowPath(0,0,{dx:1,dy:0,speed:5},()=>({dx:1,dy:0,speed:5}));
+  const actualCurvature=curve.path.some(p=>Math.abs(p.y+.5*p.x)>1);
+  const uniformStraight=flat.path.every(p=>Math.abs(p.y)<1e-8);
   stopWindCanvas();
   const style=document.createElement('style');style.textContent=compareCSS;document.head.append(style);
   const legacy=eval('('+compareSource+')');
@@ -1356,13 +1385,16 @@ try{
   const t=measure();refreshWindCanvas();
   await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
   const newReady=measure()-t;
-  return {label,newerCount,newerNodes,oldNodes,oldBuild:Math.round(oldBuild),newReady:Math.round(newReady),fresh,previous,pixels,motion,validLocal,expectedSpeed};
- }).toString()+')')(args),{label,compareSource,compareCSS});
+  return {label,newerCount,drawnCount,budget,phaseCount,phaseMotion,newerNodes,oldNodes,oldBuild:Math.round(oldBuild),newReady:Math.round(newReady),fresh,previous,v1,v1Count:v1Particles.length,v1Build:Math.round(v1Build),v2Build:Math.round(v2Build),candidateCount:candidate.length,actualCurvature,uniformStraight,pixels,motion,validLocal,expectedSpeed};
+ }).toString()+')')(args),{label,compareSource,compareCSS,v1SampleSource});
  const desktopWind=await compare('desktop');
  console.log('WIND CANVAS BENCHMARK',JSON.stringify(desktopWind));
- assert.ok(desktopWind.newerCount>20&&desktopWind.newerCount<=1000);
+ assert.ok(desktopWind.newerCount>20&&desktopWind.newerCount<=1200);
  assert.ok(desktopWind.oldNodes>20&&desktopWind.newerNodes===1&&desktopWind.motion&&desktopWind.validLocal);
  assert.ok(desktopWind.pixels<=3002000&&desktopWind.expectedSpeed>1.7);
+ assert.ok(desktopWind.actualCurvature&&desktopWind.uniformStraight&&desktopWind.phaseMotion&&desktopWind.phaseCount>23);
+ assert.ok(desktopWind.drawnCount>desktopWind.v1Count,'Densidade superior à V1 desktop: '+JSON.stringify(desktopWind));
+ assert.ok(desktopWind.fresh.fps>=desktopWind.v1.fps*.9&&desktopWind.fresh.p95<=Math.max(33,desktopWind.v1.p95*1.25),'Sem regressão significativa desktop: '+JSON.stringify(desktopWind));
  // Mobile viewport + real Chromium touch emulation and reduced CPU.
  const cdp=await page.context().newCDPSession(page);
  await cdp.send('Emulation.setTouchEmulationEnabled',{enabled:true,maxTouchPoints:5});
@@ -1372,9 +1404,12 @@ try{
  await page.waitForFunction(()=>window.__mfWindQA("windCanvas?.style.width==='390px'&&windParticles.length>20"));
  const mobileWind=await compare('Android emulado, CPU 3x');
  console.log('WIND CANVAS BENCHMARK',JSON.stringify(mobileWind));
- assert.ok(mobileWind.newerCount>20&&mobileWind.newerCount<=480&&mobileWind.newerNodes===1);
+ assert.ok(mobileWind.newerCount>20&&mobileWind.newerCount<=576&&mobileWind.newerNodes===1);
  assert.ok(mobileWind.oldNodes>20&&mobileWind.motion&&mobileWind.validLocal);
  assert.ok(mobileWind.pixels<=3002000&&mobileWind.fresh.fps>=20,'Canvas frames sustain useful rate: '+JSON.stringify(mobileWind));
+ assert.ok(mobileWind.actualCurvature&&mobileWind.uniformStraight&&mobileWind.phaseMotion&&mobileWind.phaseCount>23);
+ assert.ok(mobileWind.drawnCount>mobileWind.v1Count,'Densidade superior à V1 mobile: '+JSON.stringify(mobileWind));
+ assert.ok(mobileWind.fresh.fps>=mobileWind.v1.fps*.9&&mobileWind.fresh.p95<=Math.max(33,mobileWind.v1.p95*1.25),'Sem regressão significativa Android: '+JSON.stringify(mobileWind));
  // Verify a real rendered pixel changes, and viewport stays aligned after panning.
  const changed=await page.evaluate(()=>window.__mfWindQA('('+ (async()=>{
   const canvas=windCanvas;const pixels=()=>canvas.toDataURL();
