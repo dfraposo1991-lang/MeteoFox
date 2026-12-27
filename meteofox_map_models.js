@@ -24,7 +24,7 @@ let m='f',product='',chart=false,layer,lines=[],serial=0,selection=0,series=[],c
 const productOpacityKey=(model=m,key=product)=>key?model+':'+key:null;
 function modelOpacity(model=m,key=product){return window.wxOpacity?.get(productOpacityKey(model,key))??.8;}
 const wx=window.wxTime={
- times:[],index:0,run:0,
+ times:[],index:0,run:0,renderedTime:null,renderedMissing:false,
  get regional(){return m!=='f'},
  get missing(){return !!series[this.index]?.missing},
  get model(){return models[m]},
@@ -39,17 +39,18 @@ const wx=window.wxTime={
   }
  },
  get chartRun(){return chart&&lines.length?Date.parse(charts.cycle_utc):null},
- prepareFrame(index,time=wx.times[index]){return prepareFrame(index,time)},
- async set(index,ready=null){
+ prepareFrame(index,time=wx.times[index],stillWanted){return prepareFrame(index,time,stillWanted)},
+ async set(index,ready=null,manualSeek=false){
   if(!this.times[index])return false;
   const time=this.times[index],token=++serial;
   const staged=preparedMatches(ready,index,time);
-  if(!staged){this.index=index;window.wxRefreshPoint();window.wxSync();}
-  const frame=staged?ready:await prepareFrame(index,time);
+  if(!staged){this.index=index;window.wxSync();}
+  if(manualSeek&&!staged){await new Promise(resolve=>requestAnimationFrame(resolve));if(token!==serial)return false;}
+  const frame=staged?ready:await prepareFrame(index,time,()=>token===serial);
   if(token!==serial||!preparedMatches(frame,index,time))return false;
   this.index=index;
   commitFrame(frame);
-  if(staged)window.wxRefreshPoint();window.wxSync();
+  window.wxRefreshPoint();window.wxSync();
   return true;
  },
  match(t,ready=null){if(chart&&charts&&nativeTime!==t){nativeTime=t;if(t===null)resetLayer();else return paint(t,ready)}}
@@ -57,9 +58,9 @@ const wx=window.wxTime={
 let regionalGap=false;
 wx.follow=(t,ready=null)=>{
  const i=wx.times.indexOf(t);
- if(i===wx.index&&i>=0&&!regionalGap&&!series[i]?.missing&&(layer||lines.length||regionalWindRows.length))return;
+ if(i===wx.index&&i>=0&&wx.renderedTime===t&&!regionalGap&&!series[i]?.missing&&(layer||lines.length||regionalWindRows.length))return;
  regionalGap=i<0||!!series[i]?.missing;
- if(regionalGap){resetLayer();unavailable(product||'chart');window.wxRefreshPoint(true);return}
+ if(regionalGap){resetLayer();wx.renderedTime=t;wx.renderedMissing=true;unavailable(product||'chart');window.wxRefreshPoint(true);window.wxSync();return}
  return wx.set(i,ready)
 };
 wx.endFollow=()=>{
@@ -184,7 +185,7 @@ function clearImage(){
 function resetLayer(keepImage=false){
  ++serial;
  if(pendingImage){pendingImage.remove();pendingImage=null}
- if(!keepImage){clearImage();lines=[];render()}
+ if(!keepImage){clearImage();lines=[];render();wx.renderedTime=null;wx.renderedMissing=false;}
 }
 function gridImage(frame,rows,key,model){
  const zone=frame||wideRain()?areaA:areaB;
@@ -216,9 +217,9 @@ function gridImage(frame,rows,key,model){
 function preparedMatches(frame,index,time){
  return !!frame&&frame.selection===selection&&frame.index===index&&frame.time===time&&frame.model===m&&frame.key===product&&frame.chart===chart&&frame.run===wx.run&&frame.step===series[index];
 }
-async function prepareFrame(index,time=wx.times[index]){
+async function prepareFrame(index,time=wx.times[index],stillWanted=()=>true){
  const frame={selection,index,time,model:m,key:product,chart,run:wx.run,step:series[index],chartLines:null,chartError:false,image:null,windRows:[],error:false};
- const valid=()=>preparedMatches(frame,index,time);
+ const valid=()=>stillWanted()&&preparedMatches(frame,index,time);
  const chartTask=async()=>{
   if(!frame.chart)return;
   try{
@@ -269,6 +270,7 @@ async function prepareFrame(index,time=wx.times[index]){
  return frame;
 }
 function commitFrame(frame){
+ wx.renderedTime=frame.time;wx.renderedMissing=!!frame.error;
  notice.hidden=true;btn.textContent='Traçado';
  if(frame.chart){
   lines=frame.chartLines||[];canvas.style.opacity=String(modelOpacity('f','chart'));render();
@@ -290,9 +292,9 @@ function commitFrame(frame){
 async function paint(time=wx.times[wx.index],ready=null){
  const index=wx.index;
  resetLayer(true);const token=serial;
- const frame=preparedMatches(ready,index,time)?ready:await prepareFrame(index,time);
+ const frame=preparedMatches(ready,index,time)?ready:await prepareFrame(index,time,()=>token===serial);
  if(token!==serial||!preparedMatches(frame,index,time))return false;
- commitFrame(frame);return true;
+ commitFrame(frame);window.wxSync();return true;
 }
 
 let sources;

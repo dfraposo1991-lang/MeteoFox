@@ -1030,7 +1030,8 @@ try{
    await new Promise(resolve=>requestAnimationFrame(resolve));
    if(!sat.satLayer||!sat.radarLayer||!appMap.hasLayer(sat.satLayer)||!appMap.hasLayer(sat.radarLayer))blank++;
    const t=sat.timeline[sat.index],rad=sat.rainViewerAt(t);
-   if(sat.satRenderedTime!==sat.nearestSat(t)||sat.radarRenderedTime!==rad?.time*1000||+sat.slider.value!==sat.index)wrongTime++;
+   if(sat.satRenderedTime!==sat.nearestSat(t)||sat.radarRenderedTime!==rad?.time*1000||+sat.slider.value!==sat.index||
+      +document.getElementById('mfUnifiedSlider').value!==sat.index||document.getElementById('mfUnifiedStamp').textContent!==mfCompactUTC(sat.renderedTimelineTime,true))wrongTime++;
    if(sat.index!==last){const now=performance.now();commits.push({index:sat.index,expected:(last+1)%sat.timeline.length,ms:Math.round(now-previous)});last=sat.index;previous=now;}
   }
   sat.stop();
@@ -1059,6 +1060,33 @@ try{
  await page.unroute(/tilecache\.rainviewer\.com/,delayedWeather);
  console.log('WEATHER PLAY DELAY',JSON.stringify(slow));
  assert.ok(slow.held&&slow.advanced,JSON.stringify(slow));assert.ok(slow.elapsed>=400&&slow.elapsed<1300,JSON.stringify(slow));
+ // The visible range input follows the finger immediately; during a slow
+ // backwards seek the UTC label and radar/satellite remain on the committed
+ // image. Two intermediate requests are superseded by the latest one.
+ await page.route(/tilecache\.rainviewer\.com/,delayedWeather);
+ const manualCursor=await page.evaluate(async()=>{
+  const paired=sat.timeline.map((t,i)=>({t,i})).filter(({t})=>sat.nearestSat(t)!==null&&sat.rainViewerAt(t));
+  const first=paired.at(-1).i,intermediate=paired.at(-2).i,target=paired.at(-3).i;
+  await sat.select(first);
+  const oldTime=sat.renderedTimelineTime,oldRadar=sat.radarLayer,oldSatellite=sat.satLayer;
+  const slider=document.getElementById('mfUnifiedSlider'),stamp=document.getElementById('mfUnifiedStamp');
+  const seek=i=>{slider.value=String(i);slider.dispatchEvent(new Event('input',{bubbles:true}));};
+  seek(intermediate);await new Promise(r=>setTimeout(r,45));seek(target);
+  let sampleCount=0,wrongLabel=0,blank=0,jumped=0;
+  const start=performance.now();
+  while(sat.renderedTimelineTime===oldTime&&performance.now()-start<5000){
+   if(+slider.value!==target)jumped++;
+   if(stamp.textContent!==mfCompactUTC(oldTime,true)+' …'||slider.getAttribute('aria-busy')!=='true')wrongLabel++;
+   if(sat.radarLayer!==oldRadar||sat.satLayer!==oldSatellite||!appMap.hasLayer(oldRadar)||!appMap.hasLayer(oldSatellite))blank++;
+   sampleCount++;await new Promise(r=>requestAnimationFrame(r));
+  }
+  const exact=sat.renderedTimelineTime===sat.timeline[target]&&+slider.value===target&&stamp.textContent===mfCompactUTC(sat.renderedTimelineTime,true)&&slider.getAttribute('aria-busy')==='false';
+  return {first,target,sampleCount,wrongLabel,blank,jumped,exact};
+ });
+ await page.unroute(/tilecache\.rainviewer\.com/,delayedWeather);
+ console.log('MANUAL OBSERVATION CURSOR AUDIT',JSON.stringify(manualCursor));
+ assert.ok(manualCursor.sampleCount>3&&manualCursor.exact,JSON.stringify(manualCursor));
+ assert.equal(manualCursor.wrongLabel,0);assert.equal(manualCursor.blank,0);assert.equal(manualCursor.jumped,0);
  // Cloud Type Modified uses the same scheduler, but the cached global image
  // rather than WMS tiles. One URL per exact satellite validity.
  let ocaImages=0;
@@ -1372,7 +1400,7 @@ try{
  const continuity=await page.evaluate(()=>window.__mfWindQA('('+ (async()=>{
   let samples=0;const until=performance.now()+350;
   do{
-   if(windCanvas!==window.__mfPrevCanvas||!windCanvas.isConnected||!windParticles.length||animatedWindFrame?.step!==9||renderedFrame?.step!==9||+time.value!==0)return {ok:false,samples};
+   if(windCanvas!==window.__mfPrevCanvas||!windCanvas.isConnected||!windParticles.length||animatedWindFrame?.step!==9||renderedFrame?.step!==9||+time.value!==0||+document.getElementById('mfUnifiedSlider').value!==0||document.getElementById('mfUnifiedStamp').textContent!==mfCompactUTC(Date.parse(renderedFrame.valid_utc),true))return {ok:false,samples};
    samples++;await new Promise(r=>requestAnimationFrame(r));
   }while(performance.now()<until);
   return {ok:true,samples};
@@ -1380,6 +1408,7 @@ try{
  assert.ok(continuity.ok&&continuity.samples>2,'Old wind and validity must remain visible while B is pending');
  releaseB12();
  await page.waitForFunction(()=>window.__mfWindQA('renderedFrame?.step===12&&animatedWindFrame?.step===12&&animatedWindStamp===Date.parse(renderedFrame.valid_utc)&&windCanvas===window.__mfPrevCanvas'));
+ assert.equal(await page.evaluate(()=>window.__mfWindQA("+document.getElementById('mfUnifiedSlider').value===1&&document.getElementById('mfUnifiedStamp').textContent===mfCompactUTC(Date.parse(renderedFrame.valid_utc),true)")),true,'Cursor e hora avançam imediatamente no commit IFS');
  await page.evaluate(()=>document.getElementById('fcPlay').click());
  assert.ok(windNetwork.slice(4).includes('A:012')&&windNetwork.slice(4).includes('B:012'));
  assert.ok(windNetwork.slice(4).every(key=>['A:012','B:012','A:015','B:015'].includes(key)));
@@ -1399,6 +1428,21 @@ try{
  await page.evaluate(()=>window.wxStop());
  assert.deepEqual(windNetwork.slice(6).sort(),['A:015','B:015']);
  console.log('PASS WIND AUTO PLAY: deferred cursor, atomic wind swap, no extra requests');
+ const autoManual=await page.evaluate(()=>window.__mfWindQA('('+ (async()=>{
+  const previous=window.mfAuto,a=window.__mfTestAuto,slider=document.getElementById('mfUnifiedSlider'),label=document.getElementById('mfUnifiedStamp');
+  window.mfAuto=a;syncUnified();
+  slider.value='0';slider.dispatchEvent(new Event('input',{bubbles:true}));
+  const held=a.i===1&&+slider.value===0&&label.textContent===mfCompactUTC(a.times[1],true)+' …';
+  const start=performance.now();
+  while(a.i!==0&&performance.now()-start<3000)await new Promise(r=>requestAnimationFrame(r));
+  await a.pending;
+  await new Promise(r=>requestAnimationFrame(r));
+  const exact=a.i===0&&+slider.value===0&&label.textContent===mfCompactUTC(a.times[0],true)&&Date.parse(renderedFrame.valid_utc)===a.times[0];
+  window.mfAuto=previous;syncUnified();
+  return {held,exact};
+ }).toString()+')()'));
+ console.log('MANUAL AUTO CURSOR AUDIT',JSON.stringify(autoManual));assert.ok(autoManual.held&&autoManual.exact);
+
  // Restore mobile controls and let the existing static/stop checks run.
  await page.evaluate(()=>window.wxNative('gust'));
  await page.waitForFunction(()=>window.__mfWindQA('!grid&&animatedWindFrame?.step===9&&windParticles.length>0'));
@@ -1441,10 +1485,10 @@ try{
  console.log('PASS WIND CANVAS: desktop e Android, A/B, prazo, movimento, deslocação, rajadas estáticas, pausa, zero pedidos adicionais');
  // Match Diogo's screenshot: two native IFS layers, no redundant name + run.
  // Colours, model run on the unified timeline and failure notices remain.
- await page.route(/\/forecast_A_(rain|snow)_(index|\d{3})\.json(?:\?.*)?$/,r=>{
+ await page.route(/\/forecast_A_(rain|snow)_(index|\d{3})\.json(?:\?.*)?$/,async r=>{
   const [,kind,step]=new URL(r.request().url()).pathname.match(/forecast_A_(rain|snow)_(index|\d{3})\.json$/);
   if(step==='index')return r.fulfill({json:{run_utc:nativeCycle,frames:[9,12].map(step=>({step,valid_utc:new Date(Date.parse(nativeCycle)+step*3600000).toISOString(),file:'forecast_A_'+kind+'_'+String(step).padStart(3,'0')+'.json'}))}});
-  if(kind==='snow'&&step==='012')return r.fulfill({status:404,body:'Unavailable'});
+  if(kind==='snow'&&step==='012'){await new Promise(resolve=>setTimeout(resolve,450));return r.fulfill({status:404,body:'Unavailable'});}
   return r.fulfill({json:{run_utc:nativeCycle,frame:{step:Number(step),resolution:.25,x:[-10,-9.75,-9.5],y:[39,39.25,39.5],[kind]:[[1,2,1],[1,2,1],[1,2,1]]}}});
  });
  await page.route('**/forecast_B_rain_index.json',r=>r.fulfill({json:{run_utc:nativeCycle,frames:[]}}));
@@ -1462,7 +1506,18 @@ try{
  assert.ok((await page.locator('#fcLegend').textContent()).includes('Precipitação'));
  assert.ok((await page.locator('#fcLegend').textContent()).includes('Neve'));
  await page.waitForFunction(()=>document.getElementById('mfUnifiedRun').textContent.includes('RUN'));
- await page.evaluate(()=>window.__mfWindQA("time.value='1';draw()"));
+ const nativeManual=await page.evaluate(()=>window.__mfWindQA('('+ (async()=>{
+  const slider=document.getElementById('mfUnifiedSlider'),label=document.getElementById('mfUnifiedStamp'),old=Date.parse(renderedFrame.valid_utc);
+  slider.value='1';slider.dispatchEvent(new Event('input',{bubbles:true}));
+  let frames=0,bad=0;const start=performance.now();
+  while(Date.parse(renderedFrame?.valid_utc)===old&&performance.now()-start<4000){
+   if(+slider.value!==1||label.textContent!==mfCompactUTC(old,true)+' …'||slider.getAttribute('aria-busy')!=='true'||!multiLayers.has('rain')||!multiLayers.has('snow'))bad++;
+   frames++;await new Promise(resolve=>requestAnimationFrame(resolve));
+  }
+  return {frames,bad,exact:+slider.value===1&&label.textContent===mfCompactUTC(Date.parse(renderedFrame.valid_utc),true)&&slider.getAttribute('aria-busy')==='false'};
+ }).toString()+')()'));
+ console.log('MANUAL IFS CURSOR AUDIT',JSON.stringify(nativeManual));
+ assert.ok(nativeManual.frames>3&&nativeManual.exact,JSON.stringify(nativeManual));assert.equal(nativeManual.bad,0);
  await page.waitForFunction(()=>document.getElementById('fcStatus').textContent==='Indisponível: Neve');
  assert.ok(await page.locator('#fcStatus').textContent()==='Indisponível: Neve');
  console.log('PASS IFS STATUS: nomes/ciclos redundantes ocultos; escalas, RUN e erro preservados');
@@ -1498,7 +1553,7 @@ try{
     await new Promise(r=>requestAnimationFrame(r));
     const imgs=appMap.getPane('modelCloud').querySelectorAll('img');
     if(imgs.length!==1||!imgs[0].complete||!imgs[0].naturalWidth)blank++;
-    if(wx.index!==last){commits.push({index:wx.index,expected:(last+1)%wx.times.length,time:wx.times[wx.index]});last=wx.index;if(imgs[0]===img)inconsistent++;}
+    if(wx.index!==last){commits.push({index:wx.index,expected:(last+1)%wx.times.length,time:wx.times[wx.index]});last=wx.index;if(imgs[0]===img||+document.getElementById('mfUnifiedSlider').value!==wx.index||document.getElementById('mfUnifiedStamp').textContent!==mfCompactUTC(wx.renderedTime,true))inconsistent++;}
    }
    window.wxStop();const stopped=wx.index;await new Promise(r=>setTimeout(r,450));
    return {commits,blank,inconsistent,stopped,after:wx.index,original};
