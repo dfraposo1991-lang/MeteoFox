@@ -9,6 +9,8 @@ from pathlib import Path
 from urllib.request import Request, urlopen
 from xml.etree import ElementTree as ET
 import gzip
+import zlib
+import argparse
 import json
 import re
 import math
@@ -99,7 +101,34 @@ def build_snapshot(metar_xml, taf_xml, checked_utc):
     return result
 
 
-def main():
+def recently_published(path, now):
+    """Coalesce native and external triggers; inspect the latest rolling file.
+
+    UTC collection windows start at :05/:15/etc. Also require at least
+    nine minutes between successful snapshots spanning a window boundary.
+    A missing, corrupt or future-dated file must never suppress collection.
+    """
+    try:
+        with gzip.open(path, 'rt', encoding='utf-8') as f:
+            data=json.load(f)
+        checked=datetime.fromisoformat(data['checked_utc'].replace('Z','+00:00'))
+        if checked.tzinfo is None or not data.get('metar') or not data.get('taf'):
+            return False
+        if any(not international(code) for kind in ('metar','speci','taf','positions') for code in data[kind]):
+            return False
+        if set(data)!={'checked_utc','source','metar','speci','taf','positions'}:
+            return False
+        delta=(now-checked).total_seconds()
+        slot=lambda value: int((value.timestamp()-300)//600)
+        return 0 <= delta and (delta < 540 or slot(checked)==slot(now))
+    except (OSError, EOFError, zlib.error, ValueError, TypeError, KeyError, AttributeError):
+        return False
+
+
+def main(skip_if_fresh=False):
+    if skip_if_fresh and recently_published(OUT, datetime.now(timezone.utc)):
+        print('Recolha mundial recente: evitar consultas duplicadas à NOAA.')
+        return
     result=build_snapshot(download(URLS['metar']),download(URLS['taf']),stamp())
     OUT.parent.mkdir(exist_ok=True)
     blob=json.dumps(result,ensure_ascii=False,separators=(',',':')).encode('utf-8')
@@ -117,4 +146,7 @@ def main():
     print('Valência LEVC:',{k:bool(levc[k].get('LEVC')) for k in ('metar','speci','taf')})
     print('Mundo:',{k:len(result[k]) for k in ('metar','speci','taf')},'tamanho gzip:',OUT.stat().st_size)
 
-if __name__=='__main__':main()
+if __name__=='__main__':
+    parser=argparse.ArgumentParser()
+    parser.add_argument('--skip-if-fresh',action='store_true')
+    main(skip_if_fresh=parser.parse_args().skip_if_fresh)

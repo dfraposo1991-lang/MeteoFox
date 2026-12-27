@@ -2,6 +2,16 @@ name: MeteoFox | SYNOP e aviação mundial
 
 on:
   workflow_dispatch:
+    inputs:
+      collection:
+        description: 'Recolha a executar (o agendador externo usa world)'
+        type: choice
+        required: true
+        default: both
+        options:
+          - both
+          - world
+          - synop
   push:
     branches: [main]
     paths:
@@ -21,7 +31,7 @@ permissions:
 jobs:
   consultar:
     # A aviação não depende da recolha ou validação SYNOP.
-    if: github.event_name != 'schedule' || github.event.schedule == '5-55/10 * * * *'
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event.schedule == '5-55/10 * * * *' || (github.event_name == 'workflow_dispatch' && (inputs.collection == 'world' || inputs.collection == 'both')))
     concurrency:
       group: meteofox-synop-world
       cancel-in-progress: false
@@ -30,6 +40,9 @@ jobs:
     steps:
       - name: Obter repositório
         uses: actions/checkout@v4
+        # Read current published snapshot after acquiring the world lock.
+        with:
+          ref: main
       - name: Instalar Python
         uses: actions/setup-python@v5
         with:
@@ -37,7 +50,7 @@ jobs:
       - name: Validar isolamento da rede mundial
         run: python -m unittest discover -s tests -p test_world_aviation.py -v
       - name: Atualizar boletins mundiais NOAA (sem descodificação)
-        run: python recolher_aviacao_mundial.py
+        run: python recolher_aviacao_mundial.py --skip-if-fresh
       - name: Publicar apenas as últimas mensagens
         run: |
           git config user.name "github-actions[bot]"
@@ -62,7 +75,7 @@ jobs:
 
   synop:
     # Apenas o agendamento de seis horas ou pedido manual explícito.
-    if: github.event_name == 'workflow_dispatch' || github.event.schedule == '0 2,8,14,20 * * *'
+    if: github.ref == 'refs/heads/main' && (github.event.schedule == '0 2,8,14,20 * * *' || (github.event_name == 'workflow_dispatch' && (inputs.collection == 'synop' || inputs.collection == 'both')))
     concurrency:
       group: meteofox-synop-precipitation
       cancel-in-progress: false
