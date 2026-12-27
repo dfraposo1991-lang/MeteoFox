@@ -985,6 +985,9 @@ try{
  // Exercise the real map entry point with reproducible A and B grids.
  // No upstream weather requests; these are synthetic regression fixtures.
  const windNetwork=[];
+ let releaseB12,startedB12,releaseB15,startedB15;
+ const gateB12=new Promise(resolve=>releaseB12=resolve),requestB12=new Promise(resolve=>startedB12=resolve);
+ const gateB15=new Promise(resolve=>releaseB15=resolve),requestB15=new Promise(resolve=>startedB15=resolve);
  const makeWindField=(x0,x1,y0,y1,res,step,local=false)=>{
   const axis=(a,b)=>Array.from({length:Math.round((b-a)/res)+1},(_,i)=>+(a+i*res).toFixed(3));
   const x=axis(x0,x1),y=axis(y0,y1);
@@ -994,10 +997,12 @@ try{
  };
  const fixtureA=makeWindField(-49,19,22.5,50.5,.25,9);
  const fixtureB=makeWindField(-10,-6,36.9,42.2,.1,9,true);
- await page.route(/\/forecast_[AB]_gust_(index|\d{3})\.json(?:\?.*)?$/,r=>{
+ await page.route(/\/forecast_[AB]_gust_(index|\d{3})\.json(?:\?.*)?$/,async r=>{
   const [,area,step]=new URL(r.request().url()).pathname.match(/forecast_([AB])_gust_(index|\d{3})\.json$/);
   windNetwork.push(area+':'+step);
-  if(step==='index')return r.fulfill({json:{run_utc:nativeCycle,frames:[9,12].map(step=>({step,valid_utc:new Date(Date.parse(nativeCycle)+step*3600000).toISOString(),file:'forecast_'+area+'_gust_'+String(step).padStart(3,'0')+'.json'}))}});
+  if(area==='B'&&step==='012'){startedB12();await gateB12;}
+  if(area==='B'&&step==='015'){startedB15();await gateB15;}
+  if(step==='index')return r.fulfill({json:{run_utc:nativeCycle,frames:[9,12,15].map(step=>({step,valid_utc:new Date(Date.parse(nativeCycle)+step*3600000).toISOString(),file:'forecast_'+area+'_gust_'+String(step).padStart(3,'0')+'.json'}))}});
   return r.fulfill({json:{run_utc:nativeCycle,frame:{...(area==='A'?fixtureA:fixtureB),step:Number(step),valid_utc:new Date(Date.parse(nativeCycle)+Number(step)*3600000).toISOString()}}});
  });
  // Insert a strictly test-local inspection hook inside the map's private
@@ -1075,10 +1080,50 @@ try{
  await page.evaluate(()=>appMap.panBy([90,40],{animate:false}));
  await page.waitForFunction(()=>window.__mfWindQA('windCanvas&&L.DomUtil.getPosition(windCanvas).equals(appMap.containerPointToLayerPoint([0,0]))&&!windLayoutDirty'));
  assert.equal(windNetwork.length,4,'Sem pedidos adicionais ao deslocar ou animar');
- // Forecast timestamps and requests are still handled by the original loader.
- await page.evaluate(()=>window.__mfWindQA('updateAnimatedWind(Date.parse(animatedWindFrame.valid_utc)+3*3600000)'));
- await page.waitForFunction(()=>window.__mfWindQA('animatedWindFrame?.step===12&&animatedWindLocal?.step===12&&windParticles.length>0'));
+ // Native Play: hold the next B response beyond several animation frames.
+ // The actual Play button must preserve the previous rendered validity until
+ // the new wind and the native product can be committed together.
+ await cdp.send('Emulation.setTouchEmulationEnabled',{enabled:false});
+ await cdp.send('Emulation.setCPUThrottlingRate',{rate:1});
+ await page.setViewportSize({width:1440,height:900});
+ await page.evaluate(()=>window.wxNative('gust'));
+ await page.waitForFunction(()=>window.__mfWindQA('renderedFrame?.step===9&&animatedWindFrame?.step===9&&!!windCanvas'));
+ await page.evaluate(()=>window.__mfWindQA('window.__mfPrevCanvas=windCanvas'));
+ await page.locator('#mfUnifiedPlay').click();
+ await Promise.race([requestB12,new Promise((_,reject)=>setTimeout(()=>reject(Error('Play did not request B +12')),12000))]);
+ const continuity=await page.evaluate(()=>window.__mfWindQA('('+ (async()=>{
+  let samples=0;const until=performance.now()+350;
+  do{
+   if(windCanvas!==window.__mfPrevCanvas||!windCanvas.isConnected||!windParticles.length||animatedWindFrame?.step!==9||renderedFrame?.step!==9)return {ok:false,samples};
+   samples++;await new Promise(r=>requestAnimationFrame(r));
+  }while(performance.now()<until);
+  return {ok:true,samples};
+ }).toString()+')')());
+ assert.ok(continuity.ok&&continuity.samples>2,'Old wind and validity must remain visible while B is pending');
+ releaseB12();
+ await page.waitForFunction(()=>window.__mfWindQA('renderedFrame?.step===12&&animatedWindFrame?.step===12&&animatedWindStamp===Date.parse(renderedFrame.valid_utc)&&windCanvas===window.__mfPrevCanvas'));
+ await page.locator('#mfUnifiedPlay').click();
  assert.deepEqual(windNetwork.slice(4).sort(),['A:012','B:012']);
+ console.log('PASS WIND PLAY: same canvas and same previous validity throughout delayed B; atomic +12 swap',JSON.stringify(continuity));
+ // AUTO Play prepares the exact next wind before advancing the shared cursor.
+ await page.evaluate(()=>window.__mfWindQA('('+ (()=>{
+  const t=animatedWindStamp;
+  window.__mfTestAuto={active:true,i:0,times:[t,t+3*3600000],set(i){this.i=i;this.pending=window.wxFollowAuto(this.times[i]);}};
+  timer=setInterval(()=>{},100000);
+  void advanceAutoWithWind(window.__mfTestAuto,1);
+ }).toString()+')')());
+ await Promise.race([requestB15,new Promise((_,reject)=>setTimeout(()=>reject(Error('AUTO Play did not request B +15')),12000))]);
+ assert.ok(await page.evaluate(()=>window.__mfWindQA('window.__mfTestAuto.i===0&&animatedWindFrame?.step===12&&windCanvas===window.__mfPrevCanvas&&windParticles.length>0')));
+ releaseB15();
+ await page.waitForFunction(()=>window.__mfWindQA('window.__mfTestAuto.i===1&&renderedFrame?.step===15&&animatedWindFrame?.step===15&&animatedWindStamp===Date.parse(renderedFrame.valid_utc)&&windCanvas===window.__mfPrevCanvas'));
+ await page.evaluate(()=>window.wxStop());
+ assert.deepEqual(windNetwork.slice(6).sort(),['A:015','B:015']);
+ console.log('PASS WIND AUTO PLAY: deferred cursor, atomic wind swap, no extra requests');
+ // Restore mobile controls and let the existing static/stop checks run.
+ await page.evaluate(()=>window.wxNative('gust'));
+ await page.waitForFunction(()=>window.__mfWindQA('!grid&&animatedWindFrame?.step===9&&windParticles.length>0'));
+ await cdp.send('Emulation.setTouchEmulationEnabled',{enabled:true,maxTouchPoints:5});
+ await page.setViewportSize({width:390,height:844});
  // Static barbs coexist, including original opacity and SVG marks.
  const staticCheck=await page.evaluate(()=>window.__mfWindQA('('+ (()=>{
   selectedProducts.set('gust',{});gustFrame=animatedWindFrame;gustLocal=animatedWindLocal;
@@ -1094,12 +1139,19 @@ try{
  await page.waitForFunction(()=>window.__mfWindQA('windRaf===null&&windParticles.length===0&&!windCanvas'));
  assert.equal(await page.locator('.mf-wind-canvas').count(),0);
  assert.equal(await page.locator('#animateWind').getAttribute('aria-pressed'),'false');
- assert.equal(windNetwork.length,6);
+ assert.equal(windNetwork.length,8);
  await page.locator('#animateWind').click();
  await page.waitForFunction(()=>window.__mfWindQA('windParticles.length>0&&windRaf!==null'));
  await page.locator('#animateWind').click();
  await page.waitForFunction(()=>window.__mfWindQA('windRaf===null&&!windCanvas'));
- assert.equal(windNetwork.length,6,'Reativação usa as mesmas grelhas em cache');
+ assert.equal(windNetwork.length,8,'Reativação usa as mesmas grelhas em cache');
+ await page.locator('#animateWind').click();
+ await page.waitForFunction(()=>window.__mfWindQA('windParticles.length>0'));
+ await page.evaluate(()=>window.__mfWindQA('updateAnimatedWind(Date.parse(animatedWindFrame.valid_utc)+99*3600000)'));
+ await page.waitForFunction(()=>window.__mfWindQA('!windCanvas&&animatedWindStamp===null'));
+ assert.ok((await page.locator('#animateWind').getAttribute('title')).includes('Sem vento'));
+ await page.locator('#animateWind').click();
+ assert.equal(windNetwork.length,8,'Prazo sem dados não faz pedidos extra nem mostra vento antigo');
  await cdp.send('Emulation.setCPUThrottlingRate',{rate:1});
  await cdp.send('Emulation.setTouchEmulationEnabled',{enabled:false});
  await cdp.detach();
