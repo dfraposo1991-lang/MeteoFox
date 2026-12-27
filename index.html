@@ -11,7 +11,7 @@ if (location.hash === "#visual-dados") {
   document.documentElement.classList.add("visual-summary-entry");
 }
 </script>
-<meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="./meteofox_language.css?v=lang-9-v1"><script src="./meteofox_language.js?v=lang-9-v3"></script>
+<meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="./meteofox_language.css?v=lang-9-v1"><script src="./meteofox_language.js?v=lang-9-v4"></script>
 <meta name="theme-color" content="#07111f">
 <link rel="icon" type="image/png" sizes="192x192" href="./meteofox-favicon-192.png"><link rel="icon" type="image/png" sizes="32x32" href="./meteofox-favicon-32.png"><link rel="apple-touch-icon" sizes="192x192" href="./meteofox-favicon-192.png"><link rel="manifest" href="./meteofox.webmanifest"><meta name="apple-mobile-web-app-capable" content="yes"><script defer src="./meteofox_pwa.js?v=1"></script>
 
@@ -56,6 +56,16 @@ if (location.hash === "#visual-dados") {
 .obs-popup .cat{display:inline-block;background:#eaf2f8;padding:5px 8px;border-radius:7px;margin:4px 3px 7px 0;font-weight:700}
 .obs-popup pre{background:#eef4fa;color:#203f53;padding:9px;border-radius:7px;line-height:1.5;font:11px Consolas,monospace}
 .obs-popup p{margin:4px 0}
+/* SYNOP area readouts are deliberately compact, separate from aviation popups. */
+#synopMap .synop-region-info{font:11px/1.35 Inter,system-ui,sans-serif;color:#172d43;width:max-content;max-width:min(160px,calc(100vw - 64px));white-space:normal;overflow-wrap:anywhere}
+#synopMap .synop-region-info h4{margin:0 0 3px;color:#163c59;font-size:12px;padding-right:2px}
+#synopMap .synop-region-info p{margin:1px 0}
+#synopMap .synop-region-popup .leaflet-popup-content{width:max-content!important;max-width:160px;margin:6px 21px 6px 9px}
+#synopMap .synop-region-popup .leaflet-popup-content-wrapper{border-radius:8px}
+#synopMap .synop-region-popup .leaflet-popup-close-button{font-size:16px;width:20px;height:20px;line-height:20px}
+#synopMap .synop-region-tooltip{padding:4px 6px}
+#synopMap:has(.leaflet-popup) .synop-region-tooltip{display:none!important}
+
 .obs-notice{color:var(--muted);font-size:11px;line-height:1.5}
 @media(max-width:650px){.obs-map{height:390px}}
 
@@ -1828,14 +1838,23 @@ async function renderSynopRegions(map,shown,city,version){
  const mode=synopMapMode;
  const features=geography.geo[mode].filter(f=>!['Madeira','Açores'].includes(city)||f.properties.district===city);
  const {values,unmatched}=synopRegionAverages(geography,mode,shown,synopMapHours);
+ // Touch browsers can synthesize hover/focus during a tap. Do not bind a
+ // hover tooltip there; a tap opens only the compact popup.
+ const desktopHover=matchMedia('(hover: hover) and (pointer: fine)').matches
+  && !document.documentElement.classList.contains('mf-mobile-layout');
  const layer=L.geoJSON(features,{bubblingMouseEvents:false,style:f=>{
   const v=values.get(String(f.properties.code));
   return {color:'#39536b',weight:mode==='districts'?1.5:.75,opacity:.9,fillColor:obsSynopColor(v),fillOpacity:v?.count?0.78:0.36};
  },onEachFeature:(f,l)=>{
   const v=values.get(String(f.properties.code));
   const val=!v?'Sem dados':v.trace?'Traços':v.mm.toFixed(2).replace(/\.00$/,'').replace(/(\.\d)0$/,'$1')+' mm';
-  const content='<div class="obs-popup"><h4>'+safe(f.properties.name)+'</h4><p><span>Média das estações</span> · '+synopMapHours+' h: <strong>'+safe(val)+'</strong></p><p><span>Estações utilizadas</span>: <strong>'+(v?.count||0)+'</strong></p>'+(v?.traces?'<p><span>Traços: 0,05 mm por estação</span></p>':'')+(v?.coastal?'<p><span>Estações junto ao limite</span>: '+v.coastal+'</p>':'')+'</div>';
-  l.bindTooltip(content,{sticky:true});l.bindPopup(content);
+  const content='<div class="synop-region-info"><h4>'+safe(f.properties.name)+'</h4><p><span>Média</span> · '+synopMapHours+' h: <strong>'+safe(val)+'</strong></p><p><span>Estações</span>: <strong>'+(v?.count||0)+'</strong></p>'+(v?.traces?'<p><span>Traços: 0,05 mm por estação</span></p>':'')+(v?.coastal?'<p><span>Estações junto ao limite</span>: '+v.coastal+'</p>':'')+'</div>';
+  if(desktopHover){
+   l.bindTooltip(content,{sticky:true,className:'synop-region-tooltip'});
+   l.on('tooltipopen',()=>{if(map.getContainer().querySelector('.leaflet-popup'))l.closeTooltip();});
+   l.on('click popupopen',()=>l.closeTooltip());
+  }
+  l.bindPopup(content,{className:'synop-region-popup',minWidth:0,maxWidth:160});
  }}).addTo(obsSynopLayer);
  const view=mode+'|'+city;
  if(view!==synopLastRegionView&&layer.getBounds().isValid())map.fitBounds(layer.getBounds().pad(.08),{maxZoom:9,animate:false});

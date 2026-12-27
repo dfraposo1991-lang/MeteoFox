@@ -466,7 +466,7 @@ try{
  },names);
  await page.waitForFunction(()=>obsSynopLayer?.getLayers()[0]?.getLayers?.().length===308);
  let view=await regions(['Lisboa','Oeiras','Funchal','Velas','Borba']);
- assert.match(view.Lisboa.popup,/20 mm/);assert.match(view.Lisboa.popup,/Estações utilizadas<\/span>: <strong>2<\/strong>/);
+ assert.match(view.Lisboa.popup,/20 mm/);assert.match(view.Lisboa.popup,/Estações<\/span>: <strong>2<\/strong>/);
  assert.equal(view.Lisboa.color,'#f18b32');assert.equal(view.Oeiras.color,'#f4cf42');
  assert.match(view.Funchal.popup,/Traços/);assert.equal(view.Funchal.color,'#83c9eb');
  assert.match(view.Velas.popup,/39.1 mm/);assert.match(view.Velas.popup,/junto ao limite/);
@@ -479,11 +479,14 @@ try{
  await page.mouse.move(tap.x,tap.y);
  await page.locator('#synopMap .leaflet-tooltip').filter({hasText:'Lisboa'}).waitFor({state:'visible'});
  await page.mouse.click(tap.x,tap.y);
- await page.locator('#synopMap .leaflet-popup').filter({hasText:'Estações utilizadas'}).waitFor({state:'visible'});
+ await page.locator('#synopMap .leaflet-popup').filter({hasText:'Estações'}).waitFor({state:'visible'});
+ assert.equal(await page.locator('#synopMap .synop-region-tooltip:visible').count(),0,'Só uma caixa no clique desktop');
+ const desktopPopup=await page.locator('#synopMap .synop-region-popup .leaflet-popup-content-wrapper').boundingBox();
+ assert.ok(desktopPopup.width<=200&&desktopPopup.height<=100,'Caixa regional compacta');
  await page.locator('[data-synop-mode="districts"]').click();
  await page.waitForFunction(()=>obsSynopLayer?.getLayers()[0]?.getLayers?.().length===20);
  view=await regions(['Lisboa','Açores','Madeira']);
- assert.match(view.Lisboa.popup,/16.67 mm/);assert.match(view.Lisboa.popup,/Estações utilizadas<\/span>: <strong>3<\/strong>/);
+ assert.match(view.Lisboa.popup,/16.67 mm/);assert.match(view.Lisboa.popup,/Estações<\/span>: <strong>3<\/strong>/);
  assert.equal(view.Lisboa.color,'#f4cf42');
  await page.locator('[data-synop-hours="6"]').click();
  await page.waitForFunction(()=>obsSynopLayer.getLayers()[0]?.getLayers?.().some(l=>l.feature.properties.name==='Lisboa'&&l.getPopup().getContent().includes('2.75 mm')));
@@ -501,8 +504,37 @@ try{
  await page.locator('#synopMap').scrollIntoViewIfNeeded();
  const mobileTap=await page.evaluate(()=>{const p=obsSynopMap.latLngToContainerPoint([38.72,-9.14]),r=obsSynopMap.getContainer().getBoundingClientRect();return {x:r.x+p.x,y:r.y+p.y};});
  await page.mouse.click(mobileTap.x,mobileTap.y);
- await page.locator('#synopMap .leaflet-popup').filter({hasText:'Estações utilizadas'}).waitFor({state:'visible'});
- await mkdir('capturas',{recursive:true});await page.screenshot({path:'capturas/synop-municipalidades-mobile.png'});
+ await page.locator('#synopMap .leaflet-popup').filter({hasText:'Estações'}).waitFor({state:'visible'});
+ assert.equal(await page.locator('#synopMap .synop-region-tooltip:visible').count(),0,'Sem caixa duplicada em viewport estreito');
+ await mkdir('capturas',{recursive:true});
+ // Real touch context (not simply desktop with a narrow viewport).
+ const touchPage=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true,deviceScaleFactor:2,locale:'pt-PT',timezoneId:'Europe/Lisbon',userAgent:'Mozilla/5.0 (Linux; Android 15; SM-S921B) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/133.0.0.0 Mobile Safari/537.36'});
+ try {
+  await touchPage.addInitScript(()=>localStorage.setItem('mf-map-tour-completed','1'));
+  await touchPage.route('**/data/synop.json*',mockJSON(synopFixture));
+  await touchPage.route('**/avisos_limites.json*',mockJSON(boundaries));
+  await touchPage.route(/tile\.openstreetmap\.org/,respondPNG);
+  await touchPage.goto('http://127.0.0.1:8765/index.html?tab=synop',{waitUntil:'domcontentloaded',timeout:45000});
+  for(const [mode,count] of [['municipalities',308],['districts',20]]){
+   await touchPage.locator('[data-synop-mode="'+mode+'"]').tap();
+   await touchPage.waitForFunction(count=>obsSynopLayer?.getLayers()[0]?.getLayers?.().length===count,count);
+   assert.ok(await touchPage.evaluate(()=>obsSynopLayer.getLayers()[0].getLayers().every(l=>!l.getTooltip())),'Touch não regista tooltip');
+   await touchPage.evaluate(()=>obsSynopMap.setView([38.72,-9.14],11,{animate:false}));
+   await touchPage.locator('#synopMap').scrollIntoViewIfNeeded();
+   const pt=await touchPage.evaluate(()=>{const p=obsSynopMap.latLngToContainerPoint([38.72,-9.14]),r=obsSynopMap.getContainer().getBoundingClientRect();return {x:r.x+p.x,y:r.y+p.y};});
+   await touchPage.touchscreen.tap(pt.x,pt.y);
+   const popup=touchPage.locator('#synopMap .synop-region-popup');
+   await popup.filter({hasText:'Estações'}).waitFor({state:'visible'});
+   assert.equal(await touchPage.locator('#synopMap .leaflet-popup:visible').count(),1);
+   assert.equal(await touchPage.locator('#synopMap .leaflet-tooltip').count(),0);
+   const box=await popup.locator('.leaflet-popup-content-wrapper').boundingBox();
+   assert.ok(box.width<=200&&box.height<=100, 'Popup touch compacto: '+JSON.stringify(box));
+   if(mode==='districts')await touchPage.screenshot({path:'capturas/synop-municipalidades-mobile.png'});
+   await popup.locator('.leaflet-popup-close-button').tap();
+   await popup.waitFor({state:'hidden'});
+  }
+ }finally{await touchPage.close();}
+
  await page.locator('[data-synop-mode="stations"]').click();
  await page.waitForFunction(()=>obsSynopLayer?.getLayers().length===8);
  assert.equal(synopRequests,fetches,'Mudar o mapa ou período não consulta novas observações');
