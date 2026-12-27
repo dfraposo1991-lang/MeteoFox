@@ -1,4 +1,4 @@
-<!doctype html><html lang="pt-PT"><head><meta charset="utf-8"><meta name="meteofox-ui-revision" content="__MF_UI_REVISION__"><script defer src="./meteofox_ui_freshness.js?v=3"></script><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="stylesheet" href="./meteofox_language.css?v=lang-9-v1"><script src="./meteofox_language.js?v=lang-9-v2"></script><meta name="theme-color" content="#07518b"><link rel="icon" type="image/png" sizes="192x192" href="./meteofox-favicon-192.png"><link rel="icon" type="image/png" sizes="32x32" href="./meteofox-favicon-32.png"><link rel="apple-touch-icon" sizes="192x192" href="./meteofox-favicon-192.png"><link rel="manifest" href="./meteofox.webmanifest"><meta name="apple-mobile-web-app-capable" content="yes"><script defer src="./meteofox_pwa.js?v=1"></script><title>Radar Meteorológico e Mapa Interativo | MeteoFox</title>
+<!doctype html><html lang="pt-PT"><head><meta charset="utf-8"><meta name="meteofox-ui-revision" content="__MF_UI_REVISION__"><script defer src="./meteofox_ui_freshness.js?v=3"></script><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="stylesheet" href="./meteofox_language.css?v=lang-9-v1"><script src="./meteofox_language.js?v=lang-9-v3-legend"></script><meta name="theme-color" content="#07518b"><link rel="icon" type="image/png" sizes="192x192" href="./meteofox-favicon-192.png"><link rel="icon" type="image/png" sizes="32x32" href="./meteofox-favicon-32.png"><link rel="apple-touch-icon" sizes="192x192" href="./meteofox-favicon-192.png"><link rel="manifest" href="./meteofox.webmanifest"><meta name="apple-mobile-web-app-capable" content="yes"><script defer src="./meteofox_pwa.js?v=1"></script><title>Radar Meteorológico e Mapa Interativo | MeteoFox</title>
 <meta name="description" content="Explore radar de precipitação, imagens de satélite, observações e ferramentas meteorológicas num mapa interativo de Portugal e Europa.">
 <link rel="canonical" href="https://meteofox.pt/mapa.html">
 <meta property="og:type" content="website">
@@ -298,6 +298,32 @@ body.mf-map-menus-hidden :is(.map-header,#toggleMapControls,#mapControlsPanel,#f
 .mf-point-actions button{min-height:28px;padding:3px 9px;font:inherit;font-size:clamp(10px,1.3vw,12px);cursor:pointer}
 .mf-point-actions .mf-point-close{background:#fff;color:#16466f;border:1px solid #d5e5f1;border-radius:4px;font-weight:650}
 .mf-point-run{color:#fff;text-align:right;font-size:clamp(8px,1.25vw,11px);line-height:1.2;padding-inline:5px;white-space:nowrap}
+/* BEGIN MF_POINT_LEGEND -- only the button and on-demand modal */
+.mf-point-actions .mf-point-legend-button{display:grid;place-items:center;min-width:28px;min-height:28px;padding:2px 4px;background:#fff;color:#16466f;border:1px solid #d5e5f1;border-radius:4px;box-sizing:border-box}
+.mf-point-legend-button svg{display:block;width:21px;height:21px}
+.mf-point-legend-button:hover,.mf-point-legend-button[aria-expanded=true]{background:#e2eef7}
+.mf-point-legend-dialog{position:fixed;inset:max(8px,env(safe-area-inset-top)) max(8px,env(safe-area-inset-right)) max(8px,env(safe-area-inset-bottom)) max(8px,env(safe-area-inset-left));margin:auto;box-sizing:border-box;width:min(680px,calc(100dvw - 16px));max-width:calc(100dvw - max(8px,env(safe-area-inset-left)) - max(8px,env(safe-area-inset-right)));max-height:calc(100dvh - max(8px,env(safe-area-inset-top)) - max(8px,env(safe-area-inset-bottom)));padding:0;overflow:auto;overscroll-behavior:contain;border:1px solid #bfd4e4;border-radius:8px;color:#16466f;background:#fff;box-shadow:0 12px 36px #12334d40;font:13px/1.35 system-ui,sans-serif}
+.mf-point-legend-dialog::backdrop{background:#10283b66}
+.mf-point-legend-top{display:flex;align-items:center;justify-content:space-between;gap:8px;position:sticky;top:0;z-index:1;padding:8px 12px;color:#fff;background:#07518b}
+.mf-point-legend-top h3{margin:0;font:700 15px/1.2 system-ui,sans-serif;color:inherit}
+.mf-point-legend-dismiss{min-width:30px;min-height:28px;background:#fff;color:#16466f;border:1px solid #d5e5f1;border-radius:4px;font:650 12px system-ui,sans-serif;cursor:pointer}
+.mf-point-legend-body{display:grid;grid-template-columns:1fr 1fr;gap:14px;padding:12px}
+.mf-point-legend-section{min-width:0}
+.mf-point-legend-section:nth-child(2){grid-column:2;grid-row:1 / span 2}
+.mf-point-legend-section h4{margin:0 0 8px;padding:0 0 5px;border-bottom:1px solid #d9e2ea;font-size:13px;color:#07518b}
+.mf-point-legend-list{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.mf-point-legend-list li{display:grid;grid-template-columns:90px minmax(0,1fr);align-items:center;gap:8px;margin:0;min-height:20px}
+.mf-point-legend-key{display:flex;align-items:center;justify-content:flex-start;font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
+.mf-point-legend-key svg{display:block;width:62px;height:22px;overflow:visible}
+.mf-point-legend-chip{display:block;width:60px;height:14px;border:1px solid #d9e2ea;border-radius:4px;box-sizing:border-box}
+.mf-point-legend-note{margin:9px 0 0;color:#53687d;font-size:11px;line-height:1.35}
+.mf-point-legend-high{color:#7b3fa1}
+.mf-point-legend-moderate{color:#9b4e13}
+@media(max-width:540px){.mf-point-legend-body{grid-template-columns:1fr;gap:13px;padding:10px}.mf-point-legend-section:nth-child(2){grid-column:auto;grid-row:auto}.mf-point-legend-dialog{font-size:12px}}
+@media(max-width:420px){.mf-point-actions .mf-point-legend-button{min-width:27px;padding:2px 3px}.mf-point-legend-button svg{width:19px;height:19px}}
+@media(max-height:360px){.mf-point-actions .mf-point-legend-button{min-height:25px}}
+/* END MF_POINT_LEGEND */
+
 .mf-point-forecast .mf-point-chart{flex:1 1 auto;min-height:0;border-radius:3px}
 .mf-point-forecast :is(tbody tr,thead tr:not(.mf-point-cloud-cut)){height:clamp(11px,2.65dvh,23px)}
 .mf-point-forecast .mf-point-cloud-cut td{min-height:0}
@@ -3699,6 +3725,90 @@ function createCloudBaseDetails(scroll){
   cell.append(button);
  }};
 }
+// BEGIN MF_POINT_LEGEND
+function createPointMeteogramLegend(){
+ const button=document.createElement('button');
+ button.type='button';
+ button.className='mf-point-legend-button';
+ button.title='Legendas';
+ button.setAttribute('aria-label','Legendas do meteograma');
+ button.setAttribute('aria-haspopup','dialog');
+ button.setAttribute('aria-expanded','false');
+ button.setAttribute('aria-controls','mfPointLegend');
+ // Match the existing toolbar legend symbol, not a new icon.
+ button.innerHTML=document.getElementById('showLegends').innerHTML;
+ const panel=document.createElement('dialog');
+ panel.id='mfPointLegend';
+ panel.className='mf-point-legend-dialog';
+ panel.setAttribute('aria-labelledby','mfPointLegendTitle');
+ const top=document.createElement('div');top.className='mf-point-legend-top';
+ const heading=document.createElement('h3');heading.id='mfPointLegendTitle';heading.textContent='Legendas do meteograma';
+ const close=document.createElement('button');close.type='button';close.className='mf-point-legend-dismiss';close.textContent='X';close.setAttribute('aria-label','Fechar legendas');
+ top.append(heading,close);
+ const body=document.createElement('div');body.className='mf-point-legend-body';
+ const section=(title,rows,note)=>{
+  const area=document.createElement('section');area.className='mf-point-legend-section';
+  const h=document.createElement('h4');h.textContent=title;
+  const list=document.createElement('ul');list.className='mf-point-legend-list';
+  for(const [key,text] of rows){
+   const item=document.createElement('li'),symbol=document.createElement('span'),label=document.createElement('span');
+   symbol.className='mf-point-legend-key';
+   if(typeof key==='string')symbol.textContent=key;
+   else symbol.append(key);
+   label.textContent=text;item.append(symbol,label);list.append(item);
+  }
+  const p=document.createElement('p');p.className='mf-point-legend-note';p.textContent=note;
+  area.append(h,list,p);return area;
+ };
+ const gradient=kind=>{
+  const span=document.createElement('span');span.className='mf-point-legend-chip';span.setAttribute('aria-hidden','true');
+  const c=pointCloudStyles[kind],rgb=(a,alpha)=>'rgba('+a.join(',')+','+alpha+')';
+  span.style.background='linear-gradient(90deg,'+rgb(c.light,c.minOpacity)+','+rgb(c.dark,c.maxOpacity)+')';
+  return span;
+ };
+ const line=outline=>{
+  const span=document.createElement('span');span.setAttribute('aria-hidden','true');
+  span.innerHTML=outline?'<svg viewBox="0 0 64 24" fill="none"><path d="M5 17Q1 11 11 9Q14 2 24 6Q30 1 36 6Q45 3 48 10Q63 10 58 18Q54 22 38 21L19 21Q8 23 5 17Z" stroke="#b71c1c" stroke-width="2.2" stroke-dasharray="6 4" stroke-linecap="round" stroke-linejoin="round"/></svg>':'<svg viewBox="0 0 64 24" fill="none"><path d="M2 12H62" stroke="#b64141" stroke-opacity=".7" stroke-width="1" stroke-dasharray="4 4"/></svg>';
+  return span;
+ };
+ const colored=(text,cls)=>{const span=document.createElement('span');span.className=cls;span.textContent=text;return span;};
+ body.append(
+  section('Perfil de nuvens',[
+   [gradient(1),'Condições próximas da saturação em água'],
+   [gradient(2),'Condições compatíveis com saturação em gelo'],
+   [gradient(3),'Indício fraco de nuvens, fase indeterminada'],
+   [line(false),'Isotérmica de 0 °C'],
+   [line(true),'Potencial de convecção profunda']
+  ],'Altitudes em pés acima do terreno (ft AGL). A intensidade das cores representa a força do sinal, não uma probabilidade calibrada.'),
+  section('Nuvens e visibilidade',[
+   ['T','Teto estimado de nuvens, em ft AGL'],
+   ['BN','Base provável de nuvens, em ft AGL'],
+   ['NB / NM / NA','Cobertura de nuvens baixas, médias e altas (%)'],
+   ['NCD','Sem nuvens detetadas'],
+   ['—','Sem indicação disponível'],
+   [colored('1–5 km','mf-point-legend-moderate'),'Visibilidade reduzida (classe ECMWF)'],
+   [colored('0–1 km','mf-point-legend-high'),'Visibilidade muito reduzida (classes ECMWF)'],
+   [colored('500–1499 ft','mf-point-legend-moderate'),'Teto entre 500 e 1499 ft'],
+   [colored('0–499 ft','mf-point-legend-high'),'Teto inferior a 500 ft']
+  ],'T tem prioridade sobre BN. Toca na célula de nuvens ou visibilidade para consultar os detalhes disponíveis.'),
+  section('Meteorologia à superfície',[
+   ['T. 2m','Temperatura a 2 m (°C)'],
+   ['↑','Sentido do vento; direção de origem em graus no detalhe'],
+   ['kt','Vento em nós'],
+   [colored('G25–44','mf-point-legend-moderate'),'Rajadas de 25 a 44 kt'],
+   [colored('G45+','mf-point-legend-high'),'Rajadas a partir de 45 kt'],
+   ['Prec. 3h','Precipitação acumulada (mm/3 h)'],
+   ['❄','Neve em mm de equivalente em água']
+  ],'Horas de validade em UTC. Toca no perfil para ler a temperatura, a humidade e o potencial experimental de gelo, quando disponível.')
+ );
+ panel.append(top,body);
+ button.addEventListener('click',()=>{if(!panel.open){panel.showModal();button.setAttribute('aria-expanded','true');}});
+ close.addEventListener('click',()=>panel.close());
+ panel.addEventListener('close',()=>{button.setAttribute('aria-expanded','false');if(button.isConnected)button.focus({preventScroll:true});});
+ panel.addEventListener('click',event=>{if(event.target!==panel)return;const r=panel.getBoundingClientRect();if(event.clientX<r.left||event.clientX>r.right||event.clientY<r.top||event.clientY>r.bottom)panel.close();});
+ return {button,panel};
+}
+// END MF_POINT_LEGEND
 async function openForecastPointMeteogram(point,icao=null){
  const request=++pointDialogRequest;
  if(!pointDialog){
@@ -3727,13 +3837,14 @@ async function openForecastPointMeteogram(point,icao=null){
  const footer=document.createElement('div');
  footer.className='mf-point-run';
  footer.textContent='ECMWF · RUN a consultar';
- actions.append(footer,close);
+ const legend=createPointMeteogramLegend();
+ actions.append(footer,legend.button,close);
  header.append(title,actions);
  const status=document.createElement('p');
  status.setAttribute('role','status');
  status.textContent='A carregar previsão…';
  pointDialog.querySelector('.mf-point-chart')?.cloudCutObserver?.disconnect();
- pointDialog.replaceChildren(header,status);
+ pointDialog.replaceChildren(header,status,legend.panel);
  if(!pointDialog.open)pointDialog.showModal();
  const pairPending=convectionPair().catch(()=>null);
  const results=await Promise.allSettled(pointMeteogramProducts.map(product=>
