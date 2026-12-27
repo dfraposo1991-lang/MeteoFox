@@ -2896,11 +2896,16 @@ async function loadPointMeteogramProduct(product,point,request){
    const [frame,local]=await readPointProductFrames(data,product,index,stamp);
    values=pointMeteogramSample(product,frame,local,point);
    if(product==='rain')values.rainA=pointMeteogramSample(product,frame,null,point).rain;
-   if(['rain','cloud_rgb','cloud_profile'].includes(product)){
+   if(['rain','cloud_rgb','cloud_profile','gust','ceiling'].includes(product)){
     const cell=mfCloudProfileV2c.areaCell(frame,point),run=Date.parse(data.run_utc);
     if(cell&&Date.parse(frame.valid_utc)===stamp&&stamp===run+meta.step*3600000){
      const {i,j,k}=cell,common={k,run,stamp};
      if(product==='rain')values.cloudV2Rain={...common,value:frame.rain?.[j]?.[i]};
+     if(product==='gust'){
+      const u=frame.u?.[j]?.[i],v=frame.v?.[j]?.[i];
+      if(Number.isFinite(u)&&Number.isFinite(v))values.fogV3dWind={...common,value:Math.hypot(u,v)*1.9438444924406};
+     }
+     if(product==='ceiling')values.fogV3dCeiling={...common,value:frame.ceiling?.[j]?.[i]};
      if(product==='cloud_rgb')values.cloudV2Cover={...common,values:['lcc','mcc','hcc'].map(name=>frame[name]?.[j]?.[i]),nativeDisplay:!forecastCell(local,point)};
      if(product==='cloud_profile'&&values.cloudV2Raw)values.cloudV2Profile={...common,...values.cloudV2Raw};
     }
@@ -2911,6 +2916,84 @@ async function loadPointMeteogramProduct(product,point,request){
  }
  return samples;
 }
+// BEGIN MF_VISIBILITY_V3D
+// Experimental interpretation, not a fog probability or a visibility model.
+// The ECMWF ENS Control class, including missing values, is never modified.
+function makeVisibilityV3d(){
+ const finite=(v,min,max)=>Number.isFinite(v)&&v>=min&&v<=max;
+ const pct=v=>finite(v,0,100);
+ const validWord=w=>Number.isInteger(w)&&w>=0&&w<=65535&&(w&2047)>0;
+ const z=w=>((w&2047)-1)*32;
+ const aligned=(p,q,run,stamp)=>q&&p&&q.k===p.k&&q.run===run&&q.stamp===stamp;
+ function classify(code,e){
+  if(!e||!pct(e.rh)||!finite(e.t,-100,65)||!finite(e.rain,0,1000))return null;
+  const missing=code===0||code===null||code===undefined;
+  const restricted=Number.isInteger(code)&&code>=1&&code<=4;
+  if(!missing&&!restricted)return null;
+  const humid=e.rh>=95,wet=e.rain>.2,significant=e.rain>=5;
+  if(missing){
+   // Without a visibility class, only describe thermodynamic favourability.
+   // Require corroboration beyond RH alone; never infer a visibility value.
+   if(e.rh>=97&&!wet&&finite(e.wind,0,5)&&
+      (finite(e.ceiling,0,300)||finite(e.lowCover,62.5,100)))return 'potential-no-visibility';
+   return null;
+  }
+  // 3h accumulation does not establish instantaneous precipitation intensity,
+  // and fog may coexist with precipitation. Do not select one cause from it.
+  if(wet)return significant?'precipitation-significant':humid?'mixed-evidence':'precipitation-possible';
+  if(humid)return code<=3?'fog-compatible':'mist-compatible';
+  return 'undetermined';
+ }
+ function evidence(s,run,expectedK){
+  const p=s?.cloudV2Profile,r=s?.cloudV2Rain,stamp=s?.stamp;
+  if(!Number.isFinite(run)||!Number.isFinite(stamp)||!Number.isInteger(expectedK)||
+     expectedK<0||expectedK>=273*113||!p||p.k!==expectedK||p.run!==run||p.stamp!==stamp||
+     !aligned(p,r,run,stamp)||!finite(r.value,0,1000)||
+     ![p.words,p.t,p.rh].every(a=>Array.isArray(a)&&a.length===13)||
+     !validWord(p.words[0])||z(p.words[0])!==0||!pct(p.rh[0])||!finite(p.t[0],-100,65))return null;
+  const e={rh:p.rh[0],t:p.t[0],rain:r.value};
+  const wind=s.fogV3dWind,c=s.fogV3dCeiling,cover=s.cloudV2Cover;
+  if(aligned(p,wind,run,stamp)&&finite(wind.value,0,250))e.wind=wind.value;
+  if(aligned(p,c,run,stamp)&&finite(c.value,0,45000))e.ceiling=c.value;
+  if(aligned(p,cover,run,stamp)&&Array.isArray(cover.values)&&cover.values.length===3&&pct(cover.values[0]))e.lowCover=cover.values[0];
+  // First valid near-surface pressure level is context only, not a continuous
+  // layer: the profile can miss very shallow fog.
+  for(let i=1;i<13;i++){
+   if(!validWord(p.words[i]))continue;
+   const h=z(p.words[i]);
+   if(h>0&&h<=1500&&pct(p.rh[i])&&p.rh[i]>=90)e.moistSample={height:h,rh:p.rh[i]};
+   break;
+  }
+  return e;
+ }
+ function diagnostic(code,e){
+  const mode=classify(code,e);
+  if(!mode)return null;
+  const messages={
+   'fog-compatible':'Condições compatíveis com nevoeiro (experimental).',
+   'mist-compatible':'Condições compatíveis com neblina (experimental).',
+   'potential-no-visibility':'Condições favoráveis à saturação junto ao solo; visibilidade indisponível. Possível nevoeiro, não confirmado.',
+   'precipitation-significant':'Acumulação significativa de precipitação nas 3 h; pode contribuir para a visibilidade reduzida. A causa não está determinada.',
+   'mixed-evidence':'Humidade elevada e precipitação prevista; não é possível distinguir nevoeiro/neblina de redução por precipitação.',
+   'precipitation-possible':'Precipitação prevista; pode contribuir para a visibilidade reduzida. Causa não determinada.',
+   'undetermined':'Visibilidade reduzida; critérios experimentais insuficientes para indicar nevoeiro ou neblina.'
+  };
+  const n=new Intl.NumberFormat('pt-PT',{maximumFractionDigits:2});
+  const lines=[messages[mode],
+   'IFS Área A · HR a 2 m '+n.format(e.rh)+'% · T '+n.format(e.t)+' °C · Prec. 3h '+n.format(e.rain)+' mm'];
+  const context=[];
+  if(Number.isFinite(e.wind))context.push('Vento '+n.format(Math.round(e.wind))+' kt');
+  if(Number.isFinite(e.ceiling))context.push('Teto LCL estimado '+n.format(Math.round(e.ceiling))+' ft AGL');
+  if(Number.isFinite(e.lowCover))context.push('Nuvens baixas '+n.format(Math.round(e.lowCover))+'%');
+  if(context.length)lines.push(context.join(' · '));
+  if(e.moistSample)lines.push('HR '+e.moistSample.rh+'% no nível amostrado a '+n.format(e.moistSample.height)+' ft AGL');
+  lines.push('Interpretação experimental; não é observação nem probabilidade calibrada.');
+  return {mode,lines};
+ }
+ return {classify,evidence,diagnostic};
+}
+const mfVisibilityV3d=makeVisibilityV3d();
+// END MF_VISIBILITY_V3D
 const pointVisibilityLabels=['','0–100 m','100–500 m','500–1 000 m','1–5 km','5–10 km','10–20 km','+20 km'];
 async function loadPointVisibilityGrid(run){
  const data=await load('visibility_ecmwf');
@@ -2959,11 +3042,51 @@ async function readPointVisibilityCodes({lat,lng},run,stamps){
   });
  }catch{return [];}
 }
+function createVisibilityV3dDetails(chart){
+ const note=document.createElement('div');
+ note.className='mf-cloud-parcel-tip';
+ note.id='mfVisibilityV3dDetails';
+ note.setAttribute('role','status');
+ note.hidden=true;
+ chart.append(note);
+ let active=null;
+ const hide=()=>{note.hidden=true;active=null;};
+ chart.addEventListener('scroll',hide,{passive:true});
+ return {bind(cell,source,detail){
+  // Keep the existing TD and its text exactly as-is. Keyboard and touch
+  // open the transient detail; focus is the only new interaction state.
+  cell.title=[source,...detail.lines].join(' · ');
+  cell.tabIndex=0;
+  cell.setAttribute('aria-label',cell.textContent+' · '+cell.title);
+  cell.setAttribute('aria-controls',note.id);
+  const show=()=>{
+   if(active===cell){hide();return;}
+   hide();active=cell;
+   note.replaceChildren(...[source,...detail.lines].map(text=>{
+    const line=document.createElement('div');line.textContent=text;return line;
+   }));
+   note.hidden=false;
+   const rect=cell.getBoundingClientRect();
+   note.style.left=Math.max(8,Math.min(rect.left,window.innerWidth-note.offsetWidth-8))+'px';
+   note.style.top=Math.max(8,rect.top-note.offsetHeight-6)+'px';
+  };
+  cell.addEventListener('click',show);
+  cell.addEventListener('blur',hide);
+  cell.addEventListener('keydown',event=>{
+   if(event.key==='Escape'&&active===cell){event.preventDefault();event.stopPropagation();hide();}
+   else if(event.key==='Enter'||event.key===' '){event.preventDefault();show();}
+  });
+ }};
+}
 async function fillPointMeteogramVisibility(chart,samples,point,run,request){
  const codes=await readPointVisibilityCodes(point,run,samples.map(sample=>sample.stamp));
  if(request!==pointDialogRequest)return;
  const cells=chart.querySelectorAll('.mf-point-visibility-row td');
- codes.forEach((code,i)=>{
+ const native=mfCloudProfileV2c.areaCell({x:Array.from({length:273},(_,i)=>-49+i/4),y:Array.from({length:113},(_,i)=>22.5+i/4),resolution:.25},point);
+ let details=null;
+ samples.forEach((sample,i)=>{
+  if(!cells[i])return;
+  const code=codes[i];
   const interval=pointVisibilityLabels[code];
   if(interval){
    cells[i].textContent=interval;
@@ -2971,6 +3094,13 @@ async function fillPointMeteogramVisibility(chart,samples,point,run,request){
    else if(code===4)cells[i].dataset.severity='moderate';
    if(code===2||code===3)cells[i].style.setProperty('--point-visibility-width',code===3?'6.5':'5.5');
    cells[i].title='Classe da carta ECMWF OpenCharts';
+  }
+  if(!native)return;
+  const ev=mfVisibilityV3d.evidence(sample,run,native.k);
+  const detail=mfVisibilityV3d.diagnostic(code,ev);
+  if(detail){
+   details??=createVisibilityV3dDetails(chart);
+   details.bind(cells[i],interval?'Classe da carta ECMWF OpenCharts':'Visibilidade indisponível na carta ECMWF OpenCharts',detail);
   }
  });
 }
