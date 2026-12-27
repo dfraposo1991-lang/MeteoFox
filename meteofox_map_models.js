@@ -39,6 +39,19 @@ const wx=window.wxTime={
   }
  },
  get chartRun(){return chart&&lines.length?Date.parse(charts.cycle_utc):null},
+ // Read the same already published charts and cache as Traçado, without
+ // enabling, changing or advancing the Traçado product.
+ async thetaIsobars(run,stamp,stillWanted=()=>true){
+  try{
+   let index=await read('./data/fronts/index.json');
+   if(Date.parse(index?.cycle_utc)!==run)
+    index=await read('./data/fronts/index.json?thetaRun='+run);
+   const lead=window.MeteoFoxThetae.isobarLead(index,run,stamp);
+   if(lead===null||!stillWanted())return null;
+   const geo=await read('./data/fronts/natl_t'+String(lead).padStart(3,'0')+'.geojson?run='+encodeURIComponent(index.cycle_utc));
+   return stillWanted()?window.MeteoFoxThetae.isobars(geo,run,stamp):null;
+  }catch{return null;}
+ },
  prepareFrame(index,time=wx.times[index],stillWanted){return prepareFrame(index,time,stillWanted)},
  async set(index,ready=null,manualSeek=false){
   if(!this.times[index])return false;

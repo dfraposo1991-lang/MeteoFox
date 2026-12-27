@@ -1236,6 +1236,72 @@ try{
  assert.ok(mobile.pageWidth<=mobile.viewport+3,'Overflow horizontal na página principal: '+JSON.stringify(mobile));
  console.log('PASS mobile 390px: página sem overflow horizontal');
  }
+ if(moduleName==='thetae'){
+  const steps=[9,12,15],at=step=>new Date(Date.parse(nativeCycle)+step*3600000).toISOString();
+  const axis=(a,b,h)=>Array.from({length:Math.round((b-a)/h)+1},(_,i)=>+(a+i*h).toFixed(3));
+  const tx=axis(-65,25,.5),ty=axis(25,65,.5),wx=axis(-49,19,.25),wy=axis(22.5,50.5,.25);
+  const a=wy.map(()=>wx.map(()=>8)),v=wy.map(()=>wx.map(()=>4));
+  const tg=ty.map((lat)=>tx.map(lon=>300+lon*.55+(lat-40)*.45));
+  const requests=[];
+  await page.route(/\/forecast_A_(thetae|gust)_(index|\d{3})\.json(?:\?.*)?$/,r=>{
+   const [,kind,step]=new URL(r.request().url()).pathname.match(/forecast_A_(thetae|gust)_(index|\d{3})\.json$/);
+   requests.push(kind+':'+step);
+   if(step==='index')return mockJSON({run_utc:nativeCycle,frames:steps.map(h=>({step:h,valid_utc:at(h),file:'forecast_A_'+kind+'_'+String(h).padStart(3,'0')+'.json'}))})(r);
+   const h=Number(step),surface=kind==='thetae'?{x:tx,y:ty,thetae:tg,resolution:.5}:{x:wx,y:wy,u:a,v,gust:wy.map(()=>wx.map(()=>35)),resolution:.25};
+   return mockJSON({run_utc:nativeCycle,frame:{...surface,step:h,valid_utc:at(h)}})(r);
+  });
+  await page.route(/\/forecast_B_gust_index\.json(?:\?.*)?$/,r=>r.fulfill({status:404}));
+  await page.route('**/data/fronts/index.json*',r=>{requests.push('isobars:index');return mockJSON({schema:2,area:'A',cycle_utc:nativeCycle,steps:[0,12,24]})(r);});
+  await page.route(/\/data\/fronts\/natl_t\d{3}\.geojson(?:\?.*)?$/,r=>{
+   const h=Number(r.request().url().match(/natl_t(\d{3})/)[1]);requests.push('isobars:'+h);
+   return mockJSON({type:'FeatureCollection',properties:{area:'A',version:8,cycle_utc:nativeCycle,valid_utc:at(h),step_hours:h},
+    features:[{type:'Feature',properties:{kind:'isobar',pressure_hpa:1012},geometry:{type:'LineString',coordinates:[[-49,35],[-20,39],[19,45]]}}]})(r);
+  });
+  await page.goto('http://127.0.0.1:8765/mapa.html',{waitUntil:'domcontentloaded',timeout:45000});
+  await page.waitForFunction(()=>window.MeteoFoxThetae&&window.wxTime&&typeof appMap?.getZoom==='function');
+  await page.evaluate(()=>appMap.setView([39,-20],5,{animate:false}));
+  await page.evaluate(()=>window.wxNative('thetae'));
+  const overlay=page.locator('.mf-thetae-synoptic');
+  const waitFrame=async(step,isobars)=>page.waitForFunction(({valid,isobars})=>{
+   const c=document.querySelector('.mf-thetae-synoptic');
+   return c&&!c.hidden&&c.dataset.valid===valid&&Number(c.dataset.isobars)===isobars&&Number(c.dataset.thetaContours)>0;
+  },{valid:at(step),isobars},{timeout:20000});
+  const seek=async i=>page.evaluate(i=>{const e=document.getElementById('fcTime');e.value=String(i);e.dispatchEvent(new Event('input',{bubbles:true}));},i);
+  await waitFrame(9,0);
+  assert.ok(Number(await overlay.getAttribute('data-barbs'))>0);
+  assert.equal(await overlay.evaluate(e=>e.style.opacity),'0.8');
+  assert.match(await page.locator('[data-thetae-companions]').textContent(),/sem dados neste prazo/);
+  assert.ok(!requests.some(r=>r==='isobars:9'));
+  await seek(1);await waitFrame(12,1);
+  assert.match(await page.locator('[data-thetae-companions]').textContent(),/Isóbaras: hPa/);
+  const before=requests.length;
+  await page.evaluate(()=>{const e=document.getElementById('fcOpacity');e.value='43';e.dispatchEvent(new Event('input',{bubbles:true}));});
+  assert.equal(await overlay.evaluate(e=>e.style.opacity),'0.43');
+  assert.equal(await page.evaluate(()=>appMap.getPane('forecastMulti_thetae').querySelector('canvas').style.opacity),'0.43');
+  await page.evaluate(()=>appMap.setZoom(6,{animate:false}));
+  await waitFrame(12,1);assert.equal(requests.length,before,'zoom e opacidade não pedem novas grelhas');
+  await seek(2);await waitFrame(15,0);
+  assert.ok(!requests.some(r=>r==='isobars:15'));
+  // Existing playback commits the label/raster/network companions together.
+  await seek(0);await waitFrame(9,0);
+  await page.evaluate(()=>document.getElementById('fcPlay').click());
+  await waitFrame(12,1);
+  await page.evaluate(()=>document.getElementById('fcPlay').click());
+  await seek(1);await waitFrame(12,1);
+  // Overlapping gust product keeps its existing renderer and native barbs.
+  await page.evaluate(()=>window.wxNative('gust'));
+  await page.waitForFunction(()=>document.querySelector('.mf-thetae-synoptic')?.dataset.barbs==='0'&&document.querySelector('.mf-wind-barb-symbol'));
+  await page.evaluate(()=>window.wxNative('gust'));
+  await page.waitForFunction(()=>Number(document.querySelector('.mf-thetae-synoptic')?.dataset.barbs)>0);
+  await page.setViewportSize({width:390,height:844});
+  await page.evaluate(()=>appMap.invalidateSize({animate:false}));
+  await waitFrame(12,1);
+  assert.ok(await overlay.evaluate(e=>e.width>0&&e.height>0));
+  assert.equal(await overlay.evaluate(e=>e.style.opacity),'0.43');
+  await page.evaluate(()=>window.wxNative('thetae'));
+  await page.waitForFunction(()=>document.querySelector('.mf-thetae-synoptic')?.hidden===true&&!document.querySelector('[data-thetae-companions]'));
+  console.log('Theta-E V2: exact pressure validity, native wind, 80% default opacity, zoom, Play, mobile viewport, gust coexistence PASSED',requests);
+ }
  if(moduleName==='wind'){
 
  await page.setViewportSize({width:1440,height:900});
