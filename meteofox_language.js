@@ -216,6 +216,18 @@
   document.addEventListener('DOMContentLoaded', start, { once: true });
 
   const english = {
+  "Tipo de mapa": "Map view",
+  "Estações": "Stations",
+  "Municípios": "Municipalities",
+  "Distritos": "Districts",
+  "Média das estações": "Station average",
+  "Estações utilizadas": "Stations used",
+  "Traços: 0,05 mm por estação": "Trace: 0.05 mm per station",
+  "Estações junto ao limite": "Stations near a boundary",
+  "Estações sem correspondência geográfica": "Stations without a geographic match",
+  "A carregar limites administrativos…": "Loading administrative boundaries…",
+  "Limites administrativos indisponíveis. Mantêm-se as estações.": "Administrative boundaries unavailable. Stations remain visible.",
+
   "Potencial de Trovoada": "Thunderstorm Potential",
   "Potencial de Convecção": "Convective Potential",
   "TCU/CB experimental": "Experimental TCU/CB",
@@ -1427,6 +1439,18 @@
 // The single cached UI bundle avoids loading a network translator or another script at startup.
 const translationCodes = ['es','fr','de','it','ru','uk','zh'];
 const additionalTranslations = {
+ "Tipo de mapa":["Tipo de mapa", "Type de carte", "Kartenansicht", "Tipo di mappa", "Тип карты", "Тип карти", "地图视图"],
+ "Estações":["Estaciones", "Stations", "Stationen", "Stazioni", "Станции", "Станції", "测站"],
+ "Municípios":["Municipios", "Municipalités", "Gemeinden", "Comuni", "Муниципалитеты", "Муніципалітети", "市镇"],
+ "Distritos":["Distritos", "Districts", "Distrikte", "Distretti", "Округа", "Округи", "区"],
+ "Média das estações":["Media de las estaciones", "Moyenne des stations", "Stationsmittelwert", "Media delle stazioni", "Среднее по станциям", "Середнє по станціях", "测站平均值"],
+ "Estações utilizadas":["Estaciones utilizadas", "Stations utilisées", "Verwendete Stationen", "Stazioni utilizzate", "Использованные станции", "Використані станції", "参与计算的测站"],
+ "Traços: 0,05 mm por estação":["Trazas: 0,05 mm por estación", "Traces : 0,05 mm par station", "Spuren: 0,05 mm je Station", "Tracce: 0,05 mm per stazione", "Следы: 0,05 мм на станцию", "Сліди: 0,05 мм на станцію", "微量降水：每站按 0.05 毫米计"],
+ "Estações junto ao limite":["Estaciones junto al límite", "Stations près de la limite", "Stationen nahe der Grenze", "Stazioni presso il confine", "Станции у границы", "Станції біля межі", "靠近边界的测站"],
+ "Estações sem correspondência geográfica":["Estaciones sin correspondencia geográfica", "Stations sans correspondance géographique", "Stationen ohne geografische Zuordnung", "Stazioni senza corrispondenza geografica", "Станции без географического соответствия", "Станції без географічної відповідності", "未匹配行政区的测站"],
+ "A carregar limites administrativos…":["Cargando límites administrativos…", "Chargement des limites administratives…", "Verwaltungsgrenzen werden geladen…", "Caricamento dei confini amministrativi…", "Загрузка административных границ…", "Завантаження адміністративних меж…", "正在加载行政区边界…"],
+ "Limites administrativos indisponíveis. Mantêm-se as estações.":["Límites administrativos no disponibles. Se mantienen las estaciones.", "Limites administratives indisponibles. Les stations restent visibles.", "Verwaltungsgrenzen nicht verfügbar. Stationen bleiben sichtbar.", "Confini amministrativi non disponibili. Le stazioni restano visibili.", "Административные границы недоступны. Станции остаются видимыми.", "Адміністративні межі недоступні. Станції залишаються видимими.", "行政区边界不可用，继续显示测站。"],
+
  "Potencial de Trovoada":[
   "Potencial de tormentas",
   "Potentiel orageux",

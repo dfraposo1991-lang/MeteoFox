@@ -1,7 +1,7 @@
 import { chromium } from 'playwright';
 import assert from 'node:assert/strict';
 import { gzipSync } from 'node:zlib';
-import { mkdir } from 'node:fs/promises';
+import { mkdir, readFile } from 'node:fs/promises';
 
 const browser=await chromium.launch({headless:true,args:['--no-sandbox']});
 const page=await browser.newPage({viewport:{width:1440,height:900},locale:'pt-PT',timezoneId:'Europe/Lisbon'});
@@ -432,6 +432,83 @@ try{
  await page.waitForFunction(()=>document.querySelector('[data-icao="LPPT"] pre')?.textContent.includes('27007KT')&&document.querySelector('[data-icao="LFPG"] pre')?.textContent.includes('1600 BKN003'));
  assert.ok((await page.locator('[data-icao="LPPT"]').innerText()).includes('Cloudflare'));
  assert.ok((await page.locator('[data-icao="LFPG"]').innerText()).includes('NOAA'));
+
+ // SYNOP regional precipitation: no meteorological refetch on view/period changes.
+ const boundaries=JSON.parse(await readFile('avisos_limites.json','utf8'));
+ const ref=new Date(Math.floor(Date.now()/3600000)*3600000).toISOString();
+ const oldRef=new Date(Date.parse(ref)-3*3600000).toISOString();
+ const period=(h,mm,utc=ref,extra={})=>({hours:h,mm,utc,trace:false,source:'IPMA',...extra});
+ const station=(station,name,lat,lon,h24,h6,h12,old)=>({station,name,lat,lon,latest_utc:ref,
+  history:{[ref]:{'24':h24,'6':h6,'12':h12},[oldRef]:{'24':old}},periods:{'24':h24,'6':h6,'12':h12}});
+ const synopFixture={source:'OGIMET SYNOP + IPMA',reference_utc:ref,references_utc:[ref,oldRef],stations:[
+  station('IPMA:A','Lisboa A',38.72,-9.14,period(24,0),period(6,2),period(12,4),period(24,2,oldRef)),
+  station('IPMA:B','Lisboa B',38.73,-9.15,period(24,40),period(6,8),period(12,12),period(24,6,oldRef)),
+  station('IPMA:C','Oeiras C',38.71,-9.31,period(24,10),period(6,0),period(12,2),period(24,10,oldRef)),
+  station('IPMA:D','Lisboa suspeita',38.72,-9.15,period(24,999,ref,{suspect:true}),null,null,null),
+  station('IPMA:E','Lisboa sem dados',38.73,-9.14,null,null,null,null),
+  station('IPMA:F','Funchal',32.65,-16.91,period(24,0,ref,{trace:true}),period(6,0),period(12,0),null),
+  station('IPMA:G','São Jorge',38.66,-28.17,period(24,39.1),period(6,0),period(12,8.7),null),
+  station('IPMA:H','Cabo Raso',38.709008,-9.485383,null,period(6,1),period(12,2),null)
+ ]};
+ let synopRequests=0,geoRequests=0;
+ await page.route('**/data/synop.json*',r=>{synopRequests++;return mockJSON(synopFixture)(r)});
+ await page.route('**/avisos_limites.json*',r=>{geoRequests++;return mockJSON(boundaries)(r)});
+ await page.goto('http://127.0.0.1:8765/index.html?tab=synop',{waitUntil:'domcontentloaded',timeout:45000});
+ await page.waitForFunction(()=>obsSynopLayer?.getLayers().length===8);
+ assert.equal(geoRequests,0,'A vista de estações não descarrega limites');
+ const fetches=synopRequests;
+ await page.locator('[data-synop-mode="municipalities"]').click();
+ const regions=async names=>page.evaluate(names=>{
+  const layer=obsSynopLayer.getLayers()[0];
+  return Object.fromEntries(layer.getLayers().filter(l=>names.includes(l.feature.properties.name)).map(l=>[l.feature.properties.name,{
+   color:l.options.fillColor,popup:l.getPopup().getContent(),tooltip:l.getTooltip().getContent()
+  }]));
+ },names);
+ await page.waitForFunction(()=>obsSynopLayer?.getLayers()[0]?.getLayers?.().length===308);
+ let view=await regions(['Lisboa','Oeiras','Funchal','Velas','Borba']);
+ assert.match(view.Lisboa.popup,/20 mm/);assert.match(view.Lisboa.popup,/Estações utilizadas<\/span>: <strong>2<\/strong>/);
+ assert.equal(view.Lisboa.color,'#f18b32');assert.equal(view.Oeiras.color,'#f4cf42');
+ assert.match(view.Funchal.popup,/Traços/);assert.equal(view.Funchal.color,'#83c9eb');
+ assert.match(view.Velas.popup,/39.1 mm/);assert.match(view.Velas.popup,/junto ao limite/);
+ assert.equal(view.Borba.color,'#9ba5af');assert.match(view.Borba.popup,/Sem dados/);assert.match(view.Borba.popup,/<strong>0<\/strong>/);
+ assert.equal(view.Lisboa.tooltip,view.Lisboa.popup);
+ // Real tap/click on the coloured area, rather than a synthetic Leaflet event.
+ await page.evaluate(()=>obsSynopMap.setView([38.72,-9.14],11,{animate:false}));
+ await page.locator('#synopMap').scrollIntoViewIfNeeded();
+ const tap=await page.evaluate(()=>{const p=obsSynopMap.latLngToContainerPoint([38.72,-9.14]),r=obsSynopMap.getContainer().getBoundingClientRect();return {x:r.x+p.x,y:r.y+p.y};});
+ await page.mouse.move(tap.x,tap.y);
+ await page.locator('#synopMap .leaflet-tooltip').filter({hasText:'Lisboa'}).waitFor({state:'visible'});
+ await page.mouse.click(tap.x,tap.y);
+ await page.locator('#synopMap .leaflet-popup').filter({hasText:'Estações utilizadas'}).waitFor({state:'visible'});
+ await page.locator('[data-synop-mode="districts"]').click();
+ await page.waitForFunction(()=>obsSynopLayer?.getLayers()[0]?.getLayers?.().length===20);
+ view=await regions(['Lisboa','Açores','Madeira']);
+ assert.match(view.Lisboa.popup,/16.67 mm/);assert.match(view.Lisboa.popup,/Estações utilizadas<\/span>: <strong>3<\/strong>/);
+ assert.equal(view.Lisboa.color,'#f4cf42');
+ await page.locator('[data-synop-hours="6"]').click();
+ await page.waitForFunction(()=>obsSynopLayer.getLayers()[0]?.getLayers?.().some(l=>l.feature.properties.name==='Lisboa'&&l.getPopup().getContent().includes('2.75 mm')));
+ view=await regions(['Lisboa']);assert.match(view.Lisboa.popup,/<strong>4<\/strong>/);
+ await page.locator('[data-synop-hours="12"]').click();
+ await page.waitForFunction(()=>obsSynopLayer.getLayers()[0]?.getLayers?.().some(l=>l.feature.properties.name==='Lisboa'&&l.getPopup().getContent().includes('5 mm')));
+ await page.locator('[data-synop-hours="24"]').click();
+ await page.locator('#synopReference').selectOption(oldRef);
+ await page.waitForFunction(()=>obsSynopLayer.getLayers()[0]?.getLayers?.().some(l=>l.feature.properties.name==='Lisboa'&&l.getPopup().getContent().includes('6 mm')));
+ await page.setViewportSize({width:390,height:844});
+ await page.locator('[data-synop-mode="municipalities"]').click();
+ await page.waitForFunction(()=>obsSynopLayer?.getLayers()[0]?.getLayers?.().length===308);
+ assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=document.documentElement.clientWidth+3),'SYNOP sem overflow no telemóvel');
+ await page.evaluate(()=>obsSynopMap.setView([38.72,-9.14],11,{animate:false}));
+ await page.locator('#synopMap').scrollIntoViewIfNeeded();
+ const mobileTap=await page.evaluate(()=>{const p=obsSynopMap.latLngToContainerPoint([38.72,-9.14]),r=obsSynopMap.getContainer().getBoundingClientRect();return {x:r.x+p.x,y:r.y+p.y};});
+ await page.mouse.click(mobileTap.x,mobileTap.y);
+ await page.locator('#synopMap .leaflet-popup').filter({hasText:'Estações utilizadas'}).waitFor({state:'visible'});
+ await mkdir('capturas',{recursive:true});await page.screenshot({path:'capturas/synop-municipalidades-mobile.png'});
+ await page.locator('[data-synop-mode="stations"]').click();
+ await page.waitForFunction(()=>obsSynopLayer?.getLayers().length===8);
+ assert.equal(synopRequests,fetches,'Mudar o mapa ou período não consulta novas observações');
+ assert.equal(geoRequests,1,'Geometria estática reutilizada nas duas vistas');
+ await page.setViewportSize({width:1440,height:900});
+ console.log('PASS SYNOP: estação, município e distrito, média ponderada por estação, períodos, referência histórica, limites costeiros, popups desktop/mobile e sem novas recolhas');
 
 
  }
