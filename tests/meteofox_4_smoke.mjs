@@ -457,7 +457,7 @@ try{
  await page.goto('http://127.0.0.1:8765/index.html?tab=synop',{waitUntil:'domcontentloaded',timeout:45000});
  await page.waitForFunction(()=>obsSynopLayer?.getLayers().length===9);
  assert.equal(geoRequests,0,'A vista de estações não descarrega limites');
- assert.equal(await page.locator('#synopRainLegend span').filter({hasText:/^0 mm$/}).locator('i').evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(240, 240, 240)');
+ await page.waitForFunction(()=>[...document.querySelectorAll('#synopRainLegend span')].some(el=>el.textContent.trim()==='0 mm'&&getComputedStyle(el.querySelector('i')).backgroundColor==='rgb(240, 240, 240)'));
  const fetches=synopRequests;
  await page.locator('[data-synop-mode="municipalities"]').click();
  const regions=async names=>page.evaluate(names=>{
@@ -478,7 +478,7 @@ try{
  assert.match(view.Faro.popup,/<strong>0 mm<\/strong>/);
  assert.match(view.Faro.popup,/Estações<\/span>: <strong>1<\/strong>/);
  assert.equal(view.Funchal.opacity,.78,'Traços não são ausência de chuva');
- assert.equal(await page.locator('#synopRainLegend span').filter({hasText:/^0 mm$/}).locator('i').evaluate(el=>getComputedStyle(el).backgroundColor),'rgba(0, 0, 0, 0)');
+ await page.waitForFunction(()=>[...document.querySelectorAll('#synopRainLegend span')].some(el=>el.textContent.trim()==='0 mm'&&getComputedStyle(el.querySelector('i')).backgroundColor==='rgba(0, 0, 0, 0)'));
  // A transparent municipality remains selectable in its interior.
  await page.evaluate(()=>obsSynopMap.setView([37.02,-7.93],11,{animate:false}));
  await page.locator('#synopMap').scrollIntoViewIfNeeded();
