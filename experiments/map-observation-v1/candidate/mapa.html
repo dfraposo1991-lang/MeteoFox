@@ -989,6 +989,7 @@ function refreshWorldAviation(repaint=true){
 }
 function queueWorldAviation(){
  clearTimeout(worldMapTimer);worldMapTimer=setTimeout(()=>{
+  worldMapTimer=null;
   if(aviationTextMode()&&appMap.hasLayer(markers))paintMarkers();
   refreshWorldAviation();
  },180);
@@ -1016,6 +1017,7 @@ async function refresh(){
    }
   }
   data=v;paintMarkers();
+  if(aviationTextMode())paintWorldMarkers();
   $('source').textContent=mfCheckSummary(v);
  }catch(err){$('count').textContent='Sem dados novos · marcadores mantidos';$('source').textContent='Falha na consulta: '+err.message;}
  finally{aviationRefreshPending=false;}

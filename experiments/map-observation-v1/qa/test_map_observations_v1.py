@@ -78,7 +78,13 @@ def labels(p):
 def original(p):
  return p.evaluate("""()=>markers.getLayers().map(m=>({id:m.aviationId,lat:m.getLatLng().lat,lon:m.getLatLng().lng,radius:m.options.radius,fill:m.options.fillColor,weight:m.options.weight})).sort((a,b)=>a.id.localeCompare(b.id))""")
 def validate_labels(p,reference):
+ # Let the existing 180 ms map debounce settle. Assert uniqueness after
+ # each actual display update, not in the middle of a scheduled repaint.
+ p.wait_for_function("worldMapTimer===null",timeout=10000)
  ls=labels(p);assert ls,'no labels'
+ ids=[x['id'] for x in ls]
+ assert len(ids)==len(set(ids)),('duplicate observation',ids)
+ assert p.locator('.mf-aviation-text').count()==len(ls),'orphan/duplicate DOM label'
  coords={x['id']:(x['lat'],x['lon']) for x in reference}
  for x in ls:
   assert x['bg']=='rgba(0, 0, 0, 0)' and x['border']=='0px' and x['shadow']=='none',x
@@ -149,6 +155,7 @@ with sync_playwright() as pw:
   validate_labels(c,reference)
   # Switch modes only; fetch counters must remain unchanged.
   setmode(c,'metar',mobile)
+  c.wait_for_function('worldMapTimer===null',timeout=10000)
   assert original(c)==reference
   assert c.locator('.mf-aviation-text').count()==0
   assert ccount==before,(ccount,before)
