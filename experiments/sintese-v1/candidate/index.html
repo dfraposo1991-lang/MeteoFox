@@ -1,0 +1,1968 @@
+<!doctype html>
+<html lang="pt">
+<head>
+<meta charset="utf-8"><meta name="meteofox-ui-revision" content="__MF_UI_REVISION__"><script defer src="./meteofox_ui_freshness.js?v=3"></script>
+<style>html.visual-summary-entry .visual-intro{visibility:hidden}</style>
+<script>
+if (location.pathname.endsWith("/") && !new URLSearchParams(location.search).has("tab") && !location.hash) {
+  location.replace("./mapa.html?v=relevo-dinamico");
+}
+if (location.hash === "#visual-dados") {
+  document.documentElement.classList.add("visual-summary-entry");
+}
+</script>
+<meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="./meteofox_language.css?v=lang-9-v1"><script src="./meteofox_language.js?v=lang-9-v4"></script>
+<meta name="theme-color" content="#07111f">
+<link rel="icon" type="image/png" sizes="192x192" href="./meteofox-favicon-192.png"><link rel="icon" type="image/png" sizes="32x32" href="./meteofox-favicon-32.png"><link rel="apple-touch-icon" sizes="192x192" href="./meteofox-favicon-192.png"><link rel="manifest" href="./meteofox.webmanifest"><meta name="apple-mobile-web-app-capable" content="yes"><script defer src="./meteofox_pwa.js?v=1"></script>
+
+<title>MeteoFox | Meteorologia para Meteorologistas e Aficionados</title>
+<meta name="description" content="Mapa interativo de meteorologia para meteorologistas e aficionados: radar, satélite, aeronáutica, previsão numérica e avisos. Portugal, Europa e mundo.">
+<link rel="canonical" href="https://meteofox.pt/mapa.html">
+<meta property="og:type" content="website">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"WebSite","@id":"https://meteofox.pt/#website","url":"https://meteofox.pt/","name":"MeteoFox","alternateName":"meteofox.pt","description":"Plataforma de meteorologia para meteorologistas e aficionados, com mapas interativos, radar, satélite, observações, previsões meteorológicas, aeronáutica e avisos."}</script>
+<meta property="og:site_name" content="MeteoFox">
+<meta property="og:locale" content="pt_PT">
+<meta property="og:title" content="MeteoFox | Meteorologia para Meteorologistas e Aficionados">
+<meta property="og:description" content="Mapa interativo de meteorologia para meteorologistas e aficionados: radar, satélite, aeronáutica, previsão numérica e avisos. Portugal, Europa e mundo.">
+<meta property="og:url" content="https://meteofox.pt/">
+<meta name="twitter:card" content="summary">
+<meta name="twitter:title" content="MeteoFox | Meteorologia para Meteorologistas e Aficionados">
+<meta name="twitter:description" content="Mapa interativo de meteorologia para meteorologistas e aficionados: radar, satélite, aeronáutica, previsão numérica e avisos. Portugal, Europa e mundo.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<style>
+:root{--bg:#07111d;--panel:#0d1a29;--panel2:#102337;--line:#1e3449;--txt:#e8f1f8;--muted:#8ca3b8;--cyan:#51d6e7;--blue:#72a7ff;--green:#65d6a4;--amber:#ffca72;--red:#ff7e86}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 70% -15%,#153451 0,transparent 38%),var(--bg);color:var(--txt);font:14px Inter,system-ui,sans-serif}button,select{font:inherit}button{cursor:pointer}.wrap{max-width:1500px;margin:auto;padding:22px}.top{display:flex;align-items:center;justify-content:space-between;gap:18px;margin-bottom:20px}.brand{display:flex;align-items:center;gap:12px}.logo{width:clamp(120px,16vw,159px);height:auto;aspect-ratio:159 / 36;display:flex;align-items:center;justify-content:center;flex:0 1 auto;background:none;border:0;border-radius:0;box-shadow:none;overflow:visible}.brand h1{font-size:20px;letter-spacing:.12em;margin:0;font-weight:800}.brand small{display:block;color:var(--muted);font-size:10px;letter-spacing:.16em;margin-top:3px}.topright{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.pill,.select{border:1px solid var(--line);background:#0d1c2b;color:var(--txt);border-radius:9px;padding:9px 12px}.pill{color:var(--green);font:11px 'DM Mono';}.select{min-width:185px}.tabs{display:flex;gap:7px;overflow:auto;padding:5px 0 15px;border-bottom:1px solid var(--line);margin-bottom:18px}.tab{white-space:nowrap;background:transparent;border:1px solid transparent;color:var(--muted);padding:9px 13px;border-radius:8px}.tab.active{background:#15334a;border-color:#28506b;color:var(--cyan)}.section{display:none}.section.active{display:block}.heading{display:flex;justify-content:space-between;align-items:end;gap:14px;margin:5px 0 15px}.heading h2{margin:0;font-size:19px}.sub{color:var(--muted);font-size:12px;margin-top:5px}.grid{display:grid;gap:13px}.metrics{grid-template-columns:repeat(4,minmax(0,1fr));margin:15px 0}.card{background:linear-gradient(145deg,#102236,#0b1927);border:1px solid var(--line);border-radius:13px;padding:15px;min-width:0}.metric .k{color:var(--muted);font-size:11px}.metric .v{font-size:25px;font-weight:700;margin:9px 0 4px;letter-spacing:-.04em}.metric .u{color:var(--muted);font-size:11px}.metric .ico{float:right;font-size:17px}.two{grid-template-columns:1.4fr 1fr}.three{grid-template-columns:repeat(3,minmax(0,1fr))}.chartbox{height:280px;position:relative}.chartbox.tall{height:350px}.chartbox canvas{width:100%!important;height:100%!important}.card h3{font-size:13px;margin:0 0 12px}.forecast{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:8px}.day{text-align:center;padding:12px 6px;background:#0b1927;border:1px solid var(--line);border-radius:10px}.day b{display:block;font-size:11px}.day .symbol{font-size:23px;margin:9px 0}.day strong{font-size:14px}.day small{display:block;color:var(--muted);font-size:10px;margin-top:5px}.hourly{overflow:auto}.hourrow{display:grid;grid-template-columns:repeat(12,minmax(72px,1fr));gap:7px;min-width:850px}.hour{padding:10px 7px;text-align:center;background:#0b1927;border-radius:9px;border:1px solid var(--line)}.hour span{display:block;color:var(--muted);font-size:10px}.hour b{display:block;margin:9px 0}.hour em{font-style:normal;color:var(--cyan);font-size:11px}.map{height:520px;border-radius:11px;overflow:hidden;border:1px solid var(--line);background:#0a1724}.maptools{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 10px}.action{background:#142a3e;border:1px solid #29465e;color:var(--txt);padding:8px 11px;border-radius:8px;font-size:12px}.action.active{border-color:var(--cyan);color:var(--cyan)}.note{font-size:11px;color:var(--muted);line-height:1.55;margin-top:10px}.status{font:11px 'DM Mono';color:var(--muted)}.modelgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.modeltitle{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px}.modeltitle b{font-size:14px}.tag{font:10px 'DM Mono';color:var(--cyan);border:1px solid #28516a;border-radius:5px;padding:4px 6px}.tablewrap{overflow:auto}table{width:100%;border-collapse:collapse;font-size:12px}th,td{text-align:right;padding:10px;border-bottom:1px solid var(--line);white-space:nowrap}th:first-child,td:first-child{text-align:left}th{color:var(--muted);font-weight:500}.synopticgrid{grid-template-columns:repeat(2,minmax(0,1fr))}.synoptic .chartbox{height:220px}.iframebox{height:560px;border:1px solid var(--line);border-radius:12px;overflow:hidden;background:#0b1927}.iframebox iframe{width:100%;height:100%;border:0}.footer{margin:22px 0 8px;padding-top:13px;border-top:1px solid var(--line);display:flex;justify-content:space-between;gap:10px;color:var(--muted);font-size:10px}.loading{color:var(--amber)}.error{color:var(--red)}.legend{display:flex;gap:12px;flex-wrap:wrap;color:var(--muted);font-size:11px}.legend i{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:5px}
+@media(max-width:1050px){.metrics{grid-template-columns:repeat(3,1fr)}.two{grid-template-columns:1fr}.three{grid-template-columns:1fr 1fr}}
+@media(max-width:650px){.wrap{padding:13px}.top{align-items:flex-start;flex-direction:column}.topright{width:100%}.select{flex:1}.metrics{grid-template-columns:repeat(2,1fr)}.three,.modelgrid,.synopticgrid{grid-template-columns:1fr}.forecast{grid-template-columns:repeat(4,1fr)}.map{height:420px}.iframebox{height:430px}.heading{align-items:flex-start;flex-direction:column}}
+.wx-alert{color:#ff657b;font-weight:800;background:rgba(255,101,123,.14);border-radius:3px;padding:0 2px}.zone-row td{text-align:left!important;background:#18354a;color:#8fe4f5;font-weight:700;letter-spacing:.04em;padding:12px 10px;border-top:1px solid #35536b}
+/* MeteoFox — Mapas observacionais interativos */
+.obs-map-wrap{margin:0 0 16px}
+.obs-map-head{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:11px}
+.obs-map-head h3{margin:0;font-size:15px}
+.obs-map{height:460px;border-radius:11px;border:1px solid var(--line);background:#0a1724;overflow:hidden}
+.obs-tools{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:0 0 12px}
+.obs-tools .action[aria-pressed="true"]{background:#215476;border-color:#67c6ee;color:#fff}
+.obs-legend{display:flex;gap:12px;flex-wrap:wrap;margin:10px 0;color:var(--muted);font-size:11px}
+.obs-dot{display:inline-block;width:12px;height:12px;border:1px solid #8aa7bd;border-radius:50%;vertical-align:-2px;margin-right:5px}
+.obs-popup{font:12px Inter,system-ui,sans-serif;width:max-content;max-width:min(890px,calc(100vw - 84px));color:#172d43}
+.leaflet-popup:has(.obs-popup) .leaflet-popup-content{width:max-content!important;max-width:min(890px,calc(100vw - 84px));margin:13px 16px}
+.leaflet-popup:has(.obs-popup) .leaflet-popup-content-wrapper{max-width:calc(100vw - 36px)}
+.obs-popup .obs-report{width:max-content;max-width:100%;margin-top:12px}
+.obs-popup .obs-report>p{margin:0 0 5px}
+.obs-popup .obs-report pre{width:max-content;max-width:100%;white-space:pre;overflow-x:auto;overflow-y:visible;overflow-wrap:normal;word-break:normal;max-height:none;margin:0}
+.obs-popup h4{margin:0 0 8px;color:#163c59;font-size:15px}
+.obs-popup .cat{display:inline-block;background:#eaf2f8;padding:5px 8px;border-radius:7px;margin:4px 3px 7px 0;font-weight:700}
+.obs-popup pre{background:#eef4fa;color:#203f53;padding:9px;border-radius:7px;line-height:1.5;font:11px Consolas,monospace}
+.obs-popup p{margin:4px 0}
+/* SYNOP area readouts are deliberately compact, separate from aviation popups. */
+#synopMap .synop-region-info{font:11px/1.35 Inter,system-ui,sans-serif;color:#172d43;width:max-content;max-width:min(160px,calc(100vw - 64px));white-space:normal;overflow-wrap:anywhere}
+#synopMap .synop-region-info h4{margin:0 0 3px;color:#163c59;font-size:12px;padding-right:2px}
+#synopMap .synop-region-info p{margin:1px 0}
+#synopMap .synop-region-popup .leaflet-popup-content{width:max-content!important;max-width:160px;margin:6px 21px 6px 9px}
+#synopMap .synop-region-popup .leaflet-popup-content-wrapper{border-radius:8px}
+#synopMap .synop-region-popup .leaflet-popup-close-button{font-size:16px;width:20px;height:20px;line-height:20px}
+#synopMap .synop-region-tooltip{padding:4px 6px}
+#synopMap:has(.leaflet-popup) .synop-region-tooltip{display:none!important}
+
+.obs-notice{color:var(--muted);font-size:11px;line-height:1.5}
+@media(max-width:650px){.obs-map{height:390px}}
+
+/* Produtos */
+.products-views{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}
+.products-views button[aria-pressed="true"]{background:#176b9b;color:#fff}
+#modelProductsFrame{display:block;width:100%;height:520px;border:0}
+#modelProductsFrame[hidden]{display:none}
+.ecmwf-native{width:100%;min-width:0}.ecmwf-controls{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:0 0 15px}
+.ecmwf-controls input[type=range]{flex:1 1 220px;min-width:140px;accent-color:var(--cyan)}
+.ecmwf-controls strong{min-width:112px;font:700 12px 'DM Mono',monospace;color:var(--txt)}
+.ecmwf-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:13px}
+.ecmwf-field{min-width:0;border:1px solid var(--line);background:var(--panel2);border-radius:10px;overflow:hidden}
+.ecmwf-field h4{font-size:12px;color:var(--txt);padding:11px 13px;margin:0;border-bottom:1px solid var(--line)}
+.ecmwf-field canvas{display:block;width:100%;height:auto;background:#e7edf4}
+/* Uma legenda única na faixa branca ACIMA da área meteorológica.
+   Sem posicionamento absoluto: não pode ficar por baixo nem sobrepor o mapa. */
+.mf-image-wrap{min-width:0;background:#fff}
+.mf-image-wrap > canvas{display:block;width:100%;height:auto}
+.mf-image-wrap > canvas[hidden]{display:none}
+.mf-image-times{display:flex;justify-content:space-between;align-items:baseline;gap:16px;margin:0;padding:8px 14px!important;min-height:30px;background:#fff!important;background-image:none!important;border:0!important;border-radius:0!important;outline:0!important;box-shadow:none!important;filter:none!important;backdrop-filter:none!important;color:#52677a;font:400 11px/1.4 Inter,system-ui,sans-serif;letter-spacing:0}
+.mf-image-times span{min-width:0;margin:0!important;padding:0!important;background:none!important;border:0!important;box-shadow:none!important;text-shadow:none!important;white-space:normal}
+.mf-image-times span:first-child{text-align:left}
+.mf-image-times span:last-child{text-align:right;margin-left:auto}
+@media(max-width:550px){.mf-image-times{gap:8px;font-size:10px;padding:7px 9px!important}}
+@media(max-width:750px){.ecmwf-fields{grid-template-columns:1fr}.ecmwf-controls strong{width:100%}}
+
+/* Cabeçalho: símbolo compacto, sem decoração, alinhado ao nome */
+.top .brand.meteologo-link{display:inline-flex!important;align-items:center!important;justify-content:flex-start!important;flex-wrap:nowrap!important;gap:12px!important;width:max-content;max-width:100%;margin:0!important;padding:0!important}
+.top .brand .logo{display:flex!important;align-items:center!important;justify-content:center!important;width:52px!important;height:52px!important;min-width:52px!important;min-height:52px!important;flex:0 0 52px!important;aspect-ratio:1!important;margin:0!important;padding:0!important;background:transparent!important;border:0!important;border-radius:0!important;outline:0!important;box-shadow:none!important;overflow:visible!important}
+.top .brand .logo img{display:block!important;width:52px!important;height:52px!important;max-width:52px!important;object-fit:contain!important;aspect-ratio:1!important;margin:0!important;padding:0!important;background:transparent!important;border:0!important;border-radius:0!important;outline:0!important;box-shadow:none!important;filter:none!important}
+.top .brand .brand-copy{display:flex;flex-direction:column;justify-content:center;min-width:0;margin:0!important;padding:0!important}
+.top .brand .brand-copy h1{margin:0!important;line-height:1.15}
+.top .brand .brand-copy small{margin-top:4px}
+@media(max-width:600px){.top .brand.meteologo-link{gap:10px!important}.top .brand .logo,.top .brand .logo img{width:48px!important;height:48px!important;min-width:48px!important;min-height:48px!important}.top .brand .logo{flex-basis:48px!important}.top .brand .brand-copy small{letter-spacing:.07em;white-space:normal}}
+
+.ecmwf-extra-map{display:grid;grid-template-columns:minmax(0,1fr);place-items:center;background:white;min-height:5rem}
+.ecmwf-extra-map canvas{display:block;width:100%;height:auto;object-fit:contain}
+.ecmwf-extra-map [hidden]{display:none}
+#ecmwfViewer{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px;align-items:start}
+#ecmwfExpand{grid-area:1/1/2/-1;justify-self:start}
+#ecmwfViewer .ecmwf-controls{grid-area:2/1;align-self:center;display:grid;gap:6px;margin:0}
+#ecmwfViewer .ecmwf-controls button{padding:4px;min-width:28px;min-height:32px}
+#ecmwfViewer .ecmwf-fields{grid-area:2/2;min-height:0}
+#ecmwfViewer .ecmwf-field{border:0;border-radius:0;background:transparent}
+#ecmwfViewer h4{padding:2px;margin:0;border:0;text-align:center}
+#ecmwfMessage{grid-column:1/-1}
+#ecmwfTime{display:flex;justify-content:space-between;align-items:baseline;gap:4px;grid-area:2/1/3/-1;font-size:clamp(9px,2.4vw,11px);white-space:nowrap}
+#ecmwfViewer .ecmwf-controls,#ecmwfViewer .ecmwf-fields{grid-row:3}
+#ecmwfTimeStep{white-space:nowrap}
+#ecmwfViewer #ecmwfTimeStep{display:none}
+#ecmwfPanorama #ecmwfViewer .ecmwf-controls,#ecmwfPanorama #ecmwfViewer .ecmwf-fields{grid-row:2}
+#ecmwfPanorama{box-sizing:border-box;width:100vw;height:100dvh;max-width:none;max-height:none;margin:0;padding:3px;border:0;background:var(--panel);color:var(--txt)}
+#ecmwfPanorama::backdrop{background:#101820}
+#ecmwfPanorama #ecmwfViewer{height:100%;grid-template-rows:auto minmax(0,1fr) auto}
+#ecmwfPanorama #ecmwfExpand{grid-column:1/2;grid-row:1;font-size:12px;padding:4px}
+#ecmwfPanorama #ecmwfTime{align-self:center;grid-area:1/2}
+#ecmwfTimeValid{text-align:right}
+#ecmwfPanorama .ecmwf-fields{align-self:stretch;grid-template:repeat(2,minmax(0,1fr))/repeat(2,minmax(0,1fr));gap:2px}
+#ecmwfPanorama .ecmwf-field{display:flex;flex-direction:column;min-height:0}
+#ecmwfPanorama .ecmwf-field h4,#ecmwfPanorama .mf-image-times{display:none}
+#ecmwfPanorama .mf-image-wrap,#ecmwfPanorama .ecmwf-extra-map{flex:1;min-height:0;display:grid;grid-template:minmax(0,1fr)/minmax(0,1fr);place-items:center}
+#ecmwfPanorama img,#ecmwfPanorama canvas{width:100%;height:100%;max-height:none;object-fit:contain;background:white}
+#ecmwfPanorama .ecmwf-field:nth-child(1) canvas{object-position:right bottom}
+#ecmwfPanorama .ecmwf-field:nth-child(2) canvas{object-position:left bottom}
+#ecmwfPanorama .ecmwf-field:nth-child(3) canvas{object-position:right top}
+#ecmwfPanorama .ecmwf-field:nth-child(4) canvas{object-position:left top}
+/* Em ecrãs largos, a informação temporal cabe nas margens laterais das cartas. */
+@media(min-width:700px) and (min-aspect-ratio:3/2){
+ #ecmwfPanorama #ecmwfViewer{position:relative;grid-template-rows:minmax(0,1fr) auto;row-gap:0}
+ #ecmwfPanorama #ecmwfViewer .ecmwf-controls,#ecmwfPanorama #ecmwfViewer .ecmwf-fields{grid-row:1}
+ #ecmwfPanorama #ecmwfExpand{position:absolute;inset:0 auto auto 0;z-index:1}
+ #ecmwfPanorama #ecmwfTime{position:absolute;inset:4px 0 auto 34px;grid-area:auto;pointer-events:none}
+ #ecmwfPanorama .ecmwf-fields{gap:0}
+}
+@media(max-width:750px){#ecmwfViewer .ecmwf-fields{grid-template-columns:repeat(2,minmax(0,1fr))}}
+</style>
+<style id="meteofox-v1-brand"> 
+/* MeteoFox professional visual refresh. Overrides only the original palette/layout. */
+:root{
+ --bg:#f3f7fc;--panel:#ffffff;--panel2:#edf4fa;--line:#d4e3ef;
+ --txt:#17364e;--muted:#627d94;--cyan:#047ca3;--blue:#186aa3;
+ --green:#177e63;--amber:#b96a09;--red:#ba3047;
+}
+body{background:#f3f7fc;color:var(--txt)}
+.wrap{max-width:1520px;padding:0 22px 25px}
+.top{background:#07518b;box-shadow:0 8px 22px #0b427b20;position:relative;
+  margin:0 -22px 22px;padding:17px 22px;min-height:86px;border-bottom:3px solid #0d75b6}
+.brand h1{color:#fff;font-size:24px;letter-spacing:.02em}
+.brand small{color:#cce7f8;font-size:10px}
+.logo{background:none!important;box-shadow:none!important;border:0!important;outline:0!important;border-radius:0!important;overflow:visible!important}.logo img{display:block;width:100%;height:auto;aspect-ratio:159 / 36;object-fit:contain;border:0!important;outline:0!important;border-radius:0!important;box-shadow:none!important;filter:none!important}
+.topright .pill{color:#dbfbe9;background:#ffffff16;border-color:#ffffff40}
+.topright .status{color:#d9ecf7}
+.select{color:#143f5c;background:#fff;border-color:#b6d2e3;min-width:185px}
+.tabs{gap:7px;padding:0 0 13px;flex-wrap:wrap}
+.tab{background:#fff;border-color:#d8e5f0;color:#476b84;font-weight:600}
+.tab.active{background:#07518b;border-color:#07518b;color:#fff}
+.tab:hover:not(.active){background:#e6f2fa}
+.heading h2{color:#173e5c}.sub,.note,.status{color:var(--muted)}
+.card{background:#fff;border-color:var(--line);box-shadow:0 3px 15px #1e54800a}
+.day,.hour{background:#f7fafc;border-color:#dbe7ee}
+.map,.iframebox{border-color:#d4e3ef;background:#edf5fa}
+.action{background:#e7f2f9;border-color:#c3dce9;color:#23536e}
+.action.active{background:#07518b;border-color:#07518b;color:#fff}
+.action:hover{background:#d4e9f5}
+.pill{color:#177e63}
+.tag{background:#e8f4fb;color:#075b88;border-color:#b8dcea}
+.zone-row td{background:#e5f3fb;color:#145d82;border-color:#b9d8e8}
+.wx-alert{background:#ffe6e9;color:#ba3047}
+th{color:#536f84}th,td{border-bottom-color:#e2ebf2}
+.footer{border-color:#d0e1ee;color:#657f93}
+.legend,.metric .k,.metric .u{color:#617c90}
+.metric .v{color:#113f60}
+.meteomap-frame{width:100%;height:min(83vh,830px);min-height:530px;border:1px solid #d5e5ef;border-radius:12px;overflow:hidden;background:white}
+.meteomap-frame iframe{height:100%;width:100%;border:0;background:white}
+.meteomap-links{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin:12px 0 6px}
+.meteomap-links a{text-decoration:none}
+.meteomap-links .note{flex:1;min-width:220px;margin:0}
+@media(max-width:650px){
+ .wrap{padding:0 12px 15px}
+ .top{margin:0 -12px 16px;padding:15px 12px}
+ .topright{width:100%}
+ .tabs{flex-wrap:nowrap}
+ .meteomap-frame{height:700px;min-height:550px}
+}
+</style>
+
+<style id="meteofox-aerodromos-v2">
+.aviation-toolbar{display:flex;flex-wrap:wrap;align-items:end;gap:12px;margin:2px 0 16px}
+.aviation-field{display:grid;gap:6px;flex:1;min-width:200px;max-width:400px}
+.aviation-field label{font-size:12px;font-weight:700;color:var(--muted)}
+.aviation-field input,.aviation-field select{width:100%;padding:11px 12px;border:1px solid var(--line);border-radius:9px;background:#fff;color:var(--txt);font:inherit}
+.aviation-field input:focus,.aviation-field select:focus{outline:2px solid #60b9df;outline-offset:1px}
+#refreshAviation{padding:11px 15px}
+.aviation-summary{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:13px}
+.aviation-results{display:flex;flex-wrap:wrap;align-items:flex-start;gap:15px}
+.aviation-card{background:#fbfdff;border:1px solid #d7e7f1;border-radius:12px;padding:15px;min-width:0;max-width:100%;width:max-content;flex:0 1 auto}
+.aviation-card-head{display:flex;justify-content:space-between;align-items:center;gap:9px;flex-wrap:wrap;margin-bottom:12px}
+.aviation-card-head h3{font-size:16px;margin:0;color:#164463}
+.aviation-card-head small{font-size:11px;color:#698398}
+.aviation-bulletins{display:grid;grid-template-columns:minmax(0,1fr);justify-items:start;gap:11px;min-width:0}
+.aviation-report{background:#fff;border:1px solid #dce8ef;border-radius:9px;padding:11px;min-width:0;max-width:100%;width:max-content}
+.aviation-report-head{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:7px}
+.aviation-report-head strong{font-size:12px;letter-spacing:.03em;color:#135a83}
+.aviation-report-head .taf-amd{color:#a64c1b}
+.aviation-report-meta{font-size:11px;color:#647e90}
+.aviation-report pre{color:#15374d;white-space:pre;overflow-x:auto;font-family:'DM Mono',Consolas,monospace;font-size:12px;line-height:1.65;margin:0}
+.aviation-report pre.taf-formatted{padding:5px 1px 10px;tab-size:2}
+.aviation-report pre .aviation-group{display:inline-block;white-space:pre;overflow-wrap:normal}
+.aviation-report-empty pre{color:#8a9dab}
+.aviation-age{display:inline-block;padding:3px 7px;border-radius:6px;font-size:10px;background:#e3f4f0;color:#146b53}
+.aviation-age.old{background:#fff0d8;color:#85510d}
+.aviation-age.unknown{background:#e9edf1;color:#61778b}
+.aviation-age.amended{background:#fff0de;color:#994800}
+.aviation-copy{font-size:11px;border:1px solid #ccdfeb;color:#235d7d;background:#f2f8fc;border-radius:6px;padding:5px 8px}
+.aviation-empty{padding:18px;color:var(--muted)}
+@media(max-width:970px){.aviation-results{gap:12px}}
+@media(max-width:650px){.aviation-field{max-width:none;min-width:100%}.aviation-card{flex-grow:1;padding:11px}.aviation-report{width:100%}}
+</style>
+<style id="meteofox-taf-colours-style">
+.taf-heading-actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+#tafColoursOpen[hidden],#tafColoursPanel[hidden],#tafColoursDetail[hidden]{display:none!important}
+#tafColoursPanel{margin-bottom:13px;min-width:0;max-width:100%;overflow:hidden}
+#tafColoursPanel .aviation-toolbar{margin-bottom:8px}
+#tafColoursPanel .aviation-field{max-width:340px}
+#tafColoursPanel input{text-transform:uppercase}
+.taf-colour-note,.taf-colour-status{margin:8px 0}
+ .taf-colour-scroll{display:flex;flex-direction:column;align-items:flex-start;gap:6px;width:100%;max-width:100%;min-width:0;outline-offset:2px;--taf-size:48px;--taf-hour-size:34px}
+.taf-grid-block{display:flex;align-items:flex-start;width:100%;min-width:0}
+.taf-time-scroll{flex:1;min-width:0}
+.taf-grid-block.taf-mobile-scroll .taf-time-scroll{overflow-x:auto;overflow-y:hidden;overscroll-behavior-x:contain;scrollbar-width:thin;scroll-snap-type:x proximity}
+.taf-mobile-scroll .taf-hour{scroll-snap-align:start}
+.taf-colour-table{border-collapse:separate;border-spacing:0 3px;width:max-content;max-width:none;table-layout:fixed;font-variant-numeric:tabular-nums;margin:0}
+.taf-colour-table th,.taf-colour-table td{padding:0;border:0;text-align:center;vertical-align:middle;box-sizing:border-box}
+.taf-label-table{flex:0 0 var(--taf-size);width:var(--taf-size);min-width:var(--taf-size);max-width:var(--taf-size)}
+.taf-label-table th{width:var(--taf-size);max-width:var(--taf-size)}
+.taf-label-box{box-sizing:border-box;display:flex;flex-direction:column;justify-content:center;align-items:center;width:var(--taf-size);height:var(--taf-size);overflow:hidden;background:#e3edf5;border:1px solid #c9dce9;color:#164463;border-radius:0;padding:2px;font-size:12px;font-weight:600;white-space:normal;overflow-wrap:anywhere;line-height:1.15}
+.taf-label-table thead .taf-label-box{height:31px}
+.taf-label-box small{display:block;font-size:9px;font-weight:500;line-height:1.15;margin-top:2px;white-space:pre-line;overflow-wrap:anywhere}
+.taf-time-table th.taf-hour{width:var(--taf-hour-size);min-width:var(--taf-hour-size);max-width:var(--taf-hour-size);height:31px;color:#164463;font-size:9px;border-right:1px solid #cdd9e1}
+.taf-hour small,.taf-hour strong{display:block}
+.taf-hour small{font-weight:400;font-size:8px;color:#577587}
+.taf-time-table td{width:var(--taf-hour-size);min-width:var(--taf-hour-size);max-width:var(--taf-hour-size);height:var(--taf-size)}
+.taf-time-table td.taf-outside{background:#edf1f4;border-radius:0;border-top:1px solid #cfdbe4;border-bottom:1px solid #cfdbe4;border-right:1px solid #cfdbe4}
+.taf-colour-cell{display:flex;flex-direction:column;justify-content:stretch;align-items:stretch;width:var(--taf-hour-size);height:var(--taf-size);padding:0;border:0;border-top:1px solid #415d70;border-bottom:1px solid #415d70;border-right:1px solid rgba(30,50,70,.46);border-radius:0;overflow:hidden;cursor:pointer;background:#89939e;font-family:inherit;font-weight:700;line-height:1;box-sizing:border-box}
+.taf-colour-cell:focus-visible{outline:2px solid #1c6391;outline-offset:-2px}
+.taf-colour-part{display:flex;flex-direction:column;justify-content:center;align-items:center;min-height:17px;flex:0 0 17px;font-size:9px;border-top:1px solid rgba(255,255,255,.55);overflow:hidden;box-sizing:border-box}
+.taf-colour-part.taf-base{flex:1 1 0;min-height:11px;border:0}
+.taf-band-label{font-size:7.5px;white-space:normal;line-height:1.04;text-align:center;padding:0}
+.taf-legend{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;font-size:11px;color:#164463}.taf-legend-key{display:inline-flex;align-items:center;gap:4px}.taf-legend-key i{width:12px;height:12px;border:1px solid #536571;border-radius:2px}
+.taf-hour.taf-hour-past{color:#607787}.taf-hour.taf-hour-past small{color:#8293a0}
+.taf-colour-detail{margin:10px 0 0;padding:10px;border:1px solid #dce8ef;border-radius:8px;background:#fbfdff;color:#15374d}
+.taf-colour-detail p{margin:5px 0;font-size:12px}
+.taf-colour-detail pre{white-space:pre-wrap;overflow-wrap:anywhere;font:12px/1.5 'DM Mono',Consolas,monospace;margin:5px 0 0}
+.taf-colour-errors{margin:8px 0;padding-left:22px;font-size:13px}
+@media(max-width:650px){#tafColoursPanel .aviation-field{min-width:0;max-width:none;flex-basis:100%}.taf-heading-actions{gap:5px}}
+</style>
+<style id="meteofox-vis-sim-style">
+.vis-sim-controls{display:flex;align-items:center;gap:9px;flex-wrap:nowrap;margin:0 0 14px}
+.vis-sim-controls .action{white-space:nowrap;flex-shrink:0}
+.vis-sim-controls #visSimSlider{flex:1 1 200px;min-width:80px;width:auto;margin:0;accent-color:var(--cyan)}
+@media(max-width:540px){.vis-sim-controls{flex-wrap:wrap}.vis-sim-controls #visSimSlider{flex-basis:100%}}
+.vis-figure{border-radius:9px;overflow:hidden;background:#e4eef6;min-height:100px}
+.vis-figure img{display:block;width:100%;height:auto;object-fit:contain}
+#visSimMessage:empty{display:none}
+.meteologo-link{text-decoration:none;color:inherit;border-radius:9px}
+.meteologo-link:focus-visible{outline:3px solid white;outline-offset:5px}
+.sat-widgets{display:flex;align-items:center;gap:9px;flex-wrap:wrap;margin:12px 0}
+.sat-widgets button{border:1px solid #c1dce9;background:#e6f3fc;color:#174967;padding:7px 11px;border-radius:8px;cursor:pointer;font:600 12px Inter,sans-serif}
+.sat-widgets button[aria-pressed=true]{background:#07518b;color:white}
+.sat-widgets button:disabled{opacity:.5;cursor:not-allowed}
+.sat-widgets label{color:#45657a;font-size:12px;font-weight:600}
+.sat-widgets input[type=range]{width:100px;accent-color:#07518b}
+.sat-widgets .sat-status{font-size:11px;color:#526b7e;flex-basis:100%}
+.sat-widgets .sat-attribution{font-size:10px;color:#667f93;flex-basis:100%}
+</style>
+<style id="meteofox-4-legends">
+.metar-table-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin:14px 0}
+.metar-table{border:1px solid #d4e1eb;border-radius:10px;background:#fff;padding:12px;overflow:auto}
+.metar-table h3{font-size:13px;margin:0 0 9px;color:#1a3d5a}.metar-table table{width:100%;border-collapse:collapse;font-size:12px}.metar-table td,.metar-table th{padding:7px 5px;text-align:left;border-bottom:1px solid #e2e9ef;white-space:nowrap}.metar-chip{display:inline-block;min-width:62px;text-align:center;font-weight:800;border-radius:5px;padding:5px 7px}.metar-caveat{font-size:11px;color:#58778b;line-height:1.5}.metar-table-grid .metar-table{max-width:100%}
+@media(max-width:780px){.metar-table-grid{grid-template-columns:1fr}}
+</style><link rel="stylesheet" href="./meteofox_meteograma.css"><link rel="stylesheet" href="./fox_verified.css?v=lightbox20261119">
+<style>#models .heading{flex-wrap:wrap}#models .heading>div{min-width:0;max-width:100%}#models .heading h2{white-space:nowrap}</style><style id="mf-responsive-safe-area">@media (pointer:coarse), (max-width:850px){.leaflet-container:has(.mf-warning-popup) :is([aria-label="Legenda de avisos"],[aria-label="Warning legend"]){visibility:hidden!important}.mf-warning-popup .leaflet-popup-content{max-height: min(65dvh, 480px);overflow-y:auto;overscroll-behavior:contain}.mf-warning-popup .leaflet-popup-close-button{z-index:10!important}}@media (pointer:coarse), (max-width:850px){body{padding-top:env(safe-area-inset-top,0px);padding-left:env(safe-area-inset-left,0px);padding-right:env(safe-area-inset-right,0px);padding-bottom:env(safe-area-inset-bottom,0px)}}</style><style id="mf-mobile-header">
+.mf-mobile-layout #ecmwfExpand{display:none}
+#aviHistory{
+ position:fixed;inset:50vh auto auto 50vw;top:50dvh;transform:translate(-50%,-50%);margin:0;
+ box-sizing:border-box;width:min(900px,calc(100vw - 24px));max-height:85vh;max-height:85dvh;
+ overflow:auto;overscroll-behavior:contain;background:var(--card,#fff);color:inherit;
+ border:1px solid #8799ad;border-radius:12px;padding:16px
+}
+#aviHistory label,#aviHistory input,#aviHistory select{max-width:100%;box-sizing:border-box}
+#aviHistoryRows p{overflow-wrap:anywhere}
+.mf-mobile-layout .top {
+ display:grid;
+ grid-template-columns:minmax(0,1fr) auto;
+ align-items:center;
+ gap:8px;
+ min-height:0;
+ padding-block:6px;
+}
+.mf-mobile-layout .top > .brand {grid-area:1 / 1}
+.mf-mobile-layout .top > .mf-language-switch {grid-area:1 / 2;justify-self:end}
+.mf-mobile-layout .top > .topright,
+.mf-mobile-layout .top .brand-copy small {display:none}
+.mf-mobile-layout .top .brand .logo,
+.mf-mobile-layout .top .brand .logo img {
+ width:36px!important;
+ height:36px!important;
+ min-width:36px!important;
+ min-height:36px!important;
+}
+.mf-mobile-layout .top .brand .logo {flex-basis:36px!important}
+</style>
+<script>
+// A presentation class shared by Android browsers/WebViews and Apple touch devices.
+// Native APK identity is deliberately separate; iOS never gets mf-apk-webview.
+{
+ const ua=navigator.userAgent||'';
+ const android=navigator.userAgentData?.platform==='Android'||/\bAndroid\b/i.test(ua);
+ const apple=/iPhone|iPad|iPod/i.test(ua)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+ if(android)document.documentElement.classList.add('mf-android');
+ if(android||apple)document.documentElement.classList.add('mf-mobile-layout');
+}
+</script>
+<style>
+.aviation-codes{display:flex;flex-wrap:wrap;gap:6px;margin:5px 0}
+.aviation-code{font:bold 12px/1.3 system-ui;color:#183c54;background:#edf3f7;border:1px solid #d5dee6;border-left:6px solid;padding:4px 7px;border-radius:6px}
+.metar-table [data-aviation-scale] :is(th,td){text-align:center;padding:3px 6px}
+.metar-table [data-aviation-scale] td:nth-child(2){font-weight:bold;width:4em}
+</style><link rel="stylesheet" href="./meteofox_portal.css?v=mobile-apple-v1"><script defer src="./meteofox_analytics_boot.js?v=2"></script>
+</head>
+<body class="visual-trial">
+<div class="visual-intro">
+<div class="visual-masthead">
+  <nav class="visual-nav" aria-label="Secções do MeteoFox">
+    <div class="visual-nav-group visual-nav-left">
+      <button class="tab" type="button" data-tab="precipGust" aria-label="Produtos" title="Produtos"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m12 3 9 5-9 5-9-5 9-5Zm-9 9 9 5 9-5M3 16l9 5 9-5"/></svg></button>
+      <button class="tab" type="button" data-tab="models" aria-label="Comparador" title="Comparador"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 4v16h16M8 15l4-4 3 3 5-7M8 10l4-4 3 2"/></svg></button>
+      <button class="tab" type="button" data-tab="aerodromes" aria-label="Aeródromos" title="Aeródromos"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 3c1 0 1.5 1 1.5 2v5l7 4v2l-7-2v4l2 2v1l-3.5-1-3.5 1v-1l2-2v-4l-7 2v-2l7-4V5c0-1 .5-2 1.5-2Z"/></svg></button>
+    </div>
+    <a class="visual-logo" href="./mapa.html?v=relevo-dinamico" aria-label="MeteoFox · Abrir mapa interativo" title="Abrir mapa interativo">
+      <img src="./MeteoFox_icon_v1_solid.svg" width="56" height="56" alt="">
+      <span>MeteoFox</span>
+    </a>
+    <div class="visual-nav-group visual-nav-right">
+      <button class="tab" type="button" data-tab="synop" aria-label="SYNOP" title="SYNOP"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M7 16a4 4 0 1 1 .8-7.9A5 5 0 0 1 17.4 10h.6a3 3 0 0 1 0 6H7Zm2 2-1 3m5-3-1 3m5-3-1 3"/></svg></button>
+      <button class="tab" id="openAvisos" type="button" aria-label="Avisos" title="Avisos" aria-haspopup="dialog" aria-controls="mfWarningPreview"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M10.5 4.5a1.7 1.7 0 0 1 3 0l7.8 13.3a1.7 1.7 0 0 1-1.5 2.5H4.2a1.7 1.7 0 0 1-1.5-2.5l7.8-13.3ZM12 9v4m0 3.5h.01"/></svg></button>
+      <button class="tab" type="button" data-tab="spaceWeather" aria-label="Space Weather" title="Space Weather"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="13" r="5.6"/><ellipse cx="12" cy="13" rx="10" ry="3" transform="rotate(-27 12 13)"/><path d="M19 2v4m-2-2h4M5 5v2M4 6h2"/></svg></button>
+      <div class="visual-portal-language" data-mf-language-target></div>
+    </div>
+  </nav>
+</div>
+<section class="visual-hero" aria-label="MeteoFox">
+  <video id="visual-video" class="visual-video" autoplay muted loop playsinline preload="metadata" poster="./meteofox_satelite_fundo.jpg?v=satellite-summary-v2" aria-hidden="true">
+    <source src="./meteofox_satelite_fundo.mp4?v=satellite-summary-v2" type="video/mp4">
+  </video>
+  <a href="https://meteofox.pt/app/" class="mf-app-download" id="mfAndroidAppDownload" style="position:absolute;z-index:3;right:max(12px,env(safe-area-inset-right));bottom:max(12px,env(safe-area-inset-bottom));display:none;align-items:center;min-height:44px;padding:9px 13px;border-radius:10px;border:1px solid #ffffff99;background:#123754e8;color:white;font:650 13px system-ui,sans-serif;text-decoration:none">↓ Descarregar app Android</a>
+  <a href="https://meteofox.pt/app/web/" data-mf-pwa-install hidden style="position:absolute;z-index:3;right:max(12px,env(safe-area-inset-right));bottom:max(12px,env(safe-area-inset-bottom));min-height:44px;padding:12px 13px;border-radius:10px;border:1px solid #ffffff99;background:#123754e8;color:white;font:650 13px system-ui,sans-serif;text-decoration:none">Instalar no iPhone/iPad</a>
+  <script id="mf-android-browser-download">{
+  const ua=navigator.userAgent||"";
+  const android=navigator.userAgentData?.platform?.toLowerCase()==="android"||/\bAndroid\b/i.test(ua);
+  const webview=/\bwv\b/i.test(ua)||document.documentElement.classList.contains("mf-apk-webview")||window.matchMedia("(display-mode: standalone)").matches;
+  if(android&&!webview)document.getElementById("mfAndroidAppDownload").style.display="inline-flex";
+}</script>
+</section>
+</div>
+<div class="wrap" id="visual-dados">
+<span id="updated" hidden></span>
+<div id="mfPlaceBar">
+ <button id="mfMyLocation" type="button" aria-pressed="true" title="Utiliza a localização apenas quando autorizada, sem registo de posições. A previsão consulta o ponto aproximado."><span>A minha localização</span><strong id="mfLocationName" aria-live="polite">A localizar…</strong></button>
+ <div id="mfOtherPlaces"><label for="place">Outras localidades</label><select id="place" class="select" aria-label="Outras localidades"><option value="" disabled selected>Selecionar</option>
+ <option value="Viana do Castelo">Viana do Castelo</option><option value="Braga">Braga</option><option value="Porto">Porto</option><option value="Coimbra">Coimbra</option><option value="Castelo Branco">Castelo Branco</option><option value="Santarém">Santarém</option><option value="Lisboa">Lisboa</option><option value="Valência">Valência · Валенсия</option><option value="Setúbal">Setúbal</option><option value="Évora">Évora</option><option value="Faro">Faro</option><option value="Madeira">Madeira</option><option value="Açores">Açores</option></select></div></div>
+<section id="overview" class="section active" tabindex="-1" aria-label="Síntese meteorológica">
+ <p class="note" id="forecastError" role="status" hidden></p>
+ <div id="islandForecasts" class="grid two" style="display:none;margin:12px 0"></div>
+ <div class="grid metrics">
+  <div class="card metric visual-primary-metric"><span class="ico">🌡</span><div class="k">Temperatura</div><div class="v" id="temp">—</div><div class="u" id="feels">Sensação —</div></div>
+  <div class="card metric"><span class="ico">💧</span><div class="k">Humidade relativa</div><div class="v" id="humidity">—</div><div class="u">a 2 metros</div></div>
+  <div class="card metric"><span class="ico">🌧</span><div class="k">Precipitação</div><div class="v" id="rain">—</div><div class="u">valor previsto para a hora atual</div></div>
+  <div class="card metric"><span class="ico">💨</span><div class="k">Vento</div><div class="v" id="wind">—</div><div class="u" id="gust">Rajada —</div></div>
+ </div>
+ <div class="grid two">
+  <div class="card"><h3>Meteograma</h3><button class="meteo-preview" id="meteoPreview" type="button" aria-label="Ampliar meteograma ECMWF da localidade selecionada" disabled><svg id="meteoSmallSvg" aria-label="Nuvens, precipitação, temperatura e vento ao longo do tempo"></svg><span class="meteo-preview-hint">⛶ Ampliar</span></button><p id="meteoInfo" class="meteo-caption" role="status">A consultar dados ECMWF de Lisboa…</p></div>
+  <div class="card"><h3>Previsão diária · 7 dias</h3><div id="daily" class="forecast"></div></div>
+ </div>
+ <div class="card" style="margin-top:13px"><h3>Previsão horária · próximas 12 horas</h3><div class="hourly"><div id="hours" class="hourrow"></div></div></div>
+</section>
+<section id="satRadar" class="section">
+ <div class="card" style="margin-bottom:14px">
+  <h3>🌗 Satélite VIS / FOG Auto · Meteosat</h3>
+  <p class="note">GeoColour durante o dia e RGB Fog nas regiões noturnas, com transição automática. A camada está disponível no mapa meteorológico interativo.</p>
+  <a class="action" href="./mapa.html?v=relevo-dinamico" style="display:inline-flex;text-decoration:none;margin-top:8px">🌗 Abrir VIS / FOG Auto no mapa interativo</a>
+ </div>
+ <div class="heading"><div><h2>Satélite e Radar · visualização anterior</h2><div class="sub">Visualização anterior mantida durante a validação. No mapa grande podes combinar satélite, radar e METAR.</div></div></div>
+ <div class="maptools" role="group" aria-label="Escolher visualização"><button type="button" class="action active" id="showRadar">◉ Radar</button><button type="button" class="action" id="showSatellite">☁ Satélite</button></div>
+ <div id="radarPane">
+ <div class="heading"><div><h2>Radar de precipitação</h2><div class="sub">Camada de radar RainViewer sobre cartografia OpenStreetMap · animação temporal</div></div><span id="radarStatus" class="status">A carregar radar…</span></div>
+ <div class="maptools"><button id="radarToggle" class="action active">Radar: ligado</button><button id="radarPlay" class="action">▶ Animar</button><button id="radarLatest" class="action">Última imagem</button><span class="status" id="radarTime" style="align-self:center"></span></div>
+ <div id="radarMap" class="map"></div><p class="note">Fonte: RainViewer. A disponibilidade, cobertura e atraso das imagens dependem do fornecedor. O radar representa estimativas de precipitação e não substitui observações oficiais do IPMA.</p>
+</div>
+<div id="satellitePane" style="display:none">
+ <div class="heading"><div><h2>Imagem de satélite</h2><div class="sub">Visualização de nebulosidade e evolução das massas de nuvens sobre Portugal</div></div><span class="status">Windy · camada de satélite</span></div>
+ <div class="iframebox"><iframe id="satFrame" title="Satélite meteorológico" loading="lazy" referrerpolicy="no-referrer" src="https://embed.windy.com/embed2.html?lat=39.5&lon=-8.0&detailLat=39.5&detailLon=-8.0&width=650&height=450&zoom=5&level=surface&overlay=satellite&product=satellite&menu=&message=true&marker=&calendar=now&pressure=true&type=map&location=coordinates&detail=&metricWind=kt&metricTemp=%C2%B0C"></iframe></div>
+ <p class="note">A camada é disponibilizada pelo Windy. Se o painel não carregar, verifica a ligação à Internet ou abre <a href="https://www.windy.com/?39.5,-8.0,5" target="_blank" rel="noopener" style="color:var(--cyan)">Windy — Portugal</a>.</p>
+ </div>
+ 
+</section>
+<section id="precipGust" class="section">
+ <div id="productsTimeline" class="products-timeline" role="group" aria-label="Cursor temporal">
+  <div class="products-time-controls">
+   <button id="productsPlay" type="button" aria-label="Reproduzir animação" title="Reproduzir animação" disabled></button>
+   <button id="ecmwfPrevious" class="products-time-step" type="button" aria-label="Prazo anterior" title="Prazo anterior" disabled></button>
+   <button id="ecmwfNext" class="products-time-step" type="button" aria-label="Prazo seguinte" title="Prazo seguinte" disabled></button>
+  </div>
+  <input id="productsTimeSlider" type="range" min="0" max="0" value="0" aria-label="Hora válida" disabled>
+  <output id="productsTimeLabel" for="productsTimeSlider">A carregar…</output>
+ </div>
+ <iframe id="modelProductsFrame" title="Laboratório de Modelos"></iframe>
+ <div id="nativeProducts" hidden>
+ <div>
+  <dialog id="ecmwfPanorama" aria-label="Panorâmica das cartas ECMWF"></dialog>
+  <div class="ecmwf-native" id="ecmwfViewer" aria-label="Cartas ECMWF da Área B">
+    <button class="action" id="ecmwfExpand" type="button" aria-haspopup="dialog">Panorâmica</button>
+    <div hidden><span id="ecmwfTimeRun"></span><span id="ecmwfTimeStep"></span><span id="ecmwfTimeValid"></span></div>
+    <div class="ecmwf-fields">
+      <div class="ecmwf-field"><div class="mf-image-wrap"><div class="forecast-caption"><strong>IFS 0,1° - Precipitação acumulada em 3 h</strong><time></time></div><canvas id="ecmwfRain" role="img" aria-label="Mapa ECMWF de precipitação em 3 horas" hidden></canvas><p>A aguardar carta deste run e prazo.</p></div></div>
+      <div class="ecmwf-field"><div class="mf-image-wrap"><div class="forecast-caption"><strong>IFS 0,1° - Vento + rajadas</strong><time></time></div><canvas id="ecmwfGust" role="img" aria-label="Mapa ECMWF de vento e rajadas" hidden></canvas><p>A aguardar carta deste run e prazo.</p></div></div>
+      <div class="ecmwf-field ecmwf-extra"><div class="ecmwf-extra-map"><div class="forecast-caption"><strong>IFS 0,1° - Ceiling</strong><time></time></div><canvas id="ecmwfCeiling" role="img" aria-label="Ceiling · ft AGL, Área B" hidden></canvas><p>A aguardar carta deste run e prazo.</p></div></div>
+      <div class="ecmwf-field ecmwf-extra"><div class="ecmwf-extra-map"><div class="forecast-caption"><strong>ECMWF ENS - Visibilidade</strong><time></time></div><canvas id="ecmwfVisibility" role="img" aria-label="Visibilidade · m, Área B" hidden></canvas><p>A aguardar carta deste run e prazo.</p></div></div>
+    </div>
+    <p id="ecmwfMessage" class="note" aria-live="polite" hidden></p>
+  </div>
+ </div>
+ </div>
+</section>
+<section id="models" class="section">
+ <div class="heading"><h2>Comparação de modelos numéricos</h2><span id="modelStatus" hidden></span></div>
+ <div class="maptools visual-comparator-tools">
+  <div id="foxVerifiedActions"></div>
+  <a class="action" href="./laboratorio.html?embedded=1&v=20261121-thermo-audit11" id="openSkewT" role="button" aria-haspopup="dialog" style="text-decoration:none;display:inline-flex;align-items:center;justify-content:center" title="Ampliar sondagens previstas ECMWF e hodógrafo para Porto, Lisboa e Beja">Skew-T + Hodógrafo</a>
+  <a class="action fox-trigger" href="./fox-verified-skewt.html" id="openSkewVerified" role="button" aria-haspopup="dialog" title="Comparar Skew-T ECMWF das 12Z com radiossondagem real de Lisboa às mesmas 12Z">✓ Verificar Skew-T</a>
+ </div>
+ <div class="grid two" style="margin-top:13px"><div class="card"><h3>Temperatura a 2 m · °C</h3><div class="chartbox tall"><canvas id="modelTemp"></canvas></div></div><div class="card"><h3>Precipitação horária · mm</h3><div class="chartbox tall"><canvas id="modelRain"></canvas></div></div></div>
+ <div class="grid two" style="margin-top:13px"><div class="card"><h3>Vento a 10 m · kt</h3><div class="chartbox"><canvas id="modelWind"></canvas></div></div><div class="card"><h3>Pressão MSL · hPa</h3><div class="chartbox"><canvas id="modelPressure"></canvas></div></div></div>
+ <div class="card" style="margin-top:13px"><h3>Comparação diária por variável · próximos 3 dias</h3><div class="tablewrap"><table><thead><tr><th>Variável</th><th>Dia</th><th>ECMWF IFS</th><th>NOAA GFS</th><th>DWD ICON</th><th>ECMWF AIFS</th></tr></thead><tbody id="modelTable"></tbody></table></div></div>
+ <p class="note">As curvas são alinhadas pela hora válida da previsão (UTC), não pelo índice da série.</p>
+</section>
+<section id="aerodromes" class="section">
+ <div class="heading"><div><h2>Boletins aeronáuticos originais</h2><div class="sub">Portugal continental, Madeira e Açores</div></div><div class="taf-heading-actions"><button type="button" class="action" id="tafColoursOpen" aria-controls="tafColoursPanel" aria-expanded="false" hidden>Tabela de cores</button><button type="button" class="action" id="aviHistoryOpen">Histórico</button></div><span id="aviationStatus" hidden></span></div>
+
+ <div class="card taf-colours-panel" id="tafColoursPanel" hidden>
+  <form class="aviation-toolbar" id="tafColoursForm">
+   <div class="aviation-field"><label for="tafColoursIcao" id="tafColoursIcaoLabel">Aeródromos · ICAO</label><input id="tafColoursIcao" type="search" placeholder="LPPT LPPR LPLA" autocomplete="off" spellcheck="false" autocapitalize="characters"></div>
+   <div class="aviation-field"><label for="tafColoursScale" id="tafColoursScaleLabel">Escala de cores</label><select id="tafColoursScale"><option value="military">Military Colour Code</option><option value="flight">Flight Category</option></select></div>
+   <button type="submit" class="action" id="tafColoursSubmit">Consultar</button>
+  </form>
+  <p class="note taf-colour-note" id="tafColoursNote">Hora UTC · cor predominante · diagonal na transição · faixas TEMPO/PROB/INTER só quando alteram a cor. Derivado do TAF, consultar o boletim original.</p>
+  <div class="taf-legend" id="tafColoursLegend" aria-label="Legenda"></div>
+  <p class="note taf-colour-status" id="tafColoursStatus" aria-live="polite"></p>
+  <div class="taf-colour-scroll" id="tafColoursGrid" tabindex="0" aria-label="Tabela de previsão"></div>
+  <section class="taf-colour-detail" id="tafColoursDetail" aria-live="polite" hidden></section>
+ </div>
+ <div class="card obs-map-wrap" id="aviationMapPanel">
+   <div class="obs-map-head"><h3>Mapa meteorológico de aeródromos</h3><span id="aviMapStatus" hidden></span></div>
+    <div id="aviationMap" class="obs-map" role="application" aria-label="Mapa de categorias meteorológicas dos aeródromos"></div>
+    <p class="obs-notice"><a href="./mapa.html?v=relevo-dinamico" style="color:#07518b;font-weight:700">⛶ Abrir mapa meteorológico em grande</a> · As imagens Meteosat animadas estão disponíveis apenas no mapa em grande, para manter esta página leve.</p>
+   <details class="aviation-parameters"><summary class="action" style="width:max-content;cursor:pointer;margin-top:10px">Show Parameters</summary>
+   <div class="metar-table-grid">
+<section class="metar-table"><h3>MILITARY COLOUR CODE</h3><table data-aviation-scale="military"><thead><tr><th>Vis (m)</th><th>Cor</th><th>Clg (ft)</th></tr></thead></table></section>
+<section class="metar-table"><h3>FLIGHT CATEGORY</h3><table data-aviation-scale="flight"><thead><tr><th>Vis (SM)</th><th>Cor</th><th>Clg (ft)</th></tr></thead></table></section></div></details>
+ </div>
+ <div class="card aviation-panel">
+  <div class="aviation-toolbar">
+   <div class="aviation-field"><label for="airportSearch">Pesquisar aeródromo</label><input id="airportSearch" type="search" placeholder="Ex.: EGLL LFPG KJFK LPPT" autocomplete="off"></div>
+   <div class="aviation-field"><label for="airportRegion">Região</label><select id="airportRegion"><option value="portugal" selected>Portugal e Ilhas</option><option value="continental">Portugal continental</option><option value="madeira">Madeira</option><option value="acores">Açores</option><option value="mundo">Mundo · ICAO</option></select></div>
+   <button type="button" class="action" id="refreshAviation">↻ Consultar dados</button>
+  </div>
+  <div class="aviation-summary"><strong id="airportHeading">Portugal e Ilhas</strong><span class="status" id="airportCount">—</span></div>
+  <div id="airportReports" class="aviation-results" aria-live="polite"><p class="note">Seleciona o separador para consultar os boletins.</p></div>
+ </div>
+</section>
+<section id="spaceWeather" class="section" aria-label="Space Weather">
+ <div class="heading"><div><h2>☀ Space Weather</h2><div class="sub">Monitorização solar e geomagnética · NOAA SWPC · Horas UTC</div></div></div>
+ <div class="card" style="padding:0;overflow:hidden">
+ <iframe id="spaceWeatherFrame" title="Space Weather · NOAA SWPC" loading="lazy" style="display:block;width:100%;min-height:1200px;border:0;background:#f3f7fc" src="./space-weather.html?embedded=1"></iframe>
+ </div>
+</section>
+<section id="synop" class="section">
+ <div class="heading"><div><h2>Precipitação observada · SYNOP / IPMA</h2><div class="sub">Estações civis e militares · PT e Ilhas · horas UTC</div></div><span class="status" id="synopStatus">Por consultar</span></div>
+
+ <div class="card obs-map-wrap" id="synopMapPanel">
+  <div id="synopMapStatus" hidden style="display:none!important"></div>
+  <div class="obs-tools" role="group" aria-label="Tipo de mapa"><button type="button" class="action" data-synop-mode="stations" aria-pressed="true">Estações</button><button type="button" class="action" data-synop-mode="municipalities" aria-pressed="false">Municípios</button><button type="button" class="action" data-synop-mode="districts" aria-pressed="false">Distritos</button></div>
+  <div id="synopRegionNotice" class="note" role="status" hidden></div>
+  <div class="obs-tools" role="group" aria-label="Período de precipitação"><button type="button" class="action" data-synop-hours="6" aria-pressed="false">6 horas</button><button type="button" class="action" data-synop-hours="12" aria-pressed="false">12 horas</button><button type="button" class="action" data-synop-hours="24" aria-pressed="true">24 horas</button></div>
+  <div class="obs-tools"><label for="synopReference">Referência UTC</label> <select id="synopReference" class="action"></select></div><div id="synopMap" class="obs-map" role="application" aria-label="Mapa de estações SYNOP e acumulados de precipitação"></div>
+  <div class="obs-legend" id="synopRainLegend"></div>
+  <p class="obs-notice">Os marcadores representam apenas estações com localização conhecida. A tabela abaixo mantém todas as estações, incluindo as que ainda não têm coordenadas verificadas. «Traços» não é igual a zero; horas UTC do período indicadas ao clicar.</p>
+ </div>
+ <div class="card"><div class="maptools"><button class="action active" id="refreshSynop">↻ Atualizar observações</button></div><div class="tablewrap"><table><thead><tr><th>Estação</th><th>Código</th><th>6 h (mm)</th><th>12 h (mm)</th><th>24 h (mm)</th><th>Última observação UTC</th></tr></thead><tbody id="precipRows"><tr><td>A carregar…</td></tr></tbody></table></div><p class="note">Fontes: OGIMET (SYNOP) e IPMA (observações horárias). Rede única de estações, sem duplicação das correspondências verificadas. Cada acumulado usa uma única fonte válida para o período; quando uma não tem dados, utiliza-se a outra. Sem dados no período não significa 0 mm. «Traços» em SYNOP significa precipitação inferior a 0,1 mm. Dados IPMA preliminares. A cobertura de estações civis e militares pode ser incompleta. Fonte: <a href="https://www.ipma.pt/" target="_blank" rel="noopener noreferrer"><img src="data:image/webp;base64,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" width="44" height="44" alt="IPMA" style="vertical-align:middle;object-fit:contain"> IPMA</a> e OGIMET.</p></div>
+ </section>
+<footer class="footer"><span>MeteoFox · Ferramenta de apoio à análise meteorológica</span><button class="action" type="button" id="portalReturn" hidden>Voltar à síntese</button></footer>
+</div>
+<div id="skewDialog" class="skew-dialog" role="dialog" aria-modal="true" aria-labelledby="skewModalTitle" hidden>
+  <div class="skew-modal">
+    <div class="skew-modal-head"><h2 id="skewModalTitle">Skew-T + Hodógrafo</h2><button type="button" id="skewClose" class="skew-modal-close" aria-label="Fechar Skew-T e hodógrafo">✕ Fechar</button></div>
+    <iframe id="skewFrame" title="Skew-T e hodógrafo ECMWF para Lisboa, Porto e Beja" loading="lazy"></iframe>
+  </div>
+</div>
+<div id="meteoDialog" class="meteo-dialog" role="dialog" aria-modal="true" aria-labelledby="meteoModalTitle" hidden>
+ <div class="meteo-modal">
+  <div class="meteo-modal-head"><h2 id="meteoModalTitle">Meteograma · Lisboa</h2><button type="button" id="meteoClose" class="meteo-close" aria-label="Fechar meteograma ampliado">✕ Fechar</button></div>
+  <div class="meteo-modal-body"><svg id="meteoLargeSvg" role="img" aria-label="Meteograma ampliado de Lisboa com nebulosidade, precipitação, temperatura, direção do vento, vento médio e rajadas"></svg></div>
+  <div class="meteo-modal-foot"><button id="meteoPrevious" class="meteo-control" type="button" aria-label="Prazo anterior">◀</button><input id="meteoTimeSlider" type="range" min="0" max="29" value="0" step="1" aria-label="Selecionar prazo do meteograma"><button id="meteoNext" class="meteo-control" type="button" aria-label="Prazo seguinte">▶</button><div id="meteoDetails" class="meteo-details" aria-live="polite"></div></div>
+ </div>
+</div>
+
+<style>
+.skew-dialog[hidden]{display:none!important}
+.skew-dialog{position:fixed;inset:0;z-index:100001;background:rgba(1,8,18,.91);display:flex;align-items:center;justify-content:center;padding:clamp(8px,2vw,24px)}
+.skew-modal{width:min(1500px,100%);height:min(95dvh,1000px);min-height:320px;background:#f8fafc;border:1px solid #385c77;border-radius:13px;box-shadow:0 25px 90px #000c;display:flex;flex-direction:column;overflow:hidden}
+.skew-modal-head{background:#234f86;color:#fff;border-bottom:3px solid #0d75b6;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 17px}
+.skew-modal-head h2{font-size:18px;margin:0;color:#fff}
+.skew-modal-close{background:#ffffff14;border:1px solid #ffffff55;color:#fff;border-radius:8px;padding:8px 12px;cursor:pointer}
+.skew-modal-close:hover,.skew-modal-close:focus-visible{border-color:#51d6e7}
+#skewFrame{width:100%;flex:1;min-height:0;border:0;background:#f8fafc}
+body.skew-dialog-open{overflow:hidden}
+@media(max-width:620px){.skew-modal-head h2{font-size:14px}.skew-modal{height:98dvh}}
+</style>
+<script src="./meteofox_fir.js?v=20261221-fir"></script><script src="./meteofox_aviation_codes.js"></script><script src="./meteofox_taf_colours.js?v=5"></script><script src="./meteofox_aviation_snapshot.js?v=20261208"></script><script src="./meteofox_world_aviation.js?v=1"></script>
+<script>
+async function nativeOverview(lat,lon,continental,ru,{signal,onProgress}){
+ async function get(file){
+  const requestSignal=AbortSignal.any([signal,AbortSignal.timeout(6000)]);
+  const response=await fetch('./'+file,{cache:'no-store',signal:requestSignal});
+  if(!response.ok)throw Error(file);
+  return response.json();
+ }
+ const products=['rain','gust','temperature','cloud_rgb','snow'];
+ const indexes={};
+ await Promise.all(['A','B'].flatMap(region=>products.filter(p=>region==='A'||(continental&&p!=='snow')).map(async p=>{try{indexes[region+p]=await get('forecast_'+region+'_'+p+'_index.json')}catch{}})));
+ signal.throwIfAborted();
+ const available=Object.values(indexes).filter(i=>Array.isArray(i.frames)&&Number.isFinite(Date.parse(i.run_utc)));
+ const cycle=Math.max(...available.map(i=>Date.parse(i.run_utc)));if(!Number.isFinite(cycle))throw Error('Grelha ECMWF indisponível');
+ const base={run_utc:new Date(cycle).toISOString(),frames:Array.from({length:30},(_,i)=>({step:6+i*3,valid_utc:new Date(cycle+(6+i*3)*3600000).toISOString()}))};
+ async function sample(region,p,step){
+  const idx=indexes[region+p];if(!idx||Date.parse(idx.run_utc)!==cycle)return null;
+  const meta=idx.frames.find(f=>f.step===step);if(!meta)return null;
+  try{const d=await get(meta.file),f=d.frame;if(Date.parse(d.run_utc)!==cycle||f.step!==step||f.resolution!==(region==='A'?.25:.1))return null;
+   if(lon<f.x[0]||lon>f.x.at(-1)||lat<f.y[0]||lat>f.y.at(-1))return null;
+   const i=f.x.reduce((a,v,j)=>Math.abs(v-lon)<Math.abs(f.x[a]-lon)?j:a,0),j=f.y.reduce((a,v,k)=>Math.abs(v-lat)<Math.abs(f.y[a]-lat)?k:a,0);
+   const keys=p==='gust'?['gust','u','v']:p==='cloud_rgb'?['hcc','mcc','lcc']:[p];
+   const out=Object.fromEntries(keys.map(k=>[k,f[k]?.[j]?.[i]]));return Object.values(out).some(Number.isFinite)?out:null;
+  }catch{return null}
+ }
+ async function makeRow(meta){
+  const rainARequest=sample('A','rain',meta.step);
+  const vals=await Promise.all(products.map(async p=>(continental&&meta.step<=54&&p!=='snow'?await sample('B',p,meta.step):null)||
+   (p==='rain'?await rainARequest:await sample('A',p,meta.step))));
+  if(vals.every(value=>!value))return null;
+  const v=Object.assign({},...vals.filter(Boolean)),n=[v.lcc,v.mcc,v.hcc].every(Number.isFinite)?100*(1-(1-v.lcc/100)*(1-v.mcc/100)*(1-v.hcc/100)):null;
+  const rainA=await rainARequest;
+  const frac=Number.isFinite(v.snow)&&rainA?.rain>0?Math.max(0,Math.min(1,v.snow/rainA.rain)):v.snow===0&&rainA?.rain===0?0:null;
+  const snow=frac===null||!Number.isFinite(v.rain)?null:v.rain*frac;
+  const date=new Date(meta.valid_utc),rad=Math.PI/180,day=Math.floor((date-Date.UTC(date.getUTCFullYear(),0,1))/86400000)+1,decl=23.44*Math.sin(2*Math.PI*(284+day)/365)*rad,ha=(date.getUTCHours()+date.getUTCMinutes()/60+lon/15-12)*15*rad;
+  const night=Math.sin(lat*rad)*Math.sin(decl)+Math.cos(lat*rad)*Math.cos(decl)*Math.cos(ha)<0;
+  const icon=Number.isFinite(snow)&&snow>=.1?(frac>.9?'❄️':frac>=.1?'🌨️':n>=85?'🌧️':'🌦️'):v.rain>=.3?(n>=85?'🌧️':'🌦️'):v.hcc>=75&&v.mcc<=25&&v.lcc<=25?'🌤️':n>=85?'☁️':n>=55?'⛅':n>=25?'🌤️':'☀️';
+  const sky=n===null?null:n>=85?'overcast':v.hcc>=75&&v.mcc<=25&&v.lcc<=25?'high':n>=55?'partly':n>=25?'little':'clear';
+  const wind=Math.hypot(v.u,v.v)*1.9438444924406;
+  return {run_utc:base.run_utc,step_h:meta.step,valid_utc:meta.valid_utc,temp_c:v.temperature,cloud_percent:n,rain_3h_mm:v.rain,snow_3h_mm:snow,liquid_3h_mm:snow===null?null:Math.max(0,v.rain-snow),wind_kt:wind*(ru?1.852:1),gust_kt:v.gust*(ru?1.852:1),wind_dir_deg:(Math.atan2(-v.u,-v.v)*180/Math.PI+360)%360,icon,night,sky};
+ }
+ const now=Date.now();
+ const frames=base.frames.filter(frame=>Date.parse(frame.valid_utc)>now);
+ const rows=[];
+ const batchSize=4;
+ for(let offset=0;offset<frames.length;offset+=batchSize){
+  const batch=await Promise.all(frames.slice(offset,offset+batchSize).map(makeRow));
+  signal.throwIfAborted();
+  rows.push(...batch.filter(Boolean));
+  if(rows.length)onProgress(rows.slice(),offset+batchSize<frames.length);
+ }
+ if(!rows.length)throw Error('Sem prazos disponíveis');
+ return rows;
+}
+</script>
+<script src="./meteofox_meteograma.js?v=sintese-v1"></script>
+<script>
+(function(){
+'use strict';
+const trigger=document.getElementById('openSkewT');
+const verifyTrigger=document.getElementById('openSkewVerified');
+const title=document.getElementById('skewModalTitle');
+const dialog=document.getElementById('skewDialog');
+const frame=document.getElementById('skewFrame');
+const close=document.getElementById('skewClose');
+let previousFocus=null;
+function openSkew(event){
+ if(event)event.preventDefault();
+ previousFocus=document.activeElement;
+ const verified=event&&event.currentTarget===verifyTrigger;
+ title.textContent=verified?'Fox Verified · Skew-T 12Z':'Skew-T + Hodógrafo';
+ frame.setAttribute('src',verified?'./fox-verified-skewt.html?v=20261212-ipma&t='+Date.now():'./laboratorio.html?embedded=1&v=20261121-thermo-audit11&t='+Date.now());
+ dialog.hidden=false;document.body.classList.add('skew-dialog-open');close.focus();
+}
+function closeSkew(){
+ if(dialog.hidden)return;
+ dialog.hidden=true;document.body.classList.remove('skew-dialog-open');
+ if(previousFocus&&previousFocus.isConnected)previousFocus.focus();
+}
+trigger.addEventListener('click',openSkew);
+verifyTrigger.addEventListener('click',openSkew);
+trigger.addEventListener('keydown',event=>{if(event.key===' '){event.preventDefault();openSkew(event)}});
+close.addEventListener('click',closeSkew);
+dialog.addEventListener('click',event=>{if(event.target===dialog)closeSkew()});
+document.addEventListener('keydown',event=>{if(!dialog.hidden&&event.key==='Escape'){event.preventDefault();closeSkew()}});
+window.addEventListener('message',event=>{if(event.origin===location.origin&&event.source===frame.contentWindow&&event.data?.type==='meteofox-skew-close')closeSkew()});
+})();
+</script>
+<script src="./meteofox_product_maps.js?v=produtos-rodape"></script><script src="./meteofox_keyboard.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script><script src="./meteofox_popup_layout.js?v=20261209-language"></script>
+<script src="./meteofox_location.js?v=1"></script>
+<script>
+const places={
+"Lisboa":[38.7813,-9.1359],"Valência":[39.4893,-0.4816],"Porto":[41.2481,-8.6814],"Coimbra":[40.2033,-8.4103],"Faro":[37.0144,-7.9659],"Braga":[41.5454,-8.4265],"Santarém":[39.2362,-8.6850],"Setúbal":[38.5244,-8.8882],"Castelo Branco":[39.8222,-7.4909],"Évora":[38.5714,-7.9135],"Madeira":[32.6979,-16.7745],"Açores":[38.7618,-27.0908],"Viana do Castelo":[41.6932,-8.8329]
+};
+window.meteofoxOverviewToken=0;
+let overviewRequest;
+let manualPlace='Lisboa', useMyLocation=true, locationFix=null;
+let locationLabel='Localização atual', locationRegions, watchId=null, geoDenied=false;
+let overviewStarted=false, mapStarted=false, geoFallbackTimer=null, geoRefreshTimer=null, refreshToken=0;
+let lastForecastFix=null, lastForecastAt=0;
+function chosenManualPlace(){return manualPlace}
+const locationText=pt=>window.MeteoFoxLanguage?.translate(pt)??pt;
+function locationStatus(value){$('mfLocationName').textContent=locationText(value);}
+function showLocationSelection(){
+ const active=useMyLocation&&!!locationFix;
+ $('mfMyLocation').setAttribute('aria-pressed',String(active));
+ $('place').value=active?'':manualPlace;
+}
+function summaryVisible(){return !document.hidden&&$('overview').classList.contains('active')&&!document.querySelector('dialog[open]')&&new URLSearchParams(location.search).get('avisos')!=='auto'}
+async function lookupLocation(lat,lon){
+ if(!window.MeteoFoxLocation)return null;
+ if(!locationRegions)locationRegions=fetch('./meteofox_location_regions.json?v=1',{cache:'force-cache'}).then(r=>r.ok?r.json():null).catch(()=>null);
+ const data=await locationRegions;
+ return window.MeteoFoxLocation.name(data,lat,lon);
+}
+function refreshLocationForecast(){
+ if(!useMyLocation||!locationFix||!summaryVisible())return;
+ if(lastForecastFix&&window.MeteoFoxLocation.distance(lastForecastFix,locationFix)<5)return;
+ lastForecastFix={lat:locationFix.lat,lon:locationFix.lon};lastForecastAt=Date.now();
+ showLocationSelection();refreshOverview(false);
+}
+function acceptLocation(position){
+ if(!summaryVisible()){stopLocation();return;}
+ const raw=position?.coords,point=window.MeteoFoxLocation?.forecastPoint(raw?.latitude,raw?.longitude);
+ if(!point)return;
+ clearTimeout(geoFallbackTimer);geoFallbackTimer=null;
+ const fix={...point,rawLat:raw.latitude,rawLon:raw.longitude,label:locationLabel};
+ locationFix=fix;
+ locationStatus(locationLabel);
+ lookupLocation(fix.rawLat,fix.rawLon).then(label=>{
+  if(locationFix!==fix)return;
+  locationLabel=label|| (window.MeteoFoxLocation.area(fix.lat,fix.lon)?'Localização atual':'Fora da Área A');
+  fix.label=locationLabel;locationStatus(locationLabel);
+  if(useMyLocation&&lastForecastFix&&lastForecastFix.lat===fix.lat&&lastForecastFix.lon===fix.lon)window.MeteoFoxMeteogram?.rename?.(locationLabel);
+ });
+ if(!useMyLocation)return;
+ // Weather grids are 0.1°/0.25°. Avoid a new full forecast for GPS jitter.
+ if(lastForecastFix&&window.MeteoFoxLocation.distance(lastForecastFix,fix)<5)return;
+ const wait=lastForecastFix?Math.max(0,120000-(Date.now()-lastForecastAt)):0;
+ clearTimeout(geoRefreshTimer);
+ if(wait)geoRefreshTimer=setTimeout(refreshLocationForecast,wait);else refreshLocationForecast();
+}
+function useFallback(message){
+ if(message)locationStatus(message);
+ if(!overviewStarted){showLocationSelection();refreshOverview(false)}
+}
+function locationFailure(error){
+ if(error?.code===1){const wasLocal=useMyLocation&&!!locationFix&&overviewStarted;geoDenied=true;stopLocation();locationFix=null;lastForecastFix=null;showLocationSelection();useFallback('Localização não autorizada');if(wasLocal)refreshOverview(false);return;}
+ if(!locationFix)useFallback('Localização indisponível');
+}
+function stopLocation(){
+ const id=watchId;watchId=null;
+ if(id!==null)try{navigator.geolocation?.clearWatch(id)}catch{}
+ clearTimeout(geoFallbackTimer);geoFallbackTimer=null;clearTimeout(geoRefreshTimer);geoRefreshTimer=null;
+}
+function startLocation(){
+ if(!summaryVisible()||geoDenied||watchId!==null)return;
+ if(!navigator.geolocation||!window.MeteoFoxLocation){useFallback('Localização indisponível');return;}
+ if(!locationFix)locationStatus('A localizar…');
+ try{watchId=navigator.geolocation.watchPosition(acceptLocation,locationFailure,{enableHighAccuracy:false,maximumAge:60000,timeout:6000});}
+ catch{useFallback('Localização indisponível');return;}
+ if(!overviewStarted)geoFallbackTimer=setTimeout(()=>useFallback(locationFix?null:'A localizar…'),6500);
+}
+function syncLocationVisibility(){if(summaryVisible())startLocation();else{stopLocation();if(!overviewStarted)useFallback(null)}}
+
+const REGIONS={
+ "Madeira":[{name:"Madeira",lat:32.6979,lon:-16.7745,icao:"LPMA"},{name:"Porto Santo",lat:33.0734,lon:-16.3499,icao:"LPPS"}],
+ "Açores":[{name:"Terceira",lat:38.7618,lon:-27.0908,icao:"LPLA"},{name:"Ponta Delgada",lat:37.7412,lon:-25.6979,icao:"LPPD"}]
+};
+const ISLAND_AIRPORTS={"Madeira":["LPMA","LPPS"],"Açores":["LPAZ","LPCR","LPFL","LPGR","LPHR","LPLA","LPPI","LPPD","LPSJ"]};
+let activeIsland={"Madeira":0,"Açores":0},regionToken=0;
+let charts={}, map=null, radarLayer=null, radarFrames=[], radarIndex=0, radarTimer=null, radarOn=true, current=[38.7813,-9.1359], modelData={};
+const $=id=>document.getElementById(id);
+const fmt=(v,d=0)=>v==null||!Number.isFinite(Number(v))?"—":Number(v).toFixed(d);
+function chart(id,labels,datasets,type='line',opts={}){if(!window.Chart)return; if(charts[id])charts[id].destroy();charts[id]=new Chart($(id),{type,data:{labels,datasets:datasets.map(dataset=>({...dataset,label:window.MeteoFoxLanguage?.translate(dataset.label)??dataset.label}))},options:{responsive:true,maintainAspectRatio:false,interaction:{mode:'index',intersect:false},plugins:{legend:{labels:{color:'#a9bdce',boxWidth:10,font:{size:10}}}},scales:{x:{ticks:{color:'#8098ad',maxTicksLimit:8},grid:{color:'#1b3043'}},y:{ticks:{color:'#8098ad'},grid:{color:'#1b3043'},...(opts.y||{})}},...opts.options}})}
+function timesLabels(times){return times.map(t=>new Date(t+'Z').toLocaleTimeString(document.documentElement.lang,{hour:'2-digit',minute:'2-digit',timeZone:'UTC'}))}
+function dailyLabels(times){return times.map(t=>new Date(t+'T12:00').toLocaleDateString(document.documentElement.lang,{weekday:'short',day:'2-digit'}))}
+async function getForecast(lat,lon,model=null,windUnit='kn',signal){const hourly='temperature_2m,relative_humidity_2m,apparent_temperature,precipitation,precipitation_probability,wind_speed_10m,wind_direction_10m,wind_gusts_10m,pressure_msl,dew_point_2m,cloud_cover,weather_code';const daily='temperature_2m_max,temperature_2m_min,precipitation_sum,precipitation_probability_max,uv_index_max,weather_code';let url=`https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current=temperature_2m,relative_humidity_2m,apparent_temperature,precipitation,wind_speed_10m,wind_direction_10m,wind_gusts_10m,pressure_msl,dew_point_2m&hourly=${hourly}&daily=${daily}&forecast_days=7&timezone=GMT&wind_speed_unit=${windUnit}`;if(model)url+=`&models=${model}`;let r=await fetch(url,{signal});if(!r.ok)throw Error('API meteorológica indisponível ('+r.status+')');return r.json()}
+function weatherIcon(code){if(code===0)return'☀️';if([1,2].includes(code))return'🌤️';if(code===3)return'☁️';if([45,48].includes(code))return'🌫️';if([51,53,55,56,57].includes(code))return'🌦️';if([61,63,65,66,67,80,81,82].includes(code))return'🌧️';if([71,73,75,77,85,86].includes(code))return'🌨️';if([95,96,99].includes(code))return'⛈️';return'🌡️'}
+function setOverviewLocale(ru){
+ const labels=document.querySelectorAll('#overview .metrics .metric .k');
+ (ru?['Температура','Относительная влажность','Осадки','Ветер']:['Temperatura','Humidade relativa','Precipitação','Vento']).forEach((name,i)=>{if(labels[i])labels[i].textContent=name;});
+ const units=document.querySelectorAll('#overview .metrics .metric .u');
+ if(units[1])units[1].textContent=ru?'на высоте 2 м':'a 2 metros';
+ if(units[2])units[2].textContent=ru?'прогноз на текущий час':'valor previsto para a hora atual';
+ const titles=document.querySelectorAll('#overview .card h3');
+ if(titles[0])titles[0].textContent=ru?'Метеограмма':'Meteograma';
+ if(titles[1])titles[1].textContent=ru?'Прогноз на 7 дней':'Previsão diária · 7 dias';
+ if(titles[2])titles[2].textContent=ru?'Почасовой прогноз · ближайшие 12 часов':'Previsão horária · próximas 12 horas';
+ const hint=document.querySelector('#meteoPreview .meteo-preview-hint');
+ if(hint)hint.textContent=ru?'⛶ Увеличить':'⛶ Ampliar';
+ $('meteoPreview').setAttribute('aria-label',ru?'Увеличить метеограмму ECMWF':'Ampliar meteograma ECMWF da localidade selecionada');
+ $('meteoClose').textContent=ru?'✕ Закрыть':'✕ Fechar';
+ $('meteoClose').setAttribute('aria-label',ru?'Закрыть метеограмму':'Fechar meteograma ampliado');
+ $('meteoPrevious').setAttribute('aria-label',ru?'Предыдущий срок прогноза':'Prazo anterior');
+ $('meteoNext').setAttribute('aria-label',ru?'Следующий срок прогноза':'Prazo seguinte');
+ $('meteoTimeSlider').setAttribute('aria-label',ru?'Выбрать срок прогноза':'Selecionar prazo do meteograma');
+ $('meteoSmallSvg').setAttribute('aria-label',ru?'Облачность, осадки, температура и ветер':'Nuvens, precipitação, temperatura e vento ao longo do tempo');
+ $('meteoLargeSvg').setAttribute('aria-label',ru?'Подробная метеограмма для Валенсии':'Meteograma ampliado da localidade selecionada');
+}
+async function loadOverview(){
+ const automatic=useMyLocation&&!!locationFix,name=automatic?'__location':manualPlace,ru=name==='Valência',island=REGIONS[name];
+ setOverviewLocale(ru);
+ if(island){
+  const token=++regionToken,selected=activeIsland[name]||0;
+  $('islandForecasts').style.display='grid';
+  $('islandForecasts').innerHTML=island.map((p,i)=>`<div class="card"><h3>${p.name} · ${p.icao} ${i===selected?'· Selecionado':''}</h3><div id="islandData${i}" class="note">A consultar ECMWF…</div><button class="action ${i===selected?'active':''}" data-island="${i}" style="margin-top:10px">Ver previsão detalhada</button></div>`).join('');
+  $('islandForecasts').querySelectorAll('[data-island]').forEach(b=>b.onclick=()=>{activeIsland[name]=Number(b.dataset.island);loadOverview();modelData={};if($('models').classList.contains('active'))loadModels()});
+  Promise.all(island.map(async(p,i)=>{try{const d=await getForecast(p.lat,p.lon,'ecmwf_ifs025');if(token!==regionToken||$('place').value!==name)return;const c=d.current;$('islandData'+i).textContent=`${fmt(c.temperature_2m,1)} °C · Vento ${fmt(c.wind_speed_10m)} kt · Rajada ${fmt(c.wind_gusts_10m)} kt · Precipitação ${fmt(c.precipitation,1)} mm`;}catch(e){if(token===regionToken)$('islandData'+i).textContent='Previsão indisponível';}}));
+ }else{regionToken++;$('islandForecasts').style.display='none';$('islandForecasts').innerHTML='';}
+ const [lat,lon]=automatic?[locationFix.lat,locationFix.lon]:island?[island[activeIsland[name]||0].lat,island[activeIsland[name]||0].lon]:places[name];
+ current=[lat,lon];const selected=automatic?locationLabel:ru?'Валенсия':island?island[activeIsland[name]||0].name:name;
+ const forecastName=()=>automatic&&locationFix?.lat===lat&&locationFix?.lon===lon?locationLabel:selected;
+ const token=++window.meteofoxOverviewToken;
+ for(const field of ['temp','humidity','rain','wind'])$(field).textContent='—';
+ $('feels').textContent=ru?'Ощущается как —':'Sensação —';$('gust').textContent=ru?'Порывы —':'Rajada —';
+ $('daily').replaceChildren();$('hours').replaceChildren();
+ const selectedIcao=automatic?null:island?island[activeIsland[name]||0].icao:({"Lisboa":"LPPT","Porto":"LPPR","Faro":"LPFR","Valência":"LEVC"}[name]||null);
+ $('wind').removeAttribute('title');$('gust').removeAttribute('title');
+ if(selectedIcao)updateObservedWind(selectedIcao,token);
+ overviewRequest?.abort();
+ overviewRequest=new AbortController();
+ window.MeteoFoxMeteogram?.loading(selected);
+ $('forecastError').hidden=true;
+ const nativeArea=automatic?window.MeteoFoxLocation?.area(lat,lon):'A';
+ const nativeForecast=(automatic&&!nativeArea?Promise.reject(Error('Fora da cobertura das grelhas A/B')):nativeOverview(lat,lon,automatic?nativeArea==='B':!island&&!ru,ru,{
+  signal:overviewRequest.signal,
+  onProgress(rows,pending){
+   if(token!==window.meteofoxOverviewToken)return;
+   window.MeteoFoxMeteogram?.setForecast(forecastName(),rows,{pending,point:{lat,lon}});
+  }
+ })).catch(error=>{
+  if(token===window.meteofoxOverviewToken)window.MeteoFoxMeteogram?.error(forecastName(),error);
+  return [];
+ });
+
+ try{
+  const d=await getForecast(lat,lon,'ecmwf_ifs025',ru?'kmh':'kn',overviewRequest.signal);
+  if(token!==window.meteofoxOverviewToken)return;
+  const c=d.current,h=d.hourly,day=d.daily,unit=ru?'км/ч':'kt',dateLang=ru?'ru-RU':document.documentElement.lang;
+  nativeForecast.then(rows=>{if(token!==window.meteofoxOverviewToken)return;const cards=$('daily').children;day.time.forEach((t,i)=>{const end=Date.parse(t+'T00:00:00Z')+86400000;const rr=rows.filter(r=>Date.parse(r.valid_utc)>end-86400000&&Date.parse(r.valid_utc)<=end);if(rr.length!==8||rr.some(r=>![r.temp_c,r.rain_3h_mm,r.cloud_percent].every(Number.isFinite)))return;const card=cards[i];if(!card)return;card.querySelector('.symbol').textContent=rr.reduce((a,b)=>b.rain_3h_mm>a.rain_3h_mm?b:a,rr[3]).icon;card.querySelector('strong').textContent=fmt(Math.max(...rr.map(r=>r.temp_c)))+'°';const small=card.querySelectorAll('small');small[0].textContent=fmt(Math.min(...rr.map(r=>r.temp_c)))+'° '+(ru?'мин.':'min');small[1].textContent='☔ '+fmt(rr.reduce((a,b)=>a+b.rain_3h_mm,0),1)+' '+(ru?'мм':'mm');card.title='MeteoFox / ECMWF';});});
+  $('temp').textContent=fmt(c.temperature_2m,1)+' °C';
+  $('feels').textContent=(ru?'Ощущается как ':'Sensação ')+fmt(c.apparent_temperature,1)+' °C';
+  $('humidity').textContent=fmt(c.relative_humidity_2m)+' %';
+  $('rain').textContent=fmt(c.precipitation,1)+(ru?' мм':' mm');
+  $('wind').textContent=fmt(c.wind_speed_10m)+' '+unit;
+  $('gust').textContent=(ru?'Порывы ':'Rajada ')+fmt(c.wind_gusts_10m)+' '+unit;
+  $('daily').innerHTML=day.time.map((t,i)=>`<div class="day"><b>${new Date(t+'T12:00').toLocaleDateString(dateLang,{weekday:'short',day:'2-digit'})}</b><div class="symbol">${weatherIcon(day.weather_code?.[i])}</div><strong>${fmt(day.temperature_2m_max[i])}°</strong><small>${fmt(day.temperature_2m_min[i])}° ${ru?'мин.':'min'}</small><small>☔ ${fmt(day.precipitation_sum[i],1)} ${ru?'мм':'mm'}</small></div>`).join('');
+  const idx=Math.max(0,h.time.findIndex(t=>t>=c.time));
+  $('hours').innerHTML=h.time.slice(idx,idx+12).map((t,i)=>{const j=idx+i;return `<div class="hour"><span>${new Date(t+'Z').toLocaleTimeString(dateLang,{hour:'2-digit',timeZone:'UTC'})}</span><b>${fmt(h.temperature_2m[j],0)}°</b><span>☔ ${fmt(h.precipitation_probability[j])}%</span><em>${fmt(h.wind_speed_10m[j])} ${unit}</em></div>`}).join('');
+  $('updated').textContent=(ru?'Обновлено ':'Consulta ')+new Date().toLocaleTimeString(dateLang,{hour:'2-digit',minute:'2-digit',timeZone:'UTC'})+' UTC';
+ }catch(e){
+  if(token!==window.meteofoxOverviewToken)return;
+  $('forecastError').hidden=false;
+  $('forecastError').textContent=(ru?'Прогноз временно недоступен: ':'Previsão temporariamente indisponível: ')+e.message;
+  $('updated').textContent=ru?'Ошибка обновления':'Falha na atualização';
+ }
+}
+const MODELS=[{key:'ecmwf_ifs025',name:'ECMWF IFS',color:'#51d6e7'},{key:'gfs_seamless',name:'NOAA GFS',color:'#ffca72'},{key:'icon_seamless',name:'DWD ICON',color:'#65d6a4'},{key:'ecmwf_aifs025',name:'ECMWF AIFS',color:'#ba9cff'}];
+async function loadModels(){const [lat,lon]=current,token=lat+','+lon;$('modelStatus').textContent='A consultar quatro modelos…';
+ const results=await Promise.all(MODELS.map(async m=>{try{const d=await getForecast(lat,lon,m.key);return {...m,d}}catch(e){return {...m,error:e.message}}}));if(token!==current.join(','))return;modelData={loaded:true};
+ const ok=results.filter(m=>m.d),bad=results.filter(m=>!m.d);
+ if(!ok.length){$('modelStatus').textContent='Nenhum modelo disponível';return}
+ const start=new Date();start.setUTCMinutes(0,0,0);const valid=Array.from({length:48},(_,i)=>new Date(start.getTime()+i*3600000).toISOString().slice(0,16));
+ const series=(m,key)=>{const h=m.d.hourly,lookup=new Map(h.time.map((t,i)=>[t,i]));return valid.map(t=>{const idx=lookup.get(t);return idx===undefined?null:h[key]?.[idx]??null})};
+ const lab=valid.map(t=>t.slice(5,10)+' '+t.slice(11)+'Z');
+ for(const [id,key] of [['modelTemp','temperature_2m'],['modelRain','precipitation'],['modelWind','wind_speed_10m'],['modelPressure','pressure_msl']])chart(id,lab,ok.map(m=>({label:m.name,data:series(m,key),borderColor:m.color,backgroundColor:m.color+'44',pointRadius:0,tension:.2,spanGaps:false})), 'line');
+ const dailyFields=[['Precipitação (mm)','precipitation_sum'],['Temperatura máxima (°C)','temperature_2m_max'],['Temperatura mínima (°C)','temperature_2m_min']];
+ const modelOrder=['ECMWF IFS','NOAA GFS','DWD ICON','ECMWF AIFS'];
+ const dailyDates=[...new Set(ok.flatMap(m=>(m.d.daily?.time||[]).slice(0,3)))].sort().slice(0,3);
+ $('modelTable').innerHTML=dailyFields.map(([label,key])=>dailyDates.map((date,i)=>`<tr><th scope="row">${i===0?label:''}</th><td>${date}</td>${modelOrder.map(name=>{const m=ok.find(item=>item.name===name);const idx=m?.d.daily?.time?.indexOf(date)??-1;return `<td>${idx<0?'—':fmt(m.d.daily[key]?.[idx],1)}</td>`}).join('')}</tr>`).join('')).join('');
+ $('modelStatus').textContent=`${ok.length}/4 modelos disponíveis${bad.length?' · '+bad.map(m=>m.name).join(', ')+' sem dados':''}`;
+}
+const AIRPORTS={Madeira:ISLAND_AIRPORTS.Madeira,'Açores':ISLAND_AIRPORTS['Açores'],Lisboa:['LPPT','LPAR','LPST','LPCS'],Setúbal:['LPMT'],Évora:['LPBJ'],Porto:['LPPR','LPOV'],Coimbra:['LPMR'],Faro:['LPFR'],'Valência':['LEVC']};
+function formatTAF(raw){
+ // Cada grupo de evolução começa na sua própria linha. Não criar nova
+ // linha depois de PROB30/PROB40 quando é seguido por TEMPO.
+ // Nunca inserir quebras dentro de grupos ou de valores dos boletins.
+ const tokens=String(raw||'Indisponível').trim().replace(/\s+/g,' ').split(' ');
+ const lines=[];let line=[];
+ for(let i=0;i<tokens.length;i++){
+  const token=tokens[i];
+  const group=/^(?:BECMG|TEMPO|FM\d{6}|PROB(?:30|40))$/.test(token);
+  const probabilityTempo=token==='TEMPO'&&/^(?:PROB30|PROB40)$/.test(line.length===1?line[0]:'');
+  if(group&&!probabilityTempo&&line.length){lines.push(line.join(' '));line=[];}
+  line.push(token);
+ }
+ if(line.length)lines.push(line.join(' '));
+ return lines.join('\n');
+}
+function synopZone(st){
+ const id=String(st.station), lat=st.lat==null?NaN:Number(st.lat), lon=st.lon==null?NaN:Number(st.lon);
+ if((Number.isFinite(lon)&&lon<-23)||/^085(?:0[1-9]|1[1-5])$/.test(id))return ['Açores',1];
+ if((Number.isFinite(lat)&&lat<34&&Number.isFinite(lon)&&lon<-14)||['08520','08521','08522','08524'].includes(id))return ['Madeira',2];
+ if((Number.isFinite(lat)&&lat>=36.5&&lat<=43)||/^085\d{2}$/.test(id))return ['Portugal continental',0];
+ return ['Localização por confirmar',3];
+}
+function synopStationCode(st){
+ return String(st.station).startsWith('IPMA:')?'IPMA '+String(st.ipma_id||st.station.slice(5)):String(st.station);
+}
+
+function safe(t){return String(t??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+// Realça CB e TS mesmo quando integrados em grupos como BKN008CB ou TSRA.
+// Escapa primeiro o conteúdo original para impedir injeção de HTML.
+function highlightConvection(raw){return safe(raw).replace(/CB|TS/gi,match=>`<span class="wx-alert">${match}</span>`)}
+function renderAviationGroups(text){
+ // Mantém juntos PROB30/40 TEMPO e valores de visibilidade como 1 1/2SM.
+ return text.replace(/(?:PROB[34]0[ \t]+TEMPO|\d+[ \t]+\d+\/\d+SM)(?=\s|$)|\S+/g,
+  group=>`<span class="aviation-group">${highlightConvection(group)}</span>`);
+}
+// Dados METAR, TAF e SYNOP publicados de hora a hora no GitHub.
+// No servidor local, preferir o /api original como alternativa.
+const METEOFOX_REPO_RAW='https://raw.githubusercontent.com/dfraposo1991-lang/MeteoFox/main/data/';
+async function fetchMeteoFoxData(kind){
+ const isLocal=['localhost','127.0.0.1'].includes(location.hostname);
+ if(kind==='aviation'&&!isLocal)return window.fetchMeteoFoxAviationSnapshot();
+ const filename=kind==='aviation'?'aviation.json':'synop.json';
+ const query='?t='+Date.now(); // evita que um resultado antigo fique em cache no navegador
+ const urls=isLocal
+   ? (kind==='synop'?[METEOFOX_REPO_RAW+filename+query,'./data/synop.json','/api/'+kind]:['/api/'+kind,METEOFOX_REPO_RAW+filename+query])
+   : [METEOFOX_REPO_RAW+filename+query];
+ let lastError=null;
+ for(const url of urls){
+   try{
+     const response=await fetch(url,{cache:'no-store'});
+     if(!response.ok)throw Error('HTTP '+response.status);
+     const data=await response.json();
+     if(kind==='aviation'&&(!data.metar||!data.taf))throw Error('Dados de aviação incompletos');
+     if(kind==='synop'&&!Array.isArray(data.stations))throw Error('SYNOP incompleto');
+     return data;
+   }catch(err){lastError=err;}
+ }
+ throw Error('Não foi possível consultar os dados horários do GitHub: '+(lastError?.message||'erro'));
+}
+
+// Lista de ICAO já presentes no servidor de observações MeteoFox.
+// A classificação não altera os boletins obtidos do GitHub.
+const AVIATION_AIRPORTS=[
+ {id:'LPPR',name:'Porto / Francisco Sá Carneiro',region:'continental'},
+ {id:'LPOV',name:'Ovar',region:'continental'},
+ {id:'LPMR',name:'Monte Real',region:'continental'},
+ {id:'LPAR',name:'Alverca',region:'continental'},
+ {id:'LPST',name:'Sintra',region:'continental'},
+ {id:'LPPT',name:'Lisboa / Humberto Delgado',region:'continental'},
+ {id:'LPCS',name:'Cascais / Tires',region:'continental'},
+ {id:'LPMT',name:'Montijo',region:'continental'},
+ {id:'LPBJ',name:'Beja',region:'continental'},
+ {id:'LPFR',name:'Faro / Gago Coutinho',region:'continental'},
+ {id:'LPMA',name:'Madeira / Cristiano Ronaldo',region:'madeira'},
+ {id:'LPPS',name:'Porto Santo',region:'madeira'},
+ {id:'LPPD',name:'Ponta Delgada',region:'acores'},
+ {id:'LPLA',name:'Lajes',region:'acores'},
+ {id:'LPHR',name:'Horta',region:'acores'},
+ {id:'LPFL',name:'Flores',region:'acores'},
+ {id:'LPPI',name:'Pico',region:'acores'},
+ {id:'LPSJ',name:'São Jorge',region:'acores'},
+ {id:'LPGR',name:'Graciosa',region:'acores'},
+ {id:'LPCR',name:'Corvo',region:'acores'},
+ {id:'LPAZ',name:'Santa Maria',region:'acores'}
+];
+let aviationData=null,aviationLoading=null,aviationLoadedAt=0;
+const aviationRefreshInterval=5*60*1000;
+let worldAviation=null;
+const nationalICAO=id=>/^LP[A-Z]{2}$/.test(id);
+let worldNationalLoading=null,worldNationalAttempt=0;
+async function loadWorldAviation(force=false){
+ const loader=window.MeteoFoxWorldAviation;
+ if(!loader)throw Error('Consulta internacional indisponível');
+ const d=await loader.load(force);
+ worldAviation=d;
+ window.mfTafColoursPanel?.refresh();
+ return d;
+}
+// A national ICAO in worldwide search must still use the existing Cloudflare
+// snapshot. Reuse an in-flight or fresh national result; never fall back to NOAA.
+async function loadNationalForWorld(force=false){
+ if(aviationLoading){await aviationLoading;return aviationData;}
+ if(worldNationalLoading)return worldNationalLoading;
+ if(!force&&aviationData&&Date.now()-aviationLoadedAt<aviationRefreshInterval)return aviationData;
+ if(!force&&Date.now()-worldNationalAttempt<aviationRefreshInterval)return aviationData;
+ worldNationalAttempt=Date.now();
+ worldNationalLoading=(async()=>{
+   const d=await fetchMeteoFoxData('aviation');
+   aviationData=d;aviationLoadedAt=Date.now();
+   window.mfTafColoursPanel?.refresh();
+   return d;
+ })();
+ try{return await worldNationalLoading;}finally{worldNationalLoading=null;}
+}
+
+function aviationDateUTC(value){
+ if(!value)return 'Hora não indicada';
+ const d=new Date(value);
+ return Number.isNaN(d.getTime()) ? String(value) : d.toLocaleString(document.documentElement.lang,{timeZone:'UTC',day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'})+' UTC';
+}
+function mfMetarAge(item){
+ const raw=String(item?.raw||'');
+ const mins=Math.floor((Date.now()-Date.parse(item?.utc))/60000);
+ if(!Number.isFinite(mins)||mins<0)return '';
+ const military=/\b(LPOV|LPMR|LPAR|LPST|LPMT|LPBJ|LPLA)\b/.test(raw);
+ const old=mins>(military?75:45);
+ const nil=/\bNIL\s*=?$/.test(raw.trim());
+ return '<span style="font-weight:600;color:'+(old||nil?'#b45309':'inherit')+'">'+(nil?'NIL · ':old?'Desatualizado · ':'')+Math.floor(mins/60)+'h '+String(mins%60).padStart(2,'0')+'min</span>';
+}
+function mfCheckSummary(d){
+ if(d?.snapshot_utc)return 'Cloudflare · snapshot '+new Date(d.snapshot_utc).toISOString().slice(11,16)+' UTC';
+ const hm=v=>{const t=new Date(v||'');return Number.isFinite(t.getTime())?t.toISOString().slice(11,16)+' UTC ('+t.toISOString().slice(0,10)+')':'sem registo'};
+ const part=(kind)=>{const a=d?.[kind+'_attempt_utc'],ok=d?.[kind+'_checked_utc'];return (kind==='metar'?'METAR/SPECI':'TAF/AMD')+': '+hm(ok)+(a&&a!==ok?' · tentativa '+hm(a):'')};
+ const status=d?.metar_sources_status;
+ return part('metar')+' | '+part('taf')+(status?' | '+Object.entries(status).map(([k,v])=>k+': '+(v.ok?'dados recebidos':'sem dados / falha')).join(' · '):'')+(d?.taf_source_ok===false?' | TAF: sem dados / falha':'');
+}
+function aviationAge(item,kind){
+ if(kind==='METAR'||kind==='SPECI')return mfMetarAge(item)||'<span class="aviation-age unknown">Hora não verificável</span>';
+ if(!item?.utc)return '<span class="aviation-age unknown">Hora não indicada</span>';
+ const millis=Date.parse(item.utc),hours=(Date.now()-millis)/3600000;
+ if(!Number.isFinite(hours)||hours<0)return '<span class="aviation-age unknown">Hora não verificável</span>';
+ // Referência da idade desde a emissão, não um cálculo da validade aeronáutica.
+ const cutoff=kind==='TAF'?24:3;
+ return hours>cutoff ? '<span class="aviation-age old">Emissão há '+Math.floor(hours)+' h</span>' : '<span class="aviation-age">Emissão recente</span>';
+}
+function aviationReport(kind,item,source,isAmd=false){
+ const raw=String(item?.raw||'');
+ const empty=!raw.trim();
+ const title=isAmd?'TAF AMD':kind;
+ return `<div class="aviation-report ${empty?'aviation-report-empty':''}">
+   <div class="aviation-report-head"><strong class="${isAmd?'taf-amd':''}">${title} <span class="aviation-report-meta">· ${safe(source)}</span></strong>${empty?'<span class="aviation-age unknown">Sem dados</span>':aviationAge(item,kind)}
+    ${empty?'':`<button type="button" class="aviation-copy" data-copy-kind="${kind}">Copiar</button>`}
+   </div>
+   <div class="aviation-report-meta" style="margin-bottom:6px">${empty?'':safe(aviationDateUTC(item.utc))}</div>
+   <pre class="${kind==='TAF'?'taf-formatted':''}">${empty?'Indisponível':renderAviationGroups(kind==='TAF'?formatTAF(raw):raw)}</pre>
+ </div>`;
+}
+function worldAirportCodes(){
+ // Aceita vários ICAO separados por espaços (ou vírgulas), sem necessidade de linhas.
+ const words=$('airportSearch').value.toUpperCase().trim().split(/[\s,;]+/).filter(Boolean);
+ return {codes:[...new Set(words.filter(w=>/^[A-Z]{4}$/.test(w)))], invalid:[...new Set(words.filter(w=>!/^[A-Z]{4}$/.test(w)))]};
+}
+function aviationRenderWorld(){
+ const {codes,invalid}=worldAirportCodes();
+ $('airportHeading').textContent='Pesquisa mundial · boletins ICAO';
+ $('airportCount').textContent=codes.length+' aeródromo'+(codes.length===1?'':'s');
+ if(!codes.length){
+  $('airportReports').innerHTML='<p class="aviation-empty">Escreve um ou vários códigos ICAO de quatro letras, separados por espaços. Exemplo: <strong>EGLL LFPG KJFK</strong>.</p>';
+  return;
+ }
+
+ const notices=[];
+ if(invalid.length)notices.push('<p class="aviation-empty">Códigos ignorados (formato inválido): '+safe(invalid.join(', '))+'</p>');
+ const results=codes.map(id=>{
+  const national=nationalICAO(id);
+  const own=national?aviationData:worldAviation;
+  const origin=national?'Cloudflare':'NOAA Aviation Weather Center';
+  const m=own?.metar?.[id],spec=own?.speci?.[id],sp=national?currentSpeci(m,spec):spec&&(!m||Date.parse(spec.utc)>Date.parse(m.utc))?spec:null,t=own?.taf?.[id];
+  const isAmd=/\bAMD\b/i.test(t?.raw||'');
+  return `<article class="aviation-card" data-icao="${id}"><div class="aviation-card-head"><div><h3>${id} · Consulta mundial</h3>${aviationCodeBadges(obsClasses(sp||m))}<small>Última recolha: ${safe(aviationDateUTC(national?own?.snapshot_utc:own?.checked_utc))} · ${safe(origin)}</small></div></div>
+  <div class="aviation-bulletins">
+  ${aviationReport('METAR',m,origin)}
+  ${sp?.raw?.trim()?aviationReport('SPECI',sp,origin):''}
+  ${aviationReport('TAF',t,origin,isAmd)}
+  </div></article>`;
+ });
+ $('airportReports').innerHTML=notices.join('')+results.join('');
+}
+function requestWorldAviation(force=false){
+ if($('airportRegion').value!=='mundo')return Promise.resolve();
+ aviationRenderWorld();
+ const {codes}=worldAirportCodes();
+ if(!codes.length)return Promise.resolve();
+ const national=codes.some(nationalICAO),international=codes.some(id=>!nationalICAO(id));
+ const jobs=[];
+ if(national)jobs.push(loadNationalForWorld(force));
+ if(international)jobs.push(loadWorldAviation(force));
+ $('aviationStatus').textContent='A obter boletins…';
+ return Promise.allSettled(jobs).then(results=>{
+  if($('airportRegion').value!=='mundo')return;
+  const failure=results.some(r=>r.status==='rejected');
+  $('aviationStatus').textContent=(national?'Portugal · Cloudflare':'')+(national&&international?' | ':'')+(international?'NOAA · '+aviationDateUTC(worldAviation?.checked_utc):'')+(failure?' · consulta incompleta':'');
+  aviationRenderWorld();
+ });
+}
+
+function aviationRender(){
+ const region=$('airportRegion').value;
+ if(region==='mundo'){aviationRenderWorld();renderAviationMap();return;}
+ const search=$('airportSearch').value.trim().normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
+ const city=chosenManualPlace();
+ let airports=AVIATION_AIRPORTS.filter(a=>{
+    const inRegion=region==='portugal'||a.region===region;
+    const text=(a.id+' '+a.name).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
+    return inRegion&&text.includes(search);
+ });
+ const regionLabel={portugal:'Portugal e Ilhas',continental:'Portugal continental',madeira:'Madeira',acores:'Açores'}[region];
+ $('airportHeading').textContent=regionLabel;
+ $('airportCount').textContent=airports.length+' aeródromo'+(airports.length===1?'':'s');
+ if(!airports.length){$('airportReports').innerHTML='<p class="aviation-empty">Nenhum aeródromo corresponde à pesquisa ou à região selecionada.</p>';return;}
+ if(!aviationData){$('airportReports').innerHTML='<p class="aviation-empty">A consultar dados de aviação…</p>';return;}
+ const d=aviationData;
+ $('airportReports').innerHTML=airports.map(a=>{
+   const m=d.metar?.[a.id],sp=currentSpeci(m,d.speci?.[a.id]),t=d.taf?.[a.id];
+   const isAmd=/\bAMD\b/i.test(t?.raw||'');
+   return `<article class="aviation-card" data-icao="${a.id}"><div class="aviation-card-head"><div><h3>${safe(a.id)} · ${safe(a.name)}</h3>${aviationCodeBadges(obsClasses(sp||m))}<small>${a.region==='continental'?'Portugal continental':a.region==='madeira'?'Madeira':'Açores'}</small></div></div>
+    <div class="aviation-bulletins">
+    ${aviationReport('METAR',m,d.metar_source||'OGIMET')}
+    ${sp?.raw?.trim()?aviationReport('SPECI',sp,d.speci_source||'OGIMET'):''}
+    ${aviationReport('TAF',t,d.taf_source||'NOAA',isAmd)}
+    </div></article>`;
+ }).join('');
+}
+async function loadAerodromes(force=false){
+ if($('airportRegion').value==='mundo')return requestWorldAviation(force);
+ if(aviationLoading)return aviationLoading;
+ if(worldNationalLoading){
+  try{await worldNationalLoading;}catch{}
+  if(aviationData){
+   $('aviationStatus').textContent=mfCheckSummary(aviationData);
+   aviationRender();renderAviationMap();return;
+  }
+ }
+ if(aviationData&&!force&&Date.now()-aviationLoadedAt<aviationRefreshInterval){aviationRender();return;}
+ $('aviationStatus').textContent='A consultar…';
+ aviationRender();
+ aviationLoading=(async()=>{
+   try{
+     const d=await fetchMeteoFoxData('aviation');
+     aviationData=d;
+     aviationLoadedAt=Date.now();
+     window.mfTafColoursPanel?.refresh();
+     renderAviationMap();
+     $('aviationStatus').textContent=mfCheckSummary(d);
+     aviationRender();
+     renderAviationMap();
+   }catch(e){
+     $('aviationStatus').textContent='Dados indisponíveis';
+     $('airportReports').innerHTML='<p class="aviation-empty error">Não foi possível consultar os boletins: '+safe(e.message)+'</p>';
+   }finally{aviationLoading=null;}
+ })();
+ return aviationLoading;
+}
+$('airportSearch').addEventListener('input',()=>{aviationRender();requestWorldAviation();renderAviationMap();});
+$('airportRegion').addEventListener('change',()=>{aviationRender();requestWorldAviation();renderAviationMap();});
+$('refreshAviation').addEventListener('click',()=>loadAerodromes(true));
+function refreshVisibleAerodromes(){
+ if(!document.hidden&&$('aerodromes').classList.contains('active'))loadAerodromes();
+}
+setInterval(refreshVisibleAerodromes,aviationRefreshInterval);
+document.addEventListener('visibilitychange',refreshVisibleAerodromes);
+$('airportReports').addEventListener('click',async(event)=>{
+ const button=event.target.closest('[data-copy-kind]');
+ if(!button)return;
+ const card=button.closest('[data-icao]');
+ const kind=button.dataset.copyKind,id=card?.dataset.icao;
+ const data=($('airportRegion').value==='mundo'&&!nationalICAO(id)?worldAviation:aviationData);
+ const item=data?.[kind.toLowerCase()]?.[id];
+ if(!item?.raw)return;
+ try{await navigator.clipboard.writeText(String(item.raw));button.textContent='Copiado';setTimeout(()=>button.textContent='Copiar',1700)}
+ catch(e){button.textContent='Cópia indisponível';}
+});
+
+let synopSelectedReference=null,synopFollowLatest=true;
+function synopPeriods(st){return synopSelectedReference&&st.history?st.history[synopSelectedReference]||{}:st.periods||{};}
+function recentSynopPeriod(st,h,now=Date.now()){
+ const p=synopPeriods(st)[String(h)];
+ if(!p||p.suspect||Number(p.hours)!==h||(!p.trace&&(p.mm==null||!Number.isFinite(Number(p.mm))||Number(p.mm)<0)))return null;
+ const end=Date.parse(p.utc),age=now-end;
+ return Number.isFinite(end)&&age>=0&&(synopSelectedReference?end===Date.parse(synopSelectedReference):age<=h*3600000)?p:null;
+}
+function synopPeriodLabel(p,h){
+ if(!p)return 'Sem dados recentes';
+ const end=Date.parse(p.utc);
+ return (p.source==='IPMA'?'IPMA · '+(p.ipma_station||'')+' · ':'OGIMET · ')+(p.method==='calculated'?'Calculado · ':'Reportado · ')+new Date(end-h*3600000).toISOString().slice(0,16).replace('T',' ')+' — '+new Date(end).toISOString().slice(0,16).replace('T',' ')+' UTC';
+}
+async function loadSynop(){
+ $('synopStatus').textContent='A consultar observações…';
+ try{const d=await fetchMeteoFoxData('synop');
+ synopMapData=d;
+ const refs=(d.references_utc||[d.reference_utc].filter(Boolean)).filter(t=>Number.isFinite(Date.parse(t)));
+ if(synopFollowLatest||!refs.includes(synopSelectedReference)){synopFollowLatest=true;synopSelectedReference=d.reference_utc||refs[0]||null;}
+ const latestText=synopSelectedReference&&synopFollowLatest?synopSelectedReference:refs[0];
+ $('synopReference').innerHTML='<option value="latest">Mais recente'+(latestText?' · '+safe(latestText.replace('T',' ').slice(0,16))+' UTC':'')+'</option>'+refs.map(t=>`<option value="${safe(t)}">${safe(t.replace('T',' ').slice(0,16))} UTC</option>`).join('');
+ $('synopReference').value=synopFollowLatest?'latest':synopSelectedReference||'';
+ renderSynopTable(d);
+ }catch(e){$('synopStatus').textContent='Erro nos dados SYNOP';$('precipRows').innerHTML='<tr><td colspan="6">Não foi possível apresentar as observações SYNOP: '+safe(e.message)+'</td></tr>'}
+}
+function renderSynopTable(d){
+ renderSynopMap();
+ const format=p=>!p?'Sem dados no período':p.trace?'Traços':fmt(p.mm,1);
+ const order={'08551':0,'08545':1,'08544':2,'08540':3,'08531':4,'08552':5,'08539':6,'08537':7,'08536':8,'08535':9,'08532':10,'08534':11,'08562':12,'08533':13,'08522':14,'08524':15,'08506':16,'08509':16,'08508':17,'08512':18,'08521':20};
+ const chosen=chosenManualPlace();const selectedStations=chosen==='Madeira'?d.stations.filter(st=>synopZone(st)[0]==='Madeira'):chosen==='Açores'?d.stations.filter(st=>synopZone(st)[0]==='Açores'):d.stations;const sorted=[...selectedStations].sort((a,b)=>synopZone(a)[1]-synopZone(b)[1] || (synopZone(a)[1]===1?(Number(a.lon??0)-Number(b.lon??0)):(Number(b.lat??0)-Number(a.lat??0))) || (order[a.station]??99)-(order[b.station]??99) || String(a.name).localeCompare(String(b.name),'pt'));
+ let zone='';$('precipRows').innerHTML=sorted.map(st=>{
+  const z=synopZone(st)[0];let head='';if(z!==zone){zone=z;head=`<tr class="zone-row"><td colspan="6">${safe(z)}</td></tr>`;}
+  return head+`<tr><td>${safe(st.name)}</td><td>${safe(synopStationCode(st))}</td>${[6,12,24].map(h=>{const p=recentSynopPeriod(st,h);return `<td title="${safe(synopPeriods(st)[String(h)]?.suspect?'Rejeitado pelo controlo de qualidade':synopPeriodLabel(p,h))}">${synopPeriods(st)[String(h)]?.suspect?'Suspeito':format(p)}${p?' <small>'+safe(p.source==='IPMA'?'IPMA':'OGIMET')+'</small>':''}</td>`}).join('')}<td>${safe(st.latest_utc||'—')}</td></tr>`;
+ }).join('');
+ const refAge=synopSelectedReference?Math.floor(Math.max(0,Date.now()-Date.parse(synopSelectedReference))/3600000):null;
+ $('synopStatus').textContent=(chosen==='Madeira'?'Madeira · ':chosen==='Açores'?'Açores · ':'Todas as estações · ')+(synopFollowLatest?'Última referência disponível ':'Referência histórica ')+(synopSelectedReference?new Date(synopSelectedReference).toISOString().slice(0,16).replace('T',' ')+' UTC':'não indicada')+(synopFollowLatest&&refAge!=null&&refAge>=6?' · DESATUALIZADA ('+refAge+' h)':'')+' · '+(d.source==='OGIMET SYNOP + IPMA'?'OGIMET / IPMA':'OGIMET');
+}
+$('synopReference').onchange=()=>{synopFollowLatest=$('synopReference').value==='latest';synopSelectedReference=synopFollowLatest?synopMapData?.reference_utc:$('synopReference').value;renderSynopTable(synopMapData);};
+$('refreshSynop').onclick=loadSynop;
+function initMap(){if(!window.L)return;map=L.map('radarMap',{zoomControl:false,scrollWheelZoom:true,zoomSnap:0}).setView(current,6);(function installDoubleTapDrag(map){
+   const container=map.getContainer();
+   let first=null, start=null, gesture=null, suppressUntil=0, raf=0;
+   const point=t=>L.point(t.clientX,t.clientY);
+   const excluded=e=>e.target.closest && e.target.closest('.leaflet-control,.leaflet-popup,.leaflet-marker-icon,button,input,label,select,#forecastPanel,#mapControlsPanel,#mfUnifiedTime');
+   function finish(){
+     if(raf){cancelAnimationFrame(raf);raf=0;}
+     if(gesture){
+       if(gesture.active){map.setZoomAround(gesture.anchor,gesture.target,{animate:false});suppressUntil=performance.now()+400;}
+       if(gesture.dragging)map.dragging.enable();
+     }
+     gesture=null;start=null;
+   }
+   container.addEventListener('touchstart',e=>{
+     if(e.touches.length!==1||excluded(e)){finish();first=null;return;}
+     const p=point(e.touches[0]),now=performance.now();
+     start={p,now};
+     if(first&&now-first.now<=320&&p.distanceTo(first.p)<=30){
+       gesture={p,anchor:map.mouseEventToContainerPoint(e.touches[0]),zoom:map.getZoom(),target:map.getZoom(),active:false,dragging:map.dragging.enabled()};
+       first=null;
+       if(gesture.dragging)map.dragging.disable();
+     }else first=null;
+   },{capture:true,passive:true});
+   container.addEventListener('touchmove',e=>{
+     if(e.touches.length!==1){finish();first=null;return;}
+     const p=point(e.touches[0]);
+     if(!gesture){if(start&&p.distanceTo(start.p)>10)start=null;return;}
+     const dy=p.y-gesture.p.y;
+     if(!gesture.active&&Math.abs(dy)<8)return;
+     gesture.active=true;
+     if(e.cancelable)e.preventDefault();
+     e.stopPropagation();
+     gesture.target=Math.max(map.getMinZoom(),Math.min(map.getMaxZoom(),gesture.zoom+dy/100));
+     if(!raf)raf=requestAnimationFrame(()=>{raf=0;if(gesture&&gesture.active)map.setZoomAround(gesture.anchor,gesture.target,{animate:false});});
+   },{capture:true,passive:false});
+   container.addEventListener('touchend',e=>{
+     if(gesture){if(gesture.active){if(e.cancelable)e.preventDefault();e.stopPropagation();}finish();first=null;return;}
+     if(start&&e.touches.length===0&&performance.now()-start.now<250&&e.changedTouches.length&&point(e.changedTouches[0]).distanceTo(start.p)<=10)first={p:start.p,now:performance.now()};
+     start=null;
+   },{capture:true,passive:false});
+   container.addEventListener('touchcancel',()=>{finish();first=null;},{capture:true,passive:true});
+   container.addEventListener('dblclick',e=>{if(performance.now()<suppressUntil){e.preventDefault();e.stopImmediatePropagation();}},true);
+ })(map);L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{attribution:'© OpenStreetMap contributors',maxZoom:18}).addTo(map);map.setView(current,6);loadRadar()}
+async function loadRadar(){try{const r=await fetch('https://api.rainviewer.com/public/weather-maps.json');if(!r.ok)throw Error('RainViewer indisponível');const j=await r.json();const past=j.radar?.past||[],now=j.radar?.nowcast||[];radarFrames=[...past,...now];if(!radarFrames.length)throw Error('Sem imagens disponíveis');$('radarStatus').textContent=`${past.length} imagens anteriores · ${now.length} previsão`;showRadar(radarFrames.length-1)}catch(e){$('radarStatus').innerHTML='<span class="error">Radar indisponível: '+e.message+'</span>'}}
+function showRadar(i){if(!radarFrames.length||!map)return;radarIndex=Math.max(0,Math.min(i,radarFrames.length-1));if(radarLayer)map.removeLayer(radarLayer);let frame=radarFrames[radarIndex];radarLayer=L.tileLayer(`https://tilecache.rainviewer.com${frame.path}/256/{z}/{x}/{y}/2/1_1.png`,{opacity:.72,zIndex:10,attribution:'Radar © RainViewer'});if(radarOn)radarLayer.addTo(map);let d=new Date(frame.time*1000);$('radarTime').textContent=d.toLocaleString(document.documentElement.lang,{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'});}
+function selectTab(id,writeURL=false){if(id==='precipGust'&&new URLSearchParams(location.search).get('vista')!=='ecmwf'){location[writeURL?'assign':'replace']('./modelos-lab.html?vista=mapa');return;}$('mfPlaceBar').style.display=['overview','models'].includes(id)?'flex':'none';if(writeURL){const url=new URL(location.href);if(id==='overview')url.searchParams.delete('tab');else url.searchParams.set('tab',id);history.replaceState(history.state,'',url.pathname+url.search+url.hash);}document.querySelectorAll('.tab').forEach(b=>b.classList.toggle('active',b.dataset.tab===id));document.querySelectorAll('.section').forEach(s=>s.classList.toggle('active',s.id===id));if(id==='satRadar'&&map&&$('radarPane').style.display!=='none')setTimeout(()=>map.invalidateSize(),100);if(id==='precipGust'){showProductsView(new URLSearchParams(location.search).get('vista')==='ecmwf');}if(id==='models'&&!modelData.loaded)loadModels();if(id==='aerodromes'){loadAerodromes();setTimeout(renderAviationMap,120)}if(id==='synop'){loadSynop();setTimeout(renderSynopMap,120)}syncLocationVisibility()}
+document.querySelectorAll('.tab[data-tab]').forEach(b=>b.addEventListener('click',()=>selectTab(b.dataset.tab,true)));
+window.addEventListener('message',event=>{
+ if(event.origin!==location.origin||event.source!==$('spaceWeatherFrame')?.contentWindow)return;
+ if(event.data?.type==='meteofox-space-weather-height'&&Number.isFinite(event.data.height)){
+  $('spaceWeatherFrame').style.height=Math.max(650,Math.min(10000,event.data.height+12))+'px';
+ }
+});
+// Links da página Skew-T regressam à secção escolhida do portal.
+const requestedTab=new URLSearchParams(location.search).get('tab');
+if(['overview','precipGust','models','aerodromes','synop','spaceWeather'].includes(requestedTab))window.addEventListener('DOMContentLoaded',()=>selectTab(requestedTab),{once:true});
+// Voltar/avançar no navegador também restaura o separador da URL.
+window.addEventListener('popstate',()=>{const tab=new URLSearchParams(location.search).get('tab');selectTab(['overview','precipGust','models','aerodromes','synop'].includes(tab)?tab:'overview');});
+
+function switchObservation(which){
+ const radar=which==='radar';
+ const satellite=which==='satellite';
+ $('radarPane').style.display=radar?'block':'none';
+ $('satellitePane').style.display=satellite?'block':'none';
+ $('showRadar').classList.toggle('active',radar);
+ $('showSatellite').classList.toggle('active',satellite);
+ $('showRadar').setAttribute('aria-pressed',String(radar));
+ $('showSatellite').setAttribute('aria-pressed',String(satellite));
+ if(radar&&map)setTimeout(()=>map.invalidateSize(),100);
+}
+$('showRadar').onclick=()=>switchObservation('radar');
+$('showSatellite').onclick=()=>switchObservation('satellite');
+
+async function refreshOverview(manual=false){
+ const token=++refreshToken;overviewStarted=true;const task=loadOverview();
+ if(!mapStarted){mapStarted=true;task.then(()=>initMap()).catch(()=>{});}
+ await task;if(token!==refreshToken)return;
+ const [lat,lon]=current;if(map)map.setView([lat,lon],6);
+ // Do not share device coordinates with an unrelated satellite embed.
+ if(manual)$('satFrame').src=`https://embed.windy.com/embed2.html?lat=${lat}&lon=${lon}&detailLat=${lat}&detailLon=${lon}&width=650&height=450&zoom=5&level=surface&overlay=satellite&product=satellite&menu=&message=true&marker=&calendar=now&pressure=true&type=map&location=coordinates&detail=&metricWind=kt&metricTemp=%C2%B0C`;
+ modelData={};if($('models').classList.contains('active'))loadModels();if(manual&&$('aerodromes').classList.contains('active'))loadAerodromes();if(manual&&$('synop').classList.contains('active'))loadSynop()
+}
+$('place').addEventListener('change',()=>{
+ if(!places[$('place').value])return;manualPlace=$('place').value;useMyLocation=false;clearTimeout(geoRefreshTimer);showLocationSelection();refreshOverview(true)
+});
+$('mfMyLocation').addEventListener('click',()=>{
+ if(useMyLocation&&locationFix)return;
+ useMyLocation=true;geoDenied=false;showLocationSelection();
+ if(locationFix){lastForecastFix=null;refreshLocationForecast();}else startLocation()
+});
+document.addEventListener('visibilitychange',syncLocationVisibility);
+window.addEventListener('pagehide',stopLocation);
+window.addEventListener('pageshow',syncLocationVisibility);
+
+$('radarToggle').onclick=()=>{radarOn=!radarOn;$('radarToggle').textContent='Radar: '+(radarOn?'ligado':'desligado');$('radarToggle').classList.toggle('active',radarOn);if(radarLayer){if(radarOn)radarLayer.addTo(map);else map.removeLayer(radarLayer)}};
+$('radarLatest').onclick=()=>showRadar(radarFrames.length-1);
+$('radarPlay').onclick=()=>{if(radarTimer){clearInterval(radarTimer);radarTimer=null;$('radarPlay').textContent='▶ Animar'}else{$('radarPlay').textContent='Ⅱ Pausar';radarTimer=setInterval(()=>showRadar((radarIndex+1)%radarFrames.length),650)}};
+document.addEventListener('DOMContentLoaded',()=>{
+ // A direct link to Avisos, Aeródromos, etc. must not request position.
+ const requested=new URLSearchParams(location.search).get('tab');
+ if((requested&&requested!=='overview')||new URLSearchParams(location.search).get('avisos')==='auto'){useFallback(null);return;}
+ syncLocationVisibility();
+ for(const dialog of document.querySelectorAll('dialog'))new MutationObserver(syncLocationVisibility).observe(dialog,{attributes:true,attributeFilter:['open']});
+},{once:true});
+
+
+const modelProductsFrame=$('modelProductsFrame');
+const productsTimeline=$('productsTimeline'), productsSlider=$('productsTimeSlider'), productsPlay=$('productsPlay');
+let productsResizeObserver, productsPlayback=0;
+const productsSection=$('precipGust');
+function nativeProductsVisible(){return !$('nativeProducts').hidden;}
+function updateProductsTimeline(){
+ if(nativeProductsVisible()){
+  productsSlider.max=String(ECMWF_STEPS.length-1);
+  productsSlider.value=String(ecmwfAt);
+  productsSlider.disabled=!ecmwfChartsReady;
+  $('ecmwfPrevious').disabled=!ecmwfChartsReady||ecmwfAt===0;
+  $('ecmwfNext').disabled=!ecmwfChartsReady||ecmwfAt===ECMWF_STEPS.length-1;
+  $('productsTimeLabel').textContent=ecmwfChartsReady?ecmwfValidUTC(ecmwfCycleUTC,ECMWF_STEPS[ecmwfAt]):'A aguardar cartas ECMWF';
+ }else{
+  const lab=modelProductsFrame.contentDocument;
+  const slider=lab?.getElementById('timeSlider');
+  productsSlider.max=slider?.max??'0';
+  productsSlider.value=slider?.value??'0';
+  productsSlider.disabled=slider?.disabled??true;
+  $('ecmwfPrevious').disabled=lab?.getElementById('timeBack')?.disabled??true;
+  $('ecmwfNext').disabled=lab?.getElementById('timeForward')?.disabled??true;
+  $('productsTimeLabel').textContent=lab?.getElementById('timeLabel')?.value||'A carregar…';
+ }
+ productsSlider.setAttribute('aria-valuetext',$('productsTimeLabel').textContent);
+ const progress=productsSlider.max>0?100*productsSlider.value/productsSlider.max:0;
+ productsSlider.style.setProperty('--mf-time-progress',progress+'%');
+ productsPlay.disabled=productsSlider.disabled||Number(productsSlider.max)<1;
+ if(productsPlay.disabled)setProductsPlayback(false);
+}
+modelProductsFrame.addEventListener('load',()=>{
+ productsResizeObserver?.disconnect();
+ const content=modelProductsFrame.contentDocument?.querySelector('main');
+ if(!content)return;
+ productsResizeObserver=new ResizeObserver(()=>{
+  const height=Math.ceil(content.getBoundingClientRect().height);
+  if(height>0)modelProductsFrame.style.height=height+'px';
+ });
+ productsResizeObserver.observe(content);
+ modelProductsFrame.contentWindow.addEventListener('meteofox-time',updateProductsTimeline);
+ updateProductsTimeline();
+});
+function showProductsView(native){
+ $('nativeProducts').hidden=!native;
+ modelProductsFrame.hidden=native;
+ if(native)ecmwfInit();
+ else if(!modelProductsFrame.hasAttribute('src'))modelProductsFrame.src='./modelos-lab.html?embedded=1&v=cursor';
+ updateProductsTimeline();
+}
+$('ecmwfPrevious').onclick=()=>nativeProductsVisible()?ecmwfRender(ecmwfAt-1):modelProductsFrame.contentDocument?.getElementById('timeBack')?.click();
+$('ecmwfNext').onclick=()=>nativeProductsVisible()?ecmwfRender(ecmwfAt+1):modelProductsFrame.contentDocument?.getElementById('timeForward')?.click();
+function setProductsTime(index,dragging=false){
+ if(nativeProductsVisible()){ecmwfRender(index);return;}
+ const slider=modelProductsFrame.contentDocument?.getElementById('timeSlider');
+ if(!slider)return;
+ slider.value=String(index);
+ slider.dispatchEvent(new Event(dragging?'input':'change',{bubbles:true}));
+}
+productsSlider.oninput=()=>setProductsTime(Number(productsSlider.value),true);
+function setProductsPlayback(playing){
+ if(Boolean(productsPlayback)===playing)return;
+ const label=playing?'Pausar animação':'Reproduzir animação';
+ productsPlay.title=label;
+ productsPlay.setAttribute('aria-label',label);
+ productsPlay.dataset.playing=String(playing);
+ if(!playing){
+  clearInterval(productsPlayback);
+  productsPlayback=0;
+  return;
+ }
+ productsPlayback=setInterval(()=>{
+  const cards=nativeProductsVisible()?$('ecmwfViewer'):modelProductsFrame.contentDocument?.getElementById('cards');
+  if(cards?.getAttribute('aria-busy')==='true')return;
+  setProductsTime((Number(productsSlider.value)+1)%(Number(productsSlider.max)+1));
+ },800);
+}
+productsPlay.onclick=()=>setProductsPlayback(!productsPlayback);
+new MutationObserver(()=>{
+ if(!productsSection.classList.contains('active'))setProductsPlayback(false);
+}).observe(productsSection,{attributes:true,attributeFilter:['class']});
+document.addEventListener('visibilitychange',()=>{
+ if(document.hidden)setProductsPlayback(false);
+});
+
+/* O mesmo prazo é aplicado às cartas ECMWF da Área B. */
+const ECMWF_STEPS=Array.from({length:16},(_,i)=>(i+3)*3);
+let ecmwfCycleUTC=null,ecmwfChartsReady=false,ecmwfHasDisplayed=false;
+function mfDateUTC(value){
+ const date=new Date(value);
+ if(!Number.isFinite(date.getTime()))return '—';
+ return new Intl.DateTimeFormat(document.documentElement.lang,{timeZone:'UTC',weekday:'long',day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(date)+' UTC';
+}
+function ecmwfValidUTC(cycle,step){
+ if(!cycle||!Number.isFinite(Date.parse(cycle)))return 'validade UTC a confirmar';
+ const valid=new Date(Date.parse(cycle)+step*3600000);
+ return new Intl.DateTimeFormat(document.documentElement.lang,{timeZone:'UTC',weekday:'long',day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}).format(valid)+' UTC';
+}
+async function ecmwfLoadCycle(){
+ try{
+  const resp=await fetch('./produtos_area_b/manifest.json?v='+Date.now(),{cache:'no-store'});
+  if(!resp.ok)throw Error('Manifesto indisponível');
+  const manifest=await resp.json();
+  const cycle=Date.parse(manifest.cycle_utc);
+  const stamp=Number.isFinite(cycle)?new Date(cycle).toISOString().slice(0,13).replace(/\D/g,''):'';
+  if(!stamp||manifest.directory!==stamp||manifest.area!=='B'||manifest.resolution!==.1)throw Error('Cartas da Área B a 0,1° indisponíveis');
+  ecmwfCycleUTC=manifest.cycle_utc;
+  if(manifest.schema!==2||manifest.complete_products!==true||
+     JSON.stringify(manifest.steps)!==JSON.stringify(ECMWF_STEPS))throw Error('Grelhas da Área B indisponíveis');
+  ecmwfChartsReady=true;
+  $('ecmwfMessage').hidden=true;
+  updateProductsTimeline();
+  await ecmwfRender(ecmwfAt);
+ }catch(err){
+  ecmwfChartsReady=false;
+  $('ecmwfMessage').hidden=false;$('ecmwfMessage').textContent='A aguardar as cartas ECMWF: '+err.message;
+  updateProductsTimeline();
+  if(!ecmwfHasDisplayed)productMaps.display([]);
+ }
+}
+let ecmwfAt=0,ecmwfReady=false;
+let ecmwfRequest=0;
+async function ecmwfRender(i){
+ if(!ecmwfChartsReady)return;
+ $('ecmwfMessage').hidden=true;
+ ecmwfAt=Math.max(0,Math.min(i,ECMWF_STEPS.length-1));
+ updateProductsTimeline();
+ const request=++ecmwfRequest;
+ const hours=ECMWF_STEPS[ecmwfAt];
+ const cycle=ecmwfCycleUTC;
+ viewer.setAttribute('aria-busy','true');
+ const charts=await productMaps.prepare(cycle,hours);
+ if(request!==ecmwfRequest)return;
+ viewer.removeAttribute('aria-busy');
+ if(ecmwfHasDisplayed&&charts.some(chart=>!chart)){
+  $('ecmwfMessage').hidden=false;
+  $('ecmwfMessage').textContent='Prazo indisponível. Mantêm-se as últimas cartas carregadas.';
+  return;
+ }
+ productMaps.display(charts);
+ ecmwfHasDisplayed=charts.some(Boolean);
+ $('ecmwfTimeRun').textContent='Run '+new Date(cycle).toLocaleTimeString('pt-PT',{timeZone:'UTC',hour:'2-digit',minute:'2-digit'})+' UTC';
+ $('ecmwfTimeStep').textContent='+'+ECMWF_STEPS[ecmwfAt]+' h';
+ $('ecmwfTimeValid').textContent='Válido '+ecmwfValidUTC(cycle,hours);
+ document.querySelectorAll('#ecmwfViewer .forecast-caption time').forEach(el=>{
+  el.dateTime=new Date(Date.parse(cycle)+hours*3600000).toISOString();
+  el.textContent=$('ecmwfTimeRun').textContent+' · '+$('ecmwfTimeValid').textContent;
+ });
+
+}
+const panorama=$('ecmwfPanorama'),viewer=$('ecmwfViewer'),expand=$('ecmwfExpand');
+expand.onclick=()=>{
+ if(panorama.open){panorama.close();return;}
+ panorama.append(viewer,productsTimeline);
+ expand.textContent='✕';
+ expand.setAttribute('aria-label','Fechar panorâmica');
+ panorama.showModal();
+ expand.focus();
+};
+panorama.addEventListener('close',()=>{
+ panorama.after(viewer);
+ modelProductsFrame.before(productsTimeline);
+ expand.textContent='Panorâmica';
+ expand.removeAttribute('aria-label');
+ expand.focus();
+});
+function ecmwfInit(){
+ if(ecmwfReady)return;ecmwfReady=true;
+ document.addEventListener('keydown',event=>{
+  if(!ecmwfChartsReady||!viewer.getClientRects().length||event.defaultPrevented||event.isComposing||event.altKey||event.metaKey||event.ctrlKey)return;
+  if(event.target.closest('input,textarea,select,[contenteditable="true"]')||document.querySelector('#skewDialog:not([hidden]),#meteoDialog:not([hidden])'))return;
+  const last=ECMWF_STEPS.length-1;
+  const steps={ArrowLeft:-1,ArrowDown:-1,ArrowRight:1,ArrowUp:1,PageDown:-3,PageUp:3,Home:-last,End:last};
+  if(!Object.hasOwn(steps,event.key))return;
+  event.preventDefault();
+  ecmwfRender(Math.max(0,Math.min(last,ecmwfAt+steps[event.key])));
+ });
+ ecmwfLoadCycle();
+}
+// Tap the left/right half of a product image; scrolling and pinch gestures remain native.
+for(const id of ['ecmwfRain','ecmwfGust']){
+ const img=$(id);let tap=null;
+ img.addEventListener('pointerdown',e=>{tap=e.isPrimary&&e.pointerType==='touch'?{id:e.pointerId,x:e.clientX,y:e.clientY}:null;});
+ img.addEventListener('pointercancel',()=>{tap=null;});
+ img.addEventListener('pointerup',e=>{const start=tap;tap=null;if(!start||start.id!==e.pointerId||Math.hypot(e.clientX-start.x,e.clientY-start.y)>12)return;const rect=img.getBoundingClientRect();if(!rect.width)return;const delta=e.clientX<rect.left+rect.width/2?-1:1;if(ecmwfReady){ecmwfRender(ecmwfAt+delta);}});
+}
+/* MAPAS METEOFOX — sem alterar os boletins originais ou as animações ECMWF. */
+const OBS_AIRPORT_POS = {
+ LPPR:[41.248,-8.682],LPOV:[40.915,-8.645],LPMR:[39.829,-8.887],
+ LPAR:[38.884,-9.030],LPST:[38.829,-9.340],LPPT:[38.781,-9.136],
+ LPCS:[38.725,-9.355],LPMT:[38.704,-9.035],LPBJ:[38.078,-7.932],LPFR:[37.0144,-7.9658],
+ LPMA:[32.697,-16.774],LPPS:[33.073,-16.350],LPPD:[37.741,-25.698],LPLA:[38.761,-27.091],
+ LPHR:[38.520,-28.716],LPFL:[39.455,-31.131],LPPI:[38.555,-28.441],LPSJ:[38.665,-28.175],
+ LPGR:[39.092,-28.030],LPCR:[39.671,-31.113],LPAZ:[36.971,-25.171]
+};
+// Localizações de referência para as estações identificadas por WMO; não assumir coordenadas para IDs desconhecidos.
+const OBS_SYN_POS = {
+ '08551':[41.694,-8.832], '08545':[41.248,-8.682], '08544':[40.915,-8.645],
+ '08540':[39.829,-8.887], '08531':[39.354,-9.405], '08552':[39.475,-8.364],
+ '08539':[39.117,-8.983], '08537':[38.884,-9.030], '08536':[38.781,-9.136],
+ '08535':[38.718,-9.150], '08534':[38.704,-9.035], '08532':[38.829,-9.340],
+ '08561':[38.078,-7.932], '08562':[38.020,-7.870], '08558':[38.5364,-7.8878], '08560':[40.7147,-7.7625], '08533':[37.007,-8.942], '08524':[33.073,-16.350],
+ '08509':[38.761,-27.091]
+};
+let obsAviationMap=null,obsAviationLayer=null,obsSynopMap=null,obsSynopLayer=null;
+let synopMapData=null,synopMapHours=24;
+function obsTile(mapInstance){
+ L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{
+  maxZoom:18,attribution:'© OpenStreetMap contributors'
+ }).addTo(mapInstance);
+}
+function ensureObsMap(id){
+ if(!window.L)return null;
+ if(id==='aviationMap'){
+  if(!obsAviationMap){obsAviationMap=L.map(id,{zoomControl:false,scrollWheelZoom:true,zoomSnap:0}).setView([39.4,-9.4],6);window.meteofoxFirLayer?.(obsAviationMap)?.addTo(obsAviationMap);(function installDoubleTapDrag(map){
+   const container=map.getContainer();
+   let first=null, start=null, gesture=null, suppressUntil=0, raf=0;
+   const point=t=>L.point(t.clientX,t.clientY);
+   const excluded=e=>e.target.closest && e.target.closest('.leaflet-control,.leaflet-popup,.leaflet-marker-icon,button,input,label,select,#forecastPanel,#mapControlsPanel,#mfUnifiedTime');
+   function finish(){
+     if(raf){cancelAnimationFrame(raf);raf=0;}
+     if(gesture){
+       if(gesture.active){map.setZoomAround(gesture.anchor,gesture.target,{animate:false});suppressUntil=performance.now()+400;}
+       if(gesture.dragging)map.dragging.enable();
+     }
+     gesture=null;start=null;
+   }
+   container.addEventListener('touchstart',e=>{
+     if(e.touches.length!==1||excluded(e)){finish();first=null;return;}
+     const p=point(e.touches[0]),now=performance.now();
+     start={p,now};
+     if(first&&now-first.now<=320&&p.distanceTo(first.p)<=30){
+       gesture={p,anchor:map.mouseEventToContainerPoint(e.touches[0]),zoom:map.getZoom(),target:map.getZoom(),active:false,dragging:map.dragging.enabled()};
+       first=null;
+       if(gesture.dragging)map.dragging.disable();
+     }else first=null;
+   },{capture:true,passive:true});
+   container.addEventListener('touchmove',e=>{
+     if(e.touches.length!==1){finish();first=null;return;}
+     const p=point(e.touches[0]);
+     if(!gesture){if(start&&p.distanceTo(start.p)>10)start=null;return;}
+     const dy=p.y-gesture.p.y;
+     if(!gesture.active&&Math.abs(dy)<8)return;
+     gesture.active=true;
+     if(e.cancelable)e.preventDefault();
+     e.stopPropagation();
+     gesture.target=Math.max(map.getMinZoom(),Math.min(map.getMaxZoom(),gesture.zoom+dy/100));
+     if(!raf)raf=requestAnimationFrame(()=>{raf=0;if(gesture&&gesture.active)map.setZoomAround(gesture.anchor,gesture.target,{animate:false});});
+   },{capture:true,passive:false});
+   container.addEventListener('touchend',e=>{
+     if(gesture){if(gesture.active){if(e.cancelable)e.preventDefault();e.stopPropagation();}finish();first=null;return;}
+     if(start&&e.touches.length===0&&performance.now()-start.now<250&&e.changedTouches.length&&point(e.changedTouches[0]).distanceTo(start.p)<=10)first={p:start.p,now:performance.now()};
+     start=null;
+   },{capture:true,passive:false});
+   container.addEventListener('touchcancel',()=>{finish();first=null;},{capture:true,passive:true});
+   container.addEventListener('dblclick',e=>{if(performance.now()<suppressUntil){e.preventDefault();e.stopImmediatePropagation();}},true);
+ })(obsAviationMap);obsTile(obsAviationMap);obsAviationLayer=L.layerGroup().addTo(obsAviationMap)}
+  setTimeout(()=>obsAviationMap.invalidateSize(),120);return obsAviationMap;
+ }
+ if(!obsSynopMap){obsSynopMap=L.map(id,{zoomControl:false,scrollWheelZoom:true,zoomSnap:0}).setView([39.4,-9.4],6);(function installDoubleTapDrag(map){
+   const container=map.getContainer();
+   let first=null, start=null, gesture=null, suppressUntil=0, raf=0;
+   const point=t=>L.point(t.clientX,t.clientY);
+   const excluded=e=>e.target.closest && e.target.closest('.leaflet-control,.leaflet-popup,.leaflet-marker-icon,button,input,label,select,#forecastPanel,#mapControlsPanel,#mfUnifiedTime');
+   function finish(){
+     if(raf){cancelAnimationFrame(raf);raf=0;}
+     if(gesture){
+       if(gesture.active){map.setZoomAround(gesture.anchor,gesture.target,{animate:false});suppressUntil=performance.now()+400;}
+       if(gesture.dragging)map.dragging.enable();
+     }
+     gesture=null;start=null;
+   }
+   container.addEventListener('touchstart',e=>{
+     if(e.touches.length!==1||excluded(e)){finish();first=null;return;}
+     const p=point(e.touches[0]),now=performance.now();
+     start={p,now};
+     if(first&&now-first.now<=320&&p.distanceTo(first.p)<=30){
+       gesture={p,anchor:map.mouseEventToContainerPoint(e.touches[0]),zoom:map.getZoom(),target:map.getZoom(),active:false,dragging:map.dragging.enabled()};
+       first=null;
+       if(gesture.dragging)map.dragging.disable();
+     }else first=null;
+   },{capture:true,passive:true});
+   container.addEventListener('touchmove',e=>{
+     if(e.touches.length!==1){finish();first=null;return;}
+     const p=point(e.touches[0]);
+     if(!gesture){if(start&&p.distanceTo(start.p)>10)start=null;return;}
+     const dy=p.y-gesture.p.y;
+     if(!gesture.active&&Math.abs(dy)<8)return;
+     gesture.active=true;
+     if(e.cancelable)e.preventDefault();
+     e.stopPropagation();
+     gesture.target=Math.max(map.getMinZoom(),Math.min(map.getMaxZoom(),gesture.zoom+dy/100));
+     if(!raf)raf=requestAnimationFrame(()=>{raf=0;if(gesture&&gesture.active)map.setZoomAround(gesture.anchor,gesture.target,{animate:false});});
+   },{capture:true,passive:false});
+   container.addEventListener('touchend',e=>{
+     if(gesture){if(gesture.active){if(e.cancelable)e.preventDefault();e.stopPropagation();}finish();first=null;return;}
+     if(start&&e.touches.length===0&&performance.now()-start.now<250&&e.changedTouches.length&&point(e.changedTouches[0]).distanceTo(start.p)<=10)first={p:start.p,now:performance.now()};
+     start=null;
+   },{capture:true,passive:false});
+   container.addEventListener('touchcancel',()=>{finish();first=null;},{capture:true,passive:true});
+   container.addEventListener('dblclick',e=>{if(performance.now()<suppressUntil){e.preventDefault();e.stopImmediatePropagation();}},true);
+ })(obsSynopMap);obsTile(obsSynopMap);obsSynopLayer=L.layerGroup().addTo(obsSynopMap)}
+ setTimeout(()=>obsSynopMap.invalidateSize(),120);return obsSynopMap;
+}
+function obsCircle(latlng,color,radius=9){
+ return L.circleMarker(latlng,{radius,weight:2,color:'#243c55',fillColor:color,fillOpacity:0.96});
+}
+function obsFreshness(item){
+ const time=item?.utc; const ms=Date.parse(time||'');
+ if(!Number.isFinite(ms))return 'Hora de emissão não verificável';
+ const hours=(Date.now()-ms)/3600000;
+ return hours>3?'Atenção: METAR emitido há '+Math.floor(hours)+' horas':'Hora UTC: '+aviationDateUTC(time);
+}
+function obsMetarParsed(item){
+ const raw=String(item?.raw||'').trim();
+ if(!raw)return null;
+ // Reporte original preservado; a extração seguinte usa apenas tokens METAR.
+ const tokens=raw.replace(/\s+/g,' ').split(' ').filter(Boolean);
+ let visibility=null, ceiling=Infinity, hasCeiling=false, cloudStatus=false, significant=false;
+ const timeIndex=tokens.findIndex(x=>/^\d{6}Z$/.test(x));
+ let start=timeIndex>=0?timeIndex+1:1;
+ // Token opcional AUTO/COR e vento antes da visibilidade.
+ for(let i=start;i<tokens.length;i++){
+  const t=tokens[i];
+  if(/^(RMK|TEMPO|BECMG|NOSIG)$/.test(t))break;
+  if(/^Q\d{4}$/.test(t)||/^A\d{4}$/.test(t))break;
+  if(t==='CAVOK'){visibility=10000;cloudStatus=true;continue;}
+  if(/^(?:(?:FEW|SCT|BKN|OVC)\d{3}(?:CB|TCU|\/\/\/)?|VV\d{3})$/.test(t)||/^(?:NSC|NCD|SKC|CLR)$/.test(t))cloudStatus=true;
+  if(/^\d{4}(?:NDV)?$/.test(t)){
+    const m=Number(t.slice(0,4));
+    if(m===9999)visibility=10000;
+    else if(m<=8000)visibility=m;
+    else visibility=m;
+  }
+  if(/^\d{4}[NSEW]{1,2}$/.test(t))continue;
+  if(/^P\d+SM$/.test(t))visibility=Number(t.slice(1,-2))*1609.344;
+  if(/^M\d+\/\d+SM$/.test(t)){
+    const [a,b]=t.slice(1,-2).split('/').map(Number);visibility=a/b*1609.344;
+  }
+  if(/^\d+(?:\/\d+)?SM$/.test(t)){
+    const val=t.slice(0,-2);
+    visibility=(val.includes('/')?val.split('/').map(Number).reduce((a,b)=>a/b):Number(val))*1609.344;
+  }
+  if(/^\d+$/.test(t)&&/^\d+\/\d+SM$/.test(tokens[i+1]||'')){
+    const [a,b]=tokens[i+1].slice(0,-2).split('/').map(Number);visibility=(Number(t)+a/b)*1609.344;
+  }
+  const layer=t.match(/^(BKN|OVC|VV)(\d{3}|\/\/\/)/);
+  if(layer){
+   if(layer[2]!=='///'){ceiling=Math.min(ceiling,Number(layer[2])*100);hasCeiling=true;}
+   else return {raw,complete:false,visibility,ceiling:null,
+    manualUnknownVerticalVisibility:t.replace(/=$/,'')==='VV///'&&!tokens.slice(0,i).includes('AUTO'),
+    reason:'Teto indeterminado (VV/// ou nuvens sem altura)'};
+  }
+  if(/^(?:\+|-|VC)?(?:TS|SH|FZ|FG|GR|GS|SQ|FC|DS|SS|RA|SN|PL)/.test(t)&&
+     !/^(?:\d{6}Z|\d{4}KT)$/.test(t))significant=true;
+ }
+ // Para visibilidade 9999 = 10 km OU MAIS; não corresponde a distância exata.
+ const complete=visibility!==null&&cloudStatus;
+ return {raw,complete,visibility,ceiling:hasCeiling?ceiling:Infinity,significant,
+  reason:complete?'':'Visibilidade ou informação de nebulosidade ausente/não reconhecida'};
+}
+// SPECI only supersedes a METAR when its full UTC timestamp is strictly newer.
+function currentSpeci(m,s){
+ if(!s?.raw?.trim()||!m?.raw?.trim())return null;
+ const mt=Date.parse(m.utc),st=Date.parse(s.utc);
+ return Number.isFinite(mt)&&Number.isFinite(st)&&st>mt?s:null;
+}
+function currentObservation(d,id){
+ const m=d?.metar?.[id];
+ return currentSpeci(m,d?.speci?.[id])||m;
+}
+function observedWindFromMetar(item){
+ const raw=String(item?.raw||'').trim();
+ const match=raw.match(/\\b(\\d{3}|VRB)(\\d{2,3})(?:G(\\d{2,3}))?KT\\b/);
+ const issued=Date.parse(item?.utc||'');
+ if(!match||!Number.isFinite(issued)||Date.now()-issued>90*60*1000||issued>Date.now()+5*60*1000)return null;
+ return {wind:Number(match[2]),gust:match[3]?Number(match[3]):null,utc:item.utc};
+}
+async function updateObservedWind(icao,token){
+ $('wind').textContent='—';
+ $('gust').textContent='Rajada —';
+ try{
+  const data=await fetchMeteoFoxData('aviation');
+  if(token!==window.meteofoxOverviewToken)return;
+  aviationData=data;
+  const observed=observedWindFromMetar(currentObservation(data,icao));
+  if(!observed)return;
+  $('wind').textContent=observed.wind+' kt';
+  $('gust').textContent='Rajada '+(observed.gust===null?'—':observed.gust+' kt');
+  $('wind').title='METAR '+icao+' · '+aviationDateUTC(observed.utc);
+  $('gust').title='METAR '+icao+' · '+aviationDateUTC(observed.utc);
+ }catch(error){
+  if(token===window.meteofoxOverviewToken){
+   $('wind').textContent='—';
+   $('gust').textContent='Rajada —';
+  }
+ }
+}
+
+function obsClasses(item){
+ const p=obsMetarParsed(item);
+ if(p?.manualUnknownVerticalVisibility){
+  const [code,color]=MILITARY_SCALE[MILITARY_SCALE.length-1];
+  return {code,color,flight:'LIFR',parsed:p};
+ }
+ if(!p||!p.complete)return {color:'#89939e',code:'—',flight:'Indisponível',parsed:p};
+ const v=p.visibility,c=p.ceiling;
+ const band=MILITARY_SCALE.find(([name,color,vis,base])=>v>=vis&&c>=base)||MILITARY_SCALE[MILITARY_SCALE.length-1];
+ const [code,color]=band;
+ const miles=v/1609.344;
+ let flight='VFR';
+ if(miles<1||c<500)flight='LIFR';
+ else if(miles<3||c<1000)flight='IFR';
+ else if(miles<=5||c<=3000)flight='MVFR';
+ return {code,color,flight,parsed:p};
+}
+function obsAviationPopup(a,d){
+ const id=a.id,m=d?.metar?.[id],t=d?.taf?.[id],sp=currentSpeci(m,d?.speci?.[id]),cat=obsClasses(sp||m);
+ const rawReport=(name,v)=>v?.raw?.trim()?'<section class="obs-report"><p><strong>'+name+
+  '</strong></p><pre>'+safe(name.startsWith('TAF')?formatTAF(v.raw):v.raw)+'</pre></section>':'';
+ const p=cat.parsed;
+ return '<div class="obs-popup"><h4>'+safe(id)+' · '+safe(a.name)+'</h4>'+
+  aviationCodeBadges(cat)+
+  '<p>'+safe((sp||m)?.raw?((sp?'SPECI · ':'METAR · ')+obsFreshness(sp||m)):'Sem METAR disponível')+'</p>'+mfMetarAge(sp||m)+
+  (p?.complete?'<p>Visibilidade: '+(p.visibility>=10000?'≥ 10 km':p.visibility.toFixed(0)+' m')+
+  ' · Teto: '+(Number.isFinite(p.ceiling)?p.ceiling+' ft':'sem teto limitativo reportado')+'</p>':'<p>Classificação indisponível por dados insuficientes</p>')+
+  rawReport('METAR original',m)+rawReport('TAF original',t)+rawReport('SPECI original',sp)+
+  (!m?.raw&&!t?.raw?'<p>Sem boletins disponíveis.</p>':'')+'</div>';
+}
+let renderedAviationRegion;
+function renderAviationMap(){
+ if(!$('aerodromes').classList.contains('active'))return;
+ const m=ensureObsMap('aviationMap');if(!m)return;
+ const region=$('airportRegion').value;
+ const sameRegion=renderedAviationRegion===region;
+ const opened=sameRegion?obsAviationLayer.getLayers().find(layer=>layer.isPopupOpen())?.aviationId:null;
+ renderedAviationRegion=region;
+ obsAviationLayer.clearLayers();
+ const list=AVIATION_AIRPORTS.filter(a=>region==='mundo'?false:region==='portugal'?true:a.region===region);
+ const points=[];
+ for(const a of list){
+  const pos=OBS_AIRPORT_POS[a.id];if(!pos)continue;
+  const category=obsClasses(currentObservation(aviationData,a.id));
+  const unavailable=category.color==='#89939e';
+  const marker=obsCircle(pos,category.color,unavailable?5.4:9).addTo(obsAviationLayer);
+  if(unavailable)marker.bringToBack();
+  marker.bindTooltip(a.id+' · '+category.code+' · '+category.flight);
+  marker.bindPopup(()=>obsAviationPopup(a,aviationData),{minWidth:150,maxWidth:930,autoPan:true});
+  marker.aviationId=a.id;
+  if(opened===a.id){
+   marker.getPopup().options.autoPan=false;
+   marker.openPopup();
+   marker.getPopup().options.autoPan=true;
+  }
+  points.push(pos);
+ }
+ if(points.length&&!sameRegion){
+  const bounds=L.latLngBounds(points);m.fitBounds(bounds.pad(0.18),{maxZoom:9,animate:false});
+ }
+ $('aviMapStatus').textContent=region==='mundo'?'Mapa: seleciona Portugal e Ilhas ou outra região':points.length+' aeródromos · '+(aviationData?'METAR consultados':'a aguardar METAR');
+}
+function obsSynopCoords(st,p){
+ const loc=p?.source==='IPMA'&&p.lat!=null&&p.lon!=null?p:st;
+ const lat=Number(loc.lat??loc.latitude),lon=Number(loc.lon??loc.longitude);
+ if(Number.isFinite(lat)&&Number.isFinite(lon)&&lat>=30&&lat<=43&&lon>=-32&&lon<=-6)return [lat,lon];
+ return OBS_SYN_POS[String(st.station)]||null;
+}
+const synopRainColors=['#a6d9f5','#398cdb','#2450ae','#f4cf42','#f18b32','#d83b39','#9b36a7'];
+function synopThresholds(){return ({6:[0.5,2,5,10,20,30],12:[1,3,7,15,30,45],24:[1,5,10,20,40,60]})[synopMapHours];}
+function obsSynopColor(p){
+ if(!p)return '#9ba5af';
+ if(p.trace)return '#83c9eb';
+ const v=Number(p.mm);if(!Number.isFinite(v))return '#9ba5af';
+ if(v===0)return '#f0f0f0';
+ return synopRainColors[synopThresholds().filter(t=>v>=t).length];
+}
+function renderSynopLegend(){
+ const t=synopThresholds();
+ const entries=[['#9ba5af','Sem dados'],...(synopMapMode==='stations'?[['#e3a22d','Suspeito']]:[]),[synopMapMode==='stations'?'#f0f0f0':'transparent','0 mm'],['#83c9eb','Traços'],...synopRainColors.map((c,i)=>[c,i===0?'0 < mm < '+t[0]:i===t.length?'≥ '+t[i-1]+' mm':t[i-1]+'–<'+t[i]+' mm'])];
+ $('synopRainLegend').innerHTML=entries.map(([c,l])=>'<span><i class="obs-dot" style="background:'+c+(synopMapMode==='stations'?'':' ;border-radius:2px')+'"></i>'+safe(l)+'</span>').join('');
+}
+// SYNOP regional views use the exact same administrative boundaries as Avisos AUTO.
+// Geography is loaded only when selected, once per page; no meteorological collection.
+let synopMapMode='stations',synopRegionRequest=null,synopRenderVersion=0,synopLastRegionView='';
+function synopRingPosition(point,ring){
+ const [x,y]=point;let inside=false;
+ for(let i=0,j=ring.length-1;i<ring.length;j=i++){
+  const [a,b]=ring[j],[c,d]=ring[i];
+  const dx=c-a,dy=d-b,l2=dx*dx+dy*dy;
+  if(l2>0&&Math.abs((x-a)*dy-(y-b)*dx)<=1e-10*Math.sqrt(l2)
+     &&(x-a)*dx+(y-b)*dy>=-1e-10&&(x-c)*dx+(y-d)*dy<=1e-10)return 2;
+  if((b>y)!==(d>y)&&x<(c-a)*(y-b)/(d-b)+a)inside=!inside;
+ }
+ return inside?1:0;
+}
+function synopPolygonContains(point,rings){
+ const outer=synopRingPosition(point,rings[0]);
+ if(!outer)return false;
+ return !rings.slice(1).some(r=>synopRingPosition(point,r)===1);
+}
+function synopRegionIndex(features){
+ return features.map(f=>{
+  const polygons=f.geometry.type==='Polygon'?[f.geometry.coordinates]:f.geometry.coordinates;
+  const bounds=polygons.map(rings=>{
+   const xs=rings[0].map(p=>p[0]),ys=rings[0].map(p=>p[1]);
+   return [Math.min(...xs),Math.min(...ys),Math.max(...xs),Math.max(...ys)];
+  });
+  return {feature:f,polygons,bounds};
+ }).sort((a,b)=>String(a.feature.properties.code).localeCompare(String(b.feature.properties.code)));
+}
+function synopLocate(index,pos){
+ const [y,x]=pos;
+ return index.find(({polygons,bounds})=>polygons.some((rings,i)=>{
+  const [minX,minY,maxX,maxY]=bounds[i];
+  return x>=minX&&x<=maxX&&y>=minY&&y<=maxY&&synopPolygonContains([x,y],rings);
+ }))?.feature||null;
+}
+// Simplified coastal boundaries can leave an on-land station a few metres
+// outside the polygon. Only allow a unique match within 100 m; never
+// guess between neighbouring municipalities or assign a distant station.
+function synopLocateCoastal(index,pos){
+ const [y,x]=pos,kx=111200*Math.cos(y*Math.PI/180),ky=111200,limit=100;
+ const matches=index.filter(({polygons,bounds})=>polygons.some((rings,i)=>{
+  const [a,b,c,d]=bounds[i];
+  if(x<a-limit/kx||x>c+limit/kx||y<b-limit/ky||y>d+limit/ky)return false;
+  return rings[0].some((p,j,ring)=>{
+   if(!j)return false;
+   const q=ring[j-1],ax=(q[0]-x)*kx,ay=(q[1]-y)*ky;
+   const dx=(p[0]-q[0])*kx,dy=(p[1]-q[1])*ky;
+   const t=Math.max(0,Math.min(1,-(ax*dx+ay*dy)/(dx*dx+dy*dy||1)));
+   return Math.hypot(ax+t*dx,ay+t*dy)<=limit;
+  });
+ }));
+ return matches.length===1?matches[0].feature:null;
+}
+function synopGeography(){
+ return synopRegionRequest??=(async()=>{
+  // Same static file served by GitHub as Avisos AUTO.
+  const response=await fetch('https://raw.githubusercontent.com/dfraposo1991-lang/MeteoFox/main/avisos_limites.json',{cache:'force-cache',signal:AbortSignal.timeout(15000)});
+  if(!response.ok)throw Error('HTTP '+response.status);
+  const geo=await response.json();
+  if(!Array.isArray(geo.municipalities)||geo.municipalities.length!==308||!Array.isArray(geo.districts)||geo.districts.length!==20)throw Error('Limites incompletos');
+  return {geo,municipalities:synopRegionIndex(geo.municipalities),districts:synopRegionIndex(geo.districts)};
+ })().catch(e=>{synopRegionRequest=null;throw e;});
+}
+function synopRegionAverages(geography,mode,stations,hours){
+ const values=new Map(),seen=new Set();let unmatched=0;
+ const districtsByName=new Map(geography.geo.districts.map(f=>[f.properties.name,f]));
+ for(const st of stations){
+  const id=String(st.station??'');
+  if(!id||seen.has(id))continue;
+  const p=recentSynopPeriod(st,hours);
+  if(!p)continue;
+  seen.add(id);
+  const pos=obsSynopCoords(st,p);
+  if(!pos){unmatched++;continue;}
+  // Assign to the municipality first; aggregate districts from station totals,
+  // not averages of municipalities. Independent district containment is a
+  // fallback only for points outside simplified municipal polygons.
+  const exactMunicipality=synopLocate(geography.municipalities,pos);
+  const municipality=exactMunicipality||synopLocateCoastal(geography.municipalities,pos);
+  const exactDistrict=mode==='districts'&&!municipality?synopLocate(geography.districts,pos):null;
+  const f=mode==='municipalities'?municipality:
+   (municipality&&districtsByName.get(municipality.properties.district))||exactDistrict||synopLocateCoastal(geography.districts,pos);
+  if(!f){unmatched++;continue;}
+  const code=String(f.properties.code),v=values.get(code)||{sum:0,count:0,traces:0,quantified:0,coastal:0};
+  // A trace lies in [0,0.1) mm. Its midpoint is used only in regional estimates.
+  v.sum+=p.trace?0.05:Number(p.mm);v.count++;v.traces+=Number(!!p.trace);
+  if(!exactMunicipality&&!exactDistrict)v.coastal++;
+  if(!p.trace&&Number(p.mm)>0)v.quantified++;
+  values.set(code,v);
+ }
+ for(const v of values.values()){v.mm=v.sum/v.count;v.trace=v.traces>0&&v.quantified===0;}
+ return {values,unmatched};
+}
+function synopModeButtons(){
+ document.querySelectorAll('[data-synop-mode]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.synopMode===synopMapMode)));
+}
+function synopRegionNotice(text='',count=null){
+ const n=$('synopRegionNotice');n.hidden=!text;n.replaceChildren();
+ if(text){
+  const label=document.createElement('span');label.textContent=text;n.append(label);
+  if(count!==null)n.append(document.createTextNode(': '+count));
+ }
+}
+async function renderSynopRegions(map,shown,city,version){
+ synopRegionNotice('A carregar limites administrativos…');
+ let geography;
+ try{geography=await synopGeography();}
+ catch(e){
+  if(version!==synopRenderVersion||!$('synop').classList.contains('active'))return;
+  synopMapMode='stations';synopModeButtons();renderSynopMap();
+  synopRegionNotice('Limites administrativos indisponíveis. Mantêm-se as estações.');
+  return;
+ }
+ if(version!==synopRenderVersion||!$('synop').classList.contains('active'))return;
+ const mode=synopMapMode;
+ const features=geography.geo[mode].filter(f=>!['Madeira','Açores'].includes(city)||f.properties.district===city);
+ const {values,unmatched}=synopRegionAverages(geography,mode,shown,synopMapHours);
+ // Touch browsers can synthesize hover/focus during a tap. Do not bind a
+ // hover tooltip there; a tap opens only the compact popup.
+ const desktopHover=matchMedia('(hover: hover) and (pointer: fine)').matches
+  && !document.documentElement.classList.contains('mf-mobile-layout');
+ const layer=L.geoJSON(features,{bubblingMouseEvents:false,style:f=>{
+  const v=values.get(String(f.properties.code));
+  // A valid dry region is unfilled, but remains interactive. Missing data
+  // stays grey; trace precipitation is never treated as zero.
+  const dry=!!v?.count&&!v.trace&&v.mm===0;
+  return {color:'#39536b',weight:mode==='districts'?1.5:.75,opacity:.9,fill:true,fillColor:obsSynopColor(v),fillOpacity:dry?0:v?.count?0.78:0.36};
+ },onEachFeature:(f,l)=>{
+  const v=values.get(String(f.properties.code));
+  const val=!v?'Sem dados':v.trace?'Traços':v.mm.toFixed(2).replace(/\.00$/,'').replace(/(\.\d)0$/,'$1')+' mm';
+  const content='<div class="synop-region-info"><h4>'+safe(f.properties.name)+'</h4><p><span>Média</span> · '+synopMapHours+' h: <strong>'+safe(val)+'</strong></p><p><span>Estações</span>: <strong>'+(v?.count||0)+'</strong></p>'+(v?.traces?'<p><span>Traços: 0,05 mm por estação</span></p>':'')+(v?.coastal?'<p><span>Estações junto ao limite</span>: '+v.coastal+'</p>':'')+'</div>';
+  if(desktopHover){
+   l.bindTooltip(content,{sticky:true,className:'synop-region-tooltip'});
+   l.on('tooltipopen',()=>{if(map.getContainer().querySelector('.leaflet-popup'))l.closeTooltip();});
+   l.on('click popupopen',()=>l.closeTooltip());
+  }
+  l.bindPopup(content,{className:'synop-region-popup',minWidth:0,maxWidth:160});
+ }}).addTo(obsSynopLayer);
+ const view=mode+'|'+city;
+ if(view!==synopLastRegionView&&layer.getBounds().isValid())map.fitBounds(layer.getBounds().pad(.08),{maxZoom:9,animate:false});
+ synopLastRegionView=view;
+ synopRegionNotice(unmatched?'Estações sem correspondência geográfica':'',unmatched||null);
+}
+
+function renderSynopMap(){
+ if(!$('synop').classList.contains('active'))return;
+ const version=++synopRenderVersion;
+ const m=ensureObsMap('synopMap');if(!m)return;
+ obsSynopLayer.clearLayers();synopRegionNotice();
+ renderSynopLegend();
+ const data=synopMapData;
+ if(!data?.stations){$('synopMapStatus').textContent='A aguardar SYNOP';return;}
+ const city=chosenManualPlace();
+ const shown=city==='Madeira'?data.stations.filter(s=>synopZone(s)[0]==='Madeira'):
+  city==='Açores'?data.stations.filter(s=>synopZone(s)[0]==='Açores'):data.stations;
+ if(synopMapMode!=='stations'){void renderSynopRegions(m,shown,city,version);return;}
+ synopLastRegionView='';
+ const points=[];
+ for(const st of shown){
+  const p=recentSynopPeriod(st,synopMapHours);
+  const pos=obsSynopCoords(st,p);if(!pos)continue;
+  const suspect=!!synopPeriods(st)[String(synopMapHours)]?.suspect;
+  const val=suspect?'Suspeito':!p?'Sem dados no período':p.trace?'Traços':Number(p.mm).toFixed(1)+' mm';
+  const marker=obsCircle(pos,suspect?'#e3a22d':obsSynopColor(p),8).addTo(obsSynopLayer);
+  marker.bindTooltip(safe(st.name||st.station)+' · '+val+(p?' · '+(p.source==='IPMA'?'IPMA':'OGIMET'):''));
+  marker.bindPopup('<div class="obs-popup"><h4>'+safe(st.name||'Estação meteorológica')+' · '+safe(synopStationCode(st))+'</h4><p><strong>'+synopMapHours+' h: '+val+'</strong></p><p>Período UTC: '+safe(synopPeriodLabel(p,synopMapHours))+'</p><p>Última observação: '+safe(st.latest_utc||'não indicada')+'</p></div>');
+  points.push(pos);
+ }
+ if(points.length)m.fitBounds(L.latLngBounds(points).pad(0.18),{maxZoom:9,animate:false});
+ $('synopMapStatus').textContent=(synopSelectedReference?'Referência '+synopSelectedReference.replace('T',' ').slice(0,16)+' UTC · ':'')+points.length+' estações no mapa · '+shown.filter(st=>{const p=recentSynopPeriod(st,synopMapHours);return p&&obsSynopCoords(st,p)}).length+' com dados no período · '+(shown.length-points.length)+' sem localização';
+}
+document.querySelectorAll('[data-synop-mode]').forEach(btn=>btn.addEventListener('click',()=>{synopMapMode=btn.dataset.synopMode;synopModeButtons();renderSynopMap();}));
+document.querySelectorAll('[data-synop-hours]').forEach(btn=>btn.addEventListener('click',()=>{
+ synopMapHours=Number(btn.dataset.synopHours);
+ document.querySelectorAll('[data-synop-hours]').forEach(b=>b.setAttribute('aria-pressed',String(b===btn)));
+ renderSynopMap();
+}));
+
+</script>
+
+<script src="./fox_verified.js?v=20261212-overview-footer" defer></script>
+<dialog id="aviHistory" aria-labelledby="aviHistoryTitle">
+<div style="display:flex;justify-content:space-between;align-items:center"><h3 id="aviHistoryTitle">Histórico aeronáutico · 24 h UTC</h3><button class="action" id="aviHistoryClose">Fechar</button></div>
+<label>Pesquisar aeródromo <input type="search" id="aviHistorySearch" placeholder="ICAO ou nome"></label>
+<select id="aviHistoryStation" aria-label="Aeródromo"></select>
+<select id="aviHistoryType" aria-label="Tipo"><option value="">Todos</option><option>METAR</option><option>SPECI</option><option>TAF</option><option>TAF AMD</option><option>TAF COR</option></select>
+<div id="aviHistoryRows" aria-live="polite"></div></dialog>
+<script>
+(()=>{const el=id=>document.getElementById(id);let records={};
+function type(r){return r.type==='taf'?( /\bAMD\b/.test(r.raw.split(/\d{6}Z/)[0])?'TAF AMD':/\bCOR\b/.test(r.raw.split(/\d{6}Z/)[0])?'TAF COR':'TAF'):r.type.toUpperCase()}
+function render(){
+ const root=el('aviHistoryRows'), filter=el('aviHistoryType').value;
+ const cutoff=Date.now()-86400000;
+ const rows=(records[el('aviHistoryStation').value]||[])
+  .filter(r=>Date.parse(r.utc)>=cutoff&&(!filter||type(r)===filter))
+  .sort((a,b)=>b.utc.localeCompare(a.utc));
+ root.replaceChildren();
+ if(!rows.length){root.textContent='Sem boletins disponíveis nas últimas 24 horas.';return;}
+ const groups={METAR:[],TAF:[]};
+ for(const row of rows)groups[row.type.toLowerCase()==='taf'?'TAF':'METAR'].push(row);
+ for(const [kind,reports] of Object.entries(groups)){
+  if(!reports.length)continue;
+  const heading=document.createElement('h4');
+  heading.textContent=kind;
+  root.append(heading);
+  for(const report of reports){
+   const bulletin=document.createElement('p');
+   const raw=report.raw.trim().replace(/^(?:METAR|TAF)\s+/i,'');
+   bulletin.style.whiteSpace='pre-wrap';
+   bulletin.textContent=kind==='TAF'?formatTAF(raw):raw;
+   root.append(bulletin);
+  }
+ }
+}
+function options(){
+ const select=el('aviHistoryStation'), previous=select.value;
+ const query=el('aviHistorySearch').value.trim().toLowerCase();
+ const stations=new Map(AVIATION_AIRPORTS.map(airport=>[airport.id,airport]));
+ const codes=['continental','acores','madeira'].flatMap(region=>
+  AVIATION_AIRPORTS.filter(airport=>airport.region===region).map(airport=>airport.id));
+ codes.push(...Object.keys(records).filter(id=>!codes.includes(id)).sort());
+ select.replaceChildren();
+ for(const id of codes){
+  if(Object.hasOwn(records,id)&&[id,stations.get(id)?.name].some(value=>value?.toLowerCase().includes(query))){
+   select.add(new Option(id,id));
+  }
+ }
+ if([...select.options].some(option=>option.value===previous))select.value=previous;
+ render();
+}
+el('aviHistoryOpen').onclick=async()=>{el('aviHistory').showModal();el('aviHistoryRows').textContent='A carregar…';try{const r=await fetch('https://raw.githubusercontent.com/dfraposo1991-lang/MeteoFox/main/data/aviation.json?t='+Date.now(),{cache:'no-store'});if(!r.ok)throw Error(r.status);records=(await r.json()).history||{};options()}catch(e){el('aviHistoryRows').textContent='Histórico temporariamente indisponível.'}};
+el('aviHistoryClose').onclick=()=>el('aviHistory').close();el('aviHistorySearch').oninput=options;el('aviHistoryStation').onchange=render;el('aviHistoryType').onchange=render;
+})();
+</script>
+<script src="./meteofox_warning_preview.js?v=auto31"></script>
+<script>
+window.mfTafColoursPanel=window.MeteoFoxTafColours?.mount({
+ localCodes:{has:nationalICAO},
+ military:MILITARY_SCALE,flight:flightColors,
+ getLocal:()=>aviationData,getWorld:()=>worldAviation,
+ loadLocal:()=>loadNationalForWorld(),
+ loadWorld:()=>loadWorldAviation()
+});
+</script>
+<script src="./meteofox_portal.js?v=produtos-mapa-direto" defer></script></body></html>
