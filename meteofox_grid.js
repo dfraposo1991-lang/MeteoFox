@@ -158,6 +158,107 @@ function iconRainSampler(rows,values,{x,y,width,height},nx){
  }
 }
 
+// Gust V1: interpolate the existing palette at its original knot breakpoints.
+// This changes only paint, not the meteorological interpolation or threshold mask.
+function gustRgb(value,limits,palette,index=limits.findLastIndex(limit=>value>=limit)){
+ if(!Number.isFinite(value)||index<0)return undefined;
+ const rgb=palette[index];
+ if(index>=palette.length-1)return rgb;
+ const next=palette[index+1],t=Math.max(0,Math.min(1,(value-limits[index])/(limits[index+1]-limits[index])));
+ if(t===0)return rgb;if(t===1)return next;
+ const mix=shift=>Math.round(((rgb>>shift)&255)*(1-t)+((next>>shift)&255)*t);
+ return (mix(16)<<16)|(mix(8)<<8)|mix(0);
+}
+// Compose only a gust pixel over the existing chart background. Interactive
+// layers pass 1 and use the existing independent 80% layer-opacity slider.
+function paintGustPixel(data,k,rgb,opacity=1){
+ if(rgb===undefined)return;
+ const a=Math.max(0,Math.min(1,opacity)),da=data[k+3]/255,out=a+da*(1-a);
+ if(!out)return;
+ const dest=da*(1-a),channel=shift=>(rgb>>shift)&255;
+ data[k]=Math.round((channel(16)*a+data[k]*dest)/out);
+ data[k+1]=Math.round((channel(8)*a+data[k+1]*dest)/out);
+ data[k+2]=Math.round((channel(0)*a+data[k+2]*dest)/out);
+ data[k+3]=Math.round(out*255);
+}
+// The overlay uses a subset of EXISTING class thresholds for legibility.
+const GUST_CONTOUR_LEVELS=[22,25,30,36,40,45,50,60,70,80,90,100];
+// Compute isolines from the same scalar raster already assembled by the IFS
+// compositor. Marching squares joins crossings on common cell edges; never
+// fills a polygon or joins across missing data. 3px sampling at 2400px raster
+// resolution keeps the render cost bounded without resmoothing the grid.
+function gustContourPaths(field,width,height,limits,stride=3){
+ const levels=GUST_CONTOUR_LEVELS.filter(q=>limits.includes(q));
+ const paths=new Map(levels.map(q=>[q,[]]));
+ if(width<2||height<2)return paths;
+ const axis=n=>{const a=[];for(let i=0;i<n;i+=stride)a.push(i);if(a.at(-1)!==n-1)a.push(n-1);return a};
+ const xs=axis(width),ys=axis(height),nx=xs.length;
+ const segments=new Map(levels.map(q=>[q,[]]));
+ for(let j=0;j<ys.length-1;j++)for(let i=0;i<nx-1;i++){
+  const x0=xs[i],x1=xs[i+1],y0=ys[j],y1=ys[j+1];
+  const v=[field[y0*width+x0],field[y0*width+x1],field[y1*width+x1],field[y1*width+x0]];
+  if(!v.every(Number.isFinite))continue;
+  const min=Math.min(...v),max=Math.max(...v);if(min===max)continue;
+  const corners=[[x0+.5,y0+.5],[x1+.5,y0+.5],[x1+.5,y1+.5],[x0+.5,y1+.5]];
+  const ids=[2*(j*nx+i),2*(j*nx+i+1)+1,2*((j+1)*nx+i),2*(j*nx+i)+1];
+  for(const q of levels){
+   if(q<=min||q>max)continue;
+   const edges=[];
+   for(let e=0;e<4;e++){
+    const n=(e+1)%4;if((v[e]>=q)===(v[n]>=q))continue;
+    const t=(q-v[e])/(v[n]-v[e]);
+    edges.push({id:ids[e],x:corners[e][0]+t*(corners[n][0]-corners[e][0]),y:corners[e][1]+t*(corners[n][1]-corners[e][1])});
+   }
+   if(edges.length===2)segments.get(q).push(edges);
+   else if(edges.length===4){
+    const center=v.reduce((a,b)=>a+b,0)/4;
+    const pairs=(v[0]>=q)===(center>=q)?[[0,1],[2,3]]:[[0,3],[1,2]];
+    for(const [a,b] of pairs)segments.get(q).push([edges[a],edges[b]]);
+   }
+  }
+ }
+ for(const q of levels){
+  const segs=segments.get(q),byEdge=new Map();
+  segs.forEach((s,i)=>s.forEach(p=>{if(!byEdge.has(p.id))byEdge.set(p.id,[]);byEdge.get(p.id).push(i)}));
+  const used=new Uint8Array(segs.length);
+  function extend(end,line){
+   while(true){const next=byEdge.get(end.id)?.find(i=>!used[i]);if(next===undefined)break;
+    used[next]=1;const s=segs[next];end=s[0].id===end.id?s[1]:s[0];
+    line.push(end);
+   }
+  }
+  for(let i=0;i<segs.length;i++){if(used[i])continue;used[i]=1;const [a,b]=segs[i],before=[a],after=[b];extend(a,before);extend(b,after);paths.get(q).push(before.reverse().concat(after));}
+ }
+ return paths;
+}
+function drawGustContours(ctx,field,width,height,limits,colors){
+ const paths=gustContourPaths(field,width,height,limits),occupied=[];
+ const scale=Math.max(.6,width/2400),font=23*scale;
+ ctx.save();ctx.lineJoin='round';ctx.lineCap='round';
+ const labelLevels=new Set([25,30,40,50,60,70,80,90,100]);
+ for(const [q,lines] of paths){
+  const color=colors[limits.indexOf(q)];ctx.beginPath();
+  for(const line of lines){ctx.moveTo(line[0].x,line[0].y);for(const p of line.slice(1))ctx.lineTo(p.x,p.y);}
+  ctx.strokeStyle='#25323b';ctx.lineWidth=3.7*scale;ctx.stroke();
+  ctx.strokeStyle=color;ctx.lineWidth=1.8*scale;ctx.stroke();
+  if(!labelLevels.has(q))continue;
+  ctx.font=`600 ${font}px sans-serif`;ctx.textAlign='center';ctx.textBaseline='middle';
+  for(const line of lines){
+   let distance=0,lastLabel=-Infinity;
+   for(let i=1;i<line.length;i++){
+    const a=line[i-1],b=line[i],length=Math.hypot(b.x-a.x,b.y-a.y);distance+=length;
+    if(distance<95*scale||distance-lastLabel<360*scale)continue;
+    const x=b.x,y=b.y,margin=35*scale;if(x<margin||x>width-margin||y<margin||y>height-margin)continue;
+    if(occupied.some(p=>Math.hypot(x-p.x,y-p.y)<100*scale))continue;
+    let angle=Math.atan2(b.y-a.y,b.x-a.x);if(angle>Math.PI/2)angle-=Math.PI;if(angle<-Math.PI/2)angle+=Math.PI;
+    ctx.save();ctx.translate(x,y);ctx.rotate(angle);ctx.strokeStyle='#25323b';ctx.lineWidth=4*scale;ctx.strokeText(String(q),0,0);ctx.fillStyle=color;ctx.fillText(String(q),0,0);ctx.restore();
+    occupied.push({x,y});lastLabel=distance;
+   }
+  }
+ }
+ ctx.restore();return paths;
+}
+
 function drawField(ctx,rows,model,geometry,colors,values,mapView,opacity=1){
  const {width,height}=geometry;
  const isCloud=colors.units==="%";
@@ -173,7 +274,7 @@ function drawField(ctx,rows,model,geometry,colors,values,mapView,opacity=1){
   if(isCloud&&value<=0)continue;
   const bounded=isCloud?Math.min(100,Math.max(0,value)):value;
   const index=colors.limits.findLastIndex(limit=>bounded>=limit);
-  let rgb=palette[index];
+  let rgb=colors.continuousGust?gustRgb(bounded,colors.limits,palette,index):palette[index];
   if(isCloud&&index>=0&&index<palette.length-1){
    const next=palette[index+1];
    const t=(bounded-colors.limits[index])/(colors.limits[index+1]-colors.limits[index]);
@@ -182,6 +283,7 @@ function drawField(ctx,rows,model,geometry,colors,values,mapView,opacity=1){
   }
   if(rgb===undefined)continue;
   const pixel=(line*width+col)*4;
+  if(colors.continuousGust){paintGustPixel(pixels.data,pixel,rgb,opacity);continue;}
   pixels.data[pixel]=rgb>>16;
   pixels.data[pixel+1]=(rgb>>8)&255;
   pixels.data[pixel+2]=rgb&255;
@@ -192,5 +294,5 @@ function drawField(ctx,rows,model,geometry,colors,values,mapView,opacity=1){
  ctx.putImageData(pixels,0,0);
 }
 return {names,cloudOpacity,scale,cloudScale:key=>cloudScales[key]||byProduct[key],
-        regularSampler,iconSampler,drawField};
+        regularSampler,iconSampler,drawField,gustRgb,paintGustPixel,gustContourPaths,drawGustContours};
 })();

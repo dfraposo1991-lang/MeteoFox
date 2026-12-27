@@ -73,9 +73,11 @@ const productMaps = (() => {
     }
     if(coverage<.5)continue;
     const value=sum/coverage;
-    const rgb=palette[limits.findLastIndex(limit=>value>=limit)];
+    const index=limits.findLastIndex(limit=>value>=limit);
+    const rgb=field==='gust'?window.MeteoFoxGrid.gustRgb(value,limits,palette,index):palette[index];
     if(rgb===undefined)continue;
     const k=4*(row*width+col);
+    if(field==='gust'){window.MeteoFoxGrid.paintGustPixel(pixels.data,k,rgb,.8);continue;}
     pixels.data[k]=rgb>>16;pixels.data[k+1]=(rgb>>8)&255;pixels.data[k+2]=rgb&255;
     pixels.data[k+3]=255;
    }
