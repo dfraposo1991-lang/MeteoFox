@@ -1247,7 +1247,7 @@ try{
  assert.equal(await page.locator('#fcOpacity').inputValue(),'42');
  await checkModel('i','ICON',.8);await checkRegionOpacity(61);
  // +15 is not a native AIFS validity. Restore the exact common +12, not an approximation.
- await page.evaluate(()=>window.wxTime.set(window.wxTime.times.indexOf(Date.parse(nativeCycle)+12*3600000)));
+ await page.evaluate(t=>window.wxTime.set(window.wxTime.times.indexOf(t)),Date.parse(nativeCycle)+12*3600000);
  await checkModel('a','AIFS',.8);await checkRegionOpacity(27);
  await page.evaluate(()=>{const box=document.querySelector('[data-cloud="tcc"]');box.checked=true;box.dispatchEvent(new Event('change',{bubbles:true}));});
  await page.waitForFunction(()=>window.wxTime.opacityTarget()==='a:tcc'&&Number(appMap.getPane('modelCloud').querySelector('img')?.style.opacity)===.8,{timeout:45000});
