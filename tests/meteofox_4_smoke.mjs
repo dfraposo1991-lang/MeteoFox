@@ -1120,7 +1120,7 @@ try{
   const mobileButtons=await page.evaluate(()=>{
    const p=document.getElementById('fcPlay').getBoundingClientRect(),b=document.getElementById('fcSpeed').getBoundingClientRect(),body=document.getElementById('fcBody');
    const styles=el=>['backgroundColor','color','borderColor','borderWidth','borderRadius','fontSize','fontFamily','fontWeight','paddingTop','paddingRight','paddingBottom','paddingLeft'].map(k=>getComputedStyle(el)[k]);
-   return {sameRow:Math.abs(p.top-b.top)<2,gap:b.left-p.right,right:b.right,left:p.left,bodyWidth:body.clientWidth,scrollWidth:body.scrollWidth,style:JSON.stringify(styles(document.getElementById('fcSpeed')))===JSON.stringify(styles(sat.speedButton))};
+   return {sameRow:Math.abs((p.top+p.bottom)/2-(b.top+b.bottom)/2)<2,gap:b.left-p.right,right:b.right,left:p.left,bodyWidth:body.clientWidth,scrollWidth:body.scrollWidth,style:JSON.stringify(styles(document.getElementById('fcSpeed')))===JSON.stringify(styles(sat.speedButton))};
   });
   assert.equal(mobileButtons.sameRow,true,JSON.stringify(mobileButtons));
   assert.ok(mobileButtons.gap>=0&&mobileButtons.right<=width&&mobileButtons.left>=0,JSON.stringify(mobileButtons));
