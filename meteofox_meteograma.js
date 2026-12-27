@@ -207,7 +207,7 @@ function setForecast(name,data,{pending=false,point=null}={}){
  $('meteoInfo').textContent=status;
  $('meteoInfo').style.cssText='font-size:11px;color:#8794a3;text-align:right';
  $('meteoModalTitle').textContent=(isRussian()?'Метеограмма · ':'Meteograma · ')+name;
- var footer=$('meteoRunFooter');if(!footer){footer=document.createElement('div');footer.id='meteoRunFooter';footer.style.cssText='font-size:11px;color:#8794a3;text-align:right;padding:3px 12px';$('meteoDetails').parentElement.after(footer);}footer.textContent=status+' · — sem dados · ? fase da precipitação desconhecida';
+ var footer=$('meteoRunFooter');if(!footer){footer=document.createElement('div');footer.id='meteoRunFooter';footer.style.cssText='font-size:11px;color:#8794a3;text-align:right;padding:3px 12px';$('meteoDetails').parentElement.after(footer);}footer.textContent=status;
  $('meteoPreview').disabled=false;
  refreshSummaryThunder(serial,point);
 }
