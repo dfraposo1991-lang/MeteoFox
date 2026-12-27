@@ -2186,6 +2186,70 @@ function makeIcingV3b({PRESSURE_LEVELS,inferSurfacePressure}) {
 }
 const v3b=makeIcingV3b(v2a);
 // END MF_CLOUD_PROFILE_V3B
+// BEGIN MF_CLOUD_PROFILE_V3C
+// Experimental cloud-base brackets, not retrieved cloud boundaries or BKN/OVC.
+// Only the first resolved transition in each IFS sigma band. No interpolation
+// across unknown or dry gaps, no use of inferred convective cloud geometry.
+function makeCloudBaseV3c({PRESSURE_LEVELS,inferSurfacePressure}) {
+ const MASK=2047,valid=w=>Number.isInteger(w)&&w>=0&&w<=65535&&(w&MASK)>0;
+ const z=w=>((w&MASK)-1)*32,kind=w=>(w>>11)&3;
+ const pct=v=>Number.isFinite(v)&&v>=0&&v<=100;
+ const temp=v=>Number.isFinite(v)&&v>-110&&v<65;
+ function brackets(words,revised,t,rh,cover){
+  if(![words,revised,t,rh].every(a=>Array.isArray(a)&&a.length===13)||
+     !Array.isArray(cover)||cover.length!==3||!cover.every(pct)||
+     words.some((w,i)=>!Number.isInteger(w)||w<0||w>65535||
+       !Number.isInteger(revised[i])||revised[i]<0||revised[i]>65535||
+       (w&MASK)!==(revised[i]&MASK)))return {};
+  const sp=inferSurfacePressure(words,t);
+  if(!Number.isFinite(sp)||!valid(words[0])||z(words[0])!==0||!pct(rh[0]))return {};
+  const out={},seen=[kind(words[0])!==0||kind(revised[0])!==0,false],prev={i:0,z:0};
+  let last=prev,broken=false;
+  for(let i=1;i<13;i++){
+   const sigma=PRESSURE_LEVELS[i]/sp;
+   // Below-ground pressure levels are not a missing atmospheric layer.
+   if(!valid(words[i])){
+    if(sigma<=1.003)broken=true;
+    continue;
+   }
+   const h=z(words[i]);if(h<=last.z||sigma>1.003||!pct(rh[i])||!temp(t[i])){broken=true;continue;}
+   const b=sigma>.8?0:sigma>.45?1:2;
+   if(b>1||h>45000)break;
+   // The native cloud flag and independently revised flag must both support
+   // the transition. A weak inferred cloud or convective continuity cannot.
+   const nativeWet=[1,3].includes(kind(words[i]))&&[1,3].includes(kind(revised[i]))&&rh[i]>=90;
+   const possiblyWet=kind(words[i])!==0||kind(revised[i])!==0||rh[i]>85;
+   if(nativeWet&&!seen[b]&&!broken&&cover[b]>=25&&
+      Math.abs(sigma-.8)>.003&&Math.abs(sigma-.45)>.003&&
+      kind(words[last.i])===0&&kind(revised[last.i])===0&&rh[last.i]<=85&&
+      temp(t[last.i])&&h-last.z<=(b===0?3000:6500)){
+    out[b===0?'low':'middle']={lower:last.z,upper:h,cover:cover[b]};
+   }
+   if(possiblyWet)seen[b]=true;
+   // A missing sample prevents estimating the first resolved base in that
+   // column. We prefer no bracket to skipping over unobserved evidence.
+   last={i,z:h};
+  }
+  return out;
+ }
+ function estimate(sample,words,revised,t,rh,cover){
+  // The displayed cloud cover must come from the same native Area A cell;
+  // never use the Area A profile to modify Area B cloud-base readings.
+  if(sample.cloudV2Cover?.nativeDisplay!==true||
+     ![sample.lcc,sample.mcc,sample.hcc].every((v,i)=>v===cover[i]))return null;
+  const candidates=brackets(words,revised,t,rh,cover);
+  const low=candidates.low,middle=candidates.middle;
+  // Keep the existing LCL/ceiling and middle-cloud proxy. Brackets describe
+  // separate resolved moist-layer transitions, never new ceilings.
+  const result={};
+  if(low)result.low=low;
+  if(middle)result.middle=middle;
+  return Object.keys(result).length?result:null;
+ }
+ return {brackets,estimate};
+}
+const v3c=makeCloudBaseV3c(v2a);
+// END MF_CLOUD_PROFILE_V3C
 // Display formatting only; never modify the forecast sample or plotted profile.
 function pointDisplayTemperature(value){
  if(!Number.isFinite(value))return null;
@@ -2235,7 +2299,8 @@ function pointDisplayWindDirection(value){
   // The V2b profile is the actual drawing. V2c adds only the approved red dashed outline.
   const convectiveBands=outline.convectiveOutlineBands(b,a);
   return {...sample,profile:buildProfile(b,p.t,p.rh),convectiveBands,
-   icingPotential:v3b.potential(p.words,b,p.t,p.rh,c.values,convectiveBands)};
+   icingPotential:v3b.potential(p.words,b,p.t,p.rh,c.values,convectiveBands),
+   cloudBaseV3c:v3c.estimate(sample,p.words,b,p.t,p.rh,c.values)};
  }
  return {areaCell,decodeMask,bit,update,drawConvectiveOutlines:outline.drawConvectiveOutlines,pointDisplayTemperature,pointDisplayWindDirection,icingDetail:v3b.detail};
 })();
@@ -2836,7 +2901,7 @@ async function loadPointMeteogramProduct(product,point,request){
     if(cell&&Date.parse(frame.valid_utc)===stamp&&stamp===run+meta.step*3600000){
      const {i,j,k}=cell,common={k,run,stamp};
      if(product==='rain')values.cloudV2Rain={...common,value:frame.rain?.[j]?.[i]};
-     if(product==='cloud_rgb')values.cloudV2Cover={...common,values:['lcc','mcc','hcc'].map(name=>frame[name]?.[j]?.[i])};
+     if(product==='cloud_rgb')values.cloudV2Cover={...common,values:['lcc','mcc','hcc'].map(name=>frame[name]?.[j]?.[i]),nativeDisplay:!forecastCell(local,point)};
      if(product==='cloud_profile'&&values.cloudV2Raw)values.cloudV2Profile={...common,...values.cloudV2Raw};
     }
     delete values.cloudV2Raw;
@@ -3344,7 +3409,7 @@ function renderPointMeteogram(samples,withScrollbar){
  addPointCloudCut(head,hourHeadings,samples,scroll,resizeScrollbar);
  const body=table.createTBody();
  const number=new Intl.NumberFormat('pt-PT',{maximumFractionDigits:1,useGrouping:false});
- const hasCloudBase=sample=>Number.isFinite(sample.lowCloudBase)||sample.middleCloudBase;
+ const hasCloudBase=sample=>Number.isFinite(sample.lowCloudBase)||sample.middleCloudBase||sample.cloudBaseV3c;
  const baseDetails=samples.some(hasCloudBase)?createCloudBaseDetails(scroll):null;
  for(const [key,label] of pointMeteogramRows){
   const row=body.insertRow();
@@ -3414,10 +3479,10 @@ const lowCloudLabel='Base provável de nuvens baixas · estimativa experimental'
 function middleCloudInterval([lower,upper]){
  return [Math.floor(lower/100)*100,Math.ceil(upper/100)*100];
 }
-function pointCloudReading({ceiling,middleCloudBase,lowCloudBase,lcc,mcc,hcc},english=false){
+function pointCloudReading({ceiling,middleCloudBase,lowCloudBase,lcc,mcc,hcc,cloudBaseV3c},english=false){
  if(Number.isFinite(ceiling)){
   const height=Math.round(ceiling);
-  return {text:'T'+height,unit:' ft',description:(english?'Low cloud ceiling':'Teto de nuvens baixas')+' · '+height+' ft AGL'};
+  return {text:'T'+height,unit:' ft',description:(english?'Low cloud ceiling · conditional surface LCL estimate':'Teto de nuvens baixas · estimativa experimental pelo LCL à superfície')+' · '+height+' ft AGL'};
  }
  if(middleCloudBase){
   const range=middleCloudInterval(middleCloudBase).join('–');
@@ -3426,6 +3491,10 @@ function pointCloudReading({ceiling,middleCloudBase,lowCloudBase,lcc,mcc,hcc},en
  if(Number.isFinite(lowCloudBase)){
   const height=Math.round(lowCloudBase);
   return {text:'BN'+height,unit:' ft',description:(english?'Low cloud base · experimental estimate':lowCloudLabel)+' · '+height+' ft AGL'};
+ }
+ if(cloudBaseV3c?.low){
+  const q=cloudBaseV3c.low,range=middleCloudInterval([q.lower,q.upper]).join('–');
+  return {text:'BN'+range,unit:' ft',description:(english?'Probable low cloud base · vertical profile estimate':'Base provável de nuvens baixas · estimativa pelo perfil vertical')+' · '+range+' ft AGL'};
  }
  if(Number.isFinite(lcc)&&lcc>0&&lcc<=100)return {text:'NB'+Math.max(1,Math.round(lcc))+'%',unit:'',description:english?'Low cloud cover':'Cobertura de nuvens baixas'};
  if(mcc>0)return {text:'NM'+Math.max(1,Math.round(mcc))+'%',unit:'',description:english?'Middle cloud cover':'Cobertura de nuvens médias'};
@@ -3450,13 +3519,22 @@ function createCloudBaseDetails(scroll){
   note.hidden=true;
  };
  scroll.addEventListener('scroll',hide,{passive:true});
- return {bind(cell,reading,{lowCloudBase,middleCloudBase}){
+ return {bind(cell,reading,{lowCloudBase,middleCloudBase,cloudBaseV3c}){
   const details=[];
   if(Number.isFinite(lowCloudBase))details.push(lowCloudLabel+' · '+number.format(lowCloudBase)+' ft AGL');
   if(middleCloudBase){
    const [lowerText,upperText]=middleCloudInterval(middleCloudBase).map(value=>number.format(value));
    details.push(middleCloudLabel+' · '+lowerText+'–'+upperText+' ft AGL');
   }
+  for(const [key,label] of [['low','Camada baixa'],['middle','Camada média']]){
+   const q=cloudBaseV3c?.[key];if(!q)continue;
+   const range=middleCloudInterval([q.lower,q.upper]).map(v=>number.format(v)).join('–');
+   if(key==='middle'&&middleCloudBase&&middleCloudInterval(middleCloudBase).join('–')===middleCloudInterval([q.lower,q.upper]).join('–')){details.push('Intervalo de nuvens médias coerente com o perfil · cobertura '+Math.round(q.cover)+'%');continue;}
+   details.push(label+' · intervalo provável da base pelo perfil: '+range+' ft AGL · cobertura '+Math.round(q.cover)+'% · experimental');
+  }
+  // Existing numerical ceiling is a conditional surface LCL, not a direct
+  // observation; retain that method description in the consultation detail.
+  if(reading.text.startsWith('T')&&Number.isFinite(Number(reading.text.slice(1))))details.unshift(reading.description);
   const detail=details.join(' · ');
   const button=document.createElement('button');
   button.type='button';
