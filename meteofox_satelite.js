@@ -200,6 +200,46 @@ class ObservationData{
   return times.reverse();
  }
 }
+// Keep exactly one visible tile zoom until the replacement level is complete.
+// Leaflet 1.9.4 normally reveals individual new tiles while pruning the old
+// ones; transparent weather overlays can then dim or flash as levels overlap.
+function smoothWeatherZoom(layer){
+ const prune=layer._pruneTiles,updateLevels=layer._updateLevels;
+ let displayed=null;
+ const ready=()=>{const tiles=Object.values(layer._tiles||{}).filter(t=>t.current&&t.coords.z===layer._tileZoom);
+  return tiles.length>0&&tiles.every(t=>t.loaded&&t.el.classList.contains('leaflet-tile-loaded'));};
+ function sync(promote=true){
+  const target=layer._tileZoom,levels=layer._levels||{};
+  if(target===undefined){displayed=null;return;}
+  if(displayed===null||(promote&&ready()))displayed=target;
+  for(const [z,level] of Object.entries(levels))level.el.style.opacity=Number(z)===displayed?'':'0';
+ }
+ layer._updateLevels=function(){const result=updateLevels.call(this);sync(false);return result;};
+ layer._pruneTiles=function(){
+  if(!this._map)return;
+  sync();
+  if(displayed!==null&&this._tileZoom!==undefined&&displayed!==this._tileZoom){
+   // Bounded by the displayed level and the most recent requested level,
+   // including repeated wheel zooms before the first load has completed.
+   for(const [key,tile] of Object.entries(this._tiles))
+    if(tile.coords.z!==displayed&&tile.coords.z!==this._tileZoom)this._removeTile(key);
+   return;
+  }
+  return prune.call(this);
+ };
+ // Scale the existing level during zoom; request the final resolution once.
+ layer._animateZoom=function(e){this._setView(e.center,e.zoom,true,true);};
+ layer.on('tileload',e=>{
+  e.tile.style.setProperty('transition','none','important');
+  e.tile.style.setProperty('opacity','1','important');
+  sync();
+ });
+ layer.on('load',()=>{sync();});
+ layer.on('remove',()=>{displayed=null;});
+ layer.meteofoxViewportReady=()=>displayed===layer._tileZoom&&ready();
+ layer.meteofoxZoomPending=()=>displayed!==layer._tileZoom&&layer.isLoading();
+ return layer;
+}
 class MeteoFoxSatellite{
  constructor(map,host){this.map=map;this.host=host;this.satOn=false;this.radarOn=false;this.satTimes=[];this.radarFrames=[];this.operaFrames=[];this.timeline=[];this.index=0;this.interval=null;this.satLayer=null;this.radarLayer=null;this.pending=0;this.satKnown=false;this.ready=false;this.radarLayers=new Set();this.radarEpoch=0;this.satRequestSeq=0;this.satRenderedTime=null;this.satPendingTime=null;this.satPendingLayer=null;this.transition=null;this.transitionSeq=0;this.frameTimeout=null;this.playing=false;this.fadeTimer=null;this.fadeOutLayers=[];this.prefetchSat=null;this.prefetchTimer=null;this.speedIndex=1;this.speeds=[.5,1,1.5,2,3];this.satOpacity=1;this.radarOpacity=.66;this.satMode='geo';this.satRenderedMode=null;this.fogLayer=null;this.fogRenderedTime=null;this.fogStatus=null;
   // Fronteiras discretas sobre a nebulosidade: só com satélite ativo.
@@ -280,7 +320,10 @@ class MeteoFoxSatellite{
    if(document.hidden){this.stop();this.dropPrefetch();}
    else this.refreshSatelliteAutomatically();
   });
-  map.on('zoomstart movestart',()=>{this.tileWarmEpoch++;this.dropPrefetch();});
+  this.cameraEpoch=0;this.cameraMoving=false;this.cameraSettledAt=0;
+  map.on('zoomstart movestart',()=>{this.cameraEpoch++;this.cameraMoving=true;this.tileWarmEpoch++;this.dropPrefetch();});
+  map.on('moveend',()=>{this.cameraMoving=false;this.cameraSettledAt=performance.now()+75;});
+  map.on('resize',()=>{this.cameraEpoch++;this.cameraSettledAt=performance.now()+75;});
  }
  state(s){this.status.textContent=s;}
  observationChanged(){this.onObservationChange?.();}
@@ -702,7 +745,7 @@ class MeteoFoxSatellite{
   const layer=L.tileLayer.wms(WMS,{
    layers:mode==='fog'?FOG_LAYER:LAYER,styles:'',format:'image/png',transparent:true,version:'1.1.1',detectRetina:false,
    time:new Date(time).toISOString().replace('.000Z','Z'),opacity:this.satOpacity,zIndex:300,maxZoom:16,
-   tileSize:512,keepBuffer:0,updateWhenIdle:true,attribution:'© EUMETSAT / NASA'
+   tileSize:512,keepBuffer:0,updateWhenIdle:true,updateWhenZooming:false,attribution:'© EUMETSAT / NASA'
   });
   const originalUrl=layer.getTileUrl.bind(layer);
   layer.getTileUrl=coords=>{const url=new URL(originalUrl(coords));url.searchParams.set('time',new Date(layer.meteofoxTime??time).toISOString().replace('.000Z','Z'));url.searchParams.set('width','512');url.searchParams.set('height','512');return url.toString();};
@@ -722,7 +765,7 @@ class MeteoFoxSatellite{
   };
   layer.meteofoxAutoGeo=mode==='auto';
   layer.meteofoxTime=time;layer.meteofoxMode=mode;
-  return layer;
+  return smoothWeatherZoom(layer);
  }
  applyAutoGeoMask(tile,coords,time){
   const mask=window.MeteoFoxFogMask?.tileMask(time,coords,128,'geo',this.satOpacity);
@@ -746,7 +789,7 @@ class MeteoFoxSatellite{
   const layer=L.tileLayer.wms(WMS,{
    layers:FOG_LAYER,styles:'',format:'image/png',transparent:true,version:'1.1.1',detectRetina:false,
    time:new Date(time).toISOString(),opacity:this.satOpacity,zIndex:325,maxZoom:16,
-   keepBuffer:0,updateWhenIdle:true,attribution:'Fog RGB © EUMETSAT'
+   keepBuffer:0,updateWhenIdle:true,updateWhenZooming:false,attribution:'Fog RGB © EUMETSAT'
   });
   layer.setParams({width:512,height:512},true);
   const original=layer.getTileUrl.bind(layer);
@@ -759,7 +802,7 @@ class MeteoFoxSatellite{
     e.tile.style.webkitMaskSize='100% 100%';e.tile.style.maskSize='100% 100%';
    }
   });
-  return layer;
+  return smoothWeatherZoom(layer);
  }
  dropPrefetch(keep=null){
   if(this.prefetchTimer){clearTimeout(this.prefetchTimer);this.prefetchTimer=null;}
@@ -835,16 +878,27 @@ class MeteoFoxSatellite{
  async stageFrame(time){
   this.dropPrefetch();this.cancelTransition();
   const seq=this.transitionSeq,mode=this.satMode;
+  // Do not change validity while a previous zoom level is still displayed.
+  // This wait also coalesces rapid gestures and does not issue tile requests.
+  const deadline=performance.now()+20000;
+  while(this.cameraMoving||performance.now()<this.cameraSettledAt||
+       (this.satLayer?.meteofoxZoomPending?.())||
+       (this.radarLayer?.meteofoxZoomPending?.())){
+   if(seq!==this.transitionSeq||performance.now()>deadline)return false;
+   await new Promise(resolve=>setTimeout(resolve,35));
+  }
+  if(seq!==this.transitionSeq)return false;
+  const cameraEpoch=this.cameraEpoch;
   const satTime=this.satOn?this.nearestSat(time):null;
   const radFrame=this.radarOn?this.rainViewerAt(time):null;
   const opera=this.operaAt(time);
   if(satTime===null&&!radFrame&&!opera&&!this.liOn)return false;
   const oldSat=this.satLayer,oldRadar=this.radarLayer;
-  const persistent=!!(satTime!==null&&oldSat&&this.map.hasLayer(oldSat)&&oldSat.meteofoxMode===mode);
+  const persistent=!!(satTime!==null&&oldSat&&this.map.hasLayer(oldSat)&&oldSat.meteofoxMode===mode&&oldSat.meteofoxViewportReady());
   const satLayer=satTime!==null?(persistent?oldSat:this.createSatLayer(satTime)):null;
   const radarUrl=radFrame?this.radarHost+radFrame.path+'/256/{z}/{x}/{y}/2/1_1.png':null;
   const reuseRadar=!!(radarUrl&&oldRadar?.meteofoxUrl===radarUrl&&this.map.hasLayer(oldRadar));
-  const radarLayer=!radarUrl?null:reuseRadar?oldRadar:L.tileLayer(radarUrl,{pane:'meteofoxRadar',opacity:this.radarOpacity,zIndex:450,maxNativeZoom:10,maxZoom:18,attribution:'Radar © RainViewer',keepBuffer:0,updateWhenIdle:true});
+  const radarLayer=!radarUrl?null:reuseRadar?oldRadar:smoothWeatherZoom(L.tileLayer(radarUrl,{pane:'meteofoxRadar',opacity:this.radarOpacity,zIndex:450,maxNativeZoom:10,maxZoom:18,attribution:'Radar © RainViewer',keepBuffer:0,updateWhenIdle:true,updateWhenZooming:false}));
   if(radarLayer)radarLayer.meteofoxUrl=radarUrl;
   const fresh=[persistent?null:satLayer,reuseRadar?null:radarLayer].filter(Boolean);
   const job={layers:fresh,timeout:null,abort:()=>{}};this.transition=job;
@@ -876,9 +930,13 @@ class MeteoFoxSatellite{
    ]);
    clearTimeout(job.timeout);
    if(!valid())return false;
+   if(cameraEpoch!==this.cameraEpoch||this.cameraMoving)throw Error('Viewport changed');
    if(persistent){
     const current=Object.values(satLayer._tiles||{}).filter(t=>t.current&&t.coords&&t.el);
-    if(current.length!==prepared.length||current.some(t=>!prepared.some(p=>p.tile===t)))throw Error('Viewport changed');
+    if(!satLayer.meteofoxViewportReady()||current.length!==prepared.length||current.some(t=>!prepared.some(p=>p.tile===t)))throw Error('Viewport changed');
+    // Hidden tiles from the old temporal validity must not become visible
+    // during the next zoom. Remove them, then update current pixels atomically.
+    for(const [key,tile] of Object.entries(satLayer._tiles))if(!tile.current)satLayer._removeTile(key);
     // No await or clear of the displayed canvas between tile updates.
     for(const p of prepared){const ctx=p.tile.el.getContext('2d');ctx.globalCompositeOperation='copy';ctx.drawImage(p.canvas,0,0);ctx.globalCompositeOperation='source-over';}
     satLayer.meteofoxTime=satTime;satLayer.wmsParams.time=new Date(satTime).toISOString().replace('.000Z','Z');
@@ -900,7 +958,9 @@ class MeteoFoxSatellite{
   }catch(e){
    clearTimeout(job.timeout);if(!valid())return false;
    for(const layer of fresh)if(this.map.hasLayer(layer))this.map.removeLayer(layer);
-   this.transition=null;this.state('Imagem anterior mantida · '+e.message);this.syncLightning();return false;
+   this.transition=null;
+   if(e.message==='Viewport changed'&&this.timeline[this.index]===time)return this.stageFrame(time);
+   this.state('Imagem anterior mantida · '+e.message);this.syncLightning();return false;
   }
  }
  select(i){

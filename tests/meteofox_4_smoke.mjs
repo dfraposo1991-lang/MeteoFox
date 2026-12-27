@@ -938,11 +938,51 @@ try{
   assert.equal(r.layer,r.mode==='fog'?'mtg_fd:rgb_fog':'mtg_fd:rgb_geocolour');
  }
  await page.evaluate(()=>sat.setSatellite(true,'geo'));
- // Scroll rápido de zoom: evita excesso de atualizações e mantém as layers ativas.
+ await page.waitForFunction(()=>sat.satKnown&&sat.radarFrames.length&&sat.timeline.some(t=>sat.nearestSat(t)!==null&&sat.rainViewerAt(t)));
+ assert.equal(await page.evaluate(()=>sat.select(sat.timeline.findLastIndex(t=>sat.nearestSat(t)!==null&&sat.rainViewerAt(t)))),true);
+ await page.waitForFunction(()=>sat.satLayer?.meteofoxViewportReady?.()&&sat.radarLayer?.meteofoxViewportReady?.()&&!sat.transition);
+ // Slow replacement tiles exercise the actual painted level, not merely
+ // presence of the layer in Leaflet. The previous centred coverage must not
+ // dim or vanish while the final zoom level loads.
+ const delayedWeather=async r=>{await new Promise(resolve=>setTimeout(resolve,450));return respondPNG(r);};
+ await page.route(/tilecache\.rainviewer\.com/,delayedWeather);
+ await page.route(/view\.eumetsat\.int/,delayedWeather);
  const beforeZoom=await page.evaluate(()=>appMap.getZoom());
- await page.locator('#largeMap').hover();
- for(let n=0;n<5;n++)await page.mouse.wheel(0,-210);
- await page.waitForTimeout(1300);
+ const weatherZoom=await page.evaluate(async()=>{
+  const results=[];
+  for(const delta of [1,1,-1,-1]){
+   const oldTime=sat.satRenderedTime,radarTime=sat.radarRenderedTime;
+   const start=performance.now(),goal=appMap.getZoom()+delta;
+   appMap.setZoom(goal,{animate:true});
+   let samples=0,blank=0,overlap=0,wrongTime=0;
+   while(performance.now()-start<5500){
+    await new Promise(resolve=>requestAnimationFrame(resolve));samples++;
+    const center=appMap.getContainer().getBoundingClientRect(),x=center.x+center.width/2,y=center.y+center.height/2;
+    for(const layer of [sat.satLayer,sat.radarLayer]){
+     const levels=Object.values(layer._levels).filter(l=>getComputedStyle(l.el).opacity!=='0');
+     if(levels.length!==1)overlap++;
+     const covered=levels.some(l=>[...l.el.querySelectorAll('.leaflet-tile-loaded')].some(tile=>{
+      const r=tile.getBoundingClientRect(),style=getComputedStyle(tile);
+      return r.left<=x+1&&r.right>=x-1&&r.top<=y+1&&r.bottom>=y-1&&Number(style.opacity)>.99&&style.visibility!=='hidden';
+     }));
+     if(!covered)blank++;
+    }
+    if(sat.satRenderedTime!==oldTime||sat.radarRenderedTime!==radarTime)wrongTime++;
+    if(samples>8&&appMap.getZoom()===goal&&!appMap._animatingZoom&&sat.satLayer.meteofoxViewportReady()&&sat.radarLayer.meteofoxViewportReady())break;
+   }
+   results.push({goal,zoom:appMap.getZoom(),samples,blank,overlap,wrongTime,ready:sat.satLayer.meteofoxViewportReady()&&sat.radarLayer.meteofoxViewportReady()});
+  }
+  return results;
+ });
+ console.log('WEATHER ZOOM AUDIT',JSON.stringify(weatherZoom));
+ for(const sample of weatherZoom){
+  assert.equal(sample.zoom,sample.goal);assert.equal(sample.ready,true,JSON.stringify(sample));
+  assert.equal(sample.blank,0,'Sem falhas de imagem no centro: '+JSON.stringify(sample));
+  assert.equal(sample.overlap,0,'Não sobrepor níveis do mesmo produto: '+JSON.stringify(sample));
+  assert.equal(sample.wrongTime,0,'Validade não muda com zoom');
+ }
+ await page.unroute(/tilecache\.rainviewer\.com/,delayedWeather);
+ await page.unroute(/view\.eumetsat\.int/,delayedWeather);
  const afterZoom=await page.evaluate(()=>({
   zoom:appMap.getZoom(),satOn:sat.satOn,radarOn:sat.radarOn,
   satVisible:!!sat.satLayer&&appMap.hasLayer(sat.satLayer),
@@ -950,11 +990,12 @@ try{
   buffer:sat.satLayer?.options.keepBuffer,
   zoomUpdate:sat.satLayer?.options.updateWhenZooming
  }));
- assert.ok(afterZoom.zoom>=beforeZoom,'Zoom após scroll deve responder');
+ assert.equal(afterZoom.zoom,beforeZoom);
  assert.equal(afterZoom.satOn,true);
  assert.equal(afterZoom.radarOn,true);
- assert.equal(afterZoom.buffer,0,'Preservar configuração anterior de mosaicos');
- assert.equal(afterZoom.zoomUpdate,true,'Atualizar imagens durante o zoom');
+ assert.ok(afterZoom.satVisible&&afterZoom.radarVisible);
+ assert.equal(afterZoom.buffer,0,'Não aumentar o buffer de mosaicos');
+ assert.equal(afterZoom.zoomUpdate,false,'Pedir apenas a resolução final durante o gesto');
  // Preload de apenas um instante: não acumular mosaicos escondidos.
  await page.waitForTimeout(900);
  const prefetched=await page.evaluate(()=>({
@@ -1136,6 +1177,16 @@ try{
   const before=pixels();await new Promise(r=>setTimeout(r,150));return before!==pixels();
  }).toString()+')')());
  assert.ok(changed,'Canvas displays moving wind trails');
+ const mobileZoom=await page.evaluate(()=>window.__mfWindQA('('+ (async()=>{
+  const old=windCanvas,original=appMap.getZoom();let blanks=0;
+  for(const offset of [.25,.5,.75,1,.75,.5,.25,0]){
+   appMap.setZoomAround(L.point(195,422),original+offset,{animate:false});
+   await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+   if(windCanvas!==old||!old.isConnected||getComputedStyle(old).visibility!=='visible'||!windParticles.length)blanks++;
+  }
+  return {blanks,zoom:appMap.getZoom(),original};
+ }).toString()+')()'));
+ assert.equal(mobileZoom.blanks,0,JSON.stringify(mobileZoom));assert.equal(mobileZoom.zoom,mobileZoom.original);
  await page.evaluate(()=>appMap.panBy([90,40],{animate:false}));
  await page.waitForFunction(()=>window.__mfWindQA('windCanvas&&L.DomUtil.getPosition(windCanvas).equals(appMap.containerPointToLayerPoint([0,0]))&&!windLayoutDirty'));
  assert.equal(windNetwork.length,4,'Sem pedidos adicionais ao deslocar ou animar');
@@ -1147,6 +1198,25 @@ try{
  await page.setViewportSize({width:1440,height:900});
  await page.evaluate(()=>window.wxNative('gust'));
  await page.waitForFunction(()=>window.__mfWindQA('renderedFrame?.step===9&&animatedWindFrame?.step===9&&!!windCanvas'));
+ // Zoom smoothly with the real raster and wind elements, not a mock layer.
+ const canvasZoom=await page.evaluate(()=>window.__mfWindQA('('+ (async()=>{
+  const result=[],raster=multiLayers.get('gust'),wind=windCanvas,forecast=raster.canvas;
+  for(const delta of [1,-1]){
+   const goal=appMap.getZoom()+delta,samples=[];
+   appMap.setZoom(goal,{animate:true});
+   const start=performance.now();
+   do{
+    await new Promise(resolve=>requestAnimationFrame(resolve));
+    samples.push({animating:!!appMap._animatingZoom,visible:[wind,forecast].every(c=>c.isConnected&&getComputedStyle(c).visibility==='visible'&&getComputedStyle(c).display!=='none'&&c.getBoundingClientRect().width>0),same:wind===windCanvas&&forecast===multiLayers.get('gust')?.canvas});
+   }while(performance.now()-start<600);
+   const p=appMap.latLngToContainerPoint(raster.bounds.getNorthWest()),r=forecast.getBoundingClientRect(),m=appMap.getContainer().getBoundingClientRect();
+   result.push({goal,zoom:appMap.getZoom(),count:samples.length,animated:samples.filter(x=>x.animating).length,blank:samples.filter(x=>!x.visible||!x.same).length,aligned:Math.abs(r.left-m.left-p.x)<2&&Math.abs(r.top-m.top-p.y)<2});
+  }
+  return result;
+ }).toString()+')()'));
+ console.log('FORECAST ZOOM AUDIT',JSON.stringify(canvasZoom));
+ for(const q of canvasZoom){assert.equal(q.zoom,q.goal);assert.ok(q.animated>0);assert.equal(q.blank,0,JSON.stringify(q));assert.equal(q.aligned,true);}
+ assert.equal(windNetwork.length,4,'Zoom não solicita novas grelhas meteorológicas');
  // Gust V1 reuses the loaded forecast and preserves Dot's 80% opacity and barbs.
  assert.equal(await page.evaluate(()=>window.__mfWindQA("multiLayers.get('gust').canvas.style.opacity")), '0.8');
  assert.ok(await page.locator('.mf-wind-barb-symbol').count()>0);

@@ -546,7 +546,7 @@ if(/Android/i.test(navigator.userAgent)&&/\bwv\b/i.test(navigator.userAgent))doc
 
 </aside>
 </main><script src="./meteofox_fir.js?v=20261222-fir"></script><script src="./meteofox_aviation_codes.js"></script><script src="./meteofox_aviation_snapshot.js?v=recent-observations-v1"></script><script src="./meteofox_world_aviation.js?v=1"></script>
-<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script><script src="./meteofox_popup_layout.js?v=20261209-language"></script><script src="./meteofox_fog_mask.js"></script><script src="./meteofox_satelite.js?v=20261221-observations&analytics=1"></script><script src="./meteofox_ru_aviation.js"></script><script src="./meteofox_warning_aviation.js?v=20261208"></script><script>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script><script src="./meteofox_popup_layout.js?v=20261209-language"></script><script src="./meteofox_fog_mask.js"></script><script src="./meteofox_satelite.js?v=20261221-observations-zoom1&analytics=1"></script><script src="./meteofox_ru_aviation.js"></script><script src="./meteofox_warning_aviation.js?v=20261208"></script><script>
 const $=id=>document.getElementById(id);
 let airportRenderer=null,inactiveAirportRenderer=null;
 const VALENCIA_DATA_URL='https://raw.githubusercontent.com/dfraposo1991-lang/MeteoFox/main/data/aviation_valencia.json';
@@ -1911,6 +1911,21 @@ const svg='<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBo
 const windTrailDistance=26;
 const windTailSegments=[[-10,-7,.16],[-7,-4,.36],[-4,-1,.64],[-1,3,1]];
 let windCanvas=null, windContext=null, windRaf=null, windLayoutDirty=true, windParticles=[];
+// Viewport canvases keep their actual geographical anchor while Leaflet zooms.
+// The old pixels follow the camera; only the final viewport is resampled.
+function anchorViewportCanvas(map,canvas){
+ canvas._mfCamera={anchor:map.containerPointToLatLng([0,0]),zoom:map.getZoom()};
+ L.DomUtil.setPosition(canvas,map.containerPointToLayerPoint([0,0]));
+ if(map._animatingZoom)transformViewportCanvas(map,canvas,{center:map._animateToCenter,zoom:map._animateToZoom});
+}
+function transformViewportCanvas(map,canvas,event){
+ if(!canvas?._mfCamera)return;
+ const camera=canvas._mfCamera,zoom=event?.zoom??map.getZoom();
+ const point=event?.center?map._latLngToNewLayerPoint(camera.anchor,zoom,event.center):map.latLngToLayerPoint(camera.anchor);
+ L.DomUtil.setTransform(canvas,point,map.getZoomScale(zoom,camera.zoom));
+}
+function zoomWindCanvas(event){transformViewportCanvas(appMap,windCanvas,event.type==='zoomanim'?event:null);}
+
 function sampleWindTrails(f,local,size){
  const mobile=matchMedia('(pointer:coarse)').matches||size.x<=720;
  const limit=mobile?480:1000;
@@ -1963,7 +1978,7 @@ function resetWindCanvas(){
  const scale=Math.min(1.5,window.devicePixelRatio||1,Math.sqrt(3000000/Math.max(1,size.x*size.y)));
  const width=Math.max(1,Math.round(size.x*scale)),height=Math.max(1,Math.round(size.y*scale));
  if(windCanvas.width!==width||windCanvas.height!==height){windCanvas.width=width;windCanvas.height=height;}
- L.DomUtil.setPosition(windCanvas,appMap.containerPointToLayerPoint([0,0]));
+ anchorViewportCanvas(appMap,windCanvas);
  windCanvas.style.width=size.x+'px';windCanvas.style.height=size.y+'px';
  windContext.setTransform(scale,0,0,scale,0,0);
  windContext.lineWidth=1.4;windContext.lineCap='round';
@@ -1993,18 +2008,18 @@ function drawWindCanvas(now){
 }
 function stopWindCanvas(){
  if(windRaf!==null)cancelAnimationFrame(windRaf);
- windRaf=null;windCanvas?.remove();windCanvas=windContext=null;windParticles=[];windLayoutDirty=true;
+ windRaf=null;if(windCanvas){appMap.off('zoom zoomanim',zoomWindCanvas);windCanvas.remove();}windCanvas=windContext=null;windParticles=[];windLayoutDirty=true;
 }
 function refreshWindCanvas(){
  if(!windAnimationActive||!(animatedWindFrame?.u||animatedWindLocal?.u)){stopWindCanvas();return;}
  if(!windCanvas){
   const pane=appMap.getPane('forecastBarbs')||appMap.createPane('forecastBarbs');
   pane.style.zIndex='620';pane.style.pointerEvents='none';
-  windCanvas=document.createElement('canvas');windCanvas.className='leaflet-zoom-hide mf-wind-canvas';
+  windCanvas=document.createElement('canvas');windCanvas.className='leaflet-zoom-animated mf-wind-canvas';
   windCanvas.setAttribute('aria-hidden','true');
   windContext=windCanvas.getContext('2d');
   if(!windContext){stopWindCanvas();return;}
-  pane.appendChild(windCanvas);
+  pane.appendChild(windCanvas);appMap.on('zoom zoomanim',zoomWindCanvas);
  }
  windCanvas.style.opacity=String(forecastOpacityValue('wind_animation'));
  windLayoutDirty=true;
@@ -2691,10 +2706,11 @@ if(!b){
 const i=b.frames.findIndex(f=>f.step===step);if(i<0)return null;try{const f=await ensureFrame(b,i);if(f.resolution!==.1||f.x.length<2||f.y.length<2||!Array.isArray(f[product])||f[product].length!==f.y.length||!f[product].every(row=>Array.isArray(row)&&row.length===f.x.length))return null;if(product==='gust'&&(!f.u||!f.v))return null;return f;}catch{return null;}}
 
 const ForecastCanvas=L.Layer.extend({
- initialize(){this.canvas=document.createElement('canvas');this.canvas.className='leaflet-zoom-hide mf-forecast-canvas';this.canvas.style.position='absolute';this.canvas.style.pointerEvents='none';this.canvas.width=2400;this.canvas.height=1800;},
- onAdd(map){this._map=map;map.getPane(this.paneName||'forecastGrid').appendChild(this.canvas);map.on('zoom viewreset moveend',this.reset,this);this.reset();},
- onRemove(map){map.off('zoom viewreset moveend',this.reset,this);this.canvas.remove();},
- reset(){if(!this.bounds||!this._map)return;const a=this._map.latLngToLayerPoint(this.bounds.getNorthWest()),b=this._map.latLngToLayerPoint(this.bounds.getSouthEast());L.DomUtil.setPosition(this.canvas,a);this.canvas.style.width=Math.max(1,b.x-a.x)+'px';this.canvas.style.height=Math.max(1,b.y-a.y)+'px';},
+ initialize(){this.canvas=document.createElement('canvas');this.canvas.className='leaflet-zoom-animated mf-forecast-canvas';this.canvas.style.position='absolute';this.canvas.style.pointerEvents='none';this.canvas.width=2400;this.canvas.height=1800;},
+ onAdd(map){this._map=map;map.getPane(this.paneName||'forecastGrid').appendChild(this.canvas);map.on('zoom viewreset moveend',this.reset,this);map.on('zoomanim',this.animateZoom,this);this.reset();},
+ onRemove(map){map.off('zoom viewreset moveend',this.reset,this);map.off('zoomanim',this.animateZoom,this);this.canvas.remove();},
+ animateZoom(e){if(!this.bounds||!this._map)return;L.DomUtil.setTransform(this.canvas,this._map._latLngBoundsToNewLayerBounds(this.bounds,e.zoom,e.center).min,this._map.getZoomScale(e.zoom,this.canvasZoom));},
+ reset(){if(!this.bounds||!this._map)return;const map=this._map,a=map.latLngToLayerPoint(this.bounds.getNorthWest()),b=map.latLngToLayerPoint(this.bounds.getSouthEast());this.canvasZoom=map.getZoom();L.DomUtil.setPosition(this.canvas,a);this.canvas.style.width=Math.max(1,b.x-a.x)+'px';this.canvas.style.height=Math.max(1,b.y-a.y)+'px';if(map._animatingZoom)this.animateZoom({zoom:map._animateToZoom,center:map._animateToCenter});},
  setRaster(r){this.bounds=L.latLngBounds(r.bounds);const ctx=this.canvas.getContext('2d');ctx.clearRect(0,0,this.canvas.width,this.canvas.height);ctx.drawImage(r.canvas,0,0,this.canvas.width,this.canvas.height);this.reset();},
  setOpacity(v){this.canvas.style.opacity=String(v);}
 });
@@ -4695,7 +4711,7 @@ window.addEventListener('keyup',e=>{if(e.key!=='Shift')return;const alone=shiftC
 window.addEventListener('blur',()=>shiftCandidate=false);
 const header=document.querySelector('.map-header');if(header){const resize=()=>document.documentElement.style.setProperty('--mf-header-height',header.getBoundingClientRect().height+'px');resize();new ResizeObserver(resize).observe(header);}
 
-for(const b of document.querySelectorAll('[data-fc-product]'))b.onclick=()=>select(b.dataset.fcProduct);appMap.on('moveend zoomend resize',refreshBarbs);el('fcTheta').onclick=()=>select('thetae');el('fcRain').onclick=()=>select('rain');el('fcGust').onclick=()=>select('gust');time.oninput=()=>{stop();if(window.mfAuto?.active)window.wxFollowAuto(mfAuto.times[mfAuto.i]);else draw();};el('fcBack').onclick=()=>stepForecast(-1);el('fcNext').onclick=()=>stepForecast(1);el('fcPlay').onclick=()=>{
+for(const b of document.querySelectorAll('[data-fc-product]'))b.onclick=()=>select(b.dataset.fcProduct);appMap.on('moveend resize',refreshBarbs);el('fcTheta').onclick=()=>select('thetae');el('fcRain').onclick=()=>select('rain');el('fcGust').onclick=()=>select('gust');time.oninput=()=>{stop();if(window.mfAuto?.active)window.wxFollowAuto(mfAuto.times[mfAuto.i]);else draw();};el('fcBack').onclick=()=>stepForecast(-1);el('fcNext').onclick=()=>stepForecast(1);el('fcPlay').onclick=()=>{
  if(window.mfAuto?.active){if(timer){stop();return}const a=window.mfAuto;timer=setInterval(()=>{if(!a.pending&&a.times.length)void advanceAutoWithWind(a,(a.i+1)%a.times.length)},900);syncUnifiedPlayback();return}
  if(window.wxTime?.active&&!grid){
  if(timer){stop();return}
@@ -4766,7 +4782,7 @@ window.addEventListener('pagehide',()=>{
 })();
 </script>
 <script src="./meteofox_grid.js?v=rain-v1b"></script>
-<script src="./meteofox_map_models.js?v=rain-v1b-opacity80"></script>
+<script src="./meteofox_map_models.js?v=rain-v1b-opacity80-zoom1"></script>
 <script src="./meteofox_map_help.js?v=20261225-1"></script>
 <script>(()=>{const b=document.getElementById("mfMapHelpButton");if(b){b.textContent="?";b.setAttribute("aria-label","Ajuda");b.title="Ajuda";}})();</script>
 <style id="mf-mobile-menu-cleanup">
