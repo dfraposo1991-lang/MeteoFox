@@ -2099,23 +2099,22 @@ function windPathPoint(p,distance,out,k){
  const i=Math.min(n-1,Math.floor(pos)),f=pos-i,a=p.path[i],b=p.path[i+1];
  out[k]=a.x+(b.x-a.x)*f+p.offsetX;out[k+1]=a.y+(b.y-a.y)*f+p.offsetY;
 }
-const windDrawPoints=new Float64Array(8);
+// Keep the original V1 particle silhouette: a round-capped fading streak,
+// enlarged proportionally to 17 px, with no arrowhead or branching strokes.
+const windDrawPoints=new Float64Array(10);
+const windTailStops=[-windTailLength,-windTailLength*10/13,-windTailLength*7/13,-windTailLength*4/13,0];
+const windTailOpacity=[.16,.36,.64,1];
 function paintWindParticles(ctx,particles,now,fallback){
  for(const p of particles){
   const {distance,opacity}=windPhase(p,now);
   const pts=windDrawPoints;
-  windPathPoint(p,distance-17,pts,0);windPathPoint(p,distance-11,pts,2);
-  windPathPoint(p,distance-5,pts,4);windPathPoint(p,distance,pts,6);
+  for(let i=0;i<5;i++)windPathPoint(p,distance+windTailStops[i],pts,i*2);
   ctx.strokeStyle=p.color||fallback;
-  ctx.globalAlpha=opacity*.20;ctx.beginPath();ctx.moveTo(pts[0],pts[1]);ctx.lineTo(pts[2],pts[3]);ctx.stroke();
-  ctx.globalAlpha=opacity*.48;ctx.beginPath();ctx.moveTo(pts[2],pts[3]);ctx.lineTo(pts[4],pts[5]);ctx.stroke();
-  ctx.globalAlpha=opacity;ctx.beginPath();ctx.moveTo(pts[4],pts[5]);ctx.lineTo(pts[6],pts[7]);
-  // Larger, clearly directional head. It shares the final stroke, so there
-  // are three strokes per particle, rather than V1's four.
-  let dx=pts[6]-pts[4],dy=pts[7]-pts[5],len=Math.hypot(dx,dy);
-  if(len<.1){dx=p.dx;dy=p.dy;len=1;}dx/=len;dy/=len;
-  ctx.moveTo(pts[6]-dx*5-dy*2.7,pts[7]-dy*5+dx*2.7);
-  ctx.lineTo(pts[6],pts[7]);ctx.lineTo(pts[6]-dx*5+dy*2.7,pts[7]-dy*5-dx*2.7);ctx.stroke();
+  for(let i=0;i<4;i++){
+   const k=i*2;
+   ctx.globalAlpha=opacity*windTailOpacity[i];
+   ctx.beginPath();ctx.moveTo(pts[k],pts[k+1]);ctx.lineTo(pts[k+2],pts[k+3]);ctx.stroke();
+  }
  }
  ctx.globalAlpha=1;
 }

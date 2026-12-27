@@ -1372,6 +1372,13 @@ try{
   const flat=windFlowPath(0,0,{dx:1,dy:0,speed:5},()=>({dx:1,dy:0,speed:5}));
   const actualCurvature=curve.path.some(p=>Math.abs(p.y+.5*p.x)>1);
   const uniformStraight=flat.path.every(p=>Math.abs(p.y)<1e-8);
+  // The chosen silhouette is the original tapered V1 streak, not an arrow.
+  const strokes=[],commands=[];
+  const mock={globalAlpha:1,beginPath(){commands.length=0;},moveTo(x,y){commands.push(['M',x,y]);},lineTo(x,y){commands.push(['L',x,y]);},stroke(){strokes.push({alpha:this.globalAlpha,commands:commands.map(x=>[...x])});}};
+  paintWindParticles(mock,[{...flat,phase:0,offsetX:0,offsetY:0,color:'#8ddcff'}],flat.duration*.5,'#8ddcff');
+  const originalSilhouette=strokes.length===4&&strokes.every((s,i)=>s.commands.length===2&&s.commands[0][0]==='M'&&s.commands[1][0]==='L'&&Math.abs(s.alpha/strokes[3].alpha-[.16,.36,.64,1][i])<1e-8)&&
+   Math.abs(strokes[3].commands[1][1]-strokes[0].commands[0][1]-17)<1e-8;
+
   stopWindCanvas();
   const style=document.createElement('style');style.textContent=compareCSS;document.head.append(style);
   const legacy=eval('('+compareSource+')');
@@ -1385,14 +1392,14 @@ try{
   const t=measure();refreshWindCanvas();
   await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
   const newReady=measure()-t;
-  return {label,newerCount,drawnCount,budget,phaseCount,phaseMotion,newerNodes,oldNodes,oldBuild:Math.round(oldBuild),newReady:Math.round(newReady),fresh,previous,v1,v1Count:v1Particles.length,v1Build:Math.round(v1Build),v2Build:Math.round(v2Build),candidateCount:candidate.length,actualCurvature,uniformStraight,pixels,motion,validLocal,expectedSpeed};
+  return {label,newerCount,drawnCount,budget,phaseCount,phaseMotion,newerNodes,oldNodes,oldBuild:Math.round(oldBuild),newReady:Math.round(newReady),fresh,previous,v1,v1Count:v1Particles.length,v1Build:Math.round(v1Build),v2Build:Math.round(v2Build),candidateCount:candidate.length,actualCurvature,uniformStraight,originalSilhouette,pixels,motion,validLocal,expectedSpeed};
  }).toString()+')')(args),{label,compareSource,compareCSS,v1SampleSource});
  const desktopWind=await compare('desktop');
  console.log('WIND CANVAS BENCHMARK',JSON.stringify(desktopWind));
  assert.ok(desktopWind.newerCount>20&&desktopWind.newerCount<=1200);
  assert.ok(desktopWind.oldNodes>20&&desktopWind.newerNodes===1&&desktopWind.motion&&desktopWind.validLocal);
  assert.ok(desktopWind.pixels<=3002000&&desktopWind.expectedSpeed>1.7);
- assert.ok(desktopWind.actualCurvature&&desktopWind.uniformStraight&&desktopWind.phaseMotion&&desktopWind.phaseCount>23);
+ assert.ok(desktopWind.actualCurvature&&desktopWind.uniformStraight&&desktopWind.originalSilhouette&&desktopWind.phaseMotion&&desktopWind.phaseCount>23);
  assert.ok(desktopWind.drawnCount>desktopWind.v1Count,'Densidade superior à V1 desktop: '+JSON.stringify(desktopWind));
  assert.ok(desktopWind.fresh.fps>=desktopWind.v1.fps*.9&&desktopWind.fresh.p95<=Math.max(33,desktopWind.v1.p95*1.25),'Sem regressão significativa desktop: '+JSON.stringify(desktopWind));
  // Mobile viewport + real Chromium touch emulation and reduced CPU.
@@ -1407,7 +1414,7 @@ try{
  assert.ok(mobileWind.newerCount>20&&mobileWind.newerCount<=576&&mobileWind.newerNodes===1);
  assert.ok(mobileWind.oldNodes>20&&mobileWind.motion&&mobileWind.validLocal);
  assert.ok(mobileWind.pixels<=3002000&&mobileWind.fresh.fps>=20,'Canvas frames sustain useful rate: '+JSON.stringify(mobileWind));
- assert.ok(mobileWind.actualCurvature&&mobileWind.uniformStraight&&mobileWind.phaseMotion&&mobileWind.phaseCount>23);
+ assert.ok(mobileWind.actualCurvature&&mobileWind.uniformStraight&&mobileWind.originalSilhouette&&mobileWind.phaseMotion&&mobileWind.phaseCount>23);
  assert.ok(mobileWind.drawnCount>mobileWind.v1Count,'Densidade superior à V1 mobile: '+JSON.stringify(mobileWind));
  assert.ok(mobileWind.fresh.fps>=mobileWind.v1.fps*.9&&mobileWind.fresh.p95<=Math.max(33,mobileWind.v1.p95*1.25),'Sem regressão significativa Android: '+JSON.stringify(mobileWind));
  // Verify a real rendered pixel changes, and viewport stays aligned after panning.
