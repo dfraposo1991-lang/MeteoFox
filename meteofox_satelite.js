@@ -777,6 +777,16 @@ class MeteoFoxSatellite{
    }).catch(error=>done(error,tile));
    return tile;
   };
+  // TileLayer's native abort checks img.complete, which is undefined for
+  // a canvas: it otherwise discards even successfully drawn satellite tiles.
+  // Keep loaded canvases through zoom and invalidate only unfinished tiles.
+  layer._abortLoading=function(){
+   for(const [key,tile] of Object.entries(this._tiles||{})){
+    if(tile.coords.z===this._tileZoom||(tile.loaded&&tile.el.classList.contains('leaflet-tile-loaded')))continue;
+    this._removeTile(key);
+    this.fire('tileabort',{tile:tile.el,coords:tile.coords});
+   }
+  };
   layer.meteofoxAutoGeo=mode==='auto';
   layer.meteofoxTime=time;layer.meteofoxMode=mode;
   return smoothWeatherZoom(layer);
