@@ -964,14 +964,19 @@ class MeteoFoxSatellite{
    this.satLayer=satLayer;this.radarLayer=radarLayer;this.radarRenderedTime=radarLayer?Number(radFrame.time)*1000:null;this.fogLayer=null;this.satRenderedTime=satTime;this.satRenderedMode=mode;
    this.radarRenderedFrame=radFrame;
    if(play){this.index=play.index;this.slider.value=String(play.index);}
-   this.transition=null;this.syncSatelliteBorders();this.syncLightning();
+   this.transition=null;this.syncSatelliteBorders();
+   const lightning=this.syncLightning();
    this.observationChanged();
    const info=[];if(satLayer)info.push((mode==='oca'?'Cloud Type Modified':mode==='fog'?'RGB Fog':'GeoColour RGB')+' · '+fmt(satTime)+' · idade '+Math.max(0,Math.round((Date.now()-satTime)/60000))+' min');
    if(this.radarOn){
     info.push('RainViewer · '+(radFrame?fmt(radFrame.time*1000):'—'));
     info.push('OPERA · '+(opera?fmt(opera.rateEnd):'—'));
    }
-   this.state(info.length?info.join(' · ')+' · '+(satLayer?.meteofoxArchiveUsed?'Arquivo MeteoFox / WMS':'carregado'):'Descargas · '+fmt(time));return true;
+   this.state(info.length?info.join(' · ')+' · '+(satLayer?.meteofoxArchiveUsed?'Arquivo MeteoFox / WMS':'carregado'):'Descargas · '+fmt(time));
+   // With the optional LI overlay active, serialize its existing requests too.
+   // Slow lightning data must not start a backlog as playback gets faster.
+   if(play&&this.liOn)await lightning;
+   return playValid();
   }catch(e){
    clearTimeout(job.timeout);if(!valid())return false;
    for(const layer of fresh)if(this.map.hasLayer(layer))this.map.removeLayer(layer);
