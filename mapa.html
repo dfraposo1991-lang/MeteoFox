@@ -105,6 +105,13 @@ backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);font:700 15px Inter,
 #satTools .mf-opacity-controls{gap:5px 10px}
 #satTools .mf-opacity-item input{width:83px}
 }
+/* Observed METAR text replaces the existing point, without a badge/background. */
+.mf-aviation-text{background:none!important;border:0!important;box-shadow:none!important;color:#fff;text-align:center;display:flex!important;flex-direction:column;justify-content:center;align-items:center;line-height:1.04;font-family:Inter,system-ui,sans-serif;font-weight:700;white-space:nowrap;cursor:pointer;text-shadow:0 1px 3px #102f49,0 0 3px #102f49,1px 0 #102f49,-1px 0 #102f49,0 -1px #102f49}
+.mf-aviation-text .mf-aviation-name{font-size:12px}
+.mf-aviation-text .mf-aviation-value{font-size:15px;margin-top:3px}
+.mf-aviation-text[data-stale="true"] .mf-aviation-value,.mf-aviation-text[data-missing="true"] .mf-aviation-value{color:#d8e0e6}
+.mf-aviation-text:focus-visible{outline:2px solid #fff;outline-offset:1px}
+@media(max-width:650px){.mf-aviation-text .mf-aviation-name{font-size:11px}.mf-aviation-text .mf-aviation-value{font-size:14px}}
 </style><style id="meteofox-ru-lecv">.popup .ru-decoded-report{white-space:pre-line;line-height:1.6;overflow-wrap:anywhere;background:#eef4fa;border:1px solid #d6e4ed;border-radius:8px;padding:10px;max-height:290px;overflow:auto}.popup .ru-disclaimer{font-size:11px;color:#59778b;line-height:1.45}</style><style>
 #forecastPanel{position:absolute;bottom:55px;left:14px;right:55px;z-index:1040;color:white;background:rgba(65,85,99,.78);backdrop-filter:blur(8px);border-radius:10px;padding:8px;font-size:12px;max-height:35%;overflow:auto}
 #forecastPanel.is-collapsed{right:auto;width:max-content;max-width:calc(100% - 70px);padding:0;background:transparent;backdrop-filter:none;overflow:visible}
@@ -642,6 +649,77 @@ function currentObservation(d,id){
  const m=d?.metar?.[id];
  return currentSpeci(m,d?.speci?.[id])||m;
 }
+function observedMetarValues(item){
+ const raw=String(item?.raw||'').trim().toUpperCase().replace(/=+$/,'');
+ const tokens=raw.split(/\s+/),start=tokens.findIndex(t=>/^\d{6}Z$/.test(t));
+ if(start<0||tokens.includes('NIL')||tokens[0]==='TAF')return {temperature:null,wind:null};
+ let temperature=null,wind=null;
+ for(const t of tokens.slice(start+1)){
+  if(/^(RMK|TEMPO|BECMG|NOSIG|PROB\d{2}|FM\d{4,6}|TL\d{4}|AT\d{4})$/.test(t))break;
+  const temp=t.match(/^(M?\d{2}|\/\/)\/(M?\d{2}|\/\/)$/);
+  if(temp&&temp[1]!=='//'&&temperature===null)temperature=Number(temp[1].replace('M','-'))||0;
+  const w=t.match(/^(VRB|\d{3})(\d{2,3})(?:G(\d{2,3}))?(KT|MPS|KMH)$/);
+  if(w&&wind===null&&(w[1]==='VRB'||Number(w[1])<=360)){
+   const kt=n=>Math.round(Number(n)*(w[4]==='MPS'?1.943844:w[4]==='KMH'?1/1.852:1));
+   const speed=kt(w[2]),gust=w[3]?kt(w[3]):null;
+   wind=w[1]==='000'&&speed===0&&gust===null?'Calmo':(w[1]==='VRB'?'VRB':w[1]+'°')+' '+speed+(gust!==null?'G'+gust:'')+' kt';
+  }
+ }
+ return {temperature,wind};
+}
+function labelReport(d,id){
+ const m=d?.metar?.[id],sp=d?.speci?.[id];
+ const valid=r=>r?.raw?.trim()&&Number.isFinite(Date.parse(r.utc))&&Date.parse(r.utc)<=Date.now()+5*60000;
+ const report=valid(sp)&&(!valid(m)||Date.parse(sp.utc)>Date.parse(m.utc))?sp:valid(m)?m:null;
+ // Do not display a previously valid value as current after a newer NIL.
+ if(!report||Date.parse(d?.metar_nil?.[id]?.utc)>Date.parse(report.utc))return null;
+ return report;
+}
+function observationText(id,name,report){
+ const values=observedMetarValues(report);
+ const value=aviationDisplayMode==='temperature'?(values.temperature===null?'—':values.temperature+' °C'):(values.wind||'—');
+ const place=id==='LEVC'?'Valência':(name||id).split(' / ')[0];
+ const age=(Date.now()-Date.parse(report?.utc))/60000;
+ const stale=Number.isFinite(age)&&age>(/^(LPOV|LPMR|LPAR|LPST|LPMT|LPBJ|LPLA)$/.test(id)?75:45);
+ // Reserve the invisible text footprint, not an offset from the observed position.
+ const width=Math.max(42,Math.ceil(place.length*7.6+8),Math.ceil(value.length*8.1+8));
+ return {place,value,stale,width,height:35,time:Date.parse(report?.utc),title:place+' · '+value+(report?.utc?' · '+aviationDateUTC(report.utc):'')+(stale?' · Desatualizado':'')};
+}
+function observationRect(latlng,label){
+ const p=appMap.latLngToContainerPoint(latlng);
+ return {l:p.x-label.width/2-3,r:p.x+label.width/2+3,t:p.y-label.height/2-2,b:p.y+label.height/2+2};
+}
+function claimObservationRect(latlng,label,used){
+ const a=observationRect(latlng,label);
+ if(used.some(b=>a.l<b.r&&a.r>b.l&&a.t<b.b&&a.b>b.t))return false;
+ used.push(a);return true;
+}
+function makeObservationMarker(latlng,c,world,label){
+ const unavailable=c.color==='#89939e';
+ const pane=unavailable?'meteofoxInactiveAirports':world?'meteofoxWorldAirports':'meteofoxAirports';
+ if(!aviationTextMode())return L.circleMarker(latlng,{pane,renderer:unavailable?inactiveAirportRenderer:world?worldRenderer:airportRenderer,radius:unavailable?4.32:7.2,weight:1.6,color:'#203a55',fillColor:c.color,fillOpacity:.96});
+ const holder=document.createElement('span'),name=document.createElement('span'),value=document.createElement('span');
+ name.className='mf-aviation-name';name.textContent=label.place;
+ value.className='mf-aviation-value';value.textContent=label.value;
+ // The divIcon itself is transparent; the two spans are the only visible content.
+ holder.style.display='contents';holder.append(name,value);
+ const icon=L.divIcon({className:'mf-aviation-text',html:holder,iconSize:[label.width,label.height],iconAnchor:[label.width/2,label.height/2],popupAnchor:[0,-label.height/2],tooltipAnchor:[0,-label.height/2]});
+ const marker=L.marker(latlng,{pane,icon,title:label.title,alt:label.title,keyboard:true,riseOnHover:true});
+ marker.observationText=label;
+ marker.on('add',()=>{
+  const el=marker.getElement();if(!el)return;
+  el.dataset.stale=String(label.stale);el.dataset.missing=String(label.value==='—');
+  el.setAttribute('aria-label',label.title);
+ });
+ return marker;
+}
+function nationalObservationCandidates(opened){
+ if(!aviationTextMode())return AVIATION_AIRPORTS;
+ const b=appMap.getBounds().pad(.08),used=[];
+ return AVIATION_AIRPORTS.filter(a=>OBS_AIRPORT_POS[a.id]&&b.contains(OBS_AIRPORT_POS[a.id])).map(a=>({...a,label:observationText(a.id,a.name,labelReport(data,a.id))}))
+  .sort((a,b)=>Number(b.id===opened)-Number(a.id===opened)||Number(b.label.value!=='—')-Number(a.label.value!=='—')||Number(!b.label.stale)-Number(!a.label.stale)||Number(aviationPriority.has(b.id))-Number(aviationPriority.has(a.id))||(b.label.time||0)-(a.label.time||0)||a.id.localeCompare(b.id))
+  .filter(a=>claimObservationRect(OBS_AIRPORT_POS[a.id],a.label,used));
+}
 function obsClasses(item){
  const p=obsMetarParsed(item);
  if(p?.manualUnknownVerticalVisibility){
@@ -662,6 +740,9 @@ function obsClasses(item){
 
 let appMap=null, markers=null, data=null, sat=null;
 let worldMarkers=null,worldRenderer=null,worldMapData=null;
+let aviationDisplayMode='metar';
+const aviationTextMode=()=>aviationDisplayMode==='temperature'||aviationDisplayMode==='wind';
+const aviationPriority=new Set(['LPPT','LPPR','LPFR','LPMA','LPPD','LEVC']);
 const mapViewStorageKey='meteofox.main-map.view.v1';
 let savedMapView=null;
 try{
@@ -768,14 +849,15 @@ function bindAviationHover(marker){
 function paintMarkers(){
  const opened=markers.getLayers().find(layer=>layer.isPopupOpen())?.aviationId;
  markers.clearLayers();let n=0;
- for(const a of AVIATION_AIRPORTS){
+ for(const a of nationalObservationCandidates(opened)){
   const latlng=OBS_AIRPORT_POS[a.id];if(!latlng)continue;
   const c=obsClasses(currentObservation(data,a.id));
   const unavailable=c.color==='#89939e';
-  const marker=L.circleMarker(latlng,{pane:unavailable?'meteofoxInactiveAirports':'meteofoxAirports',renderer:unavailable?inactiveAirportRenderer:airportRenderer,radius:unavailable?4.32:7.2,weight:1.6,color:'#203a55',fillColor:c.color,fillOpacity:.96}).addTo(markers);
-  if(unavailable)marker.bringToBack();
+  const marker=makeObservationMarker(latlng,c,false,a.label).addTo(markers);
+  if(unavailable&&!aviationTextMode())marker.bringToBack();
   marker.getElement()?.setAttribute('data-meteogram-icao',a.id);
-  marker.bindTooltip(a.id+' · '+c.code+' · '+c.flight);
+  marker.on('add',()=>marker.getElement()?.setAttribute('data-meteogram-icao',a.id));
+  marker.bindTooltip(a.id+' · '+c.code+' · '+c.flight+(a.label?' · '+a.label.title:''));
   marker.bindPopup(()=>{
    const m=data?.metar?.[a.id],t=data?.taf?.[a.id],s=currentSpeci(m,data?.speci?.[a.id]);
    if(a.id==='LEVC'){
@@ -826,7 +908,18 @@ function worldMarkerCandidates(d){
   const report=current||d.taf?.[id];
   if(!report)continue;
   const category=cachedWorldCategory(current);
-  points.push({id,latlng,time:Date.parse(report.utc),category,active:category.color!=='#89939e'});
+  const label=aviationTextMode()?observationText(id,id,labelReport(d,id)):null;
+  points.push({id,latlng,time:Date.parse(report.utc),category,active:category.color!=='#89939e',label});
+ }
+ if(aviationTextMode()){
+  const used=[],shown=[];
+  markers.eachLayer(marker=>{if(marker.observationText)used.push(observationRect(marker.getLatLng(),marker.observationText));});
+  points.sort((a,b)=>Number(b.label.value!=='—')-Number(a.label.value!=='—')||Number(!b.label.stale)-Number(!a.label.stale)||b.time-a.time||a.id.localeCompare(b.id));
+  for(const p of points){
+   if(!claimObservationRect(p.latlng,p.label,used))continue;
+   shown.push(p);if(shown.length>=180)break;
+  }
+  return shown;
  }
  // Prioritize coloured/valid METAR first, then the newest within a cell;
  // expose progressively more stations while zooming. Bounded mobile workload.
@@ -868,8 +961,8 @@ function paintWorldMarkers(){
  for(const a of worldMarkerCandidates(worldMapData)){
   const c=a.category;
   const unavailable=c.color==='#89939e';
-  const marker=L.circleMarker(a.latlng,{pane:unavailable?'meteofoxInactiveAirports':'meteofoxWorldAirports',renderer:unavailable?inactiveAirportRenderer:worldRenderer,radius:unavailable?4.32:7.2,weight:1.6,color:'#203a55',fillColor:c.color,fillOpacity:.96}).addTo(worldMarkers);
-  marker.bindTooltip(a.id+' · '+c.code+' · '+c.flight);
+  const marker=makeObservationMarker(a.latlng,c,true,a.label).addTo(worldMarkers);
+  marker.bindTooltip(a.id+' · '+c.code+' · '+c.flight+(a.label?' · '+a.label.title:''));
   marker.bindPopup(()=>{
    const d=worldMapData,t=d?.taf?.[a.id],observations=worldObservationBlock(d,a.id);
    return '<div class="popup"><h3>'+safe(a.id)+'</h3>'+
@@ -895,7 +988,11 @@ function refreshWorldAviation(repaint=true){
  .finally(()=>{worldMapLoading=false;});
 }
 function queueWorldAviation(){
- clearTimeout(worldMapTimer);worldMapTimer=setTimeout(refreshWorldAviation,180);
+ clearTimeout(worldMapTimer);worldMapTimer=setTimeout(()=>{
+  worldMapTimer=null;
+  if(aviationTextMode()&&appMap.hasLayer(markers))paintMarkers();
+  refreshWorldAviation();
+ },180);
 }
 const aviationRefreshInterval=5*60*1000;
 let aviationRefreshPending=false,lastAviationRefresh=0;
@@ -920,6 +1017,7 @@ async function refresh(){
    }
   }
   data=v;paintMarkers();
+  if(aviationTextMode())paintWorldMarkers();
   $('source').textContent=mfCheckSummary(v);
  }catch(err){$('count').textContent='Sem dados novos · marcadores mantidos';$('source').textContent='Falha na consulta: '+err.message;}
  finally{aviationRefreshPending=false;}
@@ -1541,17 +1639,32 @@ function initialize(){
  if(window.MeteoFoxSatellite){
   sat=new MeteoFoxSatellite(appMap,$('satTools'));
   sat.onOcaSelected=()=>selectBaseMap('worldImagery');
-  const metarLabel=document.createElement('label');
-  metarLabel.className='mf-layer-check';
-  const metarToggle=document.createElement('input');
-  metarToggle.type='checkbox';
-  metarToggle.checked=appMap.hasLayer(markers);
-  metarToggle.addEventListener('change',()=>{
-   if(metarToggle.checked){markers.addTo(appMap);refreshVisibleAviation();}
-   else appMap.removeLayer(markers);
-  });
-  metarLabel.append(metarToggle,document.createTextNode('METAR/TAF'));
-  sat.sat.before(metarLabel);
+  const modes=[['metar','METAR/TAF'],['temperature','Temperatura'],['wind','Vento']];
+  const modeChecks=new Map();
+  function setObservationMode(mode){
+   const wasVisible=appMap.hasLayer(markers);
+   aviationDisplayMode=mode;
+   modeChecks.forEach((check,key)=>check.checked=key===mode);
+   closeAviationHover();
+   if(mode==='none'){
+    if(wasVisible)appMap.removeLayer(markers);
+    paintWorldMarkers();return;
+   }
+   if(!wasVisible)markers.addTo(appMap);
+   paintMarkers();paintWorldMarkers();
+   // Switching display never initiates a new data request. Re-enabling the
+   // layer uses the same refresh policy that already applied to METAR/TAF.
+   if(!wasVisible)refreshVisibleAviation();
+  }
+  for(const [mode,name] of modes){
+   const label=document.createElement('label'),check=document.createElement('input');
+   label.className='mf-layer-check';
+   check.type='checkbox';check.id='mfAviationMode-'+mode;check.checked=mode==='metar';
+   check.addEventListener('change',()=>setObservationMode(check.checked?mode:'none'));
+   modeChecks.set(mode,check);label.append(check,document.createTextNode(name));sat.sat.before(label);
+  }
+  // The opacity controls stay unchanged; collapse only this map's initial view.
+  if(sat.opacityButton?.getAttribute('aria-expanded')==='true')sat.opacityButton.click();
 
   const satelliteMode=savedMapView?.satelliteMode;
   const startSatellite=savedMapView?.satellite!==false;
@@ -1559,7 +1672,8 @@ function initialize(){
    ?sat.setSatellite(true,['geo','oca','fog'].includes(satelliteMode)?satelliteMode:'geo')
    :Promise.resolve();
   if(savedMapView?.base)selectBaseMap(savedMapView.base);
-  if(savedMapView?.metar===false)metarToggle.click();
+  if(savedMapView?.metar===false)setObservationMode('none');
+  else if(['temperature','wind'].includes(savedMapView?.aviationMode))setObservationMode(savedMapView.aviationMode);
   if(savedMapView?.lightning===true)sat.liButton.click();
   observationReady.catch(error=>console.warn('MeteoFox: falha ao iniciar satélite:',error))
    .then(()=>{if(savedMapView?.radar===true)return sat.setRadar(true);})
@@ -4438,7 +4552,7 @@ window.addEventListener('pagehide',()=>{
   sessionStorage.setItem(mapViewStorageKey,JSON.stringify({
    satellite:sat?.satOn??true,satelliteMode:sat?.satMode,radar:!!sat?.radarOn,lightning:!!sat?.liOn,
    base:document.querySelector('input[name="mapBase"]:checked')?.value,
-   metar:!!markers&&appMap.hasLayer(markers),warnings:warningsOn,
+   metar:!!markers&&appMap.hasLayer(markers),aviationMode:aviationDisplayMode,warnings:warningsOn,
    products:[...selectedProducts.keys()],opacity:[...forecastOpacity]
   }));
  }catch{}
