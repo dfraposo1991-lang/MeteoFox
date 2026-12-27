@@ -1,0 +1,31 @@
+name: MeteoFox | QA isolada precipitação V1b
+on:
+  push:
+    branches: ['test/smoke-locale-rain-v1b-20261227']
+permissions:
+  contents: read
+jobs:
+  rain:
+    name: Precipitação V1b + regressão do vento e opacidade
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Validar V1b e preservar V1 rajadas
+        run: |
+          node tests/test_rain_v1b.mjs
+          node tests/test_gust_styles.mjs
+      - name: Instalar Chromium para QA
+        run: |
+          npm install --no-save playwright@1.58.2
+          npx playwright install chromium
+      - name: Testar renderizadores reais dos quatro modelos e controlos (fixtures)
+        run: |
+          python3 -m http.server 8765 --bind 127.0.0.1 >/tmp/meteofox_http.log 2>&1 &
+          sleep 2
+          node tests/meteofox_4_smoke.mjs wind
