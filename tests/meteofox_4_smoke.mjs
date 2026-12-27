@@ -487,6 +487,7 @@ try{
  catch(e){console.log('Vento diagnóstico',await page.evaluate(()=>({mode:aviationDisplayMode,timer:worldMapTimer,markers:markers.getLayers().map(x=>[x.aviationId,x.observationText?.value]),names:aviationWorldPlaces.size,center:appMap.getCenter(),zoom:appMap.getZoom(),visible:appMap.hasLayer(markers),world:worldMarkers.getLayers().map(x=>x.aviationId),popup:document.querySelector('.leaflet-popup-content')?.textContent?.slice(0,100)})),errors.slice(-10));throw e;}
  shown=await readout();assert.deepEqual([shown.name,shown.value],['Lisboa','8 kt']);
  assert.equal(shown.arrow,'280');assert.equal(shown.rotation,'rotate(100deg)');
+ assert.equal(await page.evaluate(()=>markers.getLayers().find(m=>m.aviationId==='LPPT').getElement().querySelector('.mf-aviation-wind-arrow path').getAttribute('d')),'M8 1 14 14 8 10.2 2 14Z','Seta D de navegação escolhida');
  assert.ok(shown.gap<=2&&shown.unique&&shown.circles===0);
  await page.evaluate(()=>{appMap.stop();appMap.setView([49.0097,2.5479],11,{animate:false});});
  await page.waitForFunction(()=>worldMapTimer===null&&worldMarkers.getLayers().some(m=>m.aviationId==='LFPG'&&m.observationText?.place==='Paris'));

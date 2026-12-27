@@ -766,7 +766,7 @@ function makeObservationMarker(latlng,c,world,label,id){
   arrow.setAttribute('aria-hidden','true');arrow.dataset.direction=String(label.direction);
   arrow.style.transform='rotate('+((label.direction+180)%360)+'deg)';
   const path=document.createElementNS('http://www.w3.org/2000/svg','path');
-  path.setAttribute('d','M8 1 L14 8 L9.5 8 L9.5 15 L6.5 15 L6.5 8 L2 8 Z');
+  path.setAttribute('d','M8 1 14 14 8 10.2 2 14Z');
   path.setAttribute('fill','currentColor');arrow.append(path);value.append(arrow);
  }
  value.append(document.createTextNode(label.value));
