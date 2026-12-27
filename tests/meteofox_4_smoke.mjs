@@ -560,11 +560,19 @@ try{
    if(mode==='districts')await touchPage.screenshot({path:'capturas/synop-municipalidades-mobile.png'});
    await popup.locator('.leaflet-popup-close-button').tap();
    await popup.waitFor({state:'hidden'});
+   // Allow the previous touch's popup fade and Leaflet double-tap window to finish.
+   await touchPage.waitForTimeout(550);
    await touchPage.evaluate(()=>obsSynopMap.setView([37.02,-7.93],11,{animate:false}));
    await touchPage.locator('#synopMap').scrollIntoViewIfNeeded();
+   await touchPage.waitForFunction(()=>{
+    const layer=obsSynopLayer.getLayers()[0].getLayers().find(l=>l.feature.properties.name==='Faro');
+    const p=obsSynopMap.latLngToContainerPoint([37.02,-7.93]),r=obsSynopMap.getContainer().getBoundingClientRect();
+    return document.elementFromPoint(r.x+p.x,r.y+p.y)===layer.getElement();
+   });
    const dry=await touchPage.evaluate(()=>{const p=obsSynopMap.latLngToContainerPoint([37.02,-7.93]),r=obsSynopMap.getContainer().getBoundingClientRect();return {x:r.x+p.x,y:r.y+p.y};});
    await touchPage.touchscreen.tap(dry.x,dry.y);
-   await popup.filter({hasText:'Faro'}).filter({hasText:'0 mm'}).waitFor({state:'visible'});
+   try{await popup.filter({hasText:'Faro'}).filter({hasText:'0 mm'}).waitFor({state:'visible',timeout:8000});}
+   catch(e){console.log('Touch dry diagnostic',mode,await touchPage.locator('#synopMap .leaflet-popup').allTextContents());throw e;}
    assert.equal(await touchPage.locator('#synopMap .leaflet-popup:visible').count(),1);
    await popup.locator('.leaflet-popup-close-button').tap();
    await popup.waitFor({state:'hidden'});
