@@ -57,10 +57,10 @@ if (location.hash === "#visual-dados") {
 .obs-popup pre{background:#eef4fa;color:#203f53;padding:9px;border-radius:7px;line-height:1.5;font:11px Consolas,monospace}
 .obs-popup p{margin:4px 0}
 /* SYNOP area readouts are deliberately compact, separate from aviation popups. */
-#synopMap .synop-region-info{font:11px/1.35 Inter,system-ui,sans-serif;color:#172d43;width:max-content;max-width:min(160px,calc(100vw - 64px));white-space:normal;overflow-wrap:anywhere}
-#synopMap .synop-region-info h4{margin:0 0 3px;color:#163c59;font-size:12px;padding-right:2px}
-#synopMap .synop-region-info p{margin:1px 0}
-#synopMap .synop-region-popup .leaflet-popup-content{width:max-content!important;max-width:160px;margin:6px 21px 6px 9px}
+#synopMap .synop-region-info{font:11px/1.2 Inter,system-ui,sans-serif;color:#172d43;width:max-content;max-width:min(160px,calc(100vw - 64px));white-space:normal;overflow-wrap:anywhere}
+#synopMap .synop-region-info h4{margin:0 0 2px;color:#163c59;font-size:12px;padding-right:2px}
+#synopMap .synop-region-info p{margin:0}
+#synopMap .synop-region-popup .leaflet-popup-content{width:max-content!important;max-width:160px;margin:4px 21px 4px 9px}
 #synopMap .synop-region-popup .leaflet-popup-content-wrapper{border-radius:8px}
 #synopMap .synop-region-popup .leaflet-popup-close-button{font-size:16px;width:20px;height:20px;line-height:20px}
 #synopMap .synop-region-tooltip{padding:4px 6px}
@@ -498,7 +498,7 @@ th{color:#536f84}th,td{border-bottom-color:#e2ebf2}
 
  <div class="card obs-map-wrap" id="synopMapPanel">
   <div id="synopMapStatus" hidden style="display:none!important"></div>
-  <div class="obs-tools" role="group" aria-label="Tipo de mapa"><button type="button" class="action" data-synop-mode="stations" aria-pressed="true">Estações</button><button type="button" class="action" data-synop-mode="municipalities" aria-pressed="false">Municípios</button><button type="button" class="action" data-synop-mode="districts" aria-pressed="false">Distritos</button></div>
+  <div class="obs-tools" role="group" aria-label="Tipo de mapa"><button type="button" class="action" data-synop-mode="stations" aria-pressed="true">Estações</button><button type="button" class="action" data-synop-mode="municipalities" aria-pressed="false">Municípios</button><button type="button" class="action" data-synop-mode="districts" aria-pressed="false">Distritos / ilhas</button></div>
   <div id="synopRegionNotice" class="note" role="status" hidden></div>
   <div class="obs-tools" role="group" aria-label="Período de precipitação"><button type="button" class="action" data-synop-hours="6" aria-pressed="false">6 horas</button><button type="button" class="action" data-synop-hours="12" aria-pressed="false">12 horas</button><button type="button" class="action" data-synop-hours="24" aria-pressed="true">24 horas</button></div>
   <div class="obs-tools"><label for="synopReference">Referência UTC</label> <select id="synopReference" class="action"></select></div><div id="synopMap" class="obs-map" role="application" aria-label="Mapa de estações SYNOP e acumulados de precipitação"></div>
@@ -1777,16 +1777,23 @@ function synopLocateCoastal(index,pos){
 function synopGeography(){
  return synopRegionRequest??=(async()=>{
   // Same static file served by GitHub as Avisos AUTO.
-  const response=await fetch('https://raw.githubusercontent.com/dfraposo1991-lang/MeteoFox/main/avisos_limites.json',{cache:'force-cache',signal:AbortSignal.timeout(15000)});
-  if(!response.ok)throw Error('HTTP '+response.status);
-  const geo=await response.json();
-  if(!Array.isArray(geo.municipalities)||geo.municipalities.length!==308||!Array.isArray(geo.districts)||geo.districts.length!==20)throw Error('Limites incompletos');
+  const base='https://raw.githubusercontent.com/dfraposo1991-lang/MeteoFox/main/';
+  const get=async name=>{
+   const response=await fetch(base+name,{cache:'force-cache',signal:AbortSignal.timeout(15000)});
+   if(!response.ok)throw Error('HTTP '+response.status);
+   return response.json();
+  };
+  const [geo,islands]=await Promise.all([get('avisos_limites.json'),get('avisos_ilhas.json')]);
+  const islandCodes=['48','49','47','46','45','44','43','42','41','31','32'];
+  if(!Array.isArray(geo.municipalities)||geo.municipalities.length!==308||!Array.isArray(geo.districts)||geo.districts.length!==20||
+     !Array.isArray(islands)||islands.length!==11||islands.some((f,i)=>f.properties?.code!==islandCodes[i]))throw Error('Limites incompletos');
+  geo.districts=geo.districts.filter(f=>!['Madeira','Açores'].includes(f.properties.district)).concat(islands);
   return {geo,municipalities:synopRegionIndex(geo.municipalities),districts:synopRegionIndex(geo.districts)};
  })().catch(e=>{synopRegionRequest=null;throw e;});
 }
 function synopRegionAverages(geography,mode,stations,hours){
  const values=new Map(),seen=new Set();let unmatched=0;
- const districtsByName=new Map(geography.geo.districts.map(f=>[f.properties.name,f]));
+ const districtsByCode=new Map(geography.geo.districts.map(f=>[String(f.properties.code),f]));
  for(const st of stations){
   const id=String(st.station??'');
   if(!id||seen.has(id))continue;
@@ -1802,12 +1809,11 @@ function synopRegionAverages(geography,mode,stations,hours){
   const municipality=exactMunicipality||synopLocateCoastal(geography.municipalities,pos);
   const exactDistrict=mode==='districts'&&!municipality?synopLocate(geography.districts,pos):null;
   const f=mode==='municipalities'?municipality:
-   (municipality&&districtsByName.get(municipality.properties.district))||exactDistrict||synopLocateCoastal(geography.districts,pos);
+   (municipality&&districtsByCode.get(String(municipality.properties.code).slice(0,2)))||exactDistrict||synopLocateCoastal(geography.districts,pos);
   if(!f){unmatched++;continue;}
-  const code=String(f.properties.code),v=values.get(code)||{sum:0,count:0,traces:0,quantified:0,coastal:0};
+  const code=String(f.properties.code),v=values.get(code)||{sum:0,count:0,traces:0,quantified:0};
   // A trace lies in [0,0.1) mm. Its midpoint is used only in regional estimates.
   v.sum+=p.trace?0.05:Number(p.mm);v.count++;v.traces+=Number(!!p.trace);
-  if(!exactMunicipality&&!exactDistrict)v.coastal++;
   if(!p.trace&&Number(p.mm)>0)v.quantified++;
   values.set(code,v);
  }
@@ -1850,8 +1856,10 @@ async function renderSynopRegions(map,shown,city,version){
   return {color:'#39536b',weight:mode==='districts'?1.5:.75,opacity:.9,fill:true,fillColor:obsSynopColor(v),fillOpacity:dry?0:v?.count?0.78:0.36};
  },onEachFeature:(f,l)=>{
   const v=values.get(String(f.properties.code));
-  const val=!v?'Sem dados':v.trace?'Traços':v.mm.toFixed(2).replace(/\.00$/,'').replace(/(\.\d)0$/,'$1')+' mm';
-  const content='<div class="synop-region-info"><h4>'+safe(f.properties.name)+'</h4><p><span>Média</span> · '+synopMapHours+' h: <strong>'+safe(val)+'</strong></p><p><span>Estações</span>: <strong>'+(v?.count||0)+'</strong></p>'+(v?.traces?'<p><span>Traços: 0,05 mm por estação</span></p>':'')+(v?.coastal?'<p><span>Estações junto ao limite</span>: '+v.coastal+'</p>':'')+'</div>';
+  const fmt=mm=>mm.toFixed(2).replace(/\.00$/,'').replace(/(\.\d)0$/,'$1')+' mm';
+  const val=!v?'Sem dados':v.trace?'Traços':fmt(v.mm);
+  const sum=v?fmt(v.sum):'Sem dados';
+  const content='<div class="synop-region-info"><h4>'+safe(f.properties.name)+'</h4><p><span>Média</span> · '+synopMapHours+' h: <strong>'+safe(val)+'</strong></p><p><span>Estações</span>: <strong>'+(v?.count||0)+'</strong></p><p><span>Acumulado</span>: <strong>'+safe(sum)+'</strong></p>'+(v?.traces?'<p><span>Traços: 0,05 mm por estação</span></p>':'')+'</div>';
   if(desktopHover){
    l.bindTooltip(content,{sticky:true,className:'synop-region-tooltip'});
    l.on('tooltipopen',()=>{if(map.getContainer().querySelector('.leaflet-popup'))l.closeTooltip();});
