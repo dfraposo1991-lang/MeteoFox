@@ -1209,7 +1209,7 @@ try{
  await page.route('**/meteofox-gfs-hourly/regional.json.gz',r=>{modelRequests++;return r.fulfill({body:gfsFixture,contentType:'application/gzip',headers:cors});});
  // ICON renderer uses its published IC03 binary layout and native density.
  const iconCount=19040,icon=Buffer.alloc(12+18*iconCount*4);
- icon.writeUInt32LE(0x49433033,0);icon.writeUInt32LE(Date.parse(nativeCycle)/1000,4);icon.writeUInt32LE(iconCount,8);
+ icon.writeUInt32BE(0x49433033,0);icon.writeUInt32LE(Date.parse(nativeCycle)/1000,4);icon.writeUInt32LE(iconCount,8);
  for(let i=0;i<iconCount;i++){
   icon.writeFloatLE(22.5+Math.floor(i/140)*28/135,12+i*4);
   icon.writeFloatLE(-49+(i%140)*68/139,12+(iconCount+i)*4);
@@ -1229,9 +1229,10 @@ try{
  await page.route(new RegExp('/'+aifsSha+'/current/(rain|cloud)_\d+\.csv$'),r=>{modelRequests++;const value=r.request().url().includes('cloud_')?65:3;return r.fulfill({body:'latitude,longitude,value\n'+regularGrid.map(([lat,lon])=>lat+','+lon+','+value).join('\n'),contentType:'text/csv',headers:cors});});
  const checkModel=async(code,model,opacity)=>{
   await page.evaluate(code=>document.querySelector('#modelSet [data-m="'+code+'"]').click(),code);
-  await page.waitForFunction(({model,opacity})=>window.wxTime.model===model&&[...appMap.getPane('modelCloud').querySelectorAll('img')].some(e=>Number(e.style.opacity)===opacity),{model,opacity},{timeout:45000});
+  try{await page.waitForFunction(({model,opacity})=>window.wxTime.model===model&&[...appMap.getPane('modelCloud').querySelectorAll('img')].some(e=>Number(e.style.opacity)===opacity),{model,opacity},{timeout:45000});}catch(error){console.log('MODEL OPACITY DIAGNOSTIC',model,await page.evaluate(()=>({model:window.wxTime.model,missing:window.wxTime.missing,target:window.wxTime.opacityTarget(),notice:document.getElementById('wxUnavailable').textContent,imgs:[...appMap.getPane('modelCloud').querySelectorAll('img')].map(e=>e.style.opacity),slider:document.getElementById('fcOpacity').value})),modelRequests);throw error;}
   assert.equal(await page.locator('#fcOpacity').isDisabled(),false);
   assert.equal(await page.locator('#fcOpacity').inputValue(),String(Math.round(opacity*100)));
+  console.log('PASS MODEL OPACITY',model,opacity);
  };
  const checkRegionOpacity=async(v)=>{
   const prior=modelRequests;
