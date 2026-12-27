@@ -115,6 +115,7 @@ const GUST_LIMITS=[22,23,24,25,26,28,30,32,34,36,38,40,45,50,55,60,70,80,90,100]
 const GUST_COLORS=["#E4D88B","#E9D061","#E9C542","#F0BB1E","#F2D5D5","#E9A1A1","#EE7272","#FF4B4B","#FF2020","#D3B5E1","#C08ED4","#A567B6","#82428F","#C59A46","#B3822C","#996200","#7F5200","#B6B6B6","#9E9E9E","#7C7C7C"];
 const {scale,cloudScale}=window.MeteoFoxGrid;
 const rainScale=scale(RAIN_LIMITS,RAIN_COLORS,"mm");
+rainScale.continuousRain=true;
 const gustScale=scale(GUST_LIMITS,GUST_COLORS,"kt");
 gustScale.continuousGust=true;
 const gustLabels=new Set([0,5,10,15,20,25,30,40,50,60,80,100]);
@@ -192,7 +193,7 @@ function gridImage(frame,rows,key,model){
   for(let j=0;j<frame.y.length;j++)for(let i=0;i<frame.x.length;i++){
    nativeRows.push({latitude:frame.y[j],longitude:frame.x[i],value:values[j][i]==null?NaN:values[j][i]});
   }
-  drawField(ctx,nativeRows,key,'ifs',geometry);
+  drawField(ctx,nativeRows,key==='rain'?'precipitation_total':key,'ifs',geometry);
  }else{
   if(!rows.some(r=>Number.isFinite(r.value)))throw Error(key);
   drawField(ctx,rows,key==='rain'?'precipitation_total':key,ids[model],geometry)

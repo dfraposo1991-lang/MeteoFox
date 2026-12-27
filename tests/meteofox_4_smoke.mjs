@@ -1114,6 +1114,25 @@ try{
  assert.ok(v1Raster.ratio>0&&v1Raster.ratio<.12,'Isolines only: '+JSON.stringify(v1Raster));
  assert.equal(windNetwork.length,4,'Gust style rendering requires no new requests');
  console.log('PASS GUST V1 browser: original gradient, transparent contours, existing opacity and barbs',JSON.stringify(v1Raster));
+ // Rain V1b: the native raster keeps normalized alpha, and the Dot layer slider
+ // composes the user's approved curve at its existing 80% default.
+ const rainV1b=await page.evaluate(()=>window.__mfWindQA('('+ (()=>{
+  const d={run_utc:'rain-v1b-qa'},f={x:[-49,-48.75],y:[22.5,22.75],rain:[[0,.6],[0,.6]],step:998,resolution:.25};
+  const c=makeRaster(d,'rain',f,null,false).canvas,ctx=c.getContext('2d');
+  const alpha=x=>ctx.getImageData(x,900,1,1).data[3];
+  const low=[399,400,800,1200,1400,1600,2000].map(alpha);
+  const h={...f,step:997,rain:[[10,20],[10,20]]};
+  const hctx=makeRaster(d,'rain',h,null,false).canvas.getContext('2d');
+  const color=[...hctx.getImageData(600,900,1,1).data];
+  for(const key of rasterCache.keys())if(key.startsWith('rain-v1b-qa|'))rasterCache.delete(key);
+  return {low,color};
+ }).toString()+')()'));
+ assert.equal(rainV1b.low[0],0);assert.ok(rainV1b.low[1]>=1);
+ for(const [i,target] of [[2,48],[3,80],[4,128],[5,191],[6,255]])assert.ok(Math.abs(rainV1b.low[i]-target)<=1,JSON.stringify(rainV1b));
+ assert.deepEqual(rainV1b.color,[247,114,36,255],'Continuous colour above 10 mm, not V2 discrete bands');
+ assert.equal(windNetwork.length,4,'Rain rendering requires no additional requests');
+ console.log('PASS RAIN V1b browser: approved fade and full palette gradient',JSON.stringify(rainV1b));
+
 
  await page.evaluate(()=>window.__mfWindQA('window.__mfPrevCanvas=windCanvas'));
  await page.evaluate(()=>document.getElementById('fcPlay').click());

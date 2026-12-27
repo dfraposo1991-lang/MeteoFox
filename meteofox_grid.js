@@ -169,6 +169,28 @@ function gustRgb(value,limits,palette,index=limits.findLastIndex(limit=>value>=l
  const mix=shift=>Math.round(((rgb>>shift)&255)*(1-t)+((next>>shift)&255)*t);
  return (mix(16)<<16)|(mix(8)<<8)|mix(0);
 }
+// Rain V1b: the original RGB anchors are kept, with a continuous colour
+// curve. For 0.1–0.2 mm use the first original colour; below 0.1 hide.
+function rainRgb(value,limits,palette,index=limits.findLastIndex(limit=>value>=limit)){
+ if(!Number.isFinite(value)||value<.1-1e-10)return undefined;
+ return gustRgb(value,limits,palette,Math.max(0,index));
+}
+// Author-approved opacity anchors, in mm of the displayed accumulation.
+// Shape-preserving cubic Hermite derivatives match the validated PCHIP preview.
+// Divide by .8 so the independent model/product layer opacity remains the
+// maximum; charts pass .8, interactive layers pass 1 and compose via slider.
+const RAIN_ALPHA_X=[.1,.2,.3,.35,.4,.5];
+const RAIN_ALPHA_Y=[.005,.15,.25,.4,.6,.8];
+const RAIN_ALPHA_D=[1.675,1.183673469387755,1.5882352941176476,3.4285714285714275,2.769230769230769,.6666666666666725];
+function rainOpacityFactor(value){
+ if(!Number.isFinite(value)||value<.1-1e-10)return 0;
+ if(value>=.5)return 1;
+ value=Math.max(.1,value); // eliminate round-off at the 0.1 mm boundary
+ let i=0;while(value>=RAIN_ALPHA_X[i+1])i++;
+ const h=RAIN_ALPHA_X[i+1]-RAIN_ALPHA_X[i],t=(value-RAIN_ALPHA_X[i])/h,t2=t*t,t3=t2*t;
+ const y=(2*t3-3*t2+1)*RAIN_ALPHA_Y[i]+(t3-2*t2+t)*h*RAIN_ALPHA_D[i]+(-2*t3+3*t2)*RAIN_ALPHA_Y[i+1]+(t3-t2)*h*RAIN_ALPHA_D[i+1];
+ return Math.max(0,Math.min(1,y/.8));
+}
 // Compose only a gust pixel over the existing chart background. Interactive
 // layers pass 1 and use the existing independent 80% layer-opacity slider.
 function paintGustPixel(data,k,rgb,opacity=1){
@@ -274,7 +296,7 @@ function drawField(ctx,rows,model,geometry,colors,values,mapView,opacity=1){
   if(isCloud&&value<=0)continue;
   const bounded=isCloud?Math.min(100,Math.max(0,value)):value;
   const index=colors.limits.findLastIndex(limit=>bounded>=limit);
-  let rgb=colors.continuousGust?gustRgb(bounded,colors.limits,palette,index):palette[index];
+  let rgb=colors.continuousRain?rainRgb(bounded,colors.limits,palette,index):colors.continuousGust?gustRgb(bounded,colors.limits,palette,index):palette[index];
   if(isCloud&&index>=0&&index<palette.length-1){
    const next=palette[index+1];
    const t=(bounded-colors.limits[index])/(colors.limits[index+1]-colors.limits[index]);
@@ -283,6 +305,7 @@ function drawField(ctx,rows,model,geometry,colors,values,mapView,opacity=1){
   }
   if(rgb===undefined)continue;
   const pixel=(line*width+col)*4;
+  if(colors.continuousRain){paintGustPixel(pixels.data,pixel,rgb,opacity*rainOpacityFactor(value));continue;}
   if(colors.continuousGust){paintGustPixel(pixels.data,pixel,rgb,opacity);continue;}
   pixels.data[pixel]=rgb>>16;
   pixels.data[pixel+1]=(rgb>>8)&255;
@@ -294,5 +317,5 @@ function drawField(ctx,rows,model,geometry,colors,values,mapView,opacity=1){
  ctx.putImageData(pixels,0,0);
 }
 return {names,cloudOpacity,scale,cloudScale:key=>cloudScales[key]||byProduct[key],
-        regularSampler,iconSampler,drawField,gustRgb,paintGustPixel,gustContourPaths,drawGustContours};
+        regularSampler,iconSampler,drawField,gustRgb,paintGustPixel,gustContourPaths,drawGustContours,rainRgb,rainOpacityFactor};
 })();

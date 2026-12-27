@@ -74,9 +74,10 @@ const productMaps = (() => {
     if(coverage<.5)continue;
     const value=sum/coverage;
     const index=limits.findLastIndex(limit=>value>=limit);
-    const rgb=field==='gust'?window.MeteoFoxGrid.gustRgb(value,limits,palette,index):palette[index];
+    const rgb=field==='rain'?window.MeteoFoxGrid.rainRgb(value,limits,palette,index):field==='gust'?window.MeteoFoxGrid.gustRgb(value,limits,palette,index):palette[index];
     if(rgb===undefined)continue;
     const k=4*(row*width+col);
+    if(field==='rain'){window.MeteoFoxGrid.paintGustPixel(pixels.data,k,rgb,.8*window.MeteoFoxGrid.rainOpacityFactor(value));continue;}
     if(field==='gust'){window.MeteoFoxGrid.paintGustPixel(pixels.data,k,rgb,.8);continue;}
     pixels.data[k]=rgb>>16;pixels.data[k+1]=(rgb>>8)&255;pixels.data[k+2]=rgb&255;
     pixels.data[k+3]=255;
@@ -248,7 +249,7 @@ const productMaps = (() => {
  }
  const gustLabels=new Set([0,5,10,15,20,25,30,40,50,60,80,100]);
  const products=[
-  ['ecmwfRain',drawRain,{units:'mm',colors:RAIN_COLORS,labels:RAIN_LIMITS}],
+  ['ecmwfRain',drawRain,{units:'mm',colors:RAIN_COLORS,labels:['0,1–0,2',...RAIN_LIMITS.slice(1)]}],
   ['ecmwfGust',drawGust,{units:'kt',colors:GUST_COLORS,labels:GUST_LIMITS.map(n=>gustLabels.has(n)?n:'')}],
   ['ecmwfCeiling',drawCeiling,{units:'ft AGL',colors:ceilingColors,labels:[...ceilingLimits,'∞']}],
   ['ecmwfVisibility',drawVisibility,{units:'m',colors:['#FF0000','#FF8000','#FFFF00','#00FF00','#6666F3','#999999'],labels:[0,100,500,1000,5000,10000,20000]}]
