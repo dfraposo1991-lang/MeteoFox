@@ -909,7 +909,7 @@ function worldMarkerCandidates(d){
   if(!report)continue;
   const category=cachedWorldCategory(current);
   const label=aviationTextMode()?observationText(id,id,labelReport(d,id)):null;
-   points.push({id,latlng,time:Date.parse(report.utc),category,active:category.color!=='#89939e',label});
+  points.push({id,latlng,time:Date.parse(report.utc),category,active:category.color!=='#89939e',label});
  }
  if(aviationTextMode()){
   const used=[],shown=[];
@@ -988,7 +988,10 @@ function refreshWorldAviation(repaint=true){
  .finally(()=>{worldMapLoading=false;});
 }
 function queueWorldAviation(){
- clearTimeout(worldMapTimer);worldMapTimer=setTimeout(refreshWorldAviation,180);
+ clearTimeout(worldMapTimer);worldMapTimer=setTimeout(()=>{
+  if(aviationTextMode()&&appMap.hasLayer(markers))paintMarkers();
+  refreshWorldAviation();
+ },180);
 }
 const aviationRefreshInterval=5*60*1000;
 let aviationRefreshPending=false,lastAviationRefresh=0;
@@ -1607,10 +1610,7 @@ function initialize(){
  // Keep per-marker SVG hit targets, so grey points behind the active layer can still be clicked.
  worldRenderer=L.svg({pane:'meteofoxWorldAirports',padding:.15});
  worldMarkers=L.layerGroup();
- appMap.on('moveend zoomend resize',()=>{
-  if(aviationTextMode()&&appMap.hasLayer(markers))paintMarkers();
-  queueWorldAviation();
- });
+ appMap.on('moveend zoomend resize',queueWorldAviation);
  appMap.on('layeradd layerremove',e=>{if(e.layer===markers)queueWorldAviation();});
  // FIR is geographic context, independent of the METAR/TAF checkbox.
  const firContextLayer=window.meteofoxFirLayer?.(appMap);
