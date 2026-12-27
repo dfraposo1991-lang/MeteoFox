@@ -1089,7 +1089,8 @@ try{
  await page.evaluate(()=>window.wxNative('gust'));
  await page.waitForFunction(()=>window.__mfWindQA('renderedFrame?.step===9&&animatedWindFrame?.step===9&&!!windCanvas'));
  await page.evaluate(()=>window.__mfWindQA('window.__mfPrevCanvas=windCanvas'));
- await page.locator('#mfUnifiedPlay').click();
+ await page.waitForFunction(()=>!document.getElementById('mfUnifiedPlay').disabled);
+ await page.evaluate(()=>document.getElementById('mfUnifiedPlay').click());
  await Promise.race([requestB12,new Promise((_,reject)=>setTimeout(()=>reject(Error('Play did not request B +12')),12000))]);
  const continuity=await page.evaluate(()=>window.__mfWindQA('('+ (async()=>{
   let samples=0;const until=performance.now()+350;
@@ -1102,7 +1103,8 @@ try{
  assert.ok(continuity.ok&&continuity.samples>2,'Old wind and validity must remain visible while B is pending');
  releaseB12();
  await page.waitForFunction(()=>window.__mfWindQA('renderedFrame?.step===12&&animatedWindFrame?.step===12&&animatedWindStamp===Date.parse(renderedFrame.valid_utc)&&windCanvas===window.__mfPrevCanvas'));
- await page.locator('#mfUnifiedPlay').click();
+ await page.waitForFunction(()=>!document.getElementById('mfUnifiedPlay').disabled);
+ await page.evaluate(()=>document.getElementById('mfUnifiedPlay').click());
  assert.deepEqual(windNetwork.slice(4).sort(),['A:012','B:012']);
  console.log('PASS WIND PLAY: same canvas and same previous validity throughout delayed B; atomic +12 swap',JSON.stringify(continuity));
  // AUTO Play prepares the exact next wind before advancing the shared cursor.
