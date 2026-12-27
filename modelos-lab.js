@@ -146,6 +146,7 @@ const GUST_COLORS=["#ECECEC","#D7E7EE","#B9D4E4","#A4C6DA","#7FB3D7","#4CA3DC","
 const {scale,cloudScale,cloudOpacity}=window.MeteoFoxGrid;
 const rainScale=scale(RAIN_LIMITS,RAIN_COLORS,"mm");
 const gustScale=scale(GUST_LIMITS,GUST_COLORS,"kt");
+gustScale.continuousGust=true;
 const gustLabels=new Set([0,5,10,15,20,25,30,40,50,60,80,100]);
 gustScale.labels=GUST_LIMITS.map(value=>gustLabels.has(value)?String(value):"");
 function productScale(product){
@@ -154,7 +155,7 @@ function productScale(product){
 function drawField(ctx,rows,product,model,geometry){
  const factor=product===combinedWind?KNOTS_PER_MS:1;
  const values=rows.map(row=>valueOf(row,product)*factor);
- window.MeteoFoxGrid.drawField(ctx,rows,model,geometry,productScale(product),values,mapView,cloudScale(product)?cloudOpacity:1);
+ window.MeteoFoxGrid.drawField(ctx,rows,model,geometry,productScale(product),values,mapView,cloudScale(product)?cloudOpacity:product===combinedWind ? .8 : 1);
 }
 function drawWind(ctx,rows,{x,y,width,height,pixelRatio}){
  const step=48*pixelRatio;

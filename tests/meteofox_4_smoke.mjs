@@ -1095,6 +1095,26 @@ try{
  await page.setViewportSize({width:1440,height:900});
  await page.evaluate(()=>window.wxNative('gust'));
  await page.waitForFunction(()=>window.__mfWindQA('renderedFrame?.step===9&&animatedWindFrame?.step===9&&!!windCanvas'));
+ // Gust V1 reuses the loaded forecast and preserves Dot's 80% opacity and barbs.
+ assert.equal(await page.evaluate(()=>window.__mfWindQA("multiLayers.get('gust').canvas.style.opacity")), '0.8');
+ assert.ok(await page.locator('.mf-wind-barb-symbol').count()>0);
+ const v1Raster=await page.evaluate(()=>window.__mfWindQA('('+ (()=>{
+  const d={run_utc:'gust-v1-qa'},f={x:[-49,-48.75],y:[22.5,22.75],gust:[[20,40],[20,40]],step:999,resolution:.25};
+  const filled=makeRaster(d,'gust',f,null,false).canvas,outline=makeRaster(d,'gust',f,null,true).canvas;
+  const colorAt=(c,x)=>[...c.getContext('2d').getImageData(x,900,1,1).data];
+  const data=outline.getContext('2d').getImageData(0,0,outline.width,outline.height).data;
+  let painted=0;for(let i=3;i<data.length;i+=4)if(data[i])painted++;
+  for(const key of rasterCache.keys())if(key.startsWith('gust-v1-qa|'))rasterCache.delete(key);
+  return {below:colorAt(filled,0),middle:colorAt(filled,1320),interior:colorAt(outline,700),ratio:painted/(outline.width*outline.height)};
+ }).toString()+')()'));
+ assert.equal(v1Raster.below[3],0,'Below 22 kt remains transparent');
+ assert.equal(v1Raster.middle[3],255,'Raster alpha stays independent from the 80% layer control');
+ assert.deepEqual(v1Raster.middle.slice(0,3),[247,94,94],'Continuous original 30–32 kt colours');
+ assert.equal(v1Raster.interior[3],0,'No painted gust background in overlay mode');
+ assert.ok(v1Raster.ratio>0&&v1Raster.ratio<.12,'Isolines only: '+JSON.stringify(v1Raster));
+ assert.equal(windNetwork.length,4,'Gust style rendering requires no new requests');
+ console.log('PASS GUST V1 browser: original gradient, transparent contours, existing opacity and barbs',JSON.stringify(v1Raster));
+
  await page.evaluate(()=>window.__mfWindQA('window.__mfPrevCanvas=windCanvas'));
  await page.evaluate(()=>document.getElementById('fcPlay').click());
  await page.waitForFunction(()=>window.__mfWindQA('timer!==null'));
