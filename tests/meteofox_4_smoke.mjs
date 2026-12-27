@@ -1021,6 +1021,13 @@ try{
  assert.deepEqual([...windNetwork].sort(),['A:009','A:index','B:009','B:index']);
  assert.equal(await page.locator('.mf-wind-canvas').count(),1);
  assert.equal(await page.locator('.mf-wind-trail').count(),0);
+ assert.equal(await page.locator('.mf-wind-canvas').evaluate(e=>e.style.opacity),'0.8');
+ assert.equal(await page.locator('#fcOpacity').inputValue(),'80');
+ assert.equal(await page.locator('#fcOpacity').isDisabled(),false);
+ await page.evaluate(()=>{const e=document.getElementById('fcOpacity');e.value='40';e.dispatchEvent(new Event('input',{bubbles:true}));});
+ assert.equal(await page.locator('.mf-wind-canvas').evaluate(e=>e.style.opacity),'0.4');
+ await page.evaluate(()=>{const e=document.getElementById('fcOpacity');e.value='80';e.dispatchEvent(new Event('input',{bubbles:true}));});
+
  const compareSource="function legacyDrawBarbs(f,local=null,trailsOnly=false){const pane=appMap.getPane('forecastBarbs')||appMap.createPane('forecastBarbs');pane.classList.toggle('mf-wind-animated',windAnimationActive);pane.style.zIndex='620';pane.style.pointerEvents='none';pane.style.setProperty('--wind-barb-opacity',String(forecastOpacity.get('gust')??1));barbs??=L.layerGroup().addTo(appMap);const occupied=[];const targetSpacing=trailsOnly?13:52;const inside=(lat,lon)=>local&&lat>=local.y[0]&&lat<=local.y.at(-1)&&lon>=local.x[0]&&lon<=local.x.at(-1);for(const field of [local,f].filter(Boolean)){const x=field.x,y=field.y;const spacing=Math.max(1,Math.ceil(targetSpacing/Math.max(1,Math.abs(appMap.latLngToContainerPoint([y[0],x[1]]).x-appMap.latLngToContainerPoint([y[0],x[0]]).x))));const bounds=appMap.getBounds().pad(.1);const first=(a,min)=>{const i=a.findIndex(v=>v>=min);return i<0?a.length:Math.ceil(i/spacing)*spacing;};for(let j=first(y,bounds.getSouth());j<y.length&&y[j]<=bounds.getNorth();j+=spacing)for(let i=first(x,bounds.getWest());i<x.length&&x[i]<=bounds.getEast();i+=spacing){if(field===f&&inside(y[j],x[i]))continue;const u=field.u?.[j]?.[i],v=field.v?.[j]?.[i];if(!Number.isFinite(u)||!Number.isFinite(v))continue;const pt=appMap.latLngToContainerPoint([y[j],x[i]]);const speed=Math.hypot(u,v);\nif(trailsOnly&&speed*1.9438444924406<2.5)continue;\nconst trailStyle=trailsOnly?windTrailStyle(speed):null;\nconst minimumSpacing=trailStyle?.spacing??40;\nif(occupied.some(({point,spacing})=>point.distanceTo(pt)<(spacing+minimumSpacing)/2))continue;\noccupied.push({point:pt,spacing:minimumSpacing});let k=Math.round(speed*1.9438444924406/5)*5;const angle=Math.atan2(-u,-v)*180/Math.PI;const calm=k===0;let paths=calm?'<circle cx=\"0\" cy=\"0\" r=\"3\" fill=\"none\"/>':'<path d=\"M0 0V-25\"/>';let p=-25;while(k>=50){paths+='<path d=\"M0 '+p+' L10 '+(p+4)+' L0 '+(p+8)+' Z\" fill=\"#172B3D\"/>';p+=8;k-=50;}while(k>=10){paths+='<path d=\"M0 '+p+' l10 -4\"/>';p+=4;k-=10;}if(k===5){if(p===-25)p+=4;paths+='<path d=\"M0 '+p+' l5 -2\"/>';}const showBarb=!trailsOnly;\nif(!showBarb&&calm)continue;\nconst barb=showBarb?'<g class=\"mf-wind-barb-symbol\" transform=\"rotate('+angle+')\" stroke=\"#172B3D\" stroke-width=\"1.6\" fill=\"none\" stroke-linecap=\"round\">'+paths+'</g>':'';\nlet trail='';\nif(trailsOnly&&!calm){\n const dx=u/speed,dy=-v/speed,offset=selectedProducts.has('gust')?7:0;\n const x0=-dy*offset,y0=dx*offset;\n const duration=trailStyle.duration;\n const delay=-duration*((i*17+j*31)%23)/23;\n const tailSegments=[[-10,-7,.16],[-7,-4,.36],[-4,-1,.64],[-1,3,1]];\n const lines=tailSegments.map(([start,end,opacity])=>\n  '<line x1=\"'+(x0+dx*start).toFixed(2)+'\" y1=\"'+(y0+dy*start).toFixed(2)+\n  '\" x2=\"'+(x0+dx*end).toFixed(2)+'\" y2=\"'+(y0+dy*end).toFixed(2)+'\" opacity=\"'+opacity+'\"/>'\n ).join('');\n trail='<g class=\"mf-wind-trail\" style=\"'+(trailStyle.color?'--wind-color:'+trailStyle.color+';':'')+'--wind-x:'+(dx*15).toFixed(2)+'px;--wind-y:'+(dy*15).toFixed(2)+'px;--wind-duration:'+duration+'s;--wind-delay:'+delay+'s\" stroke-linecap=\"round\" stroke-width=\"1.4\">'+lines+'</g>';\n}\nconst svg='<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"64\" height=\"64\" viewBox=\"-32 -32 64 64\">'+barb+trail+'</svg>';L.marker([y[j],x[i]],{pane:'forecastBarbs',interactive:false,keyboard:false,icon:L.divIcon({className:'mf-wind-barb',html:svg,iconSize:[64,64],iconAnchor:[32,32]})}).addTo(barbs);}}}\n";
  const compareCSS=".mf-wind-trail{display:none;stroke:var(--wind-color,#000)}\n#largeMap:is([data-base-map=\"blueMarble\"],[data-base-map=\"worldImagery\"]) .mf-wind-trail{stroke:var(--wind-color,#8ddcff)}\n.mf-wind-animated .mf-wind-trail{display:inline;animation:mf-wind-flow var(--wind-duration) linear var(--wind-delay) infinite}\n@keyframes mf-wind-flow{\n 0%{transform:translate(0,0);opacity:0}\n 18%,72%{opacity:.9}\n 100%{transform:translate(var(--wind-x),var(--wind-y));opacity:0}\n}\n";
  const compare=async label=>await page.evaluate(args=>window.__mfWindQA('('+ (async({label,compareSource,compareCSS})=>{
@@ -1174,6 +1181,11 @@ try{
  await page.evaluate(()=>window.wxNative('snow'));
  await page.waitForFunction(()=>window.__mfWindQA("renderedFrame?.step===9&&multiLayers.has('rain')&&multiLayers.has('snow')"));
  assert.equal(await page.locator('#fcStatus').textContent(),'');
+ assert.deepEqual(await page.evaluate(()=>window.__mfWindQA("['rain','snow'].map(p=>multiLayers.get(p).canvas.style.opacity)")),['0.8','0.8']);
+ assert.equal(await page.locator('#fcOpacity').inputValue(),'80');
+ await page.evaluate(()=>{const e=document.getElementById('fcOpacity');e.value='35';e.dispatchEvent(new Event('input',{bubbles:true}));});
+ assert.deepEqual(await page.evaluate(()=>window.__mfWindQA("['rain','snow'].map(p=>multiLayers.get(p).canvas.style.opacity)")),['0.8','0.35']);
+
  assert.equal(await page.locator('#fcStatus').isHidden(),true);
  assert.ok((await page.locator('#fcLegend').textContent()).includes('Precipitação'));
  assert.ok((await page.locator('#fcLegend').textContent()).includes('Neve'));
@@ -1182,6 +1194,74 @@ try{
  await page.waitForFunction(()=>document.getElementById('fcStatus').textContent==='Indisponível: Neve');
  assert.ok(await page.locator('#fcStatus').textContent()==='Indisponível: Neve');
  console.log('PASS IFS STATUS: nomes/ciclos redundantes ocultos; escalas, RUN e erro preservados');
+ // IFS native + regional models: use real renderers, mocked data only.
+ await page.evaluate(()=>window.wxNative('snow'));
+ await page.waitForFunction(()=>window.__mfWindQA("mode==='rain'&&renderedFrame?.step===12&&multiLayers.has('rain')"));
+ assert.equal(await page.locator('#fcOpacity').inputValue(),'80');
+ const setOpacity=async value=>page.evaluate(value=>{const e=document.getElementById('fcOpacity');e.value=String(value);e.dispatchEvent(new Event('input',{bubbles:true}));},value);
+ await setOpacity(55);
+ assert.equal(await page.evaluate(()=>window.__mfWindQA("multiLayers.get('rain').canvas.style.opacity")),'0.55');
+ // Deterministic regional GFS grid (357 points, actual 3-hour loader).
+ const regularGrid=Array.from({length:357},(_,i)=>[37+Math.floor(i/17)*.25,-10+(i%17)*.25]);
+ const gfsFixture=gzipSync(JSON.stringify({cycle:nativeCycle,grid:regularGrid,frames:Array.from({length:54},()=>regularGrid.map(()=>1))}));
+ let modelRequests=0;
+ const cors={'access-control-allow-origin':'*'};
+ await page.route('**/meteofox-gfs-hourly/regional.json.gz',r=>{modelRequests++;return r.fulfill({body:gfsFixture,contentType:'application/gzip',headers:cors});});
+ // ICON renderer uses its published IC03 binary layout and native density.
+ const iconCount=19040,icon=Buffer.alloc(12+18*iconCount*4);
+ icon.writeUInt32LE(0x49433033,0);icon.writeUInt32LE(Date.parse(nativeCycle)/1000,4);icon.writeUInt32LE(iconCount,8);
+ for(let i=0;i<iconCount;i++){
+  icon.writeFloatLE(22.5+Math.floor(i/140)*28/135,12+i*4);
+  icon.writeFloatLE(-49+(i%140)*68/139,12+(iconCount+i)*4);
+  for(let j=2;j<18;j++)icon.writeFloatLE(3,12+(j*iconCount+i)*4);
+ }
+ const iconFixture=gzipSync(icon);
+ await page.route('**/icon-rain-3h.bin.gz',r=>{modelRequests++;return r.fulfill({body:iconFixture,contentType:'application/gzip',headers:cors});});
+ // AIFS official model manifest shape, 6h accumulation and cloud field.
+ const aifsSha='a'.repeat(40),shortCycle=nativeCycle.slice(0,13)+'Z';
+ const aifsEntry={status:'success',cycle:shortCycle,steps:Object.fromEntries([6,12,18].map(lead=>[String(lead),{lead_hours:lead,valid_time:new Date(Date.parse(nativeCycle)+lead*3600000).toISOString().slice(0,13)+'Z',fields:{
+  precipitation_total:{status:'success',file:'rain_'+lead+'.csv',temporal:{step_type:'accum',start_step:lead-6,end_step:lead}},
+  cloud_total:{status:'success',file:'cloud_'+lead+'.csv'}
+ }}]))};
+ await page.route('**/git/matching-refs/meteofox-model-data-*',r=>{modelRequests++;return r.fulfill({json:[{ref:'refs/heads/meteofox-model-data-aifs_single',object:{sha:aifsSha}}],headers:cors});});
+ await page.route('**/'+aifsSha+'/current/entry.json',r=>{modelRequests++;return r.fulfill({json:aifsEntry,headers:cors});});
+ await page.route('**/'+aifsSha+'/status.json',r=>r.fulfill({json:{status:'success'},headers:cors}));
+ await page.route(new RegExp('/'+aifsSha+'/current/(rain|cloud)_\d+\.csv$'),r=>{modelRequests++;const value=r.request().url().includes('cloud_')?65:3;return r.fulfill({body:'latitude,longitude,value\n'+regularGrid.map(([lat,lon])=>lat+','+lon+','+value).join('\n'),contentType:'text/csv',headers:cors});});
+ const checkModel=async(code,model,opacity)=>{
+  await page.evaluate(code=>document.querySelector('#modelSet [data-m="'+code+'"]').click(),code);
+  await page.waitForFunction(({model,opacity})=>window.wxTime.model===model&&[...appMap.getPane('modelCloud').querySelectorAll('img')].some(e=>Number(e.style.opacity)===opacity),{model,opacity},{timeout:45000});
+  assert.equal(await page.locator('#fcOpacity').isDisabled(),false);
+  assert.equal(await page.locator('#fcOpacity').inputValue(),String(Math.round(opacity*100)));
+ };
+ const checkRegionOpacity=async(v)=>{
+  const prior=modelRequests;
+  await setOpacity(v);
+  await page.waitForFunction(value=>{const imgs=[...appMap.getPane('modelCloud').querySelectorAll('img')];return imgs.length>0&&imgs.every(e=>Math.abs(Number(e.style.opacity)-value/100)<.001);},v);
+  assert.equal(modelRequests,prior,'Mudar a opacidade não recolhe dados');
+ };
+ await page.evaluate(()=>document.getElementById('gfsInterval').value='3');
+ await checkModel('g','GFS',.8);await checkRegionOpacity(42);
+ await page.evaluate(()=>{window.__mfPrevModelImage=appMap.getPane('modelCloud').querySelector('img');return window.wxTime.set(window.wxTime.index+1);});
+ await page.waitForFunction(()=>[...appMap.getPane('modelCloud').querySelectorAll('img')].length===1&&appMap.getPane('modelCloud').querySelector('img')!==window.__mfPrevModelImage&&Number(appMap.getPane('modelCloud').querySelector('img').style.opacity)===.42);
+ assert.equal(await page.locator('#fcOpacity').inputValue(),'42');
+ await checkModel('i','ICON',.8);await checkRegionOpacity(61);
+ // +15 is not a native AIFS validity. Restore the exact common +12, not an approximation.
+ await page.evaluate(()=>window.wxTime.set(window.wxTime.times.indexOf(Date.parse(nativeCycle)+12*3600000)));
+ await checkModel('a','AIFS',.8);await checkRegionOpacity(27);
+ await page.evaluate(()=>{const box=document.querySelector('[data-cloud="tcc"]');box.checked=true;box.dispatchEvent(new Event('change',{bubbles:true}));});
+ await page.waitForFunction(()=>window.wxTime.opacityTarget()==='a:tcc'&&Number(appMap.getPane('modelCloud').querySelector('img')?.style.opacity)===.8,{timeout:45000});
+ assert.equal(await page.locator('#fcOpacity').inputValue(),'80');
+ await checkRegionOpacity(38);
+ await page.evaluate(()=>window.wxNative('rain'));
+ await page.waitForFunction(()=>window.wxTime.opacityTarget()==='a:rain'&&Number(appMap.getPane('modelCloud').querySelector('img')?.style.opacity)===.27);
+ assert.equal(await page.locator('#fcOpacity').inputValue(),'27');
+ await checkModel('g','GFS',.42);
+ await checkModel('i','ICON',.61);
+ await page.evaluate(()=>document.querySelector('#modelSet [data-m="f"]').click());
+ await page.waitForFunction(()=>window.wxTime.model==='IFS'&&window.__mfWindQA("mode==='rain'&&multiLayers.get('rain')?.canvas.style.opacity==='0.55'"));
+ assert.equal(await page.locator('#fcOpacity').inputValue(),'55');
+ console.log('PASS FORECAST OPACITY: IFS, GFS, ICON, AIFS default 80%, per model/product, retained across steps and switches; no extra fetch on slider');
+
 
 
  }
