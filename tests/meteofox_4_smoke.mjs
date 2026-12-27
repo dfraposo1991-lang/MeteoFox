@@ -954,7 +954,7 @@ try{
    const oldTime=sat.satRenderedTime,radarTime=sat.radarRenderedTime;
    const start=performance.now(),goal=appMap.getZoom()+delta;
    appMap.setZoom(goal,{animate:true});
-   let samples=0,blank=0,overlap=0,wrongTime=0;
+   let samples=0,blank=0,overlap=0,wrongTime=0;const diagnostic=[];
    while(performance.now()-start<5500){
     await new Promise(resolve=>requestAnimationFrame(resolve));samples++;
     const center=appMap.getContainer().getBoundingClientRect(),x=center.x+center.width/2,y=center.y+center.height/2;
@@ -966,11 +966,12 @@ try{
       return r.left<=x+1&&r.right>=x-1&&r.top<=y+1&&r.bottom>=y-1&&Number(style.opacity)>.99&&style.visibility!=='hidden';
      }));
      if(!covered)blank++;
+     if((!covered||levels.length!==1)&&diagnostic.length<4)diagnostic.push({mode:layer.meteofoxMode||'radar',animating:appMap._animatingZoom,zoom:appMap.getZoom(),target:layer._tileZoom,levels:Object.values(layer._levels).map(l=>({zoom:l.zoom,opacity:getComputedStyle(l.el).opacity,loaded:l.el.querySelectorAll('.leaflet-tile-loaded').length,transform:getComputedStyle(l.el).transform})),center:[x,y],rects:levels.flatMap(l=>[...l.el.querySelectorAll('.leaflet-tile-loaded')].slice(0,4).map(t=>{const r=t.getBoundingClientRect();return [r.left,r.top,r.right,r.bottom,getComputedStyle(t).opacity,getComputedStyle(t).visibility]}))});
     }
     if(sat.satRenderedTime!==oldTime||sat.radarRenderedTime!==radarTime)wrongTime++;
     if(samples>8&&appMap.getZoom()===goal&&!appMap._animatingZoom&&sat.satLayer.meteofoxViewportReady()&&sat.radarLayer.meteofoxViewportReady())break;
    }
-   results.push({goal,zoom:appMap.getZoom(),samples,blank,overlap,wrongTime,ready:sat.satLayer.meteofoxViewportReady()&&sat.radarLayer.meteofoxViewportReady()});
+   results.push({goal,zoom:appMap.getZoom(),samples,blank,overlap,wrongTime,diagnostic,ready:sat.satLayer.meteofoxViewportReady()&&sat.radarLayer.meteofoxViewportReady()});
   }
   return results;
  });
