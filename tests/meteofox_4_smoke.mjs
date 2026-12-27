@@ -241,11 +241,18 @@ try{
   return count;
  }).toString()+')')());
  assert.ok(staticCheck>0);
+ // At mobile widths the original control lives inside the Produtos panel.
+ if(await page.locator('#fcBody').isHidden())await page.locator('#fcToggle').click();
  await page.locator('#animateWind').click();
  await page.waitForFunction(()=>window.__mfWindQA('windRaf===null&&windParticles.length===0&&!windCanvas'));
  assert.equal(await page.locator('.mf-wind-canvas').count(),0);
  assert.equal(await page.locator('#animateWind').getAttribute('aria-pressed'),'false');
  assert.equal(windNetwork.length,6);
+ await page.locator('#animateWind').click();
+ await page.waitForFunction(()=>window.__mfWindQA('windParticles.length>0&&windRaf!==null'));
+ await page.locator('#animateWind').click();
+ await page.waitForFunction(()=>window.__mfWindQA('windRaf===null&&!windCanvas'));
+ assert.equal(windNetwork.length,6,'Reativação usa as mesmas grelhas em cache');
  await cdp.send('Emulation.setCPUThrottlingRate',{rate:1});
  await cdp.send('Emulation.setTouchEmulationEnabled',{enabled:false});
  await cdp.detach();
