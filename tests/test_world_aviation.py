@@ -1,4 +1,5 @@
 import gzip, json, tempfile, unittest
+from datetime import datetime, timezone, timedelta
 from pathlib import Path
 from unittest.mock import patch
 import recolher_aviacao_mundial as w
@@ -44,6 +45,34 @@ class WorldTests(unittest.TestCase):
             self.assertNotIn('KJFK',data['metar'])
             self.assertNotIn('LPPT',data['metar'])
             self.assertEqual({p.name for p in Path(td).iterdir()},{'aviation_world.json.gz','aviation_valencia.json'})
+
+    def test_scheduler_deduplicates_before_any_noaa_request(self):
+        now=datetime.now(timezone.utc)
+        with tempfile.TemporaryDirectory() as td:
+            out=Path(td)/'aviation_world.json.gz'
+            data=w.build_snapshot(xml(item('LFPG')),xml(item('LFPG','TAF')),now.isoformat())
+            previous=gzip.compress(json.dumps(data).encode());out.write_bytes(previous)
+            with patch.object(w,'OUT',out),patch.object(w,'download') as get:
+                w.main(skip_if_fresh=True)
+                get.assert_not_called()
+            self.assertEqual(out.read_bytes(),previous)
+            self.assertEqual(list(Path(td).iterdir()),[out])
+
+    def test_freshness_boundary_and_recovery(self):
+        now=datetime(2026,12,27,1,15,tzinfo=timezone.utc)
+        with tempfile.TemporaryDirectory() as td:
+            out=Path(td)/'aviation_world.json.gz'
+            self.assertFalse(w.recently_published(out,now))
+            def write(checked, **extra):
+                d=w.build_snapshot(xml(item('LFPG')),xml(item('LFPG','TAF')),checked.isoformat());d.update(extra)
+                out.write_bytes(gzip.compress(json.dumps(d).encode()))
+            write(now-timedelta(seconds=30));self.assertTrue(w.recently_published(out,now))
+            write(now-timedelta(minutes=9,seconds=1));self.assertFalse(w.recently_published(out,now))
+            write(now-timedelta(minutes=9,seconds=1));self.assertTrue(w.recently_published(out,now-timedelta(seconds=1)))
+            write(now+timedelta(seconds=30));self.assertFalse(w.recently_published(out,now))
+            write(now,history={});self.assertFalse(w.recently_published(out,now))
+            write(now,metar={'LPPT':{}});self.assertFalse(w.recently_published(out,now))
+            out.write_bytes(b'broken');self.assertFalse(w.recently_published(out,now))
 
     def test_failure_retains_last_snapshot_without_writing(self):
         with tempfile.TemporaryDirectory() as td:
