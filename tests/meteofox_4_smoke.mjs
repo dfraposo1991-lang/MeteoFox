@@ -450,8 +450,13 @@ try{
  assert.deepEqual([shown.name,shown.value],['Lisboa','16 °C']);
  assert.equal(shown.bg,'rgba(0, 0, 0, 0)');assert.equal(shown.border,'0px');assert.equal(shown.shadow,'none');
  assert.ok(shown.gap<=2&&shown.unique&&shown.circles===0,'Texto na posição original, sem duplicação nem bola');
+ // The name catalogue loads asynchronously, once, independently of meteorology.
+ await page.waitForFunction(()=>aviationWorldPlaces.size>8000);
+ assert.equal(airportPlaceRequests,1);
+
  await page.locator('#mfAviationMode-wind').check();
- await page.waitForFunction(()=>worldMapTimer===null&&markers.getLayers().some(m=>m.aviationId==='LPPT'&&m.observationText?.value==='280° 8 kt'));
+ try{await page.waitForFunction(()=>worldMapTimer===null&&markers.getLayers().some(m=>m.aviationId==='LPPT'&&m.observationText?.value==='280° 8 kt'),null,{timeout:10000});}
+ catch(e){console.log('Vento diagnóstico',await page.evaluate(()=>({mode:aviationDisplayMode,timer:worldMapTimer,markers:markers.getLayers().map(x=>[x.aviationId,x.observationText?.value]),names:aviationWorldPlaces.size})));throw e;}
  shown=await readout();assert.deepEqual([shown.name,shown.value],['Lisboa','280° 8 kt']);
  assert.ok(shown.gap<=2&&shown.unique&&shown.circles===0);
  await page.evaluate(()=>appMap.setView([49.0097,2.5479],11,{animate:false}));
