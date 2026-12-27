@@ -817,7 +817,7 @@ try{
  const opacityValues=await page.evaluate(()=>({sat:sat.satOpacity,radar:sat.radarOpacity}));
  assert.equal(opacityValues.sat,.9);
  assert.equal(opacityValues.radar,.7);
- const speedControl=page.getByRole('button',{name:/Velocidade da animação/});
+ const speedControl=page.locator('#satTools').getByRole('button',{name:/Velocidade da animação/});
  assert.equal(await speedControl.count(),1,'Controlo de velocidade deve existir no mapa');
  assert.equal(await speedControl.innerText(),'Velocidade: 1×');
  await speedControl.click();
@@ -831,6 +831,27 @@ try{
  assert.equal(await speedControl.innerText(),'Velocidade: 0.5×');
  await speedControl.click();
  assert.equal(await speedControl.innerText(),'Velocidade: 1×');
+ // The forecast selector is a sibling of Play and matches the satellite
+ // button's computed appearance, without changing its speed state.
+ const forecastSpeed=page.locator('#fcSpeed');
+ await page.locator('#fcToggle').click();
+ assert.equal(await forecastSpeed.isVisible(),true);
+ assert.equal(await forecastSpeed.innerText(),'Velocidade: 1×');
+ const buttonStyle=await page.evaluate(()=>{
+  const props=['backgroundColor','color','borderColor','borderWidth','borderRadius','fontSize','fontFamily','fontWeight','paddingTop','paddingRight','paddingBottom','paddingLeft'];
+  const styles=el=>Object.fromEntries(props.map(p=>[p,getComputedStyle(el)[p]]));
+  const fc=document.getElementById('fcSpeed'),play=document.getElementById('fcPlay');
+  return {forecast:styles(fc),satellite:styles(sat.speedButton),adjacent:play.nextElementSibling===fc,gap:fc.getBoundingClientRect().left-play.getBoundingClientRect().right};
+ });
+ assert.equal(buttonStyle.adjacent,true);assert.ok(buttonStyle.gap>=0&&buttonStyle.gap<=10);
+ assert.deepEqual(buttonStyle.forecast,buttonStyle.satellite,'Mesmo aspeto do botão do satélite');
+ for(const value of [1.5,2,3,.5,1]){
+  await forecastSpeed.click();assert.equal(await forecastSpeed.innerText(),'Velocidade: '+value+'×');
+  assert.equal(await page.evaluate(()=>sat.speeds[sat.speedIndex]),1,'Velocidades independentes');
+ }
+ await page.locator('#fcToggle').click();
+ if(await page.locator('#mapControlsPanel').isHidden())await page.locator('#toggleMapControls').click();
+ console.log('FORECAST SPEED UI desktop',JSON.stringify(buttonStyle));
  const visButton=page.getByRole('checkbox',{name:'VIS / GeoColour',exact:true});
  assert.equal(await visButton.count(),1);
  assert.equal(await visButton.isChecked(),true);
@@ -1093,6 +1114,26 @@ try{
  await togglePanel.click();
  assert.equal(await unified.isVisible(),true);
  assert.equal(await page.locator('#mapMiniTimeline').isHidden(),true);
+ await page.locator('#fcToggle').click();
+ for(const width of [390,320]){
+  await page.setViewportSize({width,height:844});
+  const mobileButtons=await page.evaluate(()=>{
+   const p=document.getElementById('fcPlay').getBoundingClientRect(),b=document.getElementById('fcSpeed').getBoundingClientRect(),body=document.getElementById('fcBody');
+   const styles=el=>['backgroundColor','color','borderColor','borderWidth','borderRadius','fontSize','fontFamily','fontWeight','paddingTop','paddingRight','paddingBottom','paddingLeft'].map(k=>getComputedStyle(el)[k]);
+   return {sameRow:Math.abs(p.top-b.top)<2,gap:b.left-p.right,right:b.right,left:p.left,bodyWidth:body.clientWidth,scrollWidth:body.scrollWidth,style:JSON.stringify(styles(document.getElementById('fcSpeed')))===JSON.stringify(styles(sat.speedButton))};
+  });
+  assert.equal(mobileButtons.sameRow,true,JSON.stringify(mobileButtons));
+  assert.ok(mobileButtons.gap>=0&&mobileButtons.right<=width&&mobileButtons.left>=0,JSON.stringify(mobileButtons));
+  assert.ok(mobileButtons.scrollWidth<=mobileButtons.bodyWidth+3,JSON.stringify(mobileButtons));
+  assert.equal(mobileButtons.style,true,JSON.stringify(mobileButtons));
+ }
+ await page.setViewportSize({width:390,height:844});
+ await forecastSpeed.click();assert.equal(await forecastSpeed.innerText(),'Velocidade: 1.5×');
+ assert.equal(await page.evaluate(()=>sat.speeds[sat.speedIndex]),1);
+ for(let n=0;n<4;n++)await forecastSpeed.click();
+ assert.equal(await forecastSpeed.innerText(),'Velocidade: 1×');
+ await page.locator('#fcToggle').click();
+ console.log('FORECAST SPEED UI Android/320: lado a lado, tamanho/estilo iguais, sem overflow');
  await page.evaluate(async()=>{await sat.setSatellite(false);await sat.setRadar(false);});
  await page.locator('#mfUnifiedTime').waitFor({state:'hidden'});
  await page.goto('http://127.0.0.1:8765/index.html',{waitUntil:'domcontentloaded',timeout:45000});
@@ -1471,6 +1512,36 @@ try{
  };
  await page.evaluate(()=>document.getElementById('gfsInterval').value='3');
  await checkModel('g','GFS',.8);await checkRegionOpacity(42);await checkRegionalPlay('GFS');
+ const speedTiming=await page.evaluate(async()=>{
+  const wx=window.wxTime,original=wx.index,button=document.getElementById('fcSpeed');
+  const speeds=[];
+  const measure=async()=>{
+   await wx.set(0);
+   const started=performance.now();let last=0,commits=[],blank=0;
+   document.getElementById('fcPlay').click();
+   let prev=started;
+   while(commits.length<2&&performance.now()-started<5000){
+    await new Promise(r=>requestAnimationFrame(r));
+    if(appMap.getPane('modelCloud').querySelectorAll('img').length!==1)blank++;
+    if(wx.index!==last){const now=performance.now();commits.push({index:wx.index,expected:last+1,ms:Math.round(now-prev)});prev=now;last=wx.index;}
+   }
+   window.wxStop();return {label:button.textContent,commits,blank,satellite:sat.speeds[sat.speedIndex]};
+  };
+  for(let n=0;n<3;n++)button.click();speeds.push(await measure()); // 3x
+  button.click();speeds.push(await measure()); // 0.5x
+  button.click();await wx.set(original); // restore forecast 1x and exact validity
+  return {speeds,reset:button.textContent};
+ });
+ console.log('FORECAST SPEED PLAY',JSON.stringify(speedTiming));
+ assert.equal(speedTiming.reset,'Velocidade: 1×');
+ for(const result of speedTiming.speeds){
+  assert.equal(result.commits.length,2,JSON.stringify(result));assert.equal(result.blank,0);assert.equal(result.satellite,1);
+  for(const f of result.commits)assert.equal(f.index,f.expected);
+ }
+ assert.equal(speedTiming.speeds[0].label,'Velocidade: 3×');assert.equal(speedTiming.speeds[1].label,'Velocidade: 0.5×');
+ assert.ok(Math.max(...speedTiming.speeds[0].commits.map(f=>f.ms))<Math.min(...speedTiming.speeds[1].commits.map(f=>f.ms)),JSON.stringify(speedTiming));
+ assert.ok(speedTiming.speeds[1].commits.every(f=>f.ms>=550),JSON.stringify(speedTiming));
+
  await page.evaluate(()=>{window.__mfPrevModelImage=appMap.getPane('modelCloud').querySelector('img');return window.wxTime.set(window.wxTime.index+1);});
  await page.waitForFunction(()=>[...appMap.getPane('modelCloud').querySelectorAll('img')].length===1&&appMap.getPane('modelCloud').querySelector('img')!==window.__mfPrevModelImage&&Number(appMap.getPane('modelCloud').querySelector('img').style.opacity)===.42);
  assert.equal(await page.locator('#fcOpacity').inputValue(),'42');
