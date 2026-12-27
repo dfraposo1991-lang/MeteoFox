@@ -979,5 +979,143 @@ try{
  assert.ok(mobile.pageWidth<=mobile.viewport+3,'Overflow horizontal na página principal: '+JSON.stringify(mobile));
  console.log('PASS mobile 390px: página sem overflow horizontal');
  }
+ if(moduleName==='wind'){
+
+ await page.setViewportSize({width:1440,height:900});
+ // Exercise the real map entry point with reproducible A and B grids.
+ // No upstream weather requests; these are synthetic regression fixtures.
+ const windNetwork=[];
+ const makeWindField=(x0,x1,y0,y1,res,step,local=false)=>{
+  const axis=(a,b)=>Array.from({length:Math.round((b-a)/res)+1},(_,i)=>+(a+i*res).toFixed(3));
+  const x=axis(x0,x1),y=axis(y0,y1);
+  const u=y.map((lat,j)=>x.map((lon,i)=>local?-12:((i+j)%53===0?0:8+Math.sin(i/15)*8)));
+  const v=y.map((lat,j)=>x.map((lon,i)=>local?4:((i+j)%53===0?0:9+Math.cos(j/12)*7)));
+  return {x,y,u,v,gust:y.map(()=>x.map(()=>22)),resolution:res,step,valid_utc:new Date(Date.parse(nativeCycle)+step*3600000).toISOString()};
+ };
+ const fixtureA=makeWindField(-49,19,22.5,50.5,.25,9);
+ const fixtureB=makeWindField(-10,-6,36.9,42.2,.1,9,true);
+ await page.route(/\/forecast_[AB]_gust_(index|\d{3})\.json(?:\?.*)?$/,r=>{
+  const [,area,step]=new URL(r.request().url()).pathname.match(/forecast_([AB])_gust_(index|\d{3})\.json$/);
+  windNetwork.push(area+':'+step);
+  if(step==='index')return r.fulfill({json:{run_utc:nativeCycle,frames:[9,12].map(step=>({step,valid_utc:new Date(Date.parse(nativeCycle)+step*3600000).toISOString(),file:'forecast_'+area+'_gust_'+String(step).padStart(3,'0')+'.json'}))}});
+  return r.fulfill({json:{run_utc:nativeCycle,frame:{...(area==='A'?fixtureA:fixtureB),step:Number(step),valid_utc:new Date(Date.parse(nativeCycle)+Number(step)*3600000).toISOString()}}});
+ });
+ // Insert a strictly test-local inspection hook inside the map's private
+ // forecast closure. No production global or instrumentation is shipped.
+ const windMapRoute='**/mapa.html';
+ await page.route(windMapRoute,async route=>{
+  const response=await route.fetch();
+  const body=(await response.text()).replace("window.addEventListener('pagehide',stopWindCanvas);","window.addEventListener('pagehide',stopWindCanvas);window.__mfWindQA=source=>eval(source);");
+  await route.fulfill({response,body});
+ });
+ await page.goto('http://127.0.0.1:8765/mapa.html',{waitUntil:'domcontentloaded',timeout:45000});
+ await page.waitForFunction(()=>typeof appMap?.getZoom==='function'&&typeof window.__mfWindQA==='function');
+ await page.evaluate(()=>appMap.setView([39,-11],7,{animate:false}));
+ await page.locator('#animateWind').click();
+ await page.waitForFunction(()=>window.__mfWindQA('windParticles.length>20&&windRaf!==null&&!!animatedWindLocal?.u'),{timeout:20000});
+ assert.deepEqual([...windNetwork].sort(),['A:009','A:index','B:009','B:index']);
+ assert.equal(await page.locator('.mf-wind-canvas').count(),1);
+ assert.equal(await page.locator('.mf-wind-trail').count(),0);
+ const compareSource="function legacyDrawBarbs(f,local=null,trailsOnly=false){const pane=appMap.getPane('forecastBarbs')||appMap.createPane('forecastBarbs');pane.classList.toggle('mf-wind-animated',windAnimationActive);pane.style.zIndex='620';pane.style.pointerEvents='none';pane.style.setProperty('--wind-barb-opacity',String(forecastOpacity.get('gust')??1));barbs??=L.layerGroup().addTo(appMap);const occupied=[];const targetSpacing=trailsOnly?13:52;const inside=(lat,lon)=>local&&lat>=local.y[0]&&lat<=local.y.at(-1)&&lon>=local.x[0]&&lon<=local.x.at(-1);for(const field of [local,f].filter(Boolean)){const x=field.x,y=field.y;const spacing=Math.max(1,Math.ceil(targetSpacing/Math.max(1,Math.abs(appMap.latLngToContainerPoint([y[0],x[1]]).x-appMap.latLngToContainerPoint([y[0],x[0]]).x))));const bounds=appMap.getBounds().pad(.1);const first=(a,min)=>{const i=a.findIndex(v=>v>=min);return i<0?a.length:Math.ceil(i/spacing)*spacing;};for(let j=first(y,bounds.getSouth());j<y.length&&y[j]<=bounds.getNorth();j+=spacing)for(let i=first(x,bounds.getWest());i<x.length&&x[i]<=bounds.getEast();i+=spacing){if(field===f&&inside(y[j],x[i]))continue;const u=field.u?.[j]?.[i],v=field.v?.[j]?.[i];if(!Number.isFinite(u)||!Number.isFinite(v))continue;const pt=appMap.latLngToContainerPoint([y[j],x[i]]);const speed=Math.hypot(u,v);\nif(trailsOnly&&speed*1.9438444924406<2.5)continue;\nconst trailStyle=trailsOnly?windTrailStyle(speed):null;\nconst minimumSpacing=trailStyle?.spacing??40;\nif(occupied.some(({point,spacing})=>point.distanceTo(pt)<(spacing+minimumSpacing)/2))continue;\noccupied.push({point:pt,spacing:minimumSpacing});let k=Math.round(speed*1.9438444924406/5)*5;const angle=Math.atan2(-u,-v)*180/Math.PI;const calm=k===0;let paths=calm?'<circle cx=\"0\" cy=\"0\" r=\"3\" fill=\"none\"/>':'<path d=\"M0 0V-25\"/>';let p=-25;while(k>=50){paths+='<path d=\"M0 '+p+' L10 '+(p+4)+' L0 '+(p+8)+' Z\" fill=\"#172B3D\"/>';p+=8;k-=50;}while(k>=10){paths+='<path d=\"M0 '+p+' l10 -4\"/>';p+=4;k-=10;}if(k===5){if(p===-25)p+=4;paths+='<path d=\"M0 '+p+' l5 -2\"/>';}const showBarb=!trailsOnly;\nif(!showBarb&&calm)continue;\nconst barb=showBarb?'<g class=\"mf-wind-barb-symbol\" transform=\"rotate('+angle+')\" stroke=\"#172B3D\" stroke-width=\"1.6\" fill=\"none\" stroke-linecap=\"round\">'+paths+'</g>':'';\nlet trail='';\nif(trailsOnly&&!calm){\n const dx=u/speed,dy=-v/speed,offset=selectedProducts.has('gust')?7:0;\n const x0=-dy*offset,y0=dx*offset;\n const duration=trailStyle.duration;\n const delay=-duration*((i*17+j*31)%23)/23;\n const tailSegments=[[-10,-7,.16],[-7,-4,.36],[-4,-1,.64],[-1,3,1]];\n const lines=tailSegments.map(([start,end,opacity])=>\n  '<line x1=\"'+(x0+dx*start).toFixed(2)+'\" y1=\"'+(y0+dy*start).toFixed(2)+\n  '\" x2=\"'+(x0+dx*end).toFixed(2)+'\" y2=\"'+(y0+dy*end).toFixed(2)+'\" opacity=\"'+opacity+'\"/>'\n ).join('');\n trail='<g class=\"mf-wind-trail\" style=\"'+(trailStyle.color?'--wind-color:'+trailStyle.color+';':'')+'--wind-x:'+(dx*15).toFixed(2)+'px;--wind-y:'+(dy*15).toFixed(2)+'px;--wind-duration:'+duration+'s;--wind-delay:'+delay+'s\" stroke-linecap=\"round\" stroke-width=\"1.4\">'+lines+'</g>';\n}\nconst svg='<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"64\" height=\"64\" viewBox=\"-32 -32 64 64\">'+barb+trail+'</svg>';L.marker([y[j],x[i]],{pane:'forecastBarbs',interactive:false,keyboard:false,icon:L.divIcon({className:'mf-wind-barb',html:svg,iconSize:[64,64],iconAnchor:[32,32]})}).addTo(barbs);}}}\n";
+ const compareCSS=".mf-wind-trail{display:none;stroke:var(--wind-color,#000)}\n#largeMap:is([data-base-map=\"blueMarble\"],[data-base-map=\"worldImagery\"]) .mf-wind-trail{stroke:var(--wind-color,#8ddcff)}\n.mf-wind-animated .mf-wind-trail{display:inline;animation:mf-wind-flow var(--wind-duration) linear var(--wind-delay) infinite}\n@keyframes mf-wind-flow{\n 0%{transform:translate(0,0);opacity:0}\n 18%,72%{opacity:.9}\n 100%{transform:translate(var(--wind-x),var(--wind-y));opacity:0}\n}\n";
+ const compare=async label=>await page.evaluate(args=>window.__mfWindQA('('+ (async({label,compareSource,compareCSS})=>{
+  const frames=async()=>{
+   let last=null,start=null,intervals=[];
+   await new Promise(resolve=>{const f=t=>{if(start===null)start=t;if(last!==null)intervals.push(t-last);last=t;if(t-start<1400)requestAnimationFrame(f);else resolve();};requestAnimationFrame(f);});
+   intervals.sort((a,b)=>a-b);
+   return {fps:Math.round(1000/(intervals.reduce((a,b)=>a+b,0)/intervals.length)),p95:Math.round(intervals[Math.floor(intervals.length*.95)])};
+  };
+  const measure=()=>performance.now();
+  // Same actual fields, map, viewport and browser; compare old SVG renderer.
+  const newerCount=windParticles.length,newerNodes=document.querySelectorAll('.mf-wind-canvas').length;
+  const motion=windParticles.every(p=>Number.isFinite(p.dx)&&Number.isFinite(p.dy)&&Math.abs(Math.hypot(p.dx,p.dy)-1)<1e-8);
+  const local=windParticles.filter(p=>p.dx<0);
+  const validLocal=local.length>0&&local.every(p=>p.dy<0);
+  const pixels=windCanvas.width*windCanvas.height;
+  const expectedSpeed=windTrailDistance/15;
+  const fresh=await frames();
+  stopWindCanvas();
+  const style=document.createElement('style');style.textContent=compareCSS;document.head.append(style);
+  const legacy=eval('('+compareSource+')');
+  const start=measure();
+  legacy(animatedWindFrame,animatedWindLocal,true);
+  const oldNodes=document.querySelectorAll('.mf-wind-trail').length;
+  const oldBuild=measure()-start;
+  const previous=await frames();
+  if(barbs){appMap.removeLayer(barbs);barbs=null;}
+  style.remove();appMap.getPane('forecastBarbs').classList.remove('mf-wind-animated');
+  const t=measure();refreshWindCanvas();
+  await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+  const newReady=measure()-t;
+  return {label,newerCount,newerNodes,oldNodes,oldBuild:Math.round(oldBuild),newReady:Math.round(newReady),fresh,previous,pixels,motion,validLocal,expectedSpeed};
+ }).toString()+')')(args),{label,compareSource,compareCSS});
+ const desktopWind=await compare('desktop');
+ console.log('WIND CANVAS BENCHMARK',JSON.stringify(desktopWind));
+ assert.ok(desktopWind.newerCount>20&&desktopWind.newerCount<=1000);
+ assert.ok(desktopWind.oldNodes>20&&desktopWind.newerNodes===1&&desktopWind.motion&&desktopWind.validLocal);
+ assert.ok(desktopWind.pixels<=3002000&&desktopWind.expectedSpeed>1.7);
+ // Mobile viewport + real Chromium touch emulation and reduced CPU.
+ const cdp=await page.context().newCDPSession(page);
+ await cdp.send('Emulation.setTouchEmulationEnabled',{enabled:true,maxTouchPoints:5});
+ await cdp.send('Emulation.setCPUThrottlingRate',{rate:3});
+ await page.setViewportSize({width:390,height:844});
+ await page.evaluate(()=>appMap.setView([39,-9],8,{animate:false}));
+ await page.waitForFunction(()=>window.__mfWindQA("windCanvas?.style.width==='390px'&&windParticles.length>20"));
+ const mobileWind=await compare('Android emulado, CPU 3x');
+ console.log('WIND CANVAS BENCHMARK',JSON.stringify(mobileWind));
+ assert.ok(mobileWind.newerCount>20&&mobileWind.newerCount<=480&&mobileWind.newerNodes===1);
+ assert.ok(mobileWind.oldNodes>20&&mobileWind.motion&&mobileWind.validLocal);
+ assert.ok(mobileWind.pixels<=3002000&&mobileWind.fresh.fps>=20,'Canvas frames sustain useful rate: '+JSON.stringify(mobileWind));
+ // Verify a real rendered pixel changes, and viewport stays aligned after panning.
+ const changed=await page.evaluate(()=>window.__mfWindQA('('+ (async()=>{
+  const canvas=windCanvas;const pixels=()=>canvas.toDataURL();
+  const before=pixels();await new Promise(r=>setTimeout(r,150));return before!==pixels();
+ }).toString()+')')());
+ assert.ok(changed,'Canvas displays moving wind trails');
+ await page.evaluate(()=>appMap.panBy([90,40],{animate:false}));
+ await page.waitForFunction(()=>window.__mfWindQA('windCanvas&&L.DomUtil.getPosition(windCanvas).equals(appMap.containerPointToLayerPoint([0,0]))&&!windLayoutDirty'));
+ assert.equal(windNetwork.length,4,'Sem pedidos adicionais ao deslocar ou animar');
+ // Forecast timestamps and requests are still handled by the original loader.
+ await page.evaluate(()=>window.__mfWindQA('updateAnimatedWind(Date.parse(animatedWindFrame.valid_utc)+3*3600000)'));
+ await page.waitForFunction(()=>window.__mfWindQA('animatedWindFrame?.step===12&&animatedWindLocal?.step===12&&windParticles.length>0'));
+ assert.deepEqual(windNetwork.slice(4).sort(),['A:012','B:012']);
+ // Static barbs coexist, including original opacity and SVG marks.
+ const staticCheck=await page.evaluate(()=>window.__mfWindQA('('+ (()=>{
+  selectedProducts.set('gust',{});gustFrame=animatedWindFrame;gustLocal=animatedWindLocal;
+  refreshBarbs();
+  const count=document.querySelectorAll('.mf-wind-barb-symbol').length;
+  selectedProducts.delete('gust');gustFrame=gustLocal=null;refreshBarbs();
+  return count;
+ }).toString()+')')());
+ assert.ok(staticCheck>0);
+ // At mobile widths the original control lives inside the Produtos panel.
+ if(await page.locator('#fcBody').isHidden())await page.locator('#fcToggle').click();
+ await page.locator('#animateWind').click();
+ await page.waitForFunction(()=>window.__mfWindQA('windRaf===null&&windParticles.length===0&&!windCanvas'));
+ assert.equal(await page.locator('.mf-wind-canvas').count(),0);
+ assert.equal(await page.locator('#animateWind').getAttribute('aria-pressed'),'false');
+ assert.equal(windNetwork.length,6);
+ await page.locator('#animateWind').click();
+ await page.waitForFunction(()=>window.__mfWindQA('windParticles.length>0&&windRaf!==null'));
+ await page.locator('#animateWind').click();
+ await page.waitForFunction(()=>window.__mfWindQA('windRaf===null&&!windCanvas'));
+ assert.equal(windNetwork.length,6,'Reativação usa as mesmas grelhas em cache');
+ await cdp.send('Emulation.setCPUThrottlingRate',{rate:1});
+ await cdp.send('Emulation.setTouchEmulationEnabled',{enabled:false});
+ await cdp.detach();
+ await page.setViewportSize({width:1440,height:900});
+ await page.unroute(windMapRoute);
+ await page.unroute(/\/forecast_[AB]_gust_(index|\d{3})\.json(?:\?.*)?$/);
+ console.log('PASS WIND CANVAS: desktop e Android, A/B, prazo, movimento, deslocação, rajadas estáticas, pausa, zero pedidos adicionais');
+
+ }
  assert.deepEqual(errors,[],'Erros JavaScript inesperados');
 }finally{await browser.close();}
+
+// A fresh browser and process isolate synthetic grids and touch emulation.
+if(enabled('mapa')){
+ const {spawnSync}=await import('node:child_process');
+ const wind=spawnSync(process.execPath,[process.argv[1],'wind'],{stdio:'inherit'});
+ if(wind.error)throw wind.error;
+ assert.equal(wind.status,0,'Wind Canvas regression suite');
+}
