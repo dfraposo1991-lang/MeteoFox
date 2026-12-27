@@ -1988,59 +1988,136 @@ const minimumSpacing=40;
 if(occupied.some(({point,spacing})=>point.distanceTo(pt)<(spacing+minimumSpacing)/2))continue;
 occupied.push({point:pt,spacing:minimumSpacing});let k=Math.round(speed*1.9438444924406/5)*5;const angle=Math.atan2(-u,-v)*180/Math.PI;const calm=k===0;let paths=calm?'<circle cx="0" cy="0" r="3" fill="none"/>':'<path d="M0 0V-25"/>';let p=-25;while(k>=50){paths+='<path d="M0 '+p+' L10 '+(p+4)+' L0 '+(p+8)+' Z" fill="#172B3D"/>';p+=8;k-=50;}while(k>=10){paths+='<path d="M0 '+p+' l10 -4"/>';p+=4;k-=10;}if(k===5){if(p===-25)p+=4;paths+='<path d="M0 '+p+' l5 -2"/>';}const barb='<g class="mf-wind-barb-symbol" transform="rotate('+angle+')" stroke="#172B3D" stroke-width="1.6" fill="none" stroke-linecap="round">'+paths+'</g>';
 const svg='<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="-32 -32 64 64">'+barb+'</svg>';L.marker([y[j],x[i]],{pane:'forecastBarbs',interactive:false,keyboard:false,icon:L.divIcon({className:'mf-wind-barb',html:svg,iconSize:[64,64],iconAnchor:[32,32]})}).addTo(barbs);}}}
-// Animated wind uses one viewport-sized canvas rather than one DOM/SVG icon
-// per grid sample. Static gust barbs and the existing forecast caches are independent.
-const windTrailDistance=26;
-const windTailSegments=[[-10,-7,.16],[-7,-4,.36],[-4,-1,.64],[-1,3,1]];
-let windCanvas=null, windContext=null, windRaf=null, windLayoutDirty=true, windParticles=[];
+// One viewport canvas; follow the interpolated U/V field along short
+// streamlines. The geometry is prepared only when the camera or validity changes.
+const windTrailDistance=30,windTailLength=17,windStep=6;
+let windCanvas=null, windContext=null, windRaf=null, windLayoutDirty=true, windParticles=[],windRenderParticles=[];
+let windRenderFraction=1,windOverBudget=0;
 function zoomWindCanvas(event){transformViewportCanvas(appMap,windCanvas,event.type==='zoomanim'?event:null);}
-
+function windHash(i,j,salt=0){
+ let n=Math.imul(i^salt,0x45d9f3b)^Math.imul(j+salt,0x27d4eb2d);
+ n=Math.imul(n^(n>>>16),0x45d9f3b);return ((n^(n>>>16))>>>0)/4294967296;
+}
+function windScreenField(field,origin,zoom){
+ if(!field?.u||!field?.v||!(field.x?.length>=2)||!(field.y?.length>=2))return null;
+ const x=field.x.map(lon=>appMap.project([field.y[0],lon],zoom).x-origin.x);
+ const y=field.y.map(lat=>appMap.project([lat,field.x[0]],zoom).y-origin.y);
+ if(!(x[0]<x.at(-1)&&y[0]>y.at(-1)))return null;
+ const contains=(px,py)=>px>=x[0]&&px<=x.at(-1)&&py<=y[0]&&py>=y.at(-1);
+ const bracket=(axis,p,descending)=>{
+  let lo=0,hi=axis.length-1;
+  while(hi-lo>1){const mid=(lo+hi)>>1;if(descending?p<=axis[mid]:p>=axis[mid])lo=mid;else hi=mid;}
+  return lo;
+ };
+ const read=(px,py)=>{
+  if(!contains(px,py))return null;
+  const i=bracket(x,px,false),j=bracket(y,py,true),a=(px-x[i])/(x[i+1]-x[i]),b=(py-y[j])/(y[j+1]-y[j]);
+  const interp=grid=>{
+   const p=grid?.[j]?.[i],q=grid?.[j]?.[i+1],r=grid?.[j+1]?.[i],s=grid?.[j+1]?.[i+1];
+   if(!Number.isFinite(p)||!Number.isFinite(q)||!Number.isFinite(r)||!Number.isFinite(s))return NaN;
+   return (p+(q-p)*a)*(1-b)+(r+(s-r)*a)*b;
+  };
+  const u=interp(field.u),v=interp(field.v),speed=Math.hypot(u,v);
+  return Number.isFinite(speed)&&speed*1.9438444924406>=2.5?{dx:u/speed,dy:-v/speed,speed}:null;
+ };
+ return {contains,read};
+}
+function windFlowPath(x,y,flow,sample){
+ // Trace backwards to form the tail, then forwards in the actual wind direction.
+ // Midpoint integration bends only where the forecast field itself bends.
+ function advance(px,py,sign){
+  const first=sample(px,py);if(!first)return null;
+  const middle=sample(px+first.dx*windStep*.5*sign,py+first.dy*windStep*.5*sign);
+  if(!middle)return null;
+  const nx=px+middle.dx*windStep*sign,ny=py+middle.dy*windStep*sign;
+  if(!sample(nx,ny))return null;
+  return {x:nx,y:ny,speed:middle.speed};
+ }
+ const back=[];let px=x,py=y;
+ for(let i=0;i<Math.ceil(windTailLength/windStep);i++){
+  const p=advance(px,py,-1);if(!p)break;back.push(p);px=p.x;py=p.y;
+ }
+ back.reverse();
+ const path=[...back,{x,y}],start=back.length*windStep,times=[0];px=x;py=y;
+ let duration=0;
+ for(let i=0;i<windTrailDistance/windStep;i++){
+  const p=advance(px,py,1);if(!p)break;path.push(p);px=p.x;py=p.y;
+  // Same speed-to-motion relationship as V1; the path is slightly longer.
+  duration+=windStep/26*Math.max(.55,4/(1+p.speed*.22))*1000;times.push(duration);
+ }
+ if(times.length<3)return null;
+ return {path,start,times,duration,dx:flow.dx,dy:flow.dy};
+}
 function sampleWindTrails(f,local,size){
  const mobile=matchMedia('(pointer:coarse)').matches||size.x<=720;
- const limit=mobile?480:1000;
+ const limit=mobile?576:1200;
  const factor=Math.max(1,Math.sqrt(size.x*size.y/(limit*400)));
- const targetSpacing=13*factor, bucketSize=48*factor, buckets=new Map(), samples=[];
- const bounds=appMap.getBounds().pad(.1);
+ const targetSpacing=11*factor,bucketSize=48*factor,buckets=new Map(),samples=[];
+ const zoom=appMap.getZoom(),origin=appMap.project(appMap.containerPointToLatLng([0,0]),zoom);
+ const a=windScreenField(f,origin,zoom),b=windScreenField(local,origin,zoom);
+ const sample=(x,y)=>b?.contains(x,y)?b.read(x,y):a?.read(x,y);
  const offset=selectedProducts.has('gust')?7:0;
- const inside=(lat,lon)=>local&&lat>=local.y[0]&&lat<=local.y.at(-1)&&lon>=local.x[0]&&lon<=local.x.at(-1);
- for(const field of [local,f].filter(Boolean)){
-  const {x,y}=field;
-  if(!x||!y||x.length<2||y.length<2)continue;
-  const spacing=Math.max(1,Math.ceil(targetSpacing/Math.max(1,Math.abs(appMap.latLngToContainerPoint([y[0],x[1]]).x-appMap.latLngToContainerPoint([y[0],x[0]]).x))));
-  const first=(a,min)=>{const i=a.findIndex(v=>v>=min);return i<0?a.length:Math.ceil(i/spacing)*spacing;};
-  for(let j=first(y,bounds.getSouth());j<y.length&&y[j]<=bounds.getNorth();j+=spacing)
-   for(let i=first(x,bounds.getWest());i<x.length&&x[i]<=bounds.getEast();i+=spacing){
-    if(field===f&&inside(y[j],x[i]))continue;
-    const u=field.u?.[j]?.[i],v=field.v?.[j]?.[i];
-    if(!Number.isFinite(u)||!Number.isFinite(v))continue;
-    const speed=Math.hypot(u,v);
-    if(speed*1.9438444924406<2.5)continue;
-    const point=appMap.latLngToContainerPoint([y[j],x[i]]);
-    if(point.x < -40||point.y < -40||point.x>size.x+40||point.y>size.y+40)continue;
-    const style=windTrailStyle(speed), minimum=style.spacing*factor;
-    const bx=Math.floor(point.x/bucketSize),by=Math.floor(point.y/bucketSize);
-    let collision=false;
-    for(let b=by-1;b<=by+1&&!collision;b++)for(let a=bx-1;a<=bx+1&&!collision;a++)
-     for(const other of buckets.get(a+','+b)||[]){
-      const r=(minimum+other.spacing)/2,dx=point.x-other.px,dy=point.y-other.py;
-      if(dx*dx+dy*dy<r*r){collision=true;break;}
-     }
-    if(collision)continue;
-    const dx=u/speed,dy=-v/speed,particle={px:point.x,py:point.y,spacing:minimum,
-      x:point.x-dy*offset,y:point.y+dx*offset,dx,dy,color:style.color,
-      duration:style.duration*1000,phase:((i*17+j*31)%23)/23};
-    const key=bx+','+by;
-    if(!buckets.has(key))buckets.set(key,[]);
-    buckets.get(key).push(particle);samples.push(particle);
+ // Jitter a geographically anchored sampling lattice. Unlike row-based
+ // phase arithmetic, the independent hashes avoid synchronised bands.
+ const firstI=Math.floor((origin.x-35)/targetSpacing),lastI=Math.ceil((origin.x+size.x+35)/targetSpacing);
+ const firstJ=Math.floor((origin.y-35)/targetSpacing),lastJ=Math.ceil((origin.y+size.y+35)/targetSpacing);
+ for(let j=firstJ;j<=lastJ;j++)for(let i=firstI;i<=lastI;i++){
+  const x=(i+.5+(windHash(i,j,7)-.5)*.8)*targetSpacing-origin.x;
+  const y=(j+.5+(windHash(i,j,19)-.5)*.8)*targetSpacing-origin.y;
+  const flow=sample(x,y);if(!flow)continue;
+  const style=windTrailStyle(flow.speed),minimum=style.spacing*.86*factor;
+  const bx=Math.floor(x/bucketSize),by=Math.floor(y/bucketSize);
+  let collision=false;
+  for(let yy=by-1;yy<=by+1&&!collision;yy++)for(let xx=bx-1;xx<=bx+1&&!collision;xx++)
+   for(const other of buckets.get(xx+','+yy)||[]){
+    const r=(minimum+other.spacing)/2,dx=x-other.px,dy=y-other.py;
+    if(dx*dx+dy*dy<r*r){collision=true;break;}
    }
+  if(collision)continue;
+  const track=windFlowPath(x,y,flow,sample);if(!track)continue;
+  const particle={...track,px:x,py:y,spacing:minimum,color:style.color,phase:windHash(i,j,37),
+   offsetX:-flow.dy*offset,offsetY:flow.dx*offset};
+  const key=bx+','+by;
+  if(!buckets.has(key))buckets.set(key,[]);
+  buckets.get(key).push(particle);samples.push(particle);
  }
- // If an unusually dense viewport hits the cap, sample uniformly instead of
- // dropping one geographical edge or the regional field.
+ // Uniform spatial reduction if the bounded viewport budget is reached.
+ return windSubset(samples,limit);
+}
+function windSubset(samples,limit){
  return samples.length<=limit?samples:Array.from({length:limit},(_,i)=>samples[Math.floor(i*samples.length/limit)]);
 }
 function windPhase(p,now){
- const phase=(now/p.duration+p.phase)%1;
- return {distance:windTrailDistance*phase,opacity:.9*Math.min(1,phase/.18,(1-phase)/.28)};
+ const phase=(now/p.duration+p.phase)%1,elapsed=phase*p.duration,times=p.times;
+ let i=0;while(i+1<times.length-1&&times[i+1]<elapsed)i++;
+ const fraction=(elapsed-times[i])/(times[i+1]-times[i]);
+ return {distance:p.start+(i+fraction)*windStep,opacity:.9*Math.min(1,phase/.18,(1-phase)/.28)};
+}
+// Interpolate the already prepared polyline. No data lookups in the render loop.
+function windPathPoint(p,distance,out,k){
+ const n=p.path.length-1,pos=Math.max(0,Math.min(n,distance/windStep));
+ const i=Math.min(n-1,Math.floor(pos)),f=pos-i,a=p.path[i],b=p.path[i+1];
+ out[k]=a.x+(b.x-a.x)*f+p.offsetX;out[k+1]=a.y+(b.y-a.y)*f+p.offsetY;
+}
+const windDrawPoints=new Float64Array(8);
+function paintWindParticles(ctx,particles,now,fallback){
+ for(const p of particles){
+  const {distance,opacity}=windPhase(p,now);
+  const pts=windDrawPoints;
+  windPathPoint(p,distance-17,pts,0);windPathPoint(p,distance-11,pts,2);
+  windPathPoint(p,distance-5,pts,4);windPathPoint(p,distance,pts,6);
+  ctx.strokeStyle=p.color||fallback;
+  ctx.globalAlpha=opacity*.20;ctx.beginPath();ctx.moveTo(pts[0],pts[1]);ctx.lineTo(pts[2],pts[3]);ctx.stroke();
+  ctx.globalAlpha=opacity*.48;ctx.beginPath();ctx.moveTo(pts[2],pts[3]);ctx.lineTo(pts[4],pts[5]);ctx.stroke();
+  ctx.globalAlpha=opacity;ctx.beginPath();ctx.moveTo(pts[4],pts[5]);ctx.lineTo(pts[6],pts[7]);
+  // Larger, clearly directional head. It shares the final stroke, so there
+  // are three strokes per particle, rather than V1's four.
+  let dx=pts[6]-pts[4],dy=pts[7]-pts[5],len=Math.hypot(dx,dy);
+  if(len<.1){dx=p.dx;dy=p.dy;len=1;}dx/=len;dy/=len;
+  ctx.moveTo(pts[6]-dx*5-dy*2.7,pts[7]-dy*5+dx*2.7);
+  ctx.lineTo(pts[6],pts[7]);ctx.lineTo(pts[6]-dx*5+dy*2.7,pts[7]-dy*5-dx*2.7);ctx.stroke();
+ }
+ ctx.globalAlpha=1;
 }
 function resetWindCanvas(){
  const size=appMap.getSize();
@@ -2050,8 +2127,9 @@ function resetWindCanvas(){
  anchorViewportCanvas(appMap,windCanvas);
  windCanvas.style.width=size.x+'px';windCanvas.style.height=size.y+'px';
  windContext.setTransform(scale,0,0,scale,0,0);
- windContext.lineWidth=1.4;windContext.lineCap='round';
+ windContext.lineWidth=1.6;windContext.lineCap='round';windContext.lineJoin='round';
  windParticles=sampleWindTrails(animatedWindFrame,animatedWindLocal?.u?animatedWindLocal:null,size);
+ windRenderParticles=windSubset(windParticles,Math.max(1,Math.floor(windParticles.length*windRenderFraction)));
  windLayoutDirty=false;
 }
 function drawWindCanvas(now){
@@ -2062,22 +2140,20 @@ function drawWindCanvas(now){
  ctx.clearRect(0,0,size.x+1,size.y+1);
  const base=appMap.getContainer().dataset.baseMap;
  const fallback=base==='blueMarble'||base==='worldImagery'?'#8ddcff':'#000';
- for(const p of windParticles){
-  const {distance,opacity}=windPhase(p,now);
-  const x=p.x+p.dx*distance,y=p.y+p.dy*distance;
-  ctx.strokeStyle=p.color||fallback;
-  for(const [start,end,fade] of windTailSegments){
-   ctx.globalAlpha=opacity*fade;
-   ctx.beginPath();ctx.moveTo(x+p.dx*start,y+p.dy*start);
-   ctx.lineTo(x+p.dx*end,y+p.dy*end);ctx.stroke();
-  }
+ const begin=performance.now();
+ paintWindParticles(ctx,windRenderParticles,now,fallback);
+ // Reduce density only after sustained expensive frames. Never bounce back
+ // and forth while animating; re-use this conservative budget for the session.
+ windOverBudget=performance.now()-begin>10?windOverBudget+1:Math.max(0,windOverBudget-1);
+ if(windOverBudget>=12&&windRenderFraction>.65){
+  windRenderFraction=Math.max(.65,windRenderFraction*.85);windOverBudget=0;
+  windRenderParticles=windSubset(windParticles,Math.max(1,Math.floor(windParticles.length*windRenderFraction)));
  }
- ctx.globalAlpha=1;
  if(windParticles.length)windRaf=requestAnimationFrame(drawWindCanvas);
 }
 function stopWindCanvas(){
  if(windRaf!==null)cancelAnimationFrame(windRaf);
- windRaf=null;if(windCanvas){appMap.off('zoom zoomanim',zoomWindCanvas);windCanvas.remove();}windCanvas=windContext=null;windParticles=[];windLayoutDirty=true;
+ windRaf=null;if(windCanvas){appMap.off('zoom zoomanim',zoomWindCanvas);windCanvas.remove();}windCanvas=windContext=null;windParticles=windRenderParticles=[];windLayoutDirty=true;windOverBudget=0;
 }
 function refreshWindCanvas(){
  if(!windAnimationActive||!(animatedWindFrame?.u||animatedWindLocal?.u)){stopWindCanvas();return;}
