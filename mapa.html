@@ -2894,11 +2894,23 @@ const ThunderSymbols=ForecastCanvas.extend({
   const ctx=canvas.getContext('2d'),{x,y,tcucb}=f,{levels,colors}=convectionScale;
   const particles=[];
   const bolt=new Path2D('M 2 -6 L -3 0 L 3 0 L -2 6');
-  ctx.lineJoin=ctx.lineCap='round';
-  const inks=colors.map(color=>{
-   const ink=ctx.createLinearGradient(0,-6,0,6);
-   [.16,.36,.64,1].forEach((alpha,i)=>ink.addColorStop(i/3,color+Math.round(255*alpha).toString(16)));
-   return ink;
+  // Prepare four sprites once per layout, including a soft offset shadow.
+  const sprites=colors.map((color,k)=>{
+   const tile=document.createElement('canvas');
+   tile.width=tile.height=Math.ceil(34*ratio);
+   const pen=tile.getContext('2d');
+   const boost=Math.max(0,Math.min(1,(8-zoom)/2));
+   const width=2.6+.5*boost;
+   const scale=(14+2*k+boost*(3-k)-width)/12;
+   pen.setTransform(scale*ratio,0,0,scale*ratio,tile.width/2,tile.height/2);
+   pen.lineJoin=pen.lineCap='round';
+   pen.lineWidth=width/scale;
+   pen.shadowBlur=2.5*ratio;
+   pen.shadowOffsetY=1.2*ratio;
+   pen.shadowColor='rgba(5,16,35,.95)';
+   pen.strokeStyle=color;
+   pen.stroke(bolt);
+   return tile;
   });
   for(let row=Math.floor(world.y/gap);row*gap<world.y+size.y;row++){
    const py=row*gap,offset=(row%2)*gap/2;
@@ -2929,13 +2941,10 @@ const ThunderSymbols=ForecastCanvas.extend({
    ctx.resetTransform();
    ctx.clearRect(0,0,canvas.width,canvas.height);
    for(const {x,y,k,phase} of particles){
-    const scale=(11+3*k-2.2)/12;
-    const pulse=animate ? .16+.84*Math.pow(.5+.5*Math.cos(2*Math.PI*(now/periods[k]+phase)),2):1;
-    ctx.setTransform(scale*ratio,0,0,scale*ratio,x,y);
-    ctx.lineWidth=2.2/scale;
-    ctx.strokeStyle=inks[k];
-    ctx.globalAlpha=(k+2)/5*pulse;
-    ctx.stroke(bolt);
+    const pulse=animate ? .58+.42*(.5+.5*Math.cos(2*Math.PI*(now/periods[k]+phase))) : 1;
+    const tile=sprites[k];
+    ctx.globalAlpha=(.79+.07*k)*pulse;
+    ctx.drawImage(tile,Math.round(x-tile.width/2),Math.round(y-tile.height/2));
    }
   };
   paint(performance.now());
