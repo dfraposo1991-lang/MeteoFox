@@ -423,6 +423,38 @@ try{
  await page.locator('.leaflet-popup:not(.mf-aviation-hover-popup) .leaflet-popup-content').filter({hasText:'LFPG'}).waitFor({state:'visible'});
  await mkdir('capturas',{recursive:true});
  await page.screenshot({path:'capturas/world-aviation-popup.png'});
+ // V1: plain observed text at the original geographical point, no new feeds.
+ await page.evaluate(()=>{appMap.closePopup();closeAviationHover();appMap.setView([38.78,-9.136],10,{animate:false});});
+ if(await page.locator('#mapControlsPanel').isHidden())await page.locator('#toggleMapControls').click();
+ const worldRequestsBeforeMode=worldFetches;
+ await page.locator('#mfAviationMode-temperature').check();
+ await page.waitForFunction(()=>worldMapTimer===null&&markers.getLayers().some(m=>m.aviationId==='LPPT'&&m.observationText));
+ const readout=()=>page.evaluate(()=>{
+  const m=markers.getLayers().find(m=>m.aviationId==='LPPT'),el=m.getElement(),r=el.getBoundingClientRect(),map=appMap.getContainer().getBoundingClientRect(),p=appMap.latLngToContainerPoint(m.getLatLng());
+  const ids=[...markers.getLayers(),...worldMarkers.getLayers()].filter(x=>x.observationText).map(x=>x.aviationId);
+  return {name:el.querySelector('.mf-aviation-name').textContent,value:el.querySelector('.mf-aviation-value').textContent,
+   bg:getComputedStyle(el).backgroundColor,border:getComputedStyle(el).borderTopWidth,shadow:getComputedStyle(el).boxShadow,
+   gap:Math.hypot(r.left+r.width/2-map.left-p.x,r.top+r.height/2-map.top-p.y),
+   unique:ids.length===new Set(ids).size,circles:markers.getLayers().filter(x=>!x.observationText).length};
+ });
+ let shown=await readout();
+ assert.deepEqual([shown.name,shown.value],['Lisboa','16 °C']);
+ assert.equal(shown.bg,'rgba(0, 0, 0, 0)');assert.equal(shown.border,'0px');assert.equal(shown.shadow,'none');
+ assert.ok(shown.gap<=2&&shown.unique&&shown.circles===0,'Texto na posição original, sem duplicação nem bola');
+ await page.locator('#mfAviationMode-wind').check();
+ await page.waitForFunction(()=>worldMapTimer===null&&markers.getLayers().some(m=>m.aviationId==='LPPT'&&m.observationText?.value==='280° 8 kt'));
+ shown=await readout();assert.deepEqual([shown.name,shown.value],['Lisboa','280° 8 kt']);
+ assert.ok(shown.gap<=2&&shown.unique&&shown.circles===0);
+ await page.evaluate(()=>appMap.setView([49.0097,2.5479],11,{animate:false}));
+ await page.waitForFunction(()=>worldMapTimer===null&&worldMarkers.getLayers().some(m=>m.aviationId==='LFPG'&&m.observationText?.place==='LFPG'));
+ assert.equal(await page.evaluate(()=>worldMarkers.getLayers().find(m=>m.aviationId==='LFPG').observationText.value),'220° 5 kt');
+ await page.locator('#mfAviationMode-metar').check();
+ await page.waitForFunction(()=>worldMapTimer===null&&markers.getLayers().some(m=>m.aviationId==='LPPT'&&!m.observationText));
+ assert.equal(await page.locator('.mf-aviation-text').count(),0);
+ assert.ok(await page.evaluate(()=>[markers,worldMarkers].every(group=>group.getLayers().every(m=>m.getRadius()===(m.options.fillColor==='#89939e'?4.32:7.2)&&m.options.weight===1.6))));
+ assert.equal(worldFetches,worldRequestsBeforeMode,'Modos de apresentação não recolhem mais dados');
+ console.log('PASS V1: temperatura e vento observados, textos transparentes, sem duplicação, METAR e dados preservados');
+
 
  // In mixed ICAO search, the same source isolation applies.
  await page.goto('http://127.0.0.1:8765/index.html',{waitUntil:'domcontentloaded',timeout:45000});
@@ -666,6 +698,9 @@ try{
  assert.equal(await controlPanel.isVisible(),true,'Painel deve abrir novamente');
  const opacityButton=page.getByRole('button',{name:/Opacidade/});
  assert.equal(await opacityButton.count(),1,'Botão Opacidade claramente acessível');
+ assert.equal(await page.locator('.mf-opacity-controls').isHidden(),true,'Opacidade recolhida por defeito');
+ await opacityButton.click();
+ assert.equal(await page.locator('.mf-opacity-controls').isVisible(),true);
  await opacityButton.click();
  assert.equal(await page.locator('.mf-opacity-controls').isHidden(),true);
  await opacityButton.click();
