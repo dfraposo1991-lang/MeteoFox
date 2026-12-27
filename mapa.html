@@ -2863,6 +2863,89 @@ const ForecastCanvas=L.Layer.extend({
  setRaster(r){this.bounds=L.latLngBounds(r.bounds);const ctx=this.canvas.getContext('2d');ctx.clearRect(0,0,this.canvas.width,this.canvas.height);ctx.drawImage(r.canvas,0,0,this.canvas.width,this.canvas.height);this.reset();},
  setOpacity(v){this.canvas.style.opacity=String(v);}
 });
+// Only the rain + thunder combination uses this viewport layer.
+// Sample the same regular V26 grid and thresholds as the filled raster.
+const ThunderSymbols=ForecastCanvas.extend({
+ onAdd(map){
+  ForecastCanvas.prototype.onAdd.call(this,map);
+  map.on('move',this.trackPan,this);
+ },
+ trackPan(){
+  const map=this._map;
+  if(!this.anchor||map._animatingZoom||map.getZoom()!==this.canvasZoom)return;
+  const delta=map.containerPointToLayerPoint([0,0]).subtract(this.anchor);
+  if(Math.max(Math.abs(delta.x),Math.abs(delta.y))>48)this.reset();
+ },
+ setRaster(r){this.field=r.thunderField;this.reset();},
+ reset(){
+  const map=this._map,f=this.field;
+  if(!map||!f)return;
+  const zoom=map.getZoom(),gap=Math.max(21,Math.min(42,56-4*zoom));
+  const pad=64,size=map.getSize().add([2*pad,2*pad]);
+  const origin=map.containerPointToLayerPoint([-pad,-pad]);
+  this.anchor=origin.add([pad,pad]);
+  const world=origin.add(map.getPixelOrigin()),canvas=this.canvas;
+  this.canvasZoom=zoom;
+  this.bounds=L.latLngBounds(map.layerPointToLatLng(origin),map.layerPointToLatLng(origin.add(size)));
+  L.DomUtil.setPosition(canvas,origin);
+  const ratio=Math.min(2,window.devicePixelRatio||1);
+  canvas.width=Math.round(size.x*ratio);canvas.height=Math.round(size.y*ratio);
+  canvas.style.width=size.x+'px';canvas.style.height=size.y+'px';
+  const ctx=canvas.getContext('2d'),{x,y,tcucb}=f,{levels,colors}=convectionScale;
+  const particles=[];
+  const bolt=new Path2D('M 2 -6 L -3 0 L 3 0 L -2 6');
+  ctx.lineJoin=ctx.lineCap='round';
+  const inks=colors.map(color=>{
+   const ink=ctx.createLinearGradient(0,-6,0,6);
+   [.16,.36,.64,1].forEach((alpha,i)=>ink.addColorStop(i/3,color+Math.round(255*alpha).toString(16)));
+   return ink;
+  });
+  for(let row=Math.floor(world.y/gap);row*gap<world.y+size.y;row++){
+   const py=row*gap,offset=(row%2)*gap/2;
+   const lat=map.unproject([world.x,py],zoom).lat;
+   const gy=(lat-y[0])/(y[1]-y[0]),j=Math.floor(gy),t=gy-j;
+   if(j<0||j>=y.length-1)continue;
+   for(let px=Math.ceil((world.x-offset)/gap)*gap+offset;px<world.x+size.x;px+=gap){
+    const lon=map.unproject([px,py],zoom).lng;
+    const gx=(lon-x[0])/(x[1]-x[0]),i=Math.floor(gx),s=gx-i;
+    if(i<0||i>=x.length-1)continue;
+    const a=tcucb[j],b=tcucb[j+1];
+    const v=(a[i]+(a[i+1]-a[i])*s)*(1-t)+(b[i]+(b[i+1]-b[i])*s)*t;
+    if(!(v>=levels[0]))continue;
+    let k=0;while(k+1<levels.length&&v>=levels[k+1])k++;
+    const seed=Math.sin(row*12.9898+px*78.233)*43758.5453;
+    particles.push({x:ratio*(px-world.x),y:ratio*(py-world.y),k,phase:seed-Math.floor(seed)});
+   }
+  }
+  cancelAnimationFrame(this.flashFrame);
+  if(!particles.length)return;
+  const periods=[4000,3000,2000,1500];
+  const animate=!window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let last=-Infinity;
+  const paint=now=>{
+   if(animate)this.flashFrame=requestAnimationFrame(paint);
+   if(now-last<40)return;
+   last=now;
+   ctx.resetTransform();
+   ctx.clearRect(0,0,canvas.width,canvas.height);
+   for(const {x,y,k,phase} of particles){
+    const scale=(11+3*k-2.2)/12;
+    const pulse=animate ? .16+.84*Math.pow(.5+.5*Math.cos(2*Math.PI*(now/periods[k]+phase)),2):1;
+    ctx.setTransform(scale*ratio,0,0,scale*ratio,x,y);
+    ctx.lineWidth=2.2/scale;
+    ctx.strokeStyle=inks[k];
+    ctx.globalAlpha=(k+2)/5*pulse;
+    ctx.stroke(bolt);
+   }
+  };
+  paint(performance.now());
+ },
+ onRemove(map){
+  cancelAnimationFrame(this.flashFrame);
+  map.off('move',this.trackPan,this);
+  ForecastCanvas.prototype.onRemove.call(this,map);
+ }
+});
 function clear(){renderedFrame=null;renderedLocal=null;if(barbs&&appMap){appMap.removeLayer(barbs);barbs=null;}if(layer&&appMap)appMap.removeLayer(layer);layer=null;}
 const framePending=new Map();
 async function ensureFrame(d,i){
@@ -4410,7 +4493,9 @@ function appendCloudLegend(legend){
   const item=document.createElement('span');item.append(swatch(index),name);legend.append(item);
  }
 }
-function makeRaster(d,mode,f,local,outline){const z=scales[mode];const key=d.run_utc+'|'+mode+'|'+f.step+'|'+(local?'B':'A')+'|'+(f.resampled?'legacy':'native')+'|'+outline+(mode==='cloud_rgb'?'|'+cloudMask.join(','):'');let raster=rasterCache.get(key);if(raster)cacheRaster(key,raster);if(!raster){const c=document.createElement('canvas');c.width=2400;c.height=1800;const ctx=c.getContext('2d'), x=f.x,y=f.y, west=x[0],east=x.at(-1),south=y[0],north=y.at(-1);const merc=v=>Math.log(Math.tan(Math.PI/4+v*Math.PI/360));const sy=merc(south),ny=merc(north);const px=v=>(v-west)/(east-west)*c.width,py=v=>(ny-merc(v))/(ny-sy)*c.height;
+function makeRaster(d,mode,f,local,outline){
+ if(mode==='tcucb'&&outline)return {thunderField:f};
+ const z=scales[mode];const key=d.run_utc+'|'+mode+'|'+f.step+'|'+(local?'B':'A')+'|'+(f.resampled?'legacy':'native')+'|'+outline+(mode==='cloud_rgb'?'|'+cloudMask.join(','):'');let raster=rasterCache.get(key);if(raster)cacheRaster(key,raster);if(!raster){const c=document.createElement('canvas');c.width=2400;c.height=1800;const ctx=c.getContext('2d'), x=f.x,y=f.y, west=x[0],east=x.at(-1),south=y[0],north=y.at(-1);const merc=v=>Math.log(Math.tan(Math.PI/4+v*Math.PI/360));const sy=merc(south),ny=merc(north);const px=v=>(v-west)/(east-west)*c.width,py=v=>(ny-merc(v))/(ny-sy)*c.height;
 const gustContours=mode==='gust'&&outline;
 const gustValues=gustContours?new Float32Array(c.width*c.height).fill(NaN):null;
 function paint(field){
@@ -4600,7 +4685,7 @@ async function draw(stagedWind=null,play=null,prepared=null,manualSeek=false){
   status.textContent='Animação em pausa · vento indisponível';return false;
  }
  time.value=String(index);el('wxUnavailable').hidden=true;
- removeMulti();const errors=[];for(const item of result){const {p,d,f,local,img,raster}=item;if(item.error){errors.push(productNames[p]);continue;}const name='forecastMulti_'+p,pane=appMap.getPane(name)||appMap.createPane(name);pane.style.zIndex=String(540+Math.max(0,stackOrder.indexOf(p))*10);pane.style.pointerEvents='none';try{let l;if(img)l=L.imageOverlay(img,p==='visibility_ecmwf'?d.bounds:[[25,-40],[50,0]],{pane:name,opacity:1,interactive:false,...(p==='visibility_ecmwf'?{attribution:'ECMWF OpenCharts · CC BY 4.0',className:'mf-visibility-classes'}:{})}).addTo(appMap);else if(Array.isArray(f[p])||Array.isArray(local?.[p])){l=new ForecastCanvas();l.paneName=name;l.addTo(appMap);l.setRaster(raster||makeRaster(d,p,f,local,(p==='gust'?selectedProducts.size>1:selectedProducts.has('rain')&&p==='tcucb')));}if(l){l.setOpacity(forecastOpacityValue(p));multiLayers.set(p,l);}if(p==='gust'){renderedLocal=local;gustFrame=f;gustLocal=local;refreshBarbs();} }catch(e){errors.push(productNames[p]);}}commitThetae(frame.thetaReady);const pointUpdate=forecastPoint&&!pointObservationActive()?refreshPointQuery(stamp,Date.parse(grid.run_utc)):null;if(errors.length&&window.mfAuto?.active)window.wxFail(result.find(item=>item.error).p);if(multiLayers.size)outlineForecastAreas();const legend=el('fcLegend');legend.querySelector('[data-gust-period]')?.remove();const gustResult=result.find(item=>item.p==='gust'&&!item.error);if(gustResult){const note=document.createElement('span');note.dataset.gustPeriod='';note.textContent=Number(gustResult.f.step)===93?'Rajada máxima: últimas 3 h':'Rajada máxima: última 1 h';legend.append(note);} renderedFrame={...target,valid_utc:new Date(stamp).toISOString()};valid.textContent=new Date(stamp).toISOString().slice(0,16)+' UTC';const modelStatus=entries.filter(([,d])=>d.runs?.length===3).map(([p,d])=>productNames[p]+' ('+(new Set(d.runs).size>1?d.runs.map((r,j)=>['IFS','GFS','ICON'][j]+' '+new Date(r).toISOString().slice(0,13)+'Z').join(' · '):d.run_utc.slice(0,16)+'Z')+')').join(' · ');status.textContent=[modelStatus,errors.length?'Indisponível: '+errors.join(', '):''].filter(Boolean).join(' | ');commitAnimatedWind(windNext);if(window.wxTime?.chart)window.wxTime.match(stamp,frame.chartReady);refreshWarnings();window.wxSync();await pointUpdate;return current();}
+ removeMulti();const errors=[];for(const item of result){const {p,d,f,local,img,raster}=item;if(item.error){errors.push(productNames[p]);continue;}const name='forecastMulti_'+p,pane=appMap.getPane(name)||appMap.createPane(name);pane.style.zIndex=String(540+Math.max(0,stackOrder.indexOf(p))*10);pane.style.pointerEvents='none';try{let l;if(img)l=L.imageOverlay(img,p==='visibility_ecmwf'?d.bounds:[[25,-40],[50,0]],{pane:name,opacity:1,interactive:false,...(p==='visibility_ecmwf'?{attribution:'ECMWF OpenCharts · CC BY 4.0',className:'mf-visibility-classes'}:{})}).addTo(appMap);else if(Array.isArray(f[p])||Array.isArray(local?.[p])){l=selectedProducts.has("rain")&&p==="tcucb"?new ThunderSymbols():new ForecastCanvas();l.paneName=name;l.addTo(appMap);l.setRaster(raster||makeRaster(d,p,f,local,(p==='gust'?selectedProducts.size>1:selectedProducts.has('rain')&&p==='tcucb')));}if(l){l.setOpacity(forecastOpacityValue(p));multiLayers.set(p,l);}if(p==='gust'){renderedLocal=local;gustFrame=f;gustLocal=local;refreshBarbs();} }catch(e){errors.push(productNames[p]);}}commitThetae(frame.thetaReady);const pointUpdate=forecastPoint&&!pointObservationActive()?refreshPointQuery(stamp,Date.parse(grid.run_utc)):null;if(errors.length&&window.mfAuto?.active)window.wxFail(result.find(item=>item.error).p);if(multiLayers.size)outlineForecastAreas();const legend=el('fcLegend');legend.querySelector('[data-gust-period]')?.remove();const gustResult=result.find(item=>item.p==='gust'&&!item.error);if(gustResult){const note=document.createElement('span');note.dataset.gustPeriod='';note.textContent=Number(gustResult.f.step)===93?'Rajada máxima: últimas 3 h':'Rajada máxima: última 1 h';legend.append(note);} renderedFrame={...target,valid_utc:new Date(stamp).toISOString()};valid.textContent=new Date(stamp).toISOString().slice(0,16)+' UTC';const modelStatus=entries.filter(([,d])=>d.runs?.length===3).map(([p,d])=>productNames[p]+' ('+(new Set(d.runs).size>1?d.runs.map((r,j)=>['IFS','GFS','ICON'][j]+' '+new Date(r).toISOString().slice(0,13)+'Z').join(' · '):d.run_utc.slice(0,16)+'Z')+')').join(' · ');status.textContent=[modelStatus,errors.length?'Indisponível: '+errors.join(', '):''].filter(Boolean).join(' | ');commitAnimatedWind(windNext);if(window.wxTime?.chart)window.wxTime.match(stamp,frame.chartReady);refreshWarnings();window.wxSync();await pointUpdate;return current();}
 let gustFrame=null,gustLocal=null,selectionSequence=0;
 const incompatibleForecasts={thetae:'vis_sim',vis_sim:'thetae'};
 function syncForecastChecks(pending=null){
@@ -4688,7 +4773,7 @@ async function select(m,validTime=null){if(window.wxHandle?.(m,validTime))return
  }
  if(!stackOrder.includes(m)||[...selectedProducts.keys()].some(p=>!stackOrder.includes(p)))selectedProducts.clear();
  syncForecastChecks(m);
- try{status.textContent='A carregar '+productNames[m]+'…';const d=await load(m);if(seq!==selectionSequence)return;selectedProducts.set(m,d);}catch(e){if(seq===selectionSequence)window.wxFail?.(m);}}if(seq!==selectionSequence)return;gustFrame=null;gustLocal=null;removeMulti();mode=[...selectedProducts.keys()].at(-1)||'';grid=selectedProducts.get(mode)||null;forecastOpacityFocus=null;syncForecastOpacity();syncForecastChecks();el('fcLegend').replaceChildren();for(const p of selectedProducts.keys()){const z=scales[p],label=document.createElement('strong');label.dataset.forecastProduct=p;label.textContent=productNames[p]+((p==='gust'?selectedProducts.size>1:selectedProducts.has('rain')&&p==='tcucb')?' (contornos)':'');el('fcLegend').append(label);if(p==='cloud_rgb')appendCloudLegend(el('fcLegend'));if(z.labels&&el('fcLegend').querySelector('[data-v26]'))continue;for(let i=0;i<z.colors.length;i++){const a=document.createElement('span');a.style.cssText='background:'+z.colors[i]+';color:#172b3d;padding:2px 4px;border-radius:2px';a.textContent=p==='rain'&&i===0?'0,1–0,2 '+z.unit:z.labels?.[i]??((p==='thetae'&&i===0?'≤':'')+z.levels[i]+' '+z.unit);if(z.labels){a.dataset.v26='';if(i>=2)a.style.color='white';}el('fcLegend').append(a);}}if(sat){sat.forecastBordersOn=!!mode&&!selectedProducts.has('vis_sim');sat.syncSatelliteBorders();}if(!grid){if(window.wxTime)window.wxTime.pendingTime=null;if(forecastPoint&&!pointObservationActive())refreshPointQuery(oldStamp??NaN,NaN);valid.textContent='';status.textContent='';if(warningsOn)setupWarningTime();updateAnimatedWind();return;}
+ try{status.textContent='A carregar '+productNames[m]+'…';const d=await load(m);if(seq!==selectionSequence)return;selectedProducts.set(m,d);}catch(e){if(seq===selectionSequence)window.wxFail?.(m);}}if(seq!==selectionSequence)return;gustFrame=null;gustLocal=null;removeMulti();mode=[...selectedProducts.keys()].at(-1)||'';grid=selectedProducts.get(mode)||null;forecastOpacityFocus=null;syncForecastOpacity();syncForecastChecks();el('fcLegend').replaceChildren();for(const p of selectedProducts.keys()){const z=scales[p],label=document.createElement('strong');label.dataset.forecastProduct=p;label.textContent=productNames[p]+(p==='gust'&&selectedProducts.size>1?' (contornos)':selectedProducts.has('rain')&&p==='tcucb'?' (símbolos)':'');el('fcLegend').append(label);if(p==='cloud_rgb')appendCloudLegend(el('fcLegend'));if(z.labels&&el('fcLegend').querySelector('[data-v26]'))continue;for(let i=0;i<z.colors.length;i++){const a=document.createElement('span');a.style.cssText='background:'+z.colors[i]+';color:#172b3d;padding:2px 4px;border-radius:2px';a.textContent=p==='rain'&&i===0?'0,1–0,2 '+z.unit:z.labels?.[i]??((p==='thetae'&&i===0?'≤':'')+z.levels[i]+' '+z.unit);if(z.labels){a.dataset.v26='';if(i>=2)a.style.color='white';}el('fcLegend').append(a);}}if(sat){sat.forecastBordersOn=!!mode&&!selectedProducts.has('vis_sim');sat.syncSatelliteBorders();}if(!grid){if(window.wxTime)window.wxTime.pendingTime=null;if(forecastPoint&&!pointObservationActive())refreshPointQuery(oldStamp??NaN,NaN);valid.textContent='';status.textContent='';if(warningsOn)setupWarningTime();updateAnimatedWind();return;}
  if(Number.isFinite(validTime)&&!grid.frames.some(f=>frameStamp(grid,f)===validTime)){
   const placeholder={valid_utc:new Date(validTime).toISOString(),missing:true};
   grid={...grid,frames:[...grid.frames,placeholder].sort((a,b)=>frameStamp(grid,a)-frameStamp(grid,b))};
