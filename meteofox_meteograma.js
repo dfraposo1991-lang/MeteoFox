@@ -12,6 +12,75 @@ function isRussian(){return region==='Валенсия';}
 function windUnit(){return isRussian()?'км/ч':'kt';}
 function dayName(d){return d.toLocaleDateString(isRussian()?'ru-RU':(window.MeteoFoxLanguage?.locale??'pt-PT'),{timeZone:'UTC',weekday:'short',day:'numeric',month:'short'});}
 function hour(d){return d.toLocaleTimeString((window.MeteoFoxLanguage?.locale??'pt-PT'),{timeZone:'UTC',hour:'2-digit',hourCycle:'h23'}).slice(0,2)+'h';}
+// V1: point signal published by AUTO before territorial aggregation. Never infer
+// a storm from a regional warning, precipitation alone, or mismatched cycles.
+var thunderData=null,thunderRequest=null,thunderChecked=0,forecastSerial=0,thunderTimes=new Set();
+const THUNDER_GRID={lon0:-49,lat0:22.5,resolution:.25,nx:273,ny:113};
+const THUNDER_HOUR=3600000,THUNDER_CACHE_MS=300000;
+function decodeSummaryThunder(payload){
+ const storm=payload?.thunder,field=storm?.point_thunder;
+ if(storm?.version!==27||field?.version!==1||!Object.keys(THUNDER_GRID).every(k=>field.grid?.[k]===THUNDER_GRID[k]))return null;
+ const runs=['IFS','GFS','ICON'].map(m=>Date.parse(storm.runs?.[m]));
+ const reference=Date.parse(storm.run),spread=reference-Math.min(...runs);
+ if(runs.some(t=>!Number.isFinite(t)||t%(6*THUNDER_HOUR))||reference!==Math.max(...runs)||spread>6*THUNDER_HOUR)return null;
+ const expected=spread?14:16,n=THUNDER_GRID.nx*THUNDER_GRID.ny;
+ if(!Array.isArray(field.frames)||field.frames.length!==expected)return null;
+ const masks=new Map();
+ try{
+  for(const [i,f] of field.frames.entries()){
+   if(f.step!==9+3*i||typeof f.mask!=='string')return null;
+   const raw=atob(f.mask);
+   if(raw.length!==Math.ceil(n/8)||raw.charCodeAt(raw.length-1)>>(n%8||8))return null;
+   masks.set(reference+f.step*THUNDER_HOUR,raw);
+  }
+ }catch{return null;}
+ return {ifs:runs[0],reference,runs,masks};
+}
+function thunderCell(point){
+ if(!Number.isFinite(point?.lat)||!Number.isFinite(point?.lon))return null;
+ const g=THUNDER_GRID,x=(point.lon-g.lon0)/g.resolution,y=(point.lat-g.lat0)/g.resolution;
+ if(x<0||y<0||x>g.nx-1||y>g.ny-1)return null;
+ // Nearest native grid point; ties choose the lower coordinate, like nativeOverview.
+ return Math.ceil(y-.5)*g.nx+Math.ceil(x-.5);
+}
+function localThunderTimes(data,point,records){
+ const times=new Set(),cell=thunderCell(point);
+ if(!data||cell===null)return times;
+ for(const row of records){
+  const valid=Date.parse(row.valid_utc),run=Date.parse(row.run_utc),step=row.step_h;
+  if(run!==data.ifs||!Number.isInteger(step)||step%3||step<9||step>54||valid!==run+step*THUNDER_HOUR)continue;
+  const raw=data.masks.get(valid);
+  if(raw&&(raw.charCodeAt(cell>>3)&(1<<(cell&7))))times.add(valid);
+ }
+ return times;
+}
+function loadSummaryThunder(){
+ if(thunderRequest)return thunderRequest;
+ if(Date.now()-thunderChecked<THUNDER_CACHE_MS)return Promise.resolve(thunderData);
+ thunderChecked=Date.now();
+ // One already-published AUTO file; no request to meteorological producers.
+ thunderRequest=fetch('https://raw.githubusercontent.com/dfraposo1991-lang/MeteoFox/main/avisos_precipitacao.json',{
+  cache:'no-cache',signal:AbortSignal.timeout(6000)
+ }).then(async r=>{
+  if(!r.ok)throw Error('AUTO');
+  const next=decodeSummaryThunder(await r.json());
+  // Retain a same/newer validated cohort only. No fallback from regional warnings.
+  if(next&&(!thunderData||next.runs.every((t,i)=>t>=thunderData.runs[i])))thunderData=next;
+  return thunderData;
+ }).catch(()=>thunderData).finally(()=>{thunderRequest=null;});
+ return thunderRequest;
+}
+function refreshSummaryThunder(serial,point){
+ if(thunderCell(point)===null)return;
+ loadSummaryThunder().then(data=>{
+  if(serial!==forecastSerial||!rows.length)return;
+  const next=localThunderTimes(data,point,rows);
+  if(next.size===thunderTimes.size&&[...next].every(t=>thunderTimes.has(t)))return;
+  thunderTimes=next;
+  draw('meteoSmallSvg',true);
+  if(expanded)select(active);
+ });
+}
 function cloudIcon(cover,rain){if(rain>=0.3&&cover>=45)return '🌧';if(cover>=85)return '☁';if(cover>=55)return '☁';if(cover>=25)return '⛅';return '☀';}
 function draw(target,compact){
  var svg=$(target);if(!svg||!rows.length)return;
@@ -48,7 +117,12 @@ function draw(target,compact){
  rows.forEach(function(r,i){
   var x=left+i*col, mid=x+col/2, d=dateOf(r), precip=Math.max(0,Number(r.rain_3h_mm)||0), cover=Math.max(0,Number(r.cloud_percent)||0);
   txt(svg,hour(d),mid,55,13,'#26374b',500,'middle');
-  if(r.sky){
+  if(thunderTimes.has(d.getTime())){
+   const label=window.MeteoFoxLanguage?.translate('Potencial de Trovoada')??'Potencial de Trovoada';
+   const symbol=add(svg,'g',{'data-mf-thunder':'1','aria-label':label,role:'img'});
+   add(symbol,'title',{},label);
+   txt(symbol,'⛈️',mid,107,23,'#d3eaf4',500,'middle');
+  }else if(r.sky){
    var group=add(svg,'g',{transform:'translate('+(mid-17)+' 78) scale(.43)'});
    if(r.sky!=='overcast'){
     if(r.night)add(group,'path',{d:'M48 9 C15 4 5 41 22 58 C36 73 58 66 66 47 C34 55 25 25 48 9Z',fill:'#77b7f5',stroke:'#3d79bb','stroke-width':2});
@@ -115,13 +189,15 @@ function fromHourly(data){
  }
  return output;
 }
-function reset(){if($('meteoRunFooter'))$('meteoRunFooter').textContent='';rows=[];$('meteoPreview').disabled=true;$('meteoSmallSvg').replaceChildren();$('meteoLargeSvg').replaceChildren();}
+function reset(){forecastSerial++;thunderTimes=new Set();if($('meteoRunFooter'))$('meteoRunFooter').textContent='';rows=[];$('meteoPreview').disabled=true;$('meteoSmallSvg').replaceChildren();$('meteoLargeSvg').replaceChildren();}
 function loading(name){region=name;reset();$('meteoInfo').textContent=isRussian()?name+' · Загрузка прогноза ECMWF…':name+' · A consultar previsão ECMWF…';$('meteoModalTitle').textContent=(isRussian()?'Метеограмма · ':'Meteograma · ')+name;}
 function error(name,exception){if(name!==region)return;reset();$('meteoInfo').textContent=name+(isRussian()?' · Метеограмма недоступна: ':' · Meteograma indisponível: ')+exception.message;}
-function setForecast(name,data,{pending=false}={}){
+function setForecast(name,data,{pending=false,point=null}={}){
+ const serial=++forecastSerial;
  var selectedTime=region===name?rows[active]?.valid_utc:null;
  region=name;rows=Array.isArray(data)?data:fromHourly(data);if(!rows.length)throw Error('Sem prazos disponíveis');
  active=Math.max(0,rows.findIndex(function(row){return row.valid_utc===selectedTime;}));
+ thunderTimes=localThunderTimes(thunderData,point,rows);
  $('meteoTimeSlider').max=String(rows.length-1);
  $('meteoTimeSlider').value=String(active);
  draw('meteoSmallSvg',true);
@@ -133,6 +209,7 @@ function setForecast(name,data,{pending=false}={}){
  $('meteoModalTitle').textContent=(isRussian()?'Метеограмма · ':'Meteograma · ')+name;
  var footer=$('meteoRunFooter');if(!footer){footer=document.createElement('div');footer.id='meteoRunFooter';footer.style.cssText='font-size:11px;color:#8794a3;text-align:right;padding:3px 12px';$('meteoDetails').parentElement.after(footer);}footer.textContent=status+' · — sem dados · ? fase da precipitação desconhecida';
  $('meteoPreview').disabled=false;
+ refreshSummaryThunder(serial,point);
 }
 function rename(name){
  if(!name||name===region)return;var previous=region;region=name;

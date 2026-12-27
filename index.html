@@ -591,7 +591,7 @@ async function nativeOverview(lat,lon,continental,ru,{signal,onProgress}){
  return rows;
 }
 </script>
-<script src="./meteofox_meteograma.js?v=localizacao-v1"></script>
+<script src="./meteofox_meteograma.js?v=sintese-v1"></script>
 <script>
 (function(){
 'use strict';
@@ -767,7 +767,7 @@ async function loadOverview(){
   signal:overviewRequest.signal,
   onProgress(rows,pending){
    if(token!==window.meteofoxOverviewToken)return;
-   window.MeteoFoxMeteogram?.setForecast(forecastName(),rows,{pending});
+   window.MeteoFoxMeteogram?.setForecast(forecastName(),rows,{pending,point:{lat,lon}});
   }
  })).catch(error=>{
   if(token===window.meteofoxOverviewToken)window.MeteoFoxMeteogram?.error(forecastName(),error);
