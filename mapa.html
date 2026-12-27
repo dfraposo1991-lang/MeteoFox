@@ -2907,7 +2907,7 @@ const WeatherSymbols=ForecastCanvas.extend({
    bolt=new Path2D();
    for(let n=0;n<6;n++)bolt.addPath(arm,new DOMMatrix().rotate(n*60));
   }
-  const tileKey=[snow,ratio,Math.min(8,Math.max(6,zoom))].join('|');
+  const tileKey=[snow,snow&&zoom<6,ratio,Math.min(8,Math.max(6,zoom))].join('|');
   let sprites=symbolTiles.get(tileKey);
   if(!sprites){
   sprites=colors.map((color,k)=>{
@@ -2916,7 +2916,7 @@ const WeatherSymbols=ForecastCanvas.extend({
    const pen=tile.getContext('2d');
    const boost=Math.max(0,Math.min(1,(8-zoom)/2));
    const width=snow?1.55+.10*k:2.6+.5*boost;
-   const scale=snow?(14+1.15*k+boost-width)/12:(14+2*k+boost*(3-k)-width)/12;
+   const scale=snow?(zoom<6?11+.4*k-width:14+1.15*k+boost-width)/12:(14+2*k+boost*(3-k)-width)/12;
    pen.setTransform(scale*ratio,0,0,scale*ratio,tile.width/2,tile.height/2);
    pen.lineJoin=pen.lineCap='round';
    pen.lineWidth=width/scale;
@@ -2930,22 +2930,58 @@ const WeatherSymbols=ForecastCanvas.extend({
   symbolTiles.set(tileKey,sprites);
   if(symbolTiles.size>8)symbolTiles.delete(symbolTiles.keys().next().value);
   }
-  for(let row=Math.floor(world.y/gap);row*gap<world.y+size.y;row++){
-   const py=(row+(snow ? .5 : 0))*gap,offset=(row%2)*gap/2+(snow ? .25*gap : 0);
+  // Seed the snow layer at local maxima before filling in the wider areas.
+  // World-space positions stay fixed during panning, even for sub-grid patches.
+  const spacing=snow?(zoom<6?14:Math.max(19,25-zoom)):gap;
+  const occupied=new Map(),stride=Math.ceil(size.y/(spacing*.6))+8;
+  function addSymbol(px,py,v,row){
+    if(!(v>=levels[0]))return;
+    if(snow){
+     const cell=spacing*.60,u=Math.floor(px/cell),w=Math.floor(py/cell);
+     for(let i=u-2;i<=u+2;i++)for(let j=w-2;j<=w+2;j++){
+      const other=occupied.get(i*stride+j);
+      if(other&&(other.x-px)**2+(other.y-py)**2<(.88*spacing)**2)return;
+     }
+     occupied.set(u*stride+w,{x:px,y:py});
+    }
+    let k=0;while(k+1<levels.length&&v>=levels[k+1])k++;
+    const seed=Math.sin(row*12.9898+px*78.233)*43758.5453;
+    particles.push({x:ratio*(px-world.x),y:ratio*(py-world.y),k,phase:seed-Math.floor(seed)});
+  }
+  if(snow){
+   const peaks=[];
+   for(let j=0;j<y.length;j++){
+    const py=map.project([y[j],x[0]],zoom).y;
+    if(py<world.y||py>world.y+size.y)continue;
+    for(let i=0;i<x.length;i++){
+     const v=values[j][i];
+     if(!Number.isFinite(v)||v<levels[0])continue;
+     let peak=true;
+     for(let r=j-1;r<=j+1&&peak;r++)for(let c=i-1;c<=i+1;c++){
+      const neighbor=values[r]?.[c];
+      if(neighbor>v||(neighbor===v&&(r<j||(r===j&&c<i)))){peak=false;break;}
+     }
+     if(!peak&&zoom>=6)continue;
+     const px=map.project([y[j],x[i]],zoom).x;
+     if(px>=world.x&&px<=world.x+size.x)peaks.push({px,py,v,j,peak});
+    }
+   }
+   for(const p of peaks.sort((a,b)=>b.peak-a.peak||b.v-a.v))addSymbol(p.px,p.py,p.v,p.j);
+  }
+  const pitch=snow?spacing*.9:gap;
+  for(let row=Math.floor(world.y/pitch);row*pitch<world.y+size.y;row++){
+   const py=row*pitch,offset=(row%2)*spacing/2+(snow ? spacing*.25 : 0);
    const lat=map.unproject([world.x,py],zoom).lat;
    const gy=(lat-y[0])/(y[1]-y[0]),j=Math.floor(gy),t=gy-j;
    if(j<0||j>=y.length-1)continue;
-   for(let px=Math.ceil((world.x-offset)/gap)*gap+offset;px<world.x+size.x;px+=gap){
+   for(let px=Math.ceil((world.x-offset)/spacing)*spacing+offset;px<world.x+size.x;px+=spacing){
     const lon=map.unproject([px,py],zoom).lng;
     const gx=(lon-x[0])/(x[1]-x[0]),i=Math.floor(gx),s=gx-i;
     if(i<0||i>=x.length-1)continue;
     const a=values[j],b=values[j+1];
     if(snow&&![a[i],a[i+1],b[i],b[i+1]].every(Number.isFinite))continue;
     const v=(a[i]+(a[i+1]-a[i])*s)*(1-t)+(b[i]+(b[i+1]-b[i])*s)*t;
-    if(!(v>=levels[0]))continue;
-    let k=0;while(k+1<levels.length&&v>=levels[k+1])k++;
-    const seed=Math.sin(row*12.9898+px*78.233)*43758.5453;
-    particles.push({x:ratio*(px-world.x),y:ratio*(py-world.y),k,phase:seed-Math.floor(seed)});
+    addSymbol(px,py,v,row);
    }
   }
   cancelAnimationFrame(this.flashFrame);
