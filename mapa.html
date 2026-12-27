@@ -2866,7 +2866,14 @@ const ForecastCanvas=L.Layer.extend({
 // Particle overlays for precipitation with snow or thunder.
 // Sample the same regular V26 grid and thresholds as the filled raster.
 const symbolTiles=new Map();
+const symbolPositions=new WeakMap();
 const WeatherSymbols=ForecastCanvas.extend({
+ initialize(){
+  this.canvas=document.createElement('canvas');
+  this.canvas.className='leaflet-zoom-animated mf-forecast-canvas';
+  this.canvas.style.position='absolute';
+  this.canvas.style.pointerEvents='none';
+ },
  onAdd(map){
   ForecastCanvas.prototype.onAdd.call(this,map);
   map.on('move',this.trackPan,this);
@@ -2900,14 +2907,16 @@ const WeatherSymbols=ForecastCanvas.extend({
   canvas.style.width=size.x+'px';canvas.style.height=size.y+'px';
   const snow=this.snow,{x,y}=f,values=snow?f.snow:f.tcucb;
   const ctx=canvas.getContext('2d'),{levels,colors}=snow?scales.snow:convectionScale;
-  const particles=[];
+  const cached=symbolPositions.get(f);
+  const reuse=cached?.layout===layout&&cached.snow===snow;
+  const particles=reuse?cached.particles:[];
   let bolt=new Path2D('M 2 -6 L -3 0 L 3 0 L -2 6');
   if(snow){
    const arm=new Path2D('M0 0 V-6 M-1.6 -4.8 L0 -3.2 L1.6 -4.8');
    bolt=new Path2D();
    for(let n=0;n<6;n++)bolt.addPath(arm,new DOMMatrix().rotate(n*60));
   }
-  const tileKey=[snow,snow&&zoom<6,ratio,Math.min(8,Math.max(6,zoom))].join('|');
+  const tileKey=[snow,zoom<6,ratio,Math.min(8,Math.max(6,zoom))].join('|');
   let sprites=symbolTiles.get(tileKey);
   if(!sprites){
   sprites=colors.map((color,k)=>{
@@ -2915,8 +2924,8 @@ const WeatherSymbols=ForecastCanvas.extend({
    tile.width=tile.height=Math.ceil(34*ratio);
    const pen=tile.getContext('2d');
    const boost=Math.max(0,Math.min(1,(8-zoom)/2));
-   const width=snow?1.55+.10*k:2.6+.5*boost;
-   const scale=snow?(zoom<6?11+.4*k-width:14+1.15*k+boost-width)/12:(14+2*k+boost*(3-k)-width)/12;
+   const width=snow?1.55+.10*k:zoom<6?2.3:2.6+.5*boost;
+   const scale=snow?(zoom<6?11+.4*k-width:14+1.15*k+boost-width)/12:(zoom<6?11+k-width:14+2*k+boost*(3-k)-width)/12;
    pen.setTransform(scale*ratio,0,0,scale*ratio,tile.width/2,tile.height/2);
    pen.lineJoin=pen.lineCap='round';
    pen.lineWidth=width/scale;
@@ -2930,13 +2939,14 @@ const WeatherSymbols=ForecastCanvas.extend({
   symbolTiles.set(tileKey,sprites);
   if(symbolTiles.size>8)symbolTiles.delete(symbolTiles.keys().next().value);
   }
-  // Seed the snow layer at local maxima before filling in the wider areas.
+  if(!reuse){
+  // Seed both layers at local maxima before filling in the wider areas.
   // World-space positions stay fixed during panning, even for sub-grid patches.
-  const spacing=snow?(zoom<6?14:Math.max(19,25-zoom)):gap;
+  const spacing=snow?(zoom<6?14:Math.max(19,25-zoom)):(zoom<6?16:Math.min(23,gap));
   const occupied=new Map(),stride=Math.ceil(size.y/(spacing*.6))+8;
   function addSymbol(px,py,v,row){
     if(!(v>=levels[0]))return;
-    if(snow){
+    {
      const cell=spacing*.60,u=Math.floor(px/cell),w=Math.floor(py/cell);
      for(let i=u-2;i<=u+2;i++)for(let j=w-2;j<=w+2;j++){
       const other=occupied.get(i*stride+j);
@@ -2948,8 +2958,9 @@ const WeatherSymbols=ForecastCanvas.extend({
     const seed=Math.sin(row*12.9898+px*78.233)*43758.5453;
     particles.push({x:ratio*(px-world.x),y:ratio*(py-world.y),k,phase:seed-Math.floor(seed)});
   }
-  if(snow){
+  {
    const peaks=[];
+   const projected=x.map(lon=>map.project([y[0],lon],zoom).x);
    for(let j=0;j<y.length;j++){
     const py=map.project([y[j],x[0]],zoom).y;
     if(py<world.y||py>world.y+size.y)continue;
@@ -2962,13 +2973,13 @@ const WeatherSymbols=ForecastCanvas.extend({
       if(neighbor>v||(neighbor===v&&(r<j||(r===j&&c<i)))){peak=false;break;}
      }
      if(!peak&&zoom>=6)continue;
-     const px=map.project([y[j],x[i]],zoom).x;
+     const px=projected[i];
      if(px>=world.x&&px<=world.x+size.x)peaks.push({px,py,v,j,peak});
     }
    }
    for(const p of peaks.sort((a,b)=>b.peak-a.peak||b.v-a.v))addSymbol(p.px,p.py,p.v,p.j);
   }
-  const pitch=snow?spacing*.9:gap;
+  const pitch=spacing*.9;
   for(let row=Math.floor(world.y/pitch);row*pitch<world.y+size.y;row++){
    const py=row*pitch,offset=(row%2)*spacing/2+(snow ? spacing*.25 : 0);
    const lat=map.unproject([world.x,py],zoom).lat;
@@ -2983,6 +2994,8 @@ const WeatherSymbols=ForecastCanvas.extend({
     const v=(a[i]+(a[i+1]-a[i])*s)*(1-t)+(b[i]+(b[i+1]-b[i])*s)*t;
     addSymbol(px,py,v,row);
    }
+  }
+  symbolPositions.set(f,{layout,snow,particles});
   }
   cancelAnimationFrame(this.flashFrame);
   if(!particles.length){ctx.resetTransform();ctx.clearRect(0,0,w,h);return;}
