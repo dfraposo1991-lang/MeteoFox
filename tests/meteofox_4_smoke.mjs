@@ -73,7 +73,9 @@ await page.route('**/api/aviation/public-snapshot',route=>{
     {kind:'SPECI',raw:'SPECI LPPT 191115Z 28008KT 8000 -RA BKN025 16/12 Q1022',issued_utc:utc,nil:false},
     {kind:'METAR',raw:'METAR LPPT 191100Z 27007KT 9999 BKN030 16/12 Q1022',issued_utc:new Date(Date.parse(utc)-1800000).toISOString(),nil:false},
     {kind:'METAR',raw:'METAR LPPT 191030Z 25006KT CAVOK 16/12 Q1022',issued_utc:new Date(Date.parse(utc)-3600000).toISOString(),nil:false}
-   ]}]
+   ]},...['LPPR','LPFR','LPOV','LPMR','LPST','LPCS','LPMT','LPBJ','LPMA','LPPS','LPPD','LPLA','LPHR','LPFL','LPPI','LPSJ','LPGR','LPCR','LPAZ'].map((station,i)=>({station,
+    metar:{raw:'METAR '+station+' 191100Z '+String((40+i*20)%360).padStart(3,'0')+String(5+i).padStart(2,'0')+'KT CAVOK '+String(11+i%8).padStart(2,'0')+'/10 Q1022',issued_utc:new Date(Date.parse(utc)-(i%3)*120000).toISOString()}
+   }))]
  }});
 });
 // Deliberately include Portugal and LEVC in the worldwide fixture to prove
@@ -386,7 +388,7 @@ try{
  assert.ok(await page.evaluate(()=>markers.getLayers().some(x=>x.aviationId==='LPPT')),'Portugal continua presente no telemóvel');
  await page.setViewportSize({width:1440,height:900});
  await page.evaluate(()=>appMap.setView([49.0097,2.5479],8));
- await page.waitForFunction(()=>worldMarkers?.getLayers().some(x=>x.aviationId==='LFPG'),{timeout:20000});
+ await page.waitForFunction(()=>aviationWorldPlaces.size>8000&&worldMarkers?.getLayers().some(x=>x.aviationId==='LFPG'),{timeout:20000});
  const worldwide=await page.evaluate(()=>{
   const airport=worldMarkers.getLayers().find(x=>x.aviationId==='LFPG');
   const box=document.createElement('div');box.className='popup';box.innerHTML=airport.getPopup().getContent()().replace(/^<div class="popup">/,'').replace(/<\/div>$/,'');
@@ -394,8 +396,10 @@ try{
   const codes=[...box.querySelectorAll('.aviation-code')].map(e=>e.textContent);
   const pre=[...box.querySelectorAll('.aviation-map-report pre')].map(e=>({text:e.textContent,whiteSpace:getComputedStyle(e).whiteSpace}));
   box.remove();
-  return {codes,pre,worldIds:worldMarkers.getLayers().map(x=>x.aviationId),national:data.metar.LPPT.raw,localIds:markers.getLayers().map(x=>x.aviationId)};
+  return {codes,pre,heading:aviationWorldPlace('LFPG'),worldIds:worldMarkers.getLayers().map(x=>x.aviationId),national:data.metar.LPPT.raw,localIds:markers.getLayers().map(x=>x.aviationId)};
  });
+ assert.equal(worldwide.heading,'Paris');
+ assert.ok(await page.evaluate(()=>worldMarkers.getLayers().find(m=>m.aviationId==='LFPG').getPopup().getContent()().includes('LFPG · Paris')),'Nome da localidade na caixa internacional');
  assert.deepEqual(worldwide.codes,['YLO','LIFR'],'O mesmo código de cores é usado internacionalmente');
  assert.ok(worldwide.pre[0].text.includes('1600 BKN003'),'METAR original');
  assert.ok(worldwide.pre[1].text.includes('\nPROB30 TEMPO ')&&worldwide.pre[1].text.includes('\nBECMG ')&&worldwide.pre[1].text.includes('\nFM271100 '),'Formatação TAF idêntica');
@@ -454,7 +458,8 @@ try{
  const cameraBeforeNames=await page.evaluate(()=>({lat:appMap.getCenter().lat,lon:appMap.getCenter().lng,zoom:appMap.getZoom()}));
  if(await page.locator('#mapControlsPanel').isHidden())await page.locator('#toggleMapControls').click();
  const worldRequestsBeforeMode=worldFetches;
- assert.equal(airportPlaceRequests,0,'Catálogo não é descarregado no METAR/TAF');
+ await page.waitForFunction(()=>aviationWorldPlaces.size>8000);
+ const catalogueRequestsBeforeMode=airportPlaceRequests;
  await page.locator('#mfAviationMode-temperature').check();
  await page.waitForFunction(()=>worldMapTimer===null&&markers.getLayers().some(m=>m.aviationId==='LPPT'&&m.observationText));
  const readout=()=>page.evaluate(()=>{
@@ -463,37 +468,41 @@ try{
   return {name:el.querySelector('.mf-aviation-name').textContent,value:el.querySelector('.mf-aviation-value').textContent,
    bg:getComputedStyle(el).backgroundColor,border:getComputedStyle(el).borderTopWidth,shadow:getComputedStyle(el).boxShadow,
    gap:Math.hypot(r.left+r.width/2-map.left-p.x,r.top+r.height/2-map.top-p.y),
-   unique:ids.length===new Set(ids).size,circles:markers.getLayers().filter(x=>!x.observationText).length};
+   unique:ids.length===new Set(ids).size,circles:markers.getLayers().filter(x=>!x.observationText).length,
+   nameSize:parseFloat(getComputedStyle(el.querySelector('.mf-aviation-name')).fontSize),valueSize:parseFloat(getComputedStyle(el.querySelector('.mf-aviation-value')).fontSize),color:getComputedStyle(el).color,arrow:el.querySelector('.mf-aviation-wind-arrow')?.dataset.direction,rotation:el.querySelector('.mf-aviation-wind-arrow')?.style.transform};
  });
  let shown=await readout();
  assert.deepEqual([shown.name,shown.value],['Lisboa','16 °C']);
+ assert.equal(shown.nameSize,10.8);assert.equal(shown.valueSize,10.5);assert.equal(shown.color,'rgb(198, 214, 224)');
  assert.equal(shown.bg,'rgba(0, 0, 0, 0)');assert.equal(shown.border,'0px');assert.equal(shown.shadow,'none');
  assert.ok(shown.gap<=2&&shown.unique&&shown.circles===0,'Texto na posição original, sem duplicação nem bola');
  assert.ok(await page.evaluate(()=>[markers,worldMarkers].every(group=>group.getLayers().every(m=>!m.getTooltip()))),'Textos também não geram caixa pequena');
  // The name catalogue loads asynchronously, once, independently of meteorology.
  await page.waitForFunction(()=>aviationWorldPlaces.size>8000);
- assert.equal(airportPlaceRequests,1);
+ assert.equal(airportPlaceRequests,catalogueRequestsBeforeMode);
  assert.deepEqual(await page.evaluate(()=>({lat:appMap.getCenter().lat,lon:appMap.getCenter().lng,zoom:appMap.getZoom()})),cameraBeforeNames,'Catálogo não modifica câmara nem zoom');
 
  await page.locator('#mfAviationMode-wind').check();
- try{await page.waitForFunction(()=>worldMapTimer===null&&markers.getLayers().some(m=>m.aviationId==='LPPT'&&m.observationText?.value==='280° 8 kt'),null,{timeout:10000});}
+ try{await page.waitForFunction(()=>worldMapTimer===null&&markers.getLayers().some(m=>m.aviationId==='LPPT'&&m.observationText?.value==='8 kt'&&m.observationText?.direction===280),null,{timeout:10000});}
  catch(e){console.log('Vento diagnóstico',await page.evaluate(()=>({mode:aviationDisplayMode,timer:worldMapTimer,markers:markers.getLayers().map(x=>[x.aviationId,x.observationText?.value]),names:aviationWorldPlaces.size,center:appMap.getCenter(),zoom:appMap.getZoom(),visible:appMap.hasLayer(markers),world:worldMarkers.getLayers().map(x=>x.aviationId),popup:document.querySelector('.leaflet-popup-content')?.textContent?.slice(0,100)})),errors.slice(-10));throw e;}
- shown=await readout();assert.deepEqual([shown.name,shown.value],['Lisboa','280° 8 kt']);
+ shown=await readout();assert.deepEqual([shown.name,shown.value],['Lisboa','8 kt']);
+ assert.equal(shown.arrow,'280');assert.equal(shown.rotation,'rotate(100deg)');
+ assert.equal(await page.evaluate(()=>markers.getLayers().find(m=>m.aviationId==='LPPT').getElement().querySelector('.mf-aviation-wind-arrow path').getAttribute('d')),'M8 1 14 14 8 10.2 2 14Z','Seta D de navegação escolhida');
  assert.ok(shown.gap<=2&&shown.unique&&shown.circles===0);
  await page.evaluate(()=>{appMap.stop();appMap.setView([49.0097,2.5479],11,{animate:false});});
  await page.waitForFunction(()=>worldMapTimer===null&&worldMarkers.getLayers().some(m=>m.aviationId==='LFPG'&&m.observationText?.place==='Paris'));
- assert.equal(await page.evaluate(()=>worldMarkers.getLayers().find(m=>m.aviationId==='LFPG').observationText.value),'220° 5 kt');
+ assert.equal(await page.evaluate(()=>worldMarkers.getLayers().find(m=>m.aviationId==='LFPG').observationText.value),'5 kt');
  assert.equal(await page.evaluate(()=>aviationWorldPlace('ZZZZ')),'ZZZZ','Fallback sem inventar nomes');
- assert.equal(airportPlaceRequests,1,'Um único pedido do catálogo estático');
+ assert.equal(airportPlaceRequests,catalogueRequestsBeforeMode,'O mesmo catálogo estático, sem novos pedidos ao mudar o modo');
  await page.locator('#mfAviationMode-temperature').check();
  await page.waitForFunction(()=>worldMapTimer===null&&worldMarkers.getLayers().some(m=>m.aviationId==='LFPG'&&m.observationText?.place==='Paris'&&m.observationText?.value==='15 °C'));
- assert.equal(airportPlaceRequests,1,'Catálogo reutilizado ao mudar o modo');
+ assert.equal(airportPlaceRequests,catalogueRequestsBeforeMode,'Catálogo reutilizado ao mudar o modo');
  const worldText=await page.evaluate(()=>{const m=worldMarkers.getLayers().find(m=>m.aviationId==='LFPG'),el=m.getElement();return {text:el.textContent,bg:getComputedStyle(el).backgroundColor,lat:m.getLatLng().lat,lon:m.getLatLng().lng};});
  assert.equal(worldText.text,'Paris15 °C');assert.equal(worldText.bg,'rgba(0, 0, 0, 0)');assert.equal(worldText.lat,49.0097);assert.equal(worldText.lon,2.5479);
  await page.setViewportSize({width:390,height:844});
  await page.waitForFunction(()=>worldMapTimer===null&&worldMarkers.getLayers().some(m=>m.aviationId==='LFPG'&&m.observationText?.place==='Paris'));
  assert.ok(await page.evaluate(()=>document.querySelector('.mf-aviation-text .mf-aviation-name')&&[...document.querySelectorAll('.mf-aviation-text .mf-aviation-name')].some(e=>e.textContent==='Paris')));
- assert.equal(airportPlaceRequests,1);
+ assert.equal(airportPlaceRequests,catalogueRequestsBeforeMode);
  await page.setViewportSize({width:1440,height:900});
 
 
@@ -502,7 +511,65 @@ try{
  assert.equal(await page.locator('.mf-aviation-text').count(),0);
  assert.ok(await page.evaluate(()=>[markers,worldMarkers].every(group=>group.getLayers().every(m=>m.getRadius()===(m.options.fillColor==='#89939e'?4.32:7.2)&&m.options.weight===1.6))));
  assert.equal(worldFetches,worldRequestsBeforeMode,'Modos de apresentação não recolhem mais dados');
- console.log('PASS V1: temperatura e vento observados, textos transparentes, sem duplicação, METAR e dados preservados');
+ // Three fixed-size marker modes retain the same DOM node during both
+ // zoom directions; unrelated markers may appear only after the camera settles.
+ const audits=[];
+ for(const mode of ['metar','temperature','wind']){
+  await page.evaluate(()=>{appMap.stop();appMap.setView([38.78,-9.136],8,{animate:false});});
+  await page.waitForFunction(()=>!aviationCameraMoving()&&worldMapTimer===null);
+  await page.locator('#mfAviationMode-'+mode).check();
+  await page.waitForFunction(mode=>markers.getLayers().some(m=>m.aviationId==='LPPT'&&!!m.observationText===(mode!=='metar')),mode);
+  const audit=await page.evaluate(async mode=>{
+   const m=markers.getLayers().find(m=>m.aviationId==='LPPT'),el=m.getElement();
+   const w=el.getBoundingClientRect().width,h=el.getBoundingClientRect().height;
+   let frames=0,bad=0;
+   for(const z of [8.8,8]){
+    appMap.setZoom(z,{animate:true});
+    const until=performance.now()+600;
+    while(performance.now()<until){
+     await new Promise(requestAnimationFrame);
+     const current=markers.getLayers().find(m=>m.aviationId==='LPPT'),rect=el.getBoundingClientRect();
+     frames++;
+     if(current!==m||!el.isConnected||Math.abs(rect.width-w)>.1||Math.abs(rect.height-h)>.1)bad++;
+    }
+   }
+   return {mode,frames,bad,w,h};
+  },mode);
+  assert.ok(audit.frames>10&&audit.bad===0,'GPS anchor and size stay fixed: '+JSON.stringify(audit));audits.push(audit);
+ }
+ console.log('AVIATION ZOOM AUDIT',JSON.stringify(audits));
+ // Verify the national priorities are independent of age and keep inactive dots behind.
+ await page.locator('#mfAviationMode-metar').check();
+ const priorities=await page.evaluate(()=>Object.fromEntries(markers.getLayers().filter(m=>['LPFL','LPCR','LPLA','LPHR','LPPI','LPSJ','LPGR','LPPD','LPAZ'].includes(m.aviationId)).map(m=>[m.aviationId,m.options.zIndexOffset])));
+ for(const [a,b] of [['LPFL','LPCR'],['LPLA','LPHR'],['LPLA','LPPI'],['LPLA','LPSJ'],['LPLA','LPGR'],['LPPD','LPAZ']])assert.ok(priorities[a]>priorities[b],a+' prior to '+b);
+ // Same priority when the text rectangles overlap; never hide separately fitting labels.
+ await page.evaluate(()=>{appMap.stop();appMap.setView([38.7,-28.2],5.3,{animate:false});});
+ await page.waitForFunction(()=>worldMapTimer===null&&!aviationCameraMoving());
+ for(const mode of ['temperature','wind']){
+  await page.locator('#mfAviationMode-'+mode).check();
+  const chosen=await page.evaluate(()=>{
+   const ids=nationalObservationCandidates().map(a=>a.id);
+   return ids;
+  });
+  assert.ok(chosen.includes('LPFL')&&!chosen.includes('LPCR'),'Flores prioritárias: '+chosen);
+  assert.ok(chosen.includes('LPLA')||chosen.includes('LPPD'),'Prioridade central/oriental: '+chosen);
+  if(chosen.includes('LPPD'))assert.ok(!chosen.includes('LPAZ'),'Ponta Delgada prioritária quando coincidem');
+  console.log('AZORES',mode,chosen.join(','));
+ }
+ // Actual map screenshots, using deterministic example reports (not live weather).
+ await page.evaluate(()=>{appMap.stop();appMap.setView([39.3,-8.25],7,{animate:false});});
+ await page.waitForFunction(()=>worldMapTimer===null&&!aviationCameraMoving());
+ for(const mode of ['temperature','wind']){
+  await page.locator('#mfAviationMode-'+mode).check();
+  await page.waitForFunction(()=>worldMapTimer===null&&markers.getLayers().some(m=>m.aviationId==='LPPT'&&m.observationText));
+  if(await page.locator('#mapControlsPanel').isVisible())await page.locator('#toggleMapControls').click();
+  await page.waitForTimeout(500);
+  await page.screenshot({path:'capturas/aviation-preview-'+mode+'.png'});
+  if(await page.locator('#mapControlsPanel').isHidden())await page.locator('#toggleMapControls').click();
+ }
+ await page.locator('#mfAviationMode-metar').check();
+ assert.equal(worldFetches,worldRequestsBeforeMode,'Zoom e modo não provocam recolhas'); 
+ console.log('PASS V2: marcadores estáveis, setas e prioridades nos Açores; sem alteração meteorológica');
  // Actual touch interaction, unlike a desktop viewport resized to phone dimensions.
  const aeroTouch=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true,locale:'pt-PT',timezoneId:'Europe/Lisbon',userAgent:'Mozilla/5.0 (Linux; Android 15; SM-S921B) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/133.0.0.0 Mobile Safari/537.36'});
  try{
