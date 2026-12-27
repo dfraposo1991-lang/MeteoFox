@@ -1029,10 +1029,21 @@ try{
   precipitation_total:{status:'success',file:'rain_'+lead+'.csv',temporal:{step_type:'accum',start_step:lead-6,end_step:lead}},
   cloud_total:{status:'success',file:'cloud_'+lead+'.csv'}
  }}]))};
- await page.route('**/git/matching-refs/meteofox-model-data-*',r=>{modelRequests++;return r.fulfill({json:[{ref:'refs/heads/meteofox-model-data-aifs_single',object:{sha:aifsSha}}],headers:cors});});
- await page.route('**/'+aifsSha+'/current/entry.json',r=>{modelRequests++;return r.fulfill({json:aifsEntry,headers:cors});});
+ // Use a same-origin fixture for the manifest and CSV endpoints. Keep the
+ // production parser/loader intact and avoid depending on an external DNS,
+ // GitHub API rate limit, or CORS preflight in the isolated browser test.
+ let fixtureRefs=0,fixtureEntries=0,fixtureCsv=0;
+ await page.route('**/meteofox_model_sources.js*',async r=>{
+  const response=await r.fetch();
+  const body=(await response.text())
+   .replace('https://api.github.com/repos/','http://127.0.0.1:8765/__model_qa__/repos/')
+   .replace('https://raw.githubusercontent.com/','http://127.0.0.1:8765/__model_qa__/raw/');
+  await r.fulfill({response,body});
+ });
+ await page.route('**/__model_qa__/repos/**',r=>{modelRequests++;fixtureRefs++;return r.fulfill({json:[{ref:'refs/heads/meteofox-model-data-aifs_single',object:{sha:aifsSha}}],headers:cors});});
+ await page.route('**/'+aifsSha+'/current/entry.json',r=>{modelRequests++;fixtureEntries++;return r.fulfill({json:aifsEntry,headers:cors});});
  await page.route('**/'+aifsSha+'/status.json',r=>r.fulfill({json:{status:'success'},headers:cors}));
- await page.route(new RegExp('/'+aifsSha+'/current/(rain|cloud)_\d+\.csv$'),r=>{modelRequests++;const value=r.request().url().includes('cloud_')?65:3;return r.fulfill({body:'latitude,longitude,value\n'+regularGrid.map(([lat,lon])=>lat+','+lon+','+value).join('\n'),contentType:'text/csv',headers:cors});});
+ await page.route(new RegExp('/'+aifsSha+'/current/(rain|cloud)_\\d+\\.csv$'),r=>{modelRequests++;fixtureCsv++;const value=r.request().url().includes('cloud_')?65:3;return r.fulfill({body:'latitude,longitude,value\n'+regularGrid.map(([lat,lon])=>lat+','+lon+','+value).join('\n'),contentType:'text/csv',headers:cors});});
 
  // Insert a strictly test-local inspection hook inside the map's private
  // forecast closure. No production global or instrumentation is shipped.
@@ -1291,6 +1302,7 @@ try{
  // +15 is not a native AIFS validity. Restore the exact common +12, not an approximation.
  await page.evaluate(t=>window.wxTime.set(window.wxTime.times.indexOf(t)),Date.parse(nativeCycle)+12*3600000);
  await checkModel('a','AIFS',.8);await checkRegionOpacity(27);
+ assert.ok(fixtureRefs>0&&fixtureEntries>0&&fixtureCsv>0,'AIFS uses deterministic fixtures, not a live upstream source');
  await page.evaluate(()=>{const box=document.querySelector('[data-cloud="tcc"]');box.checked=true;box.dispatchEvent(new Event('change',{bubbles:true}));});
  await page.waitForFunction(()=>window.wxTime.opacityTarget()==='a:tcc'&&Number(appMap.getPane('modelCloud').querySelector('img')?.style.opacity)===.8,{timeout:45000});
  assert.equal(await page.locator('#fcOpacity').inputValue(),'80');
