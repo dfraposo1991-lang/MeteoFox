@@ -453,10 +453,11 @@ try{
  // The name catalogue loads asynchronously, once, independently of meteorology.
  await page.waitForFunction(()=>aviationWorldPlaces.size>8000);
  assert.equal(airportPlaceRequests,1);
+ console.log('Após catálogo',await page.evaluate(()=>({center:appMap.getCenter(),zoom:appMap.getZoom(),visible:appMap.hasLayer(markers),markers:markers.getLayers().map(x=>x.aviationId),world:worldMarkers.getLayers().map(x=>x.aviationId),popup:document.querySelector('.leaflet-popup-content')?.textContent?.slice(0,100)})));
 
  await page.locator('#mfAviationMode-wind').check();
  try{await page.waitForFunction(()=>worldMapTimer===null&&markers.getLayers().some(m=>m.aviationId==='LPPT'&&m.observationText?.value==='280° 8 kt'),null,{timeout:10000});}
- catch(e){console.log('Vento diagnóstico',await page.evaluate(()=>({mode:aviationDisplayMode,timer:worldMapTimer,markers:markers.getLayers().map(x=>[x.aviationId,x.observationText?.value]),names:aviationWorldPlaces.size})));throw e;}
+ catch(e){console.log('Vento diagnóstico',await page.evaluate(()=>({mode:aviationDisplayMode,timer:worldMapTimer,markers:markers.getLayers().map(x=>[x.aviationId,x.observationText?.value]),names:aviationWorldPlaces.size,center:appMap.getCenter(),zoom:appMap.getZoom(),visible:appMap.hasLayer(markers),world:worldMarkers.getLayers().map(x=>x.aviationId),popup:document.querySelector('.leaflet-popup-content')?.textContent?.slice(0,100)})),errors.slice(-10));throw e;}
  shown=await readout();assert.deepEqual([shown.name,shown.value],['Lisboa','280° 8 kt']);
  assert.ok(shown.gap<=2&&shown.unique&&shown.circles===0);
  await page.evaluate(()=>appMap.setView([49.0097,2.5479],11,{animate:false}));
