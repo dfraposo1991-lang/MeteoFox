@@ -9,6 +9,7 @@ import shapely as sh
 import avisos_recovery as r
 import avisos_v16d as v
 import avisos_distritos as district
+from avisos_geo import features as geography_features, FIRST_ISLAND
 
 MODELS = {"IFS":"ifs", "GFS":"gfs", "ICON":"icon", "AIFS":"aifs-single"}
 ISLAND_MODELS = ("IFS", "GFS", "ICON")
@@ -184,8 +185,7 @@ def previous_views(old,area,ids):
 def publish(root,cycles,old,status):
     if not cycles or not (old.get("models") or old.get("regions")):
         return
-    geo=json.loads(Path("avisos_limites.json").read_text())
-    features=geo["districts"]+geo["municipalities"]
+    features=geography_features()
     regions={}
     changed=False
     for area,label in REGIONS.items():
@@ -201,7 +201,9 @@ def publish(root,cycles,old,status):
                         t=parse(z["run"].item())
                         data=tuple(z[str(i)] for i in range(len(z.files)-2))
                         land=json.loads(z["land"].item())
-                    if t.isoformat()==prior and views[model].get("districtPolicy")==21:
+                    if (t.isoformat()==prior and views[model].get("districtPolicy")==21
+                            and data[0].shape[-1]==len(ids)
+                            and set(land)==set(district.districts(label))):
                         footprints[model]=land
                         signals[model]=[data[:6],data[6:]] if area=="B" else data
                         runs[model]=t
@@ -232,7 +234,7 @@ def publish(root,cycles,old,status):
         previous=views.get("combined",{}).get("runs",{})
         if selected and (not previous or max(selected.values())>=max(map(parse,previous.values()))):
             stamps={m:t.isoformat() for m,t in selected.items()}
-            if (stamps!=previous or "mm1" not in views.get("combined",{}) or views.get("combined",{}).get("districtPolicy")!=21) and (not previous or max(stamps.values())>max(previous.values())
+            if (stamps!=previous or "mm1" not in views.get("combined",{}) or views.get("combined",{}).get("districtPolicy")!=21 or set(views.get("combined",{}).get("values",{}))!=set(map(str,ids))) and (not previous or max(stamps.values())>max(previous.values())
                                      or all(m in stamps and stamps[m]>=t for m,t in previous.items())):
                 views["combined"]=series(area,ids,selected,signals,footprints)
                 changed=True
@@ -244,8 +246,7 @@ def publish(root,cycles,old,status):
 
 
 def validate(data,old):
-    geo=json.loads(Path("avisos_limites.json").read_text())
-    features=geo["districts"]+geo["municipalities"]
+    features=geography_features()
     if parse(data["run"])<parse(old["run"]):
         raise ValueError("Regressão AUTO")
     for area,label in REGIONS.items():
@@ -270,7 +271,12 @@ def validate(data,old):
                 raise ValueError("Regressão regional")
             times=[(start+h*HOUR).isoformat() for h in range(9,54,3)
                    if start+h*HOUR<=min(runs.values())+51*HOUR]
-            if times!=item["times"] or set(item["values"])!=set(map(str,ids)):
+            keys=set(item["values"])
+            expected=set(map(str,ids))
+            # Old fully validated views may survive until their next ordinary cycle.
+            # Never reinterpret their positions or accept incomplete new output.
+            retained=(item==previous.get(model) and keys=={k for k in expected if int(k)<FIRST_ISLAND})
+            if times!=item["times"] or (keys!=expected and not retained):
                 raise ValueError("Cobertura inválida")
             for row in item["values"].values():
                 if len(row)!=len(times) or any(type(n)!=int or not 0<=n<=3 for n in row):

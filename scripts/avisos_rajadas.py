@@ -96,8 +96,8 @@ def native(run, region, entry, icon):
 
 @lru_cache
 def zones(region):
-    db = read(Path("avisos_limites.json"))
-    features = db["districts"] + db["municipalities"]
+    from avisos_geo import features as geography_features
+    features = geography_features()
     project = Transformer.from_crs(4326, REGIONS[region], always_xy=True).transform
     selected = {
         str(i): shape(f["geometry"])
@@ -296,8 +296,9 @@ def update(cache, published, model, region, run, source, loader):
         upgrade = source == "B" and old["source"] != "B"
         downgrade = source != "B" and old["source"] == "B"
         # Recompute the same run once from local charts when migrating V18.
+        current_layout = region == "PT" or set(old["data"]) == set(zones(region)[0])
         if run < previous or (
-            run == previous and (downgrade or ("land" in old and not upgrade))
+            run == previous and (downgrade or ("land" in old and not upgrade and current_layout))
         ):
             return
     land = {}
@@ -313,7 +314,7 @@ def update(cache, published, model, region, run, source, loader):
     group = {
         m: s for m, s in sorted(state.items()) if newest - utc(s["run"]) <= 2 * STEP
     }
-    if len(group) >= 2 and all("land" in s for s in group.values()):
+    if len(group) >= 2 and all("land" in s and set(s["data"]) == set(data) for s in group.values()):
         views["combined"] = view(group, region)
     elif "combined" in views:
         views["combined"]["retained"] = True
@@ -328,7 +329,8 @@ def main(directory, mode):
         for name, old in list(published.get(region, {}).items()):
             group = {m: s for m, s in cache.get(region, {}).items()
                      if s["run"] == old["runs"].get(m) and "land" in s}
-            if "kmh" not in old and group and group.keys() == old["runs"].keys():
+            if ("kmh" not in old and group and group.keys() == old["runs"].keys()
+                    and (region == "PT" or all(set(s["data"]) == set(zones(region)[0]) for s in group.values()))):
                 enriched = view(group, region)
                 if old["values"] == enriched["values"]:
                     old.update(kmh=enriched["kmh"], coverage=enriched["coverage"])

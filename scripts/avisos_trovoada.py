@@ -4,6 +4,7 @@ from base64 import b64decode
 from datetime import datetime, timedelta
 
 import numpy as np
+from avisos_geo import is_district
 
 import avisos_recovery as recovery
 from avisos_temperatura import land_grids
@@ -131,7 +132,7 @@ def generate(root, pair):
         for key, positions in groups.items():
             cols, weights = np.unique(index[positions], return_counts=True)
             local = levels[:, cols]
-            values = aggregate(local, weights, int(key) < offset)
+            values = aggregate(local, weights, is_district(key, offset))
             view["values"][key] = values
             if not any(values):
                 continue

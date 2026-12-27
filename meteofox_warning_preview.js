@@ -351,7 +351,7 @@ body.waOverview #waInfo{font-size:11px}
 </dialog>
 <section id="waBox" hidden>
 <div class="waHeading"><strong>Avisos AUTO</strong><select id="waKind" aria-label="Fenómeno"><option value="rain">Precipitação</option><option value="gust">Rajadas</option><option value="heat">Temperatura elevada</option><option value="cold">Temperatura baixa</option><option value="snow">Neve</option><option value="thunder">Trovoada</option></select><button id="waClose" aria-label="Fechar avisos">×</button></div>
-<div class="waRow"><select id="waArea" aria-label="Divisão administrativa"><option value="municipalities">Municípios</option><option value="districts">Distritos</option></select></div>
+<div class="waRow"><select id="waArea" aria-label="Divisão administrativa"><option value="municipalities">Municípios</option><option value="districts">Distritos / ilhas</option></select></div>
 
 <div id="waModels" role="group" aria-label="Modelo dos avisos AUTO" hidden></div><small id="waRun" hidden></small>
 <div id="waClock" class="waRow"><input aria-label="Hora" type="range" min="0" max="15" id="waRange"><strong id="waTime"></strong></div>
@@ -459,6 +459,39 @@ function territory(f){
  const district=f.properties?.district||f.properties?.name;
  return regions.includes(district)?district:'PT'
 }
+// Forecast positions 0–327 are immutable. Island features are appended and
+// receive independently calculated warning series; never substitute a region
+// or municipality's colour for island-level forecast data.
+function assignGeography(data){
+ data.districts.concat(data.municipalities,data.islands||[]).forEach((f,i)=>f.pos=i);
+ return data
+}
+function publishedCombined(region,now){
+ return kinds.map(k=>{
+  const v=snapshots[k]?.regions?.[region]?.[thermal(k)||k==='snow'?'IFS':'combined'];
+  if(!v?.times?.length)return null;
+  const end=thermal(k)?Date.parse(v.ends?.at(-1)):Date.parse(v.times.at(-1))+step;
+  return end>now?v:null
+ }).filter(Boolean)
+}
+function islandReady(data,region,extra,now){
+ const islands=(data.islands||[]).filter(f=>territory(f)===region);
+ const views=[...publishedCombined(region,now),...extra];
+ return islands.length>0&&views.length>0&&views.every(v=>islands.every(f=>Array.isArray(v.values?.[f.pos])&&v.values[f.pos].length===v.times.length))
+}
+function districtDisplay(data,extra=new Map(),now=Date.now()){
+ const result=[],pending=[];
+ for(const f of data.districts){
+  const r=territory(f);
+  if(r==='PT'){result.push(f);continue}
+  if(islandReady(data,r,extra.get(r)||[],now))result.push(...data.islands.filter(i=>territory(i)===r));
+  else{result.push(f);pending.push(r)}
+ }
+ return {features:result,pending}
+}
+function isIsland(f){return (db?.islands||[]).includes(f)||f.pos>=328}
+function districtNote(pending){return pending.length?' · Dados por ilha pendentes: '+pending.join(', '):''}
+
 function indexAt(view,t,daily){
  if(!view)return -1;
  return view.times.findIndex((a,i)=>daily?Date.parse(a)<=t&&t<Date.parse(view.ends[i]):Date.parse(a)===t)
@@ -526,7 +559,7 @@ function autoCard(f,rows,now){
   const e=document.createElement(tag);e.className=cls;if(txt!=null)e.textContent=txt;return e
  };
  const root=make('div','mf-warning-card'),head=make('div','mf-warning-head');
- const type=area.value==='municipalities'?'Município':territory(f)==='PT'?'Distrito':'Região';
+ const type=area.value==='municipalities'?'Município':territory(f)==='PT'?'Distrito':isIsland(f)?'Ilha':'Região';
  head.append(make('strong','',f.properties.name),make('small','',type+' · AUTO'));
  root.append(head);
  for(const r of rows){
@@ -605,7 +638,7 @@ kind.onchange=async()=>{
  try{
   const [geo,next]=await Promise.all([db||geography(),loadForecast(selected)]);
   if(request!==version)return;
-  db=geo;db.districts.concat(db.municipalities).forEach((f,i)=>f.pos=i);
+  db=assignGeography(geo);
   forecast=next;chosen='combined';
   if(!auto.active){setupModels();auto.active=true;auto.times=[];el('waRange').hidden=!home}
   showKind();render()
@@ -626,7 +659,7 @@ const fetchData=async file=>{
 function higherWarnings(f,series,index){
  const groups=[[],[],[],[]],districtLevel=series[f.pos][index];
  for(const m of db.municipalities){
-  if(m.properties.district!==f.properties.name)continue;
+  if(isIsland(f)?String(m.properties.code).slice(0,2)!==String(f.properties.code):m.properties.district!==f.properties.name)continue;
   const level=series[m.pos]?.[index];
   if(level>districtLevel&&level<=3)groups[level].push(m.properties.name)
  }
@@ -640,14 +673,15 @@ function overview(){
  clearTimeout(expiry);
  const now=Date.now(),values={};
  let end=Infinity;
- for(const f of db.districts.concat(db.municipalities)){
+ const division=districtDisplay(db,new Map(),now);
+ for(const f of division.features.concat(db.municipalities)){
   const {rows,level}=areaSummary(f,now);
   values[f.pos]=[level];
   for(const row of rows)end=Math.min(end,row.b)
  }
  if(Number.isFinite(end))expiry=setTimeout(()=>{if(auto.overview)overview()},end-now+50);
  const pane=map.getPane('waOverlay')||map.createPane('waOverlay');pane.style.zIndex=635;
- layer=L.geoJSON(db[area.value],{pane:'waOverlay',bubblingMouseEvents:false,onEachFeature:(f,l)=>{
+ layer=L.geoJSON(area.value==='districts'?division.features:db.municipalities,{pane:'waOverlay',bubblingMouseEvents:false,onEachFeature:(f,l)=>{
   const n=values[f.pos][0],district=area.value==='districts';
   const higher=district&&higherWarnings(f,values,0);
   l.setStyle({color:'#24425d',opacity:.8,weight:higher?2.5:district?1.5:.75,
@@ -659,7 +693,7 @@ function overview(){
   return v?.times?.length&&(thermal(k)?Date.parse(v.ends.at(-1)):Date.parse(v.times.at(-1))+step)>now
  }));
  info.textContent=missing.length===kinds.length?'Sem dados disponíveis':
-  'Combinado · Máximo em todo o período'+(missing.length?' · Sem dados '+missing.map(k=>symbols[k]).join(' '):'')
+  'Combinado · Máximo em todo o período'+(missing.length?' · Sem dados '+missing.map(k=>symbols[k]).join(' '):'')+(area.value==='districts'?districtNote(division.pending):'')
 }
 function render(){
  if(auto.overview)return overview();
@@ -727,7 +761,8 @@ function render(){
  const pane=map.getPane('waOverlay')||map.createPane('waOverlay');pane.style.zIndex=635;
  // The active layer controls colour only. Keep other combined hazards
  // reachable even in regions outside this model's current coverage.
- const features=db[area.value];
+ const division=districtDisplay(db,new Map([...frames].map(([r,{v}])=>[r,[v]])));
+ const features=area.value==='districts'?division.features:db.municipalities;
  const districts=area.value==='districts'&&!temp;
  const summaries=[];
  layer=L.geoJSON(features,{pane:'waOverlay',bubblingMouseEvents:false,onEachFeature:(f,l)=>{
@@ -750,16 +785,18 @@ function render(){
   higher.querySelector('div').textContent=summaries.sort((a,b)=>a.localeCompare(b,'pt')).join('\n\n');
   higher.hidden=false
  }
- info.textContent=counts[1]+' amarelo · '+counts[2]+' laranja · '+counts[3]+' vermelho'+(missing.length?' · Sem dados · '+missing.join(', '):'');
+ info.textContent=counts[1]+' amarelo · '+counts[2]+' laranja · '+counts[3]+' vermelho'+(missing.length?' · Sem dados · '+missing.join(', '):'')+(area.value==='districts'?districtNote(division.pending):'');
 }
 area.onchange=render;
 el('waRange').oninput=e=>auto.set(+e.target.value);
 const summary=el('waSummary');
 let chartObserver,geoRequest;
 function geography(){
- return geoRequest??=fetchData('avisos_limites').then(data=>{
-  data.districts.concat(data.municipalities).forEach((f,i)=>f.pos=i);
-  return db=data
+ return geoRequest??=Promise.all([fetchData('avisos_limites'),fetchData('avisos_ilhas').catch(()=>[])])
+ .then(([data,islands])=>{
+  const codes=['48','49','47','46','45','44','43','42','41','31','32'];
+  data.islands=data.districts.length===20&&data.municipalities.length===308&&Array.isArray(islands)&&islands.length===11&&islands.every((f,i)=>f.properties?.code===codes[i])?islands:[];
+  return db=assignGeography(data)
  }).catch(e=>{geoRequest=null;throw e})
 }
 // Only the chronology presentation is reordered. Keep the original f.pos
@@ -781,7 +818,7 @@ function warningGeographicOrder(data){
   visit(f.geometry?.coordinates);
   return {lat:Number.isFinite(north)?(north+south)/2:-90,lon:Number.isFinite(west)?(west+east)/2:180}
  }
- const entries=['districts','municipalities'].flatMap(key=>data[key].map(f=>{
+ const entries=['districts','municipalities'].flatMap(key=>(key==='districts'?data.districts.concat(data.islands||[]):data.municipalities).map(f=>{
   const {name,code,district}=f.properties;
   const region=territory(f);
   return {key,f,name,code:String(code),district:district||name,region,...center(f)}
@@ -809,7 +846,7 @@ function warningGeographicOrder(data){
 function chronology(host){
  const filter=host.querySelector('input')?.value||'';
  const division=host.querySelector('select')?.value||'all';
- host.innerHTML='<div class="waToolbar"><strong>Cronograma temporal · UTC</strong><select aria-label="Áreas do cronograma"><option value="all">Todas as áreas</option><option value="districts">Distritos e regiões</option><option value="municipalities">Municípios</option></select><input type="search" aria-label="Procurar área" placeholder="Procurar área"></div><div class="waLegend">Combinado · <i style="background:#ffdb00"></i>Amarelo <i style="background:#ff8700"></i>Laranja <i style="background:#dc2637"></i>Vermelho · Contorno tracejado para avisos planeados</div><div class="waChron"></div>';
+ host.innerHTML='<div class="waToolbar"><strong>Cronograma temporal · UTC</strong><select aria-label="Áreas do cronograma"><option value="all">Todas as áreas</option><option value="districts">Distritos e ilhas</option><option value="municipalities">Municípios</option></select><input type="search" aria-label="Procurar área" placeholder="Procurar área"></div><div class="waLegend">Combinado · <i style="background:#ffdb00"></i>Amarelo <i style="background:#ff8700"></i>Laranja <i style="background:#dc2637"></i>Vermelho · Contorno tracejado para avisos planeados</div><div class="waChron"></div>';
  const search=host.querySelector('input'),scope=host.querySelector('select'),chart=host.querySelector('.waChron');
  search.value=filter;scope.value=division;
  const norm=s=>s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
@@ -817,15 +854,18 @@ function chronology(host){
   chartObserver?.disconnect();chart.replaceChildren();
   const now=Date.now(),lo=Math.floor(now/3600000)*3600000;
   const rows=[];
+  const division=districtDisplay(db,new Map(),now),shown=new Set(division.features);
   for(const {key,f,name} of warningGeographicOrder(db)){
+   if(key==='districts'&&!shown.has(f))continue;
    if(scope.value!=='all'&&scope.value!==key)continue;
    if(!norm(name).includes(norm(search.value.trim())))continue;
-   const suffix=key==='districts'?(regions.includes(name)?'região':'distrito'):'município';
+   const suffix=key==='districts'?(isIsland(f)?'ilha':territory(f)==='PT'?'distrito':'região'):'município';
    for(const r of warningRows(f,now).sort((a,b)=>a.a-b.a||b.n-a.n)){
     rows.push({id:name+' · '+suffix,start:r.a,end:r.b,symbols:[symbols[r.k]],phen:names[r.k],
      color:palette[r.n],detail:levels[r.n]+' · '+intensity(r),n:r.n})
    }
   }
+  if(scope.value!=='municipalities'&&division.pending.length){const note=document.createElement('p');note.textContent='Dados por ilha pendentes: '+division.pending.join(', ');chart.append(note)}
   const missing=kinds.filter(k=>!regions.some(r=>{
    const v=snapshots[k]?.regions?.[r]?.[thermal(k)||k==='snow'?'IFS':'combined'];
    return v?.times?.length&&(thermal(k)?Date.parse(v.ends.at(-1)):Date.parse(v.times.at(-1))+step)>now
@@ -896,7 +936,7 @@ async function openMap(){
       v.times.some(t=>!Number.isFinite(Date.parse(t)))))throw Error();
   }
  }else if(features.length!==fc.values.length||fc.values.some(row=>row.length!==fc.times.length))throw Error();
- features.forEach((f,i)=>f.pos=i);
+ assignGeography(db);
  auto.times=[];auto.i=0;
  el('waRange').hidden=!home;
  setupModels();auto.active=true;render();

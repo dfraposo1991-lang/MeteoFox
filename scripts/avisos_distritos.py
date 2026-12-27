@@ -10,16 +10,16 @@ import numpy as np
 import shapely as sh
 from pyproj import Transformer
 from shapely.geometry import shape
+from avisos_geo import district_features
 
 
 @lru_cache
 def districts(region):
     epsg = {"PT": 3763, "Açores": 32626, "Madeira": 32628}[region]
     project = Transformer.from_crs(4326, epsg, always_xy=True).transform
-    features = json.loads(Path("avisos_limites.json").read_text())["districts"]
     result = {}
-    for i, feature in enumerate(features):
-        name = feature["properties"]["name"]
+    for i, feature in district_features():
+        name = feature["properties"]["district"]
         if (name if name in ("Açores", "Madeira") else "PT") == region:
             geometry = shape(feature["geometry"])
             result[str(i)] = sh.make_valid(

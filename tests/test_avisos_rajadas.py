@@ -69,8 +69,8 @@ class Alerts(unittest.TestCase):
     def test_regional_grids(self):
         for region, bounds, count in [
             ("PT", (-10, -6, 37, 42), 296),
-            ("Açores", (-32, -24.25, 36.25, 40.25), 20),
-            ("Madeira", (-18, -15.75, 32, 33.75), 12),
+            ("Açores", (-32, -24.25, 36.25, 40.25), 29),
+            ("Madeira", (-18, -15.75, 32, 33.75), 14),
         ]:
             w, e, s, n = bounds
             x, y = np.meshgrid(

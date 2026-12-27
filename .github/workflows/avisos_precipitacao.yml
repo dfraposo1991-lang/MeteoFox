@@ -20,6 +20,9 @@ on:
       - 'scripts/avisos_v16d.py'
       - 'scripts/avisos_v17.py'
       - 'scripts/avisos_distritos.py'
+      - 'scripts/avisos_geo.py'
+      - 'avisos_ilhas.json'
+      - 'tests/test_avisos_ilhas.py'
       - 'scripts/avisos_auto_status.py'
       - 'tests/test_avisos_recovery.py'
       - 'tests/test_avisos_v17.py'
@@ -100,6 +103,22 @@ jobs:
           assert r.complete(root/"handoff-auto",r.Task(CYCLE,"ifs","0p25",6,"tp"))
           print("Snapshot exportado, transferido e validado; nenhum acesso meteorológico.")
           PY
+
+
+  islands-ui:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --no-save playwright && npx playwright install --with-deps chromium
+      - run: |
+          python3 -m http.server 8765 --bind 127.0.0.1 >/tmp/auto_islands_http.log 2>&1 &
+          sleep 2
+          node tests/meteofox_warning_islands.mjs
 
   avisos:
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
@@ -246,7 +265,7 @@ jobs:
               echo 'Publicação AUTO entretanto alterada. Recalcular na próxima passagem.'
               exit 1
             fi
-            for path in scripts/avisos_trovoada.py scripts/convection26.py scripts/avisos_temperatura.py scripts/avisos_distritos.py scripts/avisos_v17.py avisos_limites.json scripts/avisos_v16d.py scripts/avisos_recovery.py scripts/avisos_shared.py scripts/avisos_campos.py scripts/atualizar_precipitacao.py; do
+            for path in scripts/avisos_trovoada.py scripts/convection26.py scripts/avisos_temperatura.py scripts/avisos_distritos.py scripts/avisos_v17.py avisos_limites.json avisos_ilhas.json scripts/avisos_geo.py scripts/avisos_v16d.py scripts/avisos_recovery.py scripts/avisos_shared.py scripts/avisos_campos.py scripts/atualizar_precipitacao.py; do
               [[ "$(git rev-parse "HEAD:$path")" == "$(git rev-parse "$base:$path")" ]] || { echo "Código/limites alterados durante a recolha: $path"; exit 1; }
             done
             export GIT_INDEX_FILE="$RUNNER_TEMP/auto-publish-index"
