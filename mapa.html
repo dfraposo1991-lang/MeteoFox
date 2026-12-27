@@ -546,7 +546,7 @@ if(/Android/i.test(navigator.userAgent)&&/\bwv\b/i.test(navigator.userAgent))doc
 
 </aside>
 </main><script src="./meteofox_fir.js?v=20261222-fir"></script><script src="./meteofox_aviation_codes.js"></script><script src="./meteofox_aviation_snapshot.js?v=recent-observations-v1"></script><script src="./meteofox_world_aviation.js?v=1"></script>
-<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script><script src="./meteofox_popup_layout.js?v=20261209-language"></script><script src="./meteofox_fog_mask.js"></script><script src="./meteofox_satelite.js?v=20261221-observations-zoom1&analytics=1"></script><script src="./meteofox_ru_aviation.js"></script><script src="./meteofox_warning_aviation.js?v=20261208"></script><script>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script><script src="./meteofox_popup_layout.js?v=20261209-language"></script><script src="./meteofox_fog_mask.js"></script><script src="./meteofox_satelite.js?v=20261221-observations-zoom1-play1&analytics=1"></script><script src="./meteofox_ru_aviation.js"></script><script src="./meteofox_warning_aviation.js?v=20261208"></script><script>
 const $=id=>document.getElementById(id);
 let airportRenderer=null,inactiveAirportRenderer=null;
 const VALENCIA_DATA_URL='https://raw.githubusercontent.com/dfraposo1991-lang/MeteoFox/main/data/aviation_valencia.json';
@@ -781,6 +781,10 @@ function transformViewportCanvas(map,canvas,event){
  const point=event?.center?map._latLngToNewLayerPoint(camera.anchor,zoom,event.center):map.latLngToLayerPoint(camera.anchor);
  L.DomUtil.setTransform(canvas,point,map.getZoomScale(zoom,camera.zoom));
 }
+// A playback target is a minimum display duration, not a second pause
+// after data have been prepared. Never catch up by skipping validities.
+function meteofoxPlayDue(speed=1){return performance.now()+Math.round(300/Math.max(.5,Math.min(3,speed||1)));}
+async function meteofoxWaitDue(due){const remaining=due-performance.now();if(remaining>0)await new Promise(resolve=>setTimeout(resolve,remaining));}
 let appMap=null, markers=null, data=null, sat=null;
 let worldMarkers=null,worldRenderer=null,worldMapData=null;
 let aviationDisplayMode='metar';
@@ -2075,7 +2079,12 @@ async function updateAnimatedWind(stamp=null){commitAnimatedWind(await prepareAn
 const convectionScale={levels:[25,45,65,85],colors:['#f5e44d','#f6a13b','#e33e36','#a32dbe'],unit:'índice',labels:['Moderado','Elevado','Muito elevado','Extremo']};
 const scales={k_index:convectionScale,snow:{levels:[0.1,0.5,1,2,5,10,20],colors:['#d8f3ff','#a6dcfa','#6cb7ee','#397fd4','#5550b8','#8739a5','#c02c88'],unit:'mm/3 h'},visibility_ecmwf:{levels:['0–100','100–500','500–1 000','1 000–5 000','5 000–10 000','10 000–20 000'],colors:['#FF0000','#FF8000','#FFFF00','#00FF00','#6666F3','#999999'],unit:'m'},cloud_rgb:{levels:[],colors:[],unit:"%"},vis_sim:{levels:[],colors:[],unit:""},ceiling:{levels:[0,200,500,1000,1500,3000,5000],colors:["#92204F","#D22D38","#E76A2F","#F6B13D","#E9E44A","#39AF69","#D7E7EE"],unit:"ft AGL (LCL)"},tcucb:convectionScale,thetae:{levels:[0,270,280,290,300,310,320,330,340,350,360],colors:["#71389B","#4148B5","#2879D1","#31BBD4","#39AF69","#9BCD48","#E9E44A","#F6B13D","#E76A2F","#D22D38","#92204F"],unit:"K"},gust:{levels:[22,23,24,25,26,28,30,32,34,36,38,40,45,50,55,60,70,80,90,100],colors:["#E4D88B","#E9D061","#E9C542","#F0BB1E","#F2D5D5","#E9A1A1","#EE7272","#FF4B4B","#FF2020","#D3B5E1","#C08ED4","#A567B6","#82428F","#C59A46","#B3822C","#996200","#7F5200","#B6B6B6","#9E9E9E","#7C7C7C"],unit:'kt'},rain:{levels:[0.2,0.5,1,2,3,4,5,7,10,15,20,50],colors:["#48D0EF","#17BCCC","#19AA80","#21A54A","#57B913","#9AD90B","#DBF000","#FFE324","#FF9D1C","#EF482C","#C8131C","#710A0C"],unit:'mm / 3h'}};
 toggle.onclick=()=>{body.hidden=!body.hidden;if(!body.hidden&& !mapControlsPanel.hidden&&true)toggleMapControls.click();el('forecastPanel').classList.toggle('is-collapsed',body.hidden);toggle.setAttribute('aria-expanded',String(!body.hidden));toggle.textContent=(body.hidden?'+':'−')+' Produtos';toggle.focus({preventScroll:true});};
-function stop(){clearInterval(timer);timer=null;el('fcPlay').textContent='▶ Animar';}
+function stop(){
+ const running=timer;timer=null;
+ if(typeof running==='number')clearInterval(running);
+ if(running&&animatedWindStamp!==null)windAnimationButton.title=windValidLabel(animatedWindStamp);
+ el('fcPlay').textContent='▶ Animar';
+}
 const productCache=new Map(), productPending=new Map();
 const rasterProducts={vis_sim:'satellite_vis_europe',visibility_ecmwf:'visibility_ecmwf_europe'};
 // V26 is one atomic, validity-aligned pair. Keep the two existing product keys.
@@ -4345,22 +4354,65 @@ else if(outline){const im=ctx.getImageData(0,0,c.width,c.height),a=im.data,copy=
 raster=cacheRaster(key,{canvas:c,bounds:[[south,west],[north,east]]});}
 return raster;}
 function frameStamp(d,f){return Date.parse(f.valid_utc)||Date.parse(d.run_utc)+f.step*3600000;}
-async function draw(stagedWind=null){const seq=++drawSequence;if(warningOnly()){const dt=new Date(warningBase+Number(time.value)*3600000);valid.textContent=dt.toISOString().slice(0,13).replace('T',' ')+'Z';status.textContent='Avisos · +'+time.value+'h';refreshWarnings();return;}if(!grid||!mode||!appMap)return;const target=grid.frames[+time.value];if(!target)return;const stamp=frameStamp(grid,target);
- if(target.missing){
-  removeMulti();gustFrame=gustLocal=null;clearAnimatedWind('Sem vento para este prazo');refreshBarbs();renderedFrame=target;
-  window.wxFail(mode);window.wxRefreshPoint();window.wxSync();return
- }
- el('wxUnavailable').hidden=true;
+// Stage only the exact requested forecast, including expensive raster painting.
+// Current layers and the time cursor are untouched until the frame is complete.
+async function prepareNativeFrame(index,stagedWind=null){
+ const sourceGrid=grid,selection=selectionSequence,target=sourceGrid?.frames[index];
+ if(!target||target.missing)return {sourceGrid,selection,index,target};
+ const stamp=frameStamp(sourceGrid,target),entries=[...selectedProducts];
+ const wx=window.wxTime,chartPending=wx?.chart?wx.prepareFrame?.(wx.index,stamp):null;
  const windPending=stagedWind?.stamp===stamp&&stagedWind.request===windRequest?Promise.resolve(stagedWind):windAnimationActive&&animatedWindStamp!==stamp?prepareAnimatedWind(stamp):null;
- const entries=[...selectedProducts];const result=await Promise.all(entries.map(async ([p,d])=>{try{const i=d.frames.findIndex(f=>frameStamp(d,f)===stamp);if(i<0)throw Error('sem validade comum');if(rasterProducts[p])return {p,d,f:d.frames[i],img:await visImage(d.frames[i].url)};const f=regionalFrame(await ensureFrame(d,i),p),local=await localFrame(d,p,f.step);if(!Array.isArray(f[p])&&!Array.isArray(local?.[p])&&p!=='gust')throw Error('campo ausente');return {p,d,f,local};}catch(e){return {p,error:true};}}));
- let windNext=await windPending;
- if(seq!==drawSequence)return;
- // If the user toggled wind during a pending load, use only the latest request.
+ const result=await Promise.all(entries.map(async ([p,d])=>{try{
+  const i=d.frames.findIndex(f=>frameStamp(d,f)===stamp);
+  if(i<0)return {p,error:true,gap:true};
+  if(rasterProducts[p])return {p,d,f:d.frames[i],img:await visImage(d.frames[i].url)};
+  const f=regionalFrame(await ensureFrame(d,i),p),local=await localFrame(d,p,f.step);
+  if(!Array.isArray(f[p])&&!Array.isArray(local?.[p])&&p!=='gust')throw Error('campo ausente');
+  if(selection!==selectionSequence||sourceGrid!==grid)return {p,error:true};
+  const raster=(Array.isArray(f[p])||Array.isArray(local?.[p]))?makeRaster(d,p,f,local,(p==='gust'?entries.length>1:entries.some(([k])=>k==='rain')&&p==='tcucb')):null;
+  return {p,d,f,local,raster};
+ }catch(e){return {p,error:true};}}));
+ const [windNext,chartReady]=await Promise.all([windPending,chartPending]);
+ return {sourceGrid,selection,index,target,stamp,entries,result,windNext,chartReady};
+}
+const nativePreparedValid=(prepared,index)=>prepared&&prepared.sourceGrid===grid&&prepared.selection===selectionSequence&&prepared.index===index;
+async function draw(stagedWind=null,play=null,prepared=null){
+ const seq=++drawSequence,index=play?.index??+time.value;
+ const current=()=>seq===drawSequence&&(!play||play.valid());
+ if(warningOnly()){
+  if(play)await meteofoxWaitDue(play.due);
+  if(!current())return false;
+  time.value=String(index);const dt=new Date(warningBase+index*3600000);
+  valid.textContent=dt.toISOString().slice(0,13).replace('T',' ')+'Z';status.textContent='Avisos · +'+time.value+'h';refreshWarnings();return true;
+ }
+ if(!grid||!mode||!appMap)return false;
+ const target=grid.frames[index];if(!target)return false;const stamp=frameStamp(grid,target);
+ if(target.missing){
+  if(play)await meteofoxWaitDue(play.due);
+  if(!current())return false;
+  time.value=String(index);removeMulti();gustFrame=gustLocal=null;clearAnimatedWind('Sem vento para este prazo');refreshBarbs();renderedFrame=target;
+  if(window.wxTime?.chart)window.wxTime.match(null);window.wxFail(mode);window.wxRefreshPoint();window.wxSync();return true;
+ }
+ const frame=nativePreparedValid(prepared,index)?prepared:await prepareNativeFrame(index,stagedWind);
+ if(!current()||!nativePreparedValid(frame,index))return false;
+ let {entries,result,windNext}=frame;
+ if(play&&result.some(item=>item.error&&!item.gap)){status.textContent='Animação em pausa · fotograma indisponível';return false;}
+ // A selected wind toggle may have changed during preparation.
  if(windAnimationActive&&animatedWindStamp!==stamp&&(!windNext||windNext.request!==windRequest)){
   windNext=await prepareAnimatedWind(stamp);
-  if(seq!==drawSequence)return;
+  if(!current())return false;
  }
- removeMulti();const errors=[];for(const item of result){const {p,d,f,local,img}=item;if(item.error){errors.push(productNames[p]);continue;}const name='forecastMulti_'+p,pane=appMap.getPane(name)||appMap.createPane(name);pane.style.zIndex=String(540+Math.max(0,stackOrder.indexOf(p))*10);pane.style.pointerEvents='none';try{let l;if(img)l=L.imageOverlay(img,p==='visibility_ecmwf'?d.bounds:[[25,-40],[50,0]],{pane:name,opacity:1,interactive:false,...(p==='visibility_ecmwf'?{attribution:'ECMWF OpenCharts · CC BY 4.0',className:'mf-visibility-classes'}:{})}).addTo(appMap);else if(Array.isArray(f[p])||Array.isArray(local?.[p])){l=new ForecastCanvas();l.paneName=name;l.addTo(appMap);l.setRaster(makeRaster(d,p,f,local,(p==='gust'?selectedProducts.size>1:selectedProducts.has('rain')&&p==='tcucb')));}if(l){l.setOpacity(forecastOpacityValue(p));multiLayers.set(p,l);}if(p==='gust'){renderedLocal=local;gustFrame=f;gustLocal=local;refreshBarbs();} }catch(e){errors.push(productNames[p]);}}const pointUpdate=forecastPoint&&!pointObservationActive()?refreshPointQuery(stamp,Date.parse(grid.run_utc)):null;if(errors.length&&window.mfAuto?.active)window.wxFail(result.find(item=>item.error).p);if(multiLayers.size)outlineForecastAreas();const legend=el('fcLegend');legend.querySelector('[data-gust-period]')?.remove();const gustResult=result.find(item=>item.p==='gust'&&!item.error);if(gustResult){const note=document.createElement('span');note.dataset.gustPeriod='';note.textContent=Number(gustResult.f.step)===93?'Rajada máxima: últimas 3 h':'Rajada máxima: última 1 h';legend.append(note);} renderedFrame={...target,valid_utc:new Date(stamp).toISOString()};valid.textContent=new Date(stamp).toISOString().slice(0,16)+' UTC';const modelStatus=entries.filter(([,d])=>d.runs?.length===3).map(([p,d])=>productNames[p]+' ('+(new Set(d.runs).size>1?d.runs.map((r,j)=>['IFS','GFS','ICON'][j]+' '+new Date(r).toISOString().slice(0,13)+'Z').join(' · '):d.run_utc.slice(0,16)+'Z')+')').join(' · ');status.textContent=[modelStatus,errors.length?'Indisponível: '+errors.join(', '):''].filter(Boolean).join(' | ');commitAnimatedWind(windNext);refreshWarnings();await pointUpdate;}
+ if(play)await meteofoxWaitDue(play.due);
+ if(!current())return false;
+ if(play&&windAnimationActive&&animatedWindStamp!==stamp&&windNext?.request!==windRequest){
+  windNext=await prepareAnimatedWind(stamp);
+  if(!current())return false;
+ }
+ if(play&&windAnimationActive&&windNext?.error){
+  status.textContent='Animação em pausa · vento indisponível';return false;
+ }
+ time.value=String(index);el('wxUnavailable').hidden=true;
+ removeMulti();const errors=[];for(const item of result){const {p,d,f,local,img,raster}=item;if(item.error){errors.push(productNames[p]);continue;}const name='forecastMulti_'+p,pane=appMap.getPane(name)||appMap.createPane(name);pane.style.zIndex=String(540+Math.max(0,stackOrder.indexOf(p))*10);pane.style.pointerEvents='none';try{let l;if(img)l=L.imageOverlay(img,p==='visibility_ecmwf'?d.bounds:[[25,-40],[50,0]],{pane:name,opacity:1,interactive:false,...(p==='visibility_ecmwf'?{attribution:'ECMWF OpenCharts · CC BY 4.0',className:'mf-visibility-classes'}:{})}).addTo(appMap);else if(Array.isArray(f[p])||Array.isArray(local?.[p])){l=new ForecastCanvas();l.paneName=name;l.addTo(appMap);l.setRaster(raster||makeRaster(d,p,f,local,(p==='gust'?selectedProducts.size>1:selectedProducts.has('rain')&&p==='tcucb')));}if(l){l.setOpacity(forecastOpacityValue(p));multiLayers.set(p,l);}if(p==='gust'){renderedLocal=local;gustFrame=f;gustLocal=local;refreshBarbs();} }catch(e){errors.push(productNames[p]);}}const pointUpdate=forecastPoint&&!pointObservationActive()?refreshPointQuery(stamp,Date.parse(grid.run_utc)):null;if(errors.length&&window.mfAuto?.active)window.wxFail(result.find(item=>item.error).p);if(multiLayers.size)outlineForecastAreas();const legend=el('fcLegend');legend.querySelector('[data-gust-period]')?.remove();const gustResult=result.find(item=>item.p==='gust'&&!item.error);if(gustResult){const note=document.createElement('span');note.dataset.gustPeriod='';note.textContent=Number(gustResult.f.step)===93?'Rajada máxima: últimas 3 h':'Rajada máxima: última 1 h';legend.append(note);} renderedFrame={...target,valid_utc:new Date(stamp).toISOString()};valid.textContent=new Date(stamp).toISOString().slice(0,16)+' UTC';const modelStatus=entries.filter(([,d])=>d.runs?.length===3).map(([p,d])=>productNames[p]+' ('+(new Set(d.runs).size>1?d.runs.map((r,j)=>['IFS','GFS','ICON'][j]+' '+new Date(r).toISOString().slice(0,13)+'Z').join(' · '):d.run_utc.slice(0,16)+'Z')+')').join(' · ');status.textContent=[modelStatus,errors.length?'Indisponível: '+errors.join(', '):''].filter(Boolean).join(' | ');commitAnimatedWind(windNext);if(window.wxTime?.chart)window.wxTime.match(stamp,frame.chartReady);refreshWarnings();await pointUpdate;return current();}
 let gustFrame=null,gustLocal=null,selectionSequence=0;
 const incompatibleForecasts={thetae:'vis_sim',vis_sim:'thetae'};
 function syncForecastChecks(pending=null){
@@ -4376,47 +4428,52 @@ window.wxNativeStamp=()=>grid?.frames?.[+time.value]?frameStamp(grid,grid.frames
 // AUTO owns the cursor. The native and regional renderers keep their own caches.
 window.wxProductTimes=()=>grid?grid.frames.map(f=>frameStamp(grid,f)):window.wxTime?.times||[];
 window.wxProductStamp=()=>window.wxNativeStamp()??window.wxTime?.times[window.wxTime.index];
-let autoGap=false,autoWindPrepared=null;
-async function advanceAutoWithWind(a,index){
+let autoGap=false,autoPrepared=null;
+async function advanceAutoWithWind(a,index,play=null){
  const t=a.times[index],oldIndex=a.i;
- if(!windAnimationActive||!grid||!grid.frames.some(f=>!f.missing&&frameStamp(grid,f)===t)){a.set(index);return;}
- const pending=prepareAnimatedWind(t);
- a.pending=pending;
- const next=await pending;
- if(a.pending!==pending)return;
+ const targetIndex=grid?.frames.findIndex(f=>!f.missing&&frameStamp(grid,f)===t)??-1;
+ const wx=window.wxTime;
+ const work=Promise.all([
+  targetIndex>=0?prepareNativeFrame(targetIndex):null,
+  !grid&&wx?.active?wx.prepareFrame?.(wx.times.indexOf(t),t):null
+ ]);
+ a.pending=work;
+ const [native,regional]=await work;
+ if(a.pending!==work)return false;
+ if(play)await meteofoxWaitDue(play.due);
+ if(a.pending!==work)return false;
  a.pending=null;
- if(!timer||!a.active||a.i!==oldIndex||a.times[index]!==t){if(next?.request===windRequest&&animatedWindStamp!==null)windAnimationButton.title=windValidLabel(animatedWindStamp);return;}
- autoWindPrepared=next;
+ if(!(play?play.valid():timer)||!a.active||a.i!==oldIndex||a.times[index]!==t){
+  if(animatedWindStamp!==null)windAnimationButton.title=windValidLabel(animatedWindStamp);return false;
+ }
+ if(play&&(native?.result?.some(item=>item.error&&!item.gap)||native?.windNext?.error||regional?.error&&!regional.gap)){
+  status.textContent='Animação em pausa · fotograma indisponível';return false;
+ }
+ autoPrepared={time:t,native,regional};
  a.set(index);
- autoWindPrepared=null;
+ autoPrepared=null;
+ // Real AUTO returns a promise from render via a.pending; synthetic tests do too.
+ await a.pending;
+ return true;
 }
 window.wxFollowAuto=t=>{
- const wx=window.wxTime;
+ const wx=window.wxTime,prepared=autoPrepared?.time===t?autoPrepared:null;
  if(!grid){
-  if(wx?.active)return wx.follow(t);
+  if(wx?.active)return wx.follow(t,prepared?.regional);
   return
  }
  const i=grid.frames.findIndex(f=>!f.missing&&frameStamp(grid,f)===t);
  if(i>=0&&!autoGap&&+time.value===i&&renderedFrame&&frameStamp(grid,renderedFrame)===t)return;
- ++drawSequence;
- removeMulti();
- gustFrame=gustLocal=null;
  autoGap=i<0;
- if(!autoGap&&windAnimationActive&&autoWindPrepared?.stamp===t&&autoWindPrepared.request===windRequest){
-  commitAnimatedWind(autoWindPrepared);
- }else if(animatedWindStamp!==t||autoGap){
-  clearAnimatedWind(autoGap?'Sem vento para este prazo':'A carregar vento…');
- }
- refreshBarbs();
- valid.textContent=mfCompactUTC(t,true);
- if(wx?.chart)wx.match(autoGap?null:t);
  if(autoGap){
-  window.wxFail(mode);
-  window.wxRefreshPoint(true);
-  return
+  ++drawSequence;removeMulti();gustFrame=gustLocal=null;
+  clearAnimatedWind('Sem vento para este prazo');refreshBarbs();
+  valid.textContent=mfCompactUTC(t,true);if(wx?.chart)wx.match(null);
+  window.wxFail(mode);window.wxRefreshPoint(true);return;
  }
+ // Do not discard the previous image simply because AUTO chooses the next valid time.
  time.value=String(i);
- return draw(autoWindPrepared)
+ return draw(null,null,prepared?.native)
 };
 window.wxEndAuto=()=>{
  if(grid&&autoGap)draw();
@@ -4712,11 +4769,43 @@ window.addEventListener('blur',()=>shiftCandidate=false);
 const header=document.querySelector('.map-header');if(header){const resize=()=>document.documentElement.style.setProperty('--mf-header-height',header.getBoundingClientRect().height+'px');resize();new ResizeObserver(resize).observe(header);}
 
 for(const b of document.querySelectorAll('[data-fc-product]'))b.onclick=()=>select(b.dataset.fcProduct);appMap.on('moveend resize',refreshBarbs);el('fcTheta').onclick=()=>select('thetae');el('fcRain').onclick=()=>select('rain');el('fcGust').onclick=()=>select('gust');time.oninput=()=>{stop();if(window.mfAuto?.active)window.wxFollowAuto(mfAuto.times[mfAuto.i]);else draw();};el('fcBack').onclick=()=>stepForecast(-1);el('fcNext').onclick=()=>stepForecast(1);el('fcPlay').onclick=()=>{
- if(window.mfAuto?.active){if(timer){stop();return}const a=window.mfAuto;timer=setInterval(()=>{if(!a.pending&&a.times.length)void advanceAutoWithWind(a,(a.i+1)%a.times.length)},900);syncUnifiedPlayback();return}
- if(window.wxTime?.active&&!grid){
- if(timer){stop();return}
- timer=setInterval(()=>window.wxTime.set((window.wxTime.index+1)%window.wxTime.times.length),900);return}
- if(timer){stop();return;}if(!warningOnly()&&(!grid||!mode))return;el('fcPlay').textContent='⏸ Pausar';let busy=false;timer=setInterval(async()=>{if(busy||(!warningOnly()&&(!grid||!mode)))return;busy=true;try{time.value=(+time.value+1)%(Number(time.max)+1);await draw();}finally{busy=false;}},900);};
+ if(timer){stop();syncUnifiedPlayback();return;}
+ if(!window.mfAuto?.active&&!window.wxTime?.active&&!warningOnly()&&(!grid||!mode))return;
+ const session={};timer=session;el('fcPlay').textContent='⏸ Pausar';syncUnifiedPlayback();
+ const current=()=>timer===session&&!document.hidden;
+ const run=async()=>{
+  while(current()){
+   const due=meteofoxPlayDue(sat?.speeds?.[sat.speedIndex]||1);
+   const play={valid:current,due};
+   let ok=false;
+   try{
+    const a=window.mfAuto,wx=window.wxTime;
+    if(a?.active){
+     if(a.pending){await a.pending;await meteofoxWaitDue(due);continue;}
+     if(a.times.length<2)break;
+     ok=await advanceAutoWithWind(a,(a.i+1)%a.times.length,play);
+    }else if(wx?.active&&!grid){
+     if(wx.times.length<2)break;
+     const index=(wx.index+1)%wx.times.length;
+     const prepared=await wx.prepareFrame(index);
+     await meteofoxWaitDue(due);
+     if(!current())break;
+     if(prepared?.error&&!prepared.gap){window.wxFail(wx.model);break;}
+     ok=await wx.set(index,prepared);
+    }else{
+     if(!warningOnly()&&(!grid||!mode)||Number(time.max)<1)break;
+     ok=await draw(null,{...play,index:(+time.value+1)%(Number(time.max)+1)});
+    }
+   }catch(error){console.warn('Animação interrompida:',error.message);break;}
+   if(!current()||ok===false)break;
+   // A slow frame stretches the interval; never skip or run a catch-up burst.
+   await new Promise(resolve=>requestAnimationFrame(resolve));
+  }
+  if(timer===session){stop();syncUnifiedPlayback();}
+ };
+ void run();
+};
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&timer)stop();});
 async function restoreMapProducts(){
  if(savedMapView?.warnings===true)toggleMapWarnings(false);
  if(Array.isArray(savedMapView?.opacity)){
@@ -4782,7 +4871,7 @@ window.addEventListener('pagehide',()=>{
 })();
 </script>
 <script src="./meteofox_grid.js?v=rain-v1b"></script>
-<script src="./meteofox_map_models.js?v=rain-v1b-opacity80-zoom1"></script>
+<script src="./meteofox_map_models.js?v=rain-v1b-opacity80-zoom1-play1"></script>
 <script src="./meteofox_map_help.js?v=20261225-1"></script>
 <script>(()=>{const b=document.getElementById("mfMapHelpButton");if(b){b.textContent="?";b.setAttribute("aria-label","Ajuda");b.title="Ajuda";}})();</script>
 <style id="mf-mobile-menu-cleanup">

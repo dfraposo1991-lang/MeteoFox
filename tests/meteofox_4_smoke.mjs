@@ -997,6 +997,73 @@ try{
  assert.ok(afterZoom.satVisible&&afterZoom.radarVisible);
  assert.equal(afterZoom.buffer,0,'Não aumentar o buffer de mosaicos');
  assert.equal(afterZoom.zoomUpdate,false,'Pedir apenas a resolução final durante o gesto');
+ // Test the actual Play button: cursor and both layers advance together.
+ // The next frame is staged while the present one remains visible.
+ const weatherPlay=await page.evaluate(async()=>{
+  const paired=sat.timeline.map((t,i)=>({t,i})).filter(({t})=>sat.nearestSat(t)!==null&&sat.rainViewerAt(t));
+  const first=paired[0].i;
+  if(!await sat.select(first))throw Error('Initial frame unavailable');
+  const start=performance.now(),commits=[];let last=first,previous=start,blank=0,wrongTime=0;
+  sat.togglePlay();
+  while(commits.length<3&&performance.now()-start<8000&&sat.playing){
+   await new Promise(resolve=>requestAnimationFrame(resolve));
+   if(!sat.satLayer||!sat.radarLayer||!appMap.hasLayer(sat.satLayer)||!appMap.hasLayer(sat.radarLayer))blank++;
+   const t=sat.timeline[sat.index],rad=sat.rainViewerAt(t);
+   if(sat.satRenderedTime!==sat.nearestSat(t)||sat.radarRenderedTime!==rad?.time*1000||+sat.slider.value!==sat.index)wrongTime++;
+   if(sat.index!==last){const now=performance.now();commits.push({index:sat.index,expected:(last+1)%sat.timeline.length,ms:Math.round(now-previous)});last=sat.index;previous=now;}
+  }
+  sat.stop();
+  const stopped=sat.index;await new Promise(r=>setTimeout(r,500));
+  return {commits,blank,wrongTime,stopped,after:sat.index};
+ });
+ console.log('WEATHER PLAY AUDIT',JSON.stringify(weatherPlay));
+ assert.equal(weatherPlay.commits.length,3,JSON.stringify(weatherPlay));
+ assert.equal(weatherPlay.blank,0);assert.equal(weatherPlay.wrongTime,0);
+ assert.equal(weatherPlay.stopped,weatherPlay.after,'Pausar cancela o próximo fotograma');
+ for(const f of weatherPlay.commits){assert.equal(f.index,f.expected);assert.ok(f.ms>=255,JSON.stringify(f));}
+ assert.ok(weatherPlay.commits.map(x=>x.ms).sort((a,b)=>a-b)[1]<500,'Sem atraso adicional de 500 ms: '+JSON.stringify(weatherPlay));
+ // Delay the next radar load beyond 300 ms: previous image and time remain,
+ // then swap immediately, without an extra 300 ms after the response.
+ await page.route(/tilecache\.rainviewer\.com/,delayedWeather);
+ const slow=await page.evaluate(async()=>{
+  const first=sat.timeline.findIndex(t=>sat.nearestSat(t)!==null&&sat.rainViewerAt(t));
+  await sat.select(first);
+  const old=sat.satRenderedTime,start=performance.now();
+  sat.togglePlay();await new Promise(r=>setTimeout(r,320));
+  const held=sat.index===first&&sat.satRenderedTime===old&&!!sat.radarLayer;
+  while(sat.index===first&&performance.now()-start<5000)await new Promise(r=>requestAnimationFrame(r));
+  const elapsed=Math.round(performance.now()-start);sat.stop();
+  return {held,elapsed,advanced:sat.index===first+1};
+ });
+ await page.unroute(/tilecache\.rainviewer\.com/,delayedWeather);
+ console.log('WEATHER PLAY DELAY',JSON.stringify(slow));
+ assert.ok(slow.held&&slow.advanced,JSON.stringify(slow));assert.ok(slow.elapsed>=400&&slow.elapsed<1300,JSON.stringify(slow));
+ // Cloud Type Modified uses the same scheduler, but the cached global image
+ // rather than WMS tiles. One URL per exact satellite validity.
+ let ocaImages=0;
+ await page.route('**/oca-global-data/manifest.json*',r=>r.fulfill({json:{bounds:[[-82,-82],[82,82]],frames:[...Array.from({length:4},(_,i)=>frames[0]-(4-i)*600000),...frames].map(t=>({start:new Date(t).toISOString(),end:new Date(t+600000).toISOString(),file:new Date(t).toISOString().replace(/[-:]|\.000/g,'')+'.webp'}))},headers:{'access-control-allow-origin':'*'}}));
+ await page.route('**/oca-global-data/*.webp',r=>{ocaImages++;return respondPNG(r);});
+ await page.route('**/server.arcgisonline.com/**',respondPNG);
+ await page.evaluate(()=>sat.setSatellite(true,'oca'));
+ await page.waitForFunction(()=>sat.satLayer?.meteofoxMode==='oca'&&sat.satLayer.meteofoxViewportReady());
+ const ocaPlay=await page.evaluate(async()=>{
+  const first=sat.timeline.findIndex(t=>sat.nearestSat(t)!==null&&sat.rainViewerAt(t));
+  await sat.select(first);sat.togglePlay();
+  let last=first,commits=[],blank=0,wrongTime=0;const start=performance.now();
+  while(commits.length<2&&performance.now()-start<6000&&sat.playing){
+   await new Promise(r=>requestAnimationFrame(r));
+   if(!sat.satLayer||!appMap.hasLayer(sat.satLayer)||sat.satLayer.meteofoxMode!=='oca')blank++;
+   if(sat.satRenderedTime!==sat.nearestSat(sat.timeline[sat.index]))wrongTime++;
+   if(sat.index!==last){commits.push({index:sat.index,expected:last+1});last=sat.index;}
+  }
+  sat.stop();return {commits,blank,wrongTime};
+ });
+ console.log('OCA PLAY AUDIT',JSON.stringify(ocaPlay),'image requests',ocaImages);
+ assert.equal(ocaPlay.commits.length,2,JSON.stringify(ocaPlay));assert.equal(ocaPlay.blank,0);assert.equal(ocaPlay.wrongTime,0);
+ for(const f of ocaPlay.commits)assert.equal(f.index,f.expected);
+ assert.ok(ocaImages<=5,'Não descarregar o arquivo completo para preparar o próximo instante');
+ await page.evaluate(()=>sat.setSatellite(true,'geo'));
+ await page.waitForFunction(()=>sat.satLayer?.meteofoxMode==='geo'&&sat.satLayer.meteofoxViewportReady());
  // Preload de apenas um instante: não acumular mosaicos escondidos.
  await page.waitForTimeout(900);
  const prefetched=await page.evaluate(()=>({
@@ -1264,7 +1331,7 @@ try{
  const continuity=await page.evaluate(()=>window.__mfWindQA('('+ (async()=>{
   let samples=0;const until=performance.now()+350;
   do{
-   if(windCanvas!==window.__mfPrevCanvas||!windCanvas.isConnected||!windParticles.length||animatedWindFrame?.step!==9||renderedFrame?.step!==9)return {ok:false,samples};
+   if(windCanvas!==window.__mfPrevCanvas||!windCanvas.isConnected||!windParticles.length||animatedWindFrame?.step!==9||renderedFrame?.step!==9||+time.value!==0)return {ok:false,samples};
    samples++;await new Promise(r=>requestAnimationFrame(r));
   }while(performance.now()<until);
   return {ok:true,samples};
@@ -1273,7 +1340,9 @@ try{
  releaseB12();
  await page.waitForFunction(()=>window.__mfWindQA('renderedFrame?.step===12&&animatedWindFrame?.step===12&&animatedWindStamp===Date.parse(renderedFrame.valid_utc)&&windCanvas===window.__mfPrevCanvas'));
  await page.evaluate(()=>document.getElementById('fcPlay').click());
- assert.deepEqual(windNetwork.slice(4).sort(),['A:012','B:012']);
+ assert.ok(windNetwork.slice(4).includes('A:012')&&windNetwork.slice(4).includes('B:012'));
+ assert.ok(windNetwork.slice(4).every(key=>['A:012','B:012','A:015','B:015'].includes(key)));
+ assert.equal(new Set(windNetwork).size,windNetwork.length,'Apenas o próximo prazo pode ser preparado, sem pedidos duplicados');
  console.log('PASS WIND PLAY: same canvas and same previous validity throughout delayed B; atomic +12 swap',JSON.stringify(continuity));
  // AUTO Play prepares the exact next wind before advancing the shared cursor.
  await page.evaluate(()=>window.__mfWindQA('('+ (()=>{
@@ -1283,7 +1352,7 @@ try{
   void advanceAutoWithWind(window.__mfTestAuto,1);
  }).toString()+')')());
  await Promise.race([requestB15,new Promise((_,reject)=>setTimeout(()=>reject(Error('AUTO Play did not request B +15')),12000))]);
- assert.ok(await page.evaluate(()=>window.__mfWindQA('window.__mfTestAuto.i===0&&animatedWindFrame?.step===12&&windCanvas===window.__mfPrevCanvas&&windParticles.length>0')));
+ assert.ok(await page.evaluate(()=>window.__mfWindQA("window.__mfTestAuto.i===0&&animatedWindFrame?.step===12&&windCanvas===window.__mfPrevCanvas&&windParticles.length>0&&multiLayers.has('gust')")));
  releaseB15();
  await page.waitForFunction(()=>window.__mfWindQA('window.__mfTestAuto.i===1&&renderedFrame?.step===15&&animatedWindFrame?.step===15&&animatedWindStamp===Date.parse(renderedFrame.valid_utc)&&windCanvas===window.__mfPrevCanvas'));
  await page.evaluate(()=>window.wxStop());
@@ -1376,15 +1445,39 @@ try{
   await page.waitForFunction(value=>{const imgs=[...appMap.getPane('modelCloud').querySelectorAll('img')];return imgs.length>0&&imgs.every(e=>Math.abs(Number(e.style.opacity)-value/100)<.001);},v);
   assert.equal(modelRequests,prior,'Mudar a opacidade não recolhe dados');
  };
+ const checkRegionalPlay=async model=>{
+  const result=await page.evaluate(async()=>{
+   const wx=window.wxTime,original=wx.index;
+   await wx.set(0);
+   const img=appMap.getPane('modelCloud').querySelector('img');
+   let last=0,commits=[],blank=0,inconsistent=0;
+   const start=performance.now();
+   document.getElementById('fcPlay').click();
+   while(commits.length<2&&performance.now()-start<7000){
+    await new Promise(r=>requestAnimationFrame(r));
+    const imgs=appMap.getPane('modelCloud').querySelectorAll('img');
+    if(imgs.length!==1||!imgs[0].complete||!imgs[0].naturalWidth)blank++;
+    if(wx.index!==last){commits.push({index:wx.index,expected:(last+1)%wx.times.length,time:wx.times[wx.index]});last=wx.index;if(imgs[0]===img)inconsistent++;}
+   }
+   window.wxStop();const stopped=wx.index;await new Promise(r=>setTimeout(r,450));
+   return {commits,blank,inconsistent,stopped,after:wx.index,original};
+  });
+  console.log('REGIONAL PLAY AUDIT',model,JSON.stringify(result));
+  assert.equal(result.commits.length,2,JSON.stringify(result));assert.equal(result.blank,0);assert.equal(result.inconsistent,0);
+  assert.equal(result.after,result.stopped);
+  for(const f of result.commits)assert.equal(f.index,f.expected);
+  // Restore the exact previous frame for independent model switch tests.
+  await page.evaluate(i=>window.wxTime.set(i),result.original);
+ };
  await page.evaluate(()=>document.getElementById('gfsInterval').value='3');
- await checkModel('g','GFS',.8);await checkRegionOpacity(42);
+ await checkModel('g','GFS',.8);await checkRegionOpacity(42);await checkRegionalPlay('GFS');
  await page.evaluate(()=>{window.__mfPrevModelImage=appMap.getPane('modelCloud').querySelector('img');return window.wxTime.set(window.wxTime.index+1);});
  await page.waitForFunction(()=>[...appMap.getPane('modelCloud').querySelectorAll('img')].length===1&&appMap.getPane('modelCloud').querySelector('img')!==window.__mfPrevModelImage&&Number(appMap.getPane('modelCloud').querySelector('img').style.opacity)===.42);
  assert.equal(await page.locator('#fcOpacity').inputValue(),'42');
- await checkModel('i','ICON',.8);await checkRegionOpacity(61);
+ await checkModel('i','ICON',.8);await checkRegionOpacity(61);await checkRegionalPlay('ICON');
  // +15 is not a native AIFS validity. Restore the exact common +12, not an approximation.
  await page.evaluate(t=>window.wxTime.set(window.wxTime.times.indexOf(t)),Date.parse(nativeCycle)+12*3600000);
- await checkModel('a','AIFS',.8);await checkRegionOpacity(27);
+ await checkModel('a','AIFS',.8);await checkRegionOpacity(27);await checkRegionalPlay('AIFS');
  assert.ok(fixtureRefs>0&&fixtureEntries>0&&fixtureCsv>0,'AIFS uses deterministic fixtures, not a live upstream source');
  await page.evaluate(()=>{const box=document.querySelector('[data-cloud="tcc"]');box.checked=true;box.dispatchEvent(new Event('change',{bubbles:true}));});
  await page.waitForFunction(()=>window.wxTime.opacityTarget()==='a:tcc'&&Number(appMap.getPane('modelCloud').querySelector('img')?.style.opacity)===.8,{timeout:45000});
@@ -1399,6 +1492,33 @@ try{
  await page.waitForFunction(()=>window.wxTime.model==='IFS'&&window.__mfWindQA("mode==='rain'&&multiLayers.get('rain')?.canvas.style.opacity==='0.55'"));
  assert.equal(await page.locator('#fcOpacity').inputValue(),'55');
  console.log('PASS FORECAST OPACITY: IFS, GFS, ICON, AIFS default 80%, per model/product, retained across steps and switches; no extra fetch on slider');
+ // Native IFS plus surface synoptic chart: their cached pixels and validity
+ // change together, not via a second asynchronous chart render every 250ms.
+ await page.route('**/data/fronts/index.json',r=>r.fulfill({json:{area:'A',cycle_utc:nativeCycle,steps:[9,12,15]}}));
+ await page.route(/\/data\/fronts\/natl_t(009|012|015)\.geojson(?:\?.*)?$/,r=>{
+  const step=Number(new URL(r.request().url()).pathname.match(/natl_t(\d+)\.geojson$/)[1]);
+  return r.fulfill({json:{type:'FeatureCollection',properties:{area:'A',version:8,cycle_utc:nativeCycle,valid_utc:new Date(Date.parse(nativeCycle)+step*3600000).toISOString()},
+   features:[{type:'Feature',properties:{kind:'pressure_center',pressure_hpa:1000+step,code:step===9?'B':'A'},geometry:{type:'Point',coordinates:[-9,39]}}]}});
+ });
+ await page.evaluate(()=>document.getElementById('tracado').click());
+ await page.waitForFunction(()=>window.wxTime.chart&&window.wxTime.chartRun&& !appMap.getPane('synopticIFS').querySelector('canvas').hidden);
+ const chartPlay=await page.evaluate(()=>window.__mfWindQA('('+ (async()=>{
+  const c=appMap.getPane('synopticIFS').querySelector('canvas'),now=()=>c.toDataURL();
+  const select=async i=>{time.value=String(i);await draw();return now();};
+  const first=await select(0),second=await select(1);await select(0);
+  document.getElementById('fcPlay').click();
+  let blank=0,changed=false;const start=performance.now();
+  while(performance.now()-start<5000){
+   await new Promise(r=>requestAnimationFrame(r));
+   if(c.hidden||!multiLayers.has('rain'))blank++;
+   if(renderedFrame?.step===12){changed=now()===second;break;}
+  }
+  stop();
+  return {different:first!==second,changed,blank};
+ }).toString()+')()'));
+ console.log('IFS CHART PLAY AUDIT',JSON.stringify(chartPlay));
+ assert.ok(chartPlay.different&&chartPlay.changed&&chartPlay.blank===0,JSON.stringify(chartPlay));
+
 
 
 

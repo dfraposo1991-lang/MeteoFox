@@ -39,17 +39,28 @@ const wx=window.wxTime={
   }
  },
  get chartRun(){return chart&&lines.length?Date.parse(charts.cycle_utc):null},
- set(index){if(this.times[index]){this.index=index;window.wxRefreshPoint();const ready=paint();window.wxSync();return ready}},
- match(t){if(chart&&charts&&nativeTime!==t){nativeTime=t;if(t===null)resetLayer();else paint(t)}}
+ prepareFrame(index,time=wx.times[index]){return prepareFrame(index,time)},
+ async set(index,ready=null){
+  if(!this.times[index])return false;
+  const time=this.times[index],token=++serial;
+  const staged=preparedMatches(ready,index,time);
+  if(!staged){this.index=index;window.wxRefreshPoint();window.wxSync();}
+  const frame=staged?ready:await prepareFrame(index,time);
+  if(token!==serial||!preparedMatches(frame,index,time))return false;
+  this.index=index;
+  commitFrame(frame);
+  if(staged)window.wxRefreshPoint();window.wxSync();
+  return true;
+ },
+ match(t,ready=null){if(chart&&charts&&nativeTime!==t){nativeTime=t;if(t===null)resetLayer();else return paint(t,ready)}}
 };
 let regionalGap=false;
-wx.follow=t=>{
+wx.follow=(t,ready=null)=>{
  const i=wx.times.indexOf(t);
- if(i===wx.index&&i>=0&&!regionalGap&&!series[i]?.missing&&(layer||pendingImage||regionalWindRows.length))return;
- resetLayer();
+ if(i===wx.index&&i>=0&&!regionalGap&&!series[i]?.missing&&(layer||lines.length||regionalWindRows.length))return;
  regionalGap=i<0||!!series[i]?.missing;
- if(regionalGap){unavailable(product||'chart');window.wxRefreshPoint(true);return}
- return wx.set(i)
+ if(regionalGap){resetLayer();unavailable(product||'chart');window.wxRefreshPoint(true);return}
+ return wx.set(i,ready)
 };
 wx.endFollow=()=>{
  const restore=regionalGap&&wx.active;
@@ -173,8 +184,7 @@ function clearImage(){
 function resetLayer(keepImage=false){
  ++serial;
  if(pendingImage){pendingImage.remove();pendingImage=null}
- if(!keepImage)clearImage();
- lines=[];render()
+ if(!keepImage){clearImage();lines=[];render()}
 }
 function gridImage(frame,rows,key,model){
  const zone=frame||wideRain()?areaA:areaB;
@@ -201,75 +211,90 @@ function gridImage(frame,rows,key,model){
  }
  return L.imageOverlay(image.toDataURL(),zone,{pane:'modelCloud',opacity:modelOpacity(model,key),interactive:false,attribution:model==='g'?'NOAA GFS':model==='i'?'DWD ICON':'ECMWF · CC BY 4.0'})
 }
-async function paint(time=wx.times[wx.index]){
- resetLayer(true);const token=serial;
- notice.hidden=true;btn.textContent='Traçado';
- const step=series[wx.index];
- if(chart){
-  const lead=(time-Date.parse(charts.cycle_utc))/3600000;
-  if(charts.steps.includes(lead)){
-   try{
-    const geo=await read('./data/fronts/natl_t'+String(lead).padStart(3,'0')+'.geojson?run='+encodeURIComponent(charts.cycle_utc));
-    if(token!==serial)return;
-    const meta=geo.properties;
-    if(meta.area!=='A'||meta.version!==8||Date.parse(meta.valid_utc)!==time||meta.cycle_utc!==charts.cycle_utc)throw Error('chart');
-    canvas.style.opacity=String(modelOpacity('f','chart'));
-    lines=geo.features.map(f=>{const p=f.properties;return [p.front_type||p.kind,f.geometry.coordinates,p.pressure_hpa,p.code,p.side]});
-    render()
-   }catch(e){if(token===serial)unavailable('chart')}
-  }else unavailable('chart')
- }
- if(token!==serial)return;
- if(!product||!step){clearImage();return}
- if(step.missing){clearImage();unavailable(product);return}
- try{
-  let image,windRows=[];
-  if(m==='f'){
-   const data=await read('./'+step.file+'?run='+wx.run);
-   if(token!==serial)return;
-   if(Date.parse(data.run_utc)!==wx.run||Date.parse(data.frame.valid_utc)!==time)throw Error(product);
-   image=gridImage(data.frame,null,product,m)
-  }else{
-   const {csvRows}=await import('./meteofox_model_sources.js');
-   if(product==='gust'){
-    const [gust,wind]=await Promise.all([step.url?csvRows(step.url).catch(()=>[]):[],step.windUrl?csvRows(step.windUrl).catch(()=>[]):[]]);
-    if(token!==serial)return;
-    windRows=wind.filter(r=>Number.isFinite(r.u10_ms)&&Number.isFinite(r.v10_ms));
-    if(gust.some(r=>Number.isFinite(r.value)))image=gridImage(null,gust,product,m);
-    if(!image&&!windRows.length)throw Error(product);
-    if(!image){clearImage();regionalWindRows=windRows;refreshRegionalBarbs();return;}
-   }else{
-    const rows=step.rows||await csvRows(step.url);
-    if(token!==serial)return;
-    image=gridImage(null,rows,product,m);
-   }
-  }
-  // Decode the replacement before removing the currently visible forecast.
-  const decoded=new Image();
-  decoded.src=image._url;
-  await decoded.decode();
-  if(token!==serial)return;
-  const previous=layer;
-  pendingImage=image;
-  image.setOpacity(0);
-  image.once('load',()=>{
-   if(token!==serial){image.remove();return}
-   pendingImage=null;
-   image.setOpacity(modelOpacity());
-   layer=image;
-   regionalWindRows=windRows;refreshRegionalBarbs();
-   if(previous&&previous!==image)previous.remove();
-  });
-  image.once('error',()=>{
-   image.remove();
-   if(pendingImage===image)pendingImage=null;
-   if(token===serial){clearImage();unavailable(product)}
-  });
-  image.addTo(map);
-  // A superseded pending image must never remain visible.
-  if(token!==serial)image.remove();
- }catch(e){if(token===serial){clearImage();unavailable(product)}}
+// Exactly one frame can be prepared by Play. It includes a decoded image
+// (or a wind-only field) and the precise chart validity; no layer is mounted.
+function preparedMatches(frame,index,time){
+ return !!frame&&frame.selection===selection&&frame.index===index&&frame.time===time&&frame.model===m&&frame.key===product&&frame.chart===chart&&frame.run===wx.run&&frame.step===series[index];
 }
+async function prepareFrame(index,time=wx.times[index]){
+ const frame={selection,index,time,model:m,key:product,chart,run:wx.run,step:series[index],chartLines:null,chartError:false,image:null,windRows:[],error:false};
+ const valid=()=>preparedMatches(frame,index,time);
+ const chartTask=async()=>{
+  if(!frame.chart)return;
+  try{
+   const lead=(time-Date.parse(charts.cycle_utc))/3600000;
+   if(!charts.steps.includes(lead))throw Error('chart');
+   const geo=await read('./data/fronts/natl_t'+String(lead).padStart(3,'0')+'.geojson?run='+encodeURIComponent(charts.cycle_utc));
+   if(!valid())return;
+   const meta=geo.properties;
+   if(meta.area!=='A'||meta.version!==8||Date.parse(meta.valid_utc)!==time||meta.cycle_utc!==charts.cycle_utc)throw Error('chart');
+   frame.chartLines=geo.features.map(f=>{const p=f.properties;return [p.front_type||p.kind,f.geometry.coordinates,p.pressure_hpa,p.code,p.side]});
+  }catch{frame.chartError=true;}
+ };
+ const imageTask=async()=>{
+  const step=frame.step,key=frame.key,model=frame.model;
+  if(!key)return;
+  if(!step||step.missing){frame.error=true;frame.gap=true;return;}
+  try{
+   let image;
+   if(model==='f'){
+    const data=await read('./'+step.file+'?run='+frame.run);
+    if(!valid())return;
+    if(Date.parse(data.run_utc)!==frame.run||Date.parse(data.frame.valid_utc)!==time)throw Error(key);
+    image=gridImage(data.frame,null,key,model);
+   }else{
+    const {csvRows}=await import('./meteofox_model_sources.js');
+    if(key==='gust'){
+     const [gust,wind]=await Promise.all([step.url?csvRows(step.url).catch(()=>[]):[],step.windUrl?csvRows(step.windUrl).catch(()=>[]):[]]);
+     if(!valid())return;
+     frame.windRows=wind.filter(r=>Number.isFinite(r.u10_ms)&&Number.isFinite(r.v10_ms));
+     if(gust.some(r=>Number.isFinite(r.value)))image=gridImage(null,gust,key,model);
+     if(!image&&!frame.windRows.length)throw Error(key);
+    }else{
+     const rows=step.rows||await csvRows(step.url);
+     if(!valid())return;
+     image=gridImage(null,rows,key,model);
+    }
+   }
+   if(image){
+    const decoded=new Image();decoded.src=image._url;
+    await decoded.decode();
+    if(!valid())return;
+    // Use the already decoded element, avoiding a second asynchronous image load.
+    frame.image=L.imageOverlay(decoded,image.getBounds(),image.options);
+   }
+  }catch{frame.error=true;}
+ };
+ await Promise.all([chartTask(),imageTask()]);
+ return frame;
+}
+function commitFrame(frame){
+ notice.hidden=true;btn.textContent='Traçado';
+ if(frame.chart){
+  lines=frame.chartLines||[];canvas.style.opacity=String(modelOpacity('f','chart'));render();
+  if(frame.chartError)unavailable('chart');
+ }else if(lines.length){lines=[];render();}
+ const previous=layer;
+ if(frame.error||!frame.key){
+  clearImage();if(frame.error)unavailable(frame.key);return;
+ }
+ if(frame.image){
+  const next=frame.image;
+  next.setOpacity(modelOpacity());next.addTo(map);
+  layer=next;regionalWindRows=frame.windRows;refreshRegionalBarbs();
+  if(previous&&previous!==next)previous.remove();
+ }else{
+  clearImage();regionalWindRows=frame.windRows;refreshRegionalBarbs();
+ }
+}
+async function paint(time=wx.times[wx.index],ready=null){
+ const index=wx.index;
+ resetLayer(true);const token=serial;
+ const frame=preparedMatches(ready,index,time)?ready:await prepareFrame(index,time);
+ if(token!==serial||!preparedMatches(frame,index,time))return false;
+ commitFrame(frame);return true;
+}
+
 let sources;
 const interval=by('gfsInterval');
 const hourlyRain=()=>m==='g'&&product==='rain'&&interval.value==='1';
