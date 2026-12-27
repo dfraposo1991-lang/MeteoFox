@@ -1,0 +1,94 @@
+name: MeteoFox | QA pública precipitação PR 199
+on:
+  push:
+    branches: ['qa/live-rain-v1b-199']
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Instalar Chromium
+        run: |
+          npm install --no-save playwright@1.58.2
+          npx playwright install chromium
+      - name: Aguardar publicação no domínio
+        run: |
+          for i in $(seq 1 72); do
+            if curl -fsSL --max-time 20 https://meteofox.pt/mapa.html | grep -q 'meteofox_grid.js?v=rain-v1b'; then
+              echo 'Versão V1b pública disponível'; exit 0
+            fi
+            sleep 10
+          done
+          echo 'Versão V1b ainda não publicada'; exit 1
+      - name: Validar site público nos quatro modelos em desktop e Android emulado
+        run: |
+          cat > qa.cjs <<'JS'
+          const {chromium,devices}=require('playwright');
+          const assert=require('node:assert/strict');
+          const url='https://meteofox.pt';
+          const native='[class*="forecastMulti_rain"] canvas',regional='.leaflet-modelCloud-pane img';
+          const modelList=[['f','IFS'],['g','GFS'],['i','ICON'],['a','AIFS']];
+          async function checkPixels(page,sel){
+            return page.locator(sel).last().evaluate(e=>{
+              let c=e;
+              if(e.tagName==='IMG'){c=document.createElement('canvas');c.width=e.naturalWidth;c.height=e.naturalHeight;c.getContext('2d').drawImage(e,0,0)}
+              const a=c.getContext('2d').getImageData(0,0,c.width,c.height).data;
+              let wet=0,partial=0,clear=0,solid=0;const colors=new Set();
+              for(let i=0;i<a.length;i+=4){if(a[i+3]){wet++;if(a[i+3]<255)partial++;else solid++;colors.add((a[i]<<16)|(a[i+1]<<8)|a[i+2]);}else clear++;}
+              return {wet,partial,clear,solid,colors:colors.size,opacity:e.style.opacity,width:c.width,height:c.height}
+            });
+          }
+          async function check(browser,label,options){
+            const ctx=await browser.newContext(options);
+            await ctx.addInitScript(()=>localStorage.setItem("mf-map-tour-completed","1"));
+            for(const [code,model] of modelList){
+              const page=await ctx.newPage();const errors=[];page.on('pageerror',e=>errors.push(String(e)));
+              await page.goto(url+'/mapa.html',{waitUntil:'domcontentloaded',timeout:60000});
+              await page.waitForFunction(()=>window.MeteoFoxGrid?.rainOpacityFactor,null,{timeout:60000});
+              const anchors=await page.evaluate(()=>[.099,.1,.2,.3,.35,.4,.5].map(x=>window.MeteoFoxGrid.rainOpacityFactor(x)*.8));
+              [0,.005,.15,.25,.4,.6,.8].forEach((a,i)=>assert.ok(Math.abs(anchors[i]-a)<1e-10));
+              if(!await page.locator('#fcBody').isVisible())await page.locator('#fcToggle').click();
+              if(code!=='f'){
+                await page.locator('#modelSet [data-m="'+code+'"]').click();
+                await page.waitForFunction(m=>window.wxTime?.model===m,model,{timeout:60000});
+                if(!await page.locator('#fcBody').isVisible())await page.locator('#fcToggle').click();
+              }
+              if(!await page.locator('#fcRain').isChecked())await page.locator('#fcRain').click();
+              const selector=code==='f'?native:regional;
+              // Wait for the default rendered frame; model periods are preserved.
+              // AIFS has 6h native times and model changes may retain an unavailable stamp.
+              const ok=async()=>page.waitForFunction(sel=>{const e=document.querySelector(sel);return e&&e.style.opacity==='0.8'&&(e.tagName!=='IMG'||e.complete&&e.naturalWidth>0)},selector,{timeout:60000});
+              try{await ok();}catch(e){if(code==='f')throw e;
+                const moved=await page.evaluate(()=>{const wx=window.wxTime;if(!wx?.times?.length)return false;const i=wx.times.findIndex((t,j)=>t>=Date.now()&&!(wx.index===j&&wx.missing));return {i:i<0?wx.times.length-1:i,run:wx.run,times:wx.times.length};});
+                if(!moved)throw e;await page.evaluate(i=>window.wxTime.set(i),moved.i);await ok();
+              }
+              const r=await checkPixels(page,selector);
+              assert.ok(r.opacity==='0.8'&&r.width>1&&r.height>1,JSON.stringify({model,r}));
+              if(r.wet===0)console.log(label,model,'prazo sem precipitação visível (camada válida e transparente)');
+              else assert.ok(r.partial>0||r.solid>0,JSON.stringify({model,r}));
+              console.log(label,'LIVE RAIN',JSON.stringify({model,...r,period:await page.locator('#rainHours').textContent(),errors}));
+              assert.deepEqual(errors,[]);
+              await page.close();
+            }
+            const products=await ctx.newPage();
+            await products.goto(url+'/modelos-lab.html?vista=mapa',{waitUntil:'domcontentloaded',timeout:60000});
+            await products.waitForFunction(()=>window.MeteoFoxGrid?.rainOpacityFactor,null,{timeout:60000});
+            await products.locator('#toggleModels').click();
+            await products.locator('[data-product="precipitation_total"]').check();
+            await products.locator('#apply').click();
+            await products.waitForFunction(()=>document.querySelector('#cards')?.getAttribute('aria-busy')==='false'&&document.querySelector('#cards canvas'),null,{timeout:150000});
+            const cards=await products.locator('#cards canvas').count(),text=await products.locator('#cards').innerText();
+            assert.ok(cards>0&&text.includes('Precipitação'));
+            for(const model of ['IFS','GFS','ICON','AIFS'])assert.ok(text.includes(model),model+' card');
+            console.log(label,'LIVE PRODUTOS',JSON.stringify({cards,text:text.slice(0,1000)}));await ctx.close();
+          }
+          (async()=>{const browser=await chromium.launch({headless:true,args:['--no-sandbox']});
+          try{await check(browser,'Desktop 1440×900',{viewport:{width:1440,height:900}});await check(browser,'Android 390×844',{...devices['Pixel 7'],viewport:{width:390,height:844},deviceScaleFactor:1});}
+          finally{await browser.close()}})().catch(e=>{console.error(e);process.exit(1)});
+          JS
+          node qa.cjs
