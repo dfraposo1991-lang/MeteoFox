@@ -486,6 +486,8 @@ try{
  await page.mouse.click(dryTap.x,dryTap.y);
  await page.locator('#synopMap .leaflet-popup').filter({hasText:'Faro'}).filter({hasText:'0 mm'}).waitFor({state:'visible'});
  await page.locator('#synopMap .leaflet-popup-close-button').click();
+ await page.locator('#synopMap .leaflet-popup').waitFor({state:'hidden'});
+ await page.mouse.move(0,0);
  assert.equal(view.Lisboa.tooltip,view.Lisboa.popup);
  // Real tap/click on the coloured area, rather than a synthetic Leaflet event.
  await page.evaluate(()=>obsSynopMap.setView([38.72,-9.14],11,{animate:false}));
