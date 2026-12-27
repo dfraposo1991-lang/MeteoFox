@@ -432,7 +432,8 @@ try{
  await mkdir('capturas',{recursive:true});
  await page.screenshot({path:'capturas/world-aviation-popup.png'});
  // V1: plain observed text at the original geographical point, no new feeds.
- await page.evaluate(()=>{appMap.closePopup();closeAviationHover();appMap.setView([38.78,-9.136],10,{animate:false});});
+ await page.evaluate(()=>{appMap.closePopup();closeAviationHover();appMap.stop();appMap.setView([38.78,-9.136],10,{animate:false});});
+ await page.waitForFunction(()=>worldMapTimer===null&&Math.abs(appMap.getCenter().lat-38.78)<.01&&Math.abs(appMap.getCenter().lng+9.136)<.01&&appMap.getZoom()===10);
  if(await page.locator('#mapControlsPanel').isHidden())await page.locator('#toggleMapControls').click();
  const worldRequestsBeforeMode=worldFetches;
  assert.equal(airportPlaceRequests,0,'Catálogo não é descarregado no METAR/TAF');
@@ -453,14 +454,14 @@ try{
  // The name catalogue loads asynchronously, once, independently of meteorology.
  await page.waitForFunction(()=>aviationWorldPlaces.size>8000);
  assert.equal(airportPlaceRequests,1);
- console.log('Após catálogo',await page.evaluate(()=>({center:appMap.getCenter(),zoom:appMap.getZoom(),visible:appMap.hasLayer(markers),markers:markers.getLayers().map(x=>x.aviationId),world:worldMarkers.getLayers().map(x=>x.aviationId),popup:document.querySelector('.leaflet-popup-content')?.textContent?.slice(0,100)})));
+ assert.ok(await page.evaluate(()=>Math.abs(appMap.getCenter().lat-38.78)<.01&&Math.abs(appMap.getCenter().lng+9.136)<.01&&appMap.getZoom()===10),'Catálogo não modifica câmara nem zoom');
 
  await page.locator('#mfAviationMode-wind').check();
  try{await page.waitForFunction(()=>worldMapTimer===null&&markers.getLayers().some(m=>m.aviationId==='LPPT'&&m.observationText?.value==='280° 8 kt'),null,{timeout:10000});}
  catch(e){console.log('Vento diagnóstico',await page.evaluate(()=>({mode:aviationDisplayMode,timer:worldMapTimer,markers:markers.getLayers().map(x=>[x.aviationId,x.observationText?.value]),names:aviationWorldPlaces.size,center:appMap.getCenter(),zoom:appMap.getZoom(),visible:appMap.hasLayer(markers),world:worldMarkers.getLayers().map(x=>x.aviationId),popup:document.querySelector('.leaflet-popup-content')?.textContent?.slice(0,100)})),errors.slice(-10));throw e;}
  shown=await readout();assert.deepEqual([shown.name,shown.value],['Lisboa','280° 8 kt']);
  assert.ok(shown.gap<=2&&shown.unique&&shown.circles===0);
- await page.evaluate(()=>appMap.setView([49.0097,2.5479],11,{animate:false}));
+ await page.evaluate(()=>{appMap.stop();appMap.setView([49.0097,2.5479],11,{animate:false});});
  await page.waitForFunction(()=>worldMapTimer===null&&worldMarkers.getLayers().some(m=>m.aviationId==='LFPG'&&m.observationText?.place==='Paris'));
  assert.equal(await page.evaluate(()=>worldMarkers.getLayers().find(m=>m.aviationId==='LFPG').observationText.value),'220° 5 kt');
  assert.equal(await page.evaluate(()=>aviationWorldPlace('ZZZZ')),'ZZZZ','Fallback sem inventar nomes');
