@@ -1,0 +1,78 @@
+name: MeteoFox | QA pública rajadas PR 198
+on:
+  push:
+    branches: ['qa/live-gust-v1-198']
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 14
+    steps:
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Instalar Chromium
+        run: |
+          npm install --no-save playwright@1.58.2
+          npx playwright install chromium
+      - name: Aguardar publicação do PR 198 no domínio
+        run: |
+          for i in $(seq 1 36); do
+            if curl -fsSL --max-time 20 https://meteofox.pt/mapa.html | grep -q 'meteofox_grid.js?v=gust-v1'; then
+              echo 'Versão V1 pública disponível'; exit 0
+            fi
+            sleep 10
+          done
+          echo 'Versão V1 ainda não publicada'; exit 1
+      - name: Validar site público em computador e telemóvel emulado
+        run: |
+          cat > qa.cjs <<'JS'
+          const {chromium,devices}=require('playwright');
+          const assert=require('node:assert/strict');
+          const url='https://meteofox.pt';
+          const gust='[class*="forecastMulti_gust"] canvas';
+          const rain='[class*="forecastMulti_rain"] canvas';
+          const inspect=async(page,selector)=>page.locator(selector).evaluate(c=>{
+            const im=c.getContext('2d').getImageData(0,0,c.width,c.height).data;
+            let painted=0;const colors=new Set();
+            for(let i=0;i<im.length;i+=4){if(im[i+3]){painted++;colors.add((im[i]<<16)|(im[i+1]<<8)|im[i+2]);}}
+            return {painted,ratio:painted/(c.width*c.height),colors:colors.size,opacity:c.style.opacity,width:c.width,height:c.height};
+          });
+          async function verify(browser,name,options){
+            const ctx=await browser.newContext(options);
+            const p=await ctx.newPage();
+            const errors=[];p.on('pageerror',e=>errors.push(String(e)));
+            await p.goto(url+'/mapa.html',{waitUntil:'domcontentloaded',timeout:60000});
+            await p.waitForFunction(()=>window.MeteoFoxGrid?.gustRgb, {timeout:60000});
+            if(!await p.locator('#fcBody').isVisible())await p.locator('#fcToggle').click();
+            await p.locator('#fcGust').click();
+            await p.waitForFunction(sel=>{const c=document.querySelector(sel);return c&&c.style.opacity==='0.8'&&c.width>1&&!!document.querySelector('.mf-wind-barb-symbol')},gust,{timeout:90000});
+            const f=await inspect(p,gust);
+            assert.ok(f.painted>0&&f.colors>20&&f.opacity==='0.8',JSON.stringify(f));
+            assert.ok(await p.locator('.mf-wind-barb-symbol').count()>0);
+            console.log(name,'LIVE GUST V1',JSON.stringify({...f,barbs:await p.locator('.mf-wind-barb-symbol').count(),valid:await p.locator('#fcValid').textContent(),viewport:p.viewportSize()}));
+            if(!await p.locator('#fcBody').isVisible())await p.locator('#fcToggle').click();
+            await p.locator('#fcRain').click();
+            await p.waitForFunction(sel=>{const c=document.querySelector(sel);return c&&c.style.opacity==='0.8'},rain,{timeout:90000});
+            await p.waitForFunction(sel=>{const c=document.querySelector(sel);if(!c)return false;const a=c.getContext('2d').getImageData(0,0,c.width,c.height).data;let n=0;for(let i=3;i<a.length;i+=64)if(a[i])n++;return n>0&&n/(a.length/64)<.2},gust,{timeout:90000});
+            const o=await inspect(p,gust),r=await inspect(p,rain);
+            assert.ok(o.painted>0&&o.ratio<.2&&o.ratio<f.ratio&&o.opacity==='0.8',JSON.stringify({f,o}));
+            assert.ok(await p.locator('.mf-wind-barb-symbol').count()>0);
+            console.log(name,'LIVE OVERLAY',JSON.stringify({gust:o,rain:r,barbs:await p.locator('.mf-wind-barb-symbol').count(),errors}));
+            const productPage=await ctx.newPage();
+            await productPage.goto(url+'/modelos-lab.html?vista=mapa',{waitUntil:'domcontentloaded',timeout:60000});
+            await productPage.waitForFunction(()=>window.MeteoFoxGrid?.gustRgb,{timeout:60000});
+            await productPage.locator('#toggleModels').click();
+            await productPage.locator('[data-product="wind_gust_combined"]').check();
+            await productPage.waitForFunction(()=>document.querySelector('#cards')?.getAttribute('aria-busy')==='false'&&document.querySelector('#cards canvas'),{timeout:120000});
+            const cards=await productPage.locator('#cards canvas').count();
+            assert.ok(cards>0);
+            console.log(name,'LIVE PRODUTOS',JSON.stringify({cards,text:(await productPage.locator('#cards').innerText()).slice(0,800)}));
+            await ctx.close();
+          }
+          (async()=>{const browser=await chromium.launch({headless:true,args:['--no-sandbox']});
+          try{await verify(browser,'Desktop 1440×900',{viewport:{width:1440,height:900}});await verify(browser,'Android 390×844',{...devices['Pixel 7'],viewport:{width:390,height:844},deviceScaleFactor:1});}
+          finally{await browser.close()}})().catch(e=>{console.error(e);process.exit(1)});
+          JS
+          node qa.cjs
