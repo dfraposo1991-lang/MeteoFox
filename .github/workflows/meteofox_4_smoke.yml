@@ -119,7 +119,9 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: aviacao-mundial-popup
-          path: capturas/world-aviation-popup.png
+          path: |
+            capturas/world-aviation-popup.png
+            capturas/aviation-preview-*.png
           if-no-files-found: ignore
           retention-days: 7
       - name: Guardar capturas Skew-T desktop e telemóvel
