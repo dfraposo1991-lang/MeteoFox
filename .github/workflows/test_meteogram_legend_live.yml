@@ -1,0 +1,23 @@
+name: MeteoFox | QA isolado das legendas do meteograma
+on:
+  push:
+    branches: ['test/meteogram-legends-live-188']
+    paths: ['.github/workflows/test_meteogram_legend_live.yml']
+permissions:
+  contents: read
+jobs:
+  browser:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: |
+          npm install --no-save playwright@1.58.2
+          npx playwright install chromium
+      - name: Validar site público em computador e Android com toque
+        run: node tests/test_meteogram_legend_live.mjs
