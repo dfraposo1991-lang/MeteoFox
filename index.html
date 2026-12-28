@@ -537,7 +537,7 @@ body.skew-dialog-open{overflow:hidden}
 </style>
 <script src="./meteofox_fir.js?v=20261221-fir"></script><script src="./meteofox_aviation_codes.js"></script><script src="./meteofox_taf_colours.js?v=5"></script><script src="./meteofox_aviation_snapshot.js?v=20261208"></script><script src="./meteofox_world_aviation.js?v=1"></script>
 
-<script src="./meteofox_meteograma.js?v=area-a2"></script>
+<script src="./meteofox_meteograma.js?v=area-a3"></script>
 <script>
 (function(){
 'use strict';
@@ -570,10 +570,10 @@ document.addEventListener('keydown',event=>{if(!dialog.hidden&&event.key==='Esca
 window.addEventListener('message',event=>{if(event.origin===location.origin&&event.source===frame.contentWindow&&event.data?.type==='meteofox-skew-close')closeSkew()});
 })();
 </script>
-<script src="./meteofox_grid.js?v=area-a2-dense"></script><script src="./meteofox_product_maps.js?v=area-a2"></script><script src="./meteofox_keyboard.js"></script>
+<script src="./meteofox_grid.js?v=area-a3-dense"></script><script src="./meteofox_product_maps.js?v=area-a3"></script><script src="./meteofox_keyboard.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script><script src="./meteofox_popup_layout.js?v=20261209-language"></script>
-<script src="./meteofox_location.js?v=area-a2"></script>
+<script src="./meteofox_location.js?v=area-a3"></script>
 <script>
 const places={
 "Lisboa":[38.7813,-9.1359],"Valência":[39.4893,-0.4816],"Porto":[41.2481,-8.6814],"Coimbra":[40.2033,-8.4103],"Faro":[37.0144,-7.9659],"Braga":[41.5454,-8.4265],"Santarém":[39.2362,-8.6850],"Setúbal":[38.5244,-8.8882],"Castelo Branco":[39.8222,-7.4909],"Évora":[38.5714,-7.9135],"Madeira":[32.6979,-16.7745],"Açores":[38.7618,-27.0908],"Viana do Castelo":[41.6932,-8.8329]
@@ -595,7 +595,7 @@ function showLocationSelection(){
 function summaryVisible(){return !document.hidden&&$('overview').classList.contains('active')&&!document.querySelector('dialog[open]')&&new URLSearchParams(location.search).get('avisos')!=='auto'}
 async function lookupLocation(lat,lon){
  if(!window.MeteoFoxLocation)return null;
- if(!locationRegions)locationRegions=fetch('./meteofox_location_regions.json?v=area-a2',{cache:'force-cache'}).then(r=>r.ok?r.json():null).catch(()=>null);
+ if(!locationRegions)locationRegions=fetch('./meteofox_location_regions.json?v=area-a3',{cache:'force-cache'}).then(r=>r.ok?r.json():null).catch(()=>null);
  const data=await locationRegions;
  return window.MeteoFoxLocation.name(data,lat,lon);
 }

@@ -7,7 +7,7 @@ from shapely.geometry import shape, box, Polygon, MultiPolygon, GeometryCollecti
 from shapely import make_valid
 from shapely.geometry.polygon import orient
 
-area=box(-49.1,22.4,25.1,65.1)
+area=box(-49.1,16.9,30.1,65.1)
 scale=1000
 
 def polygons(g):
@@ -49,7 +49,7 @@ def main(pt_path,shp_path,output):
   props=rec.record.as_dict()
   if props['adm0_a3']=='PRT':continue
   left,bottom,right,top=rec.shape.bbox
-  if right<-49.1 or left>25.1 or top<22.4 or bottom>65.1:continue
+  if right<-49.1 or left>30.1 or top<16.9 or bottom>65.1:continue
   g=shape(rec.shape.__geo_interface__)
   enc=encode(g,.006 if g.area<.1 else .035)
   if not enc:continue

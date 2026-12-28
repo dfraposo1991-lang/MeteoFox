@@ -35,7 +35,7 @@ const local={...field,u:field.u.map(r=>r.map(()=>20))};
 assert.ok(barbSamples(fakeMap,field,local,4).every(p=>p.knots===40));
 assert.equal(barbSamples(fakeMap,{...field,u:field.u.map(r=>r.map(()=>null))},null,4).length,0);
 const html=readFileSync('mapa.html','utf8');
-assert.ok(html.includes('meteofox_thetae.js?v=area-a2'));
+assert.ok(html.includes('meteofox_thetae.js?v=area-a3'));
 assert.ok(html.includes("if(p==='thetae'&&Date.parse(raw.valid_utc)!==stamp)"));
 assert.ok(html.includes('thetaeOverlay?.clear()'));
 const scale=html.match(/thetae:\{levels:(\[[^\]]+\]),colors:(\[[^\]]+\])/);

@@ -568,7 +568,7 @@ if(/Android/i.test(navigator.userAgent)&&/\bwv\b/i.test(navigator.userAgent))doc
   <div class="meteo-modal-foot"><button id="meteoPrevious" class="meteo-control" type="button" aria-label="Prazo anterior">◀</button><input id="meteoTimeSlider" type="range" min="0" max="29" value="0" step="1" aria-label="Selecionar prazo do meteograma"><button id="meteoNext" class="meteo-control" type="button" aria-label="Prazo seguinte">▶</button><div id="meteoDetails" class="meteo-details" aria-live="polite"></div></div>
  </div>
 </div>
-<script src="./meteofox_location.js?v=area-a2"></script><script src="./meteofox_meteograma.js?v=area-a2"></script><script src="./meteofox_fir.js?v=20261222-fir"></script><script src="./meteofox_aviation_codes.js"></script><script src="./meteofox_aviation_snapshot.js?v=recent-observations-v1"></script><script src="./meteofox_world_aviation.js?v=1"></script>
+<script src="./meteofox_location.js?v=area-a3"></script><script src="./meteofox_meteograma.js?v=area-a3"></script><script src="./meteofox_fir.js?v=20261222-fir"></script><script src="./meteofox_aviation_codes.js"></script><script src="./meteofox_aviation_snapshot.js?v=recent-observations-v1"></script><script src="./meteofox_world_aviation.js?v=1"></script>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script><script src="./meteofox_popup_layout.js?v=20261209-language"></script><script src="./meteofox_fog_mask.js"></script><script src="./meteofox_satelite.js?v=render-worker-c2-contiguous-v1&analytics=1"></script><script src="./meteofox_ru_aviation.js"></script><script src="./meteofox_warning_aviation.js?v=20261208"></script><script>
 const $=id=>document.getElementById(id);
 
@@ -2721,13 +2721,13 @@ function pointDisplayWindDirection(value){
  // Native Area A only; dimensions and geometry must agree before matching point indices.
  function dimensions(frame){
   const W=frame?.x?.length,H=frame?.y?.length;
-  return !frame?.resampled&&frame?.resolution===.25&&((W===273&&H===113)||(W===297&&H===171))&&
-   frame.x.every((x,i)=>x===-49+i/4)&&frame.y.every((y,i)=>y===22.5+i/4)?{W,H}:null;
+  return !frame?.resampled&&frame?.resolution===.25&&((W===273&&H===113)||(W===297&&H===171)||(W===317&&H===193))&&
+   frame.x.every((x,i)=>x===-49+i/4)&&frame.y.every((y,i)=>y===(W===317?17:22.5)+i/4)?{W,H}:null;
  }
  function areaCell(frame,point){
   const d=dimensions(frame);
   if(!d||!Number.isFinite(point.lat)||!Number.isFinite(point.lng)||point.lng<frame.x[0]||point.lng>frame.x.at(-1)||point.lat<frame.y[0]||point.lat>frame.y.at(-1))return null;
-  const i=Math.round((point.lng+49)*4),j=Math.round((point.lat-22.5)*4);
+  const i=Math.round((point.lng+49)*4),j=Math.round((point.lat-frame.y[0])*4);
   return {i,j,k:j*d.W+i,W:d.W,H:d.H};
  }
  function decodeMask(value,W=273,H=113){
@@ -2776,7 +2776,7 @@ function decodePair(payload){
     payload.version!==26||!Number.isFinite(run)||run%21600000||
     payload.models?.join(',')!=='ifs,gfs,icon'||payload.frames?.length!==(gap?14:16))throw Error('Conjunto V26 inválido');
  const b=payload.bounds||[-49,19,22.5,50.5];
- if(![[-49,19,22.5,50.5],[-49,25,22.5,65]].some(a=>JSON.stringify(a)===JSON.stringify(b)))throw Error("Limites V26 inválidos");
+ if(![[-49,19,22.5,50.5],[-49,25,22.5,65],[-49,30,17,65]].some(a=>JSON.stringify(a)===JSON.stringify(b)))throw Error("Limites V26 inválidos");
  const x=Array.from({length:Math.round((b[1]-b[0])*4)+1},(_,i)=>b[0]+i/4),y=Array.from({length:Math.round((b[3]-b[2])*4)+1},(_,j)=>b[2]+j/4);
  const frames=payload.frames.map((frame,i)=>{
   const step=9+i*3;
@@ -2844,9 +2844,9 @@ async function load(product){
  if(!response.ok)throw Error('VIS indisponível');
  const d=await response.json();
  const visibility=product==='visibility_ecmwf';
- const expectedBounds=/-v8$/.test(d.directory)?[[22.5,-49],[65,25]]:/-v[34567]$/.test(d.directory)?[[22.5,-49],[50.5,19]]:[[25,-40],[50,0]];
+ const expectedBounds=/-v9$/.test(d.directory)?[[17,-49],[65,30]]:/-v8$/.test(d.directory)?[[22.5,-49],[65,25]]:/-v[34567]$/.test(d.directory)?[[22.5,-49],[50.5,19]]:[[25,-40],[50,0]];
  if(d.projection!=='EPSG:3857'||!Number.isFinite(Date.parse(d.run_utc))||d.frames?.length!==29||
-    !(visibility?/^\d{12}-v[2345678]$/:/^\d{12}-v2$/).test(d.directory)||
+    !(visibility?/^\d{12}-v[23456789]$/:/^\d{12}-v2$/).test(d.directory)||
     (visibility&&(d.product!=='medium-visibility'||JSON.stringify(d.bounds)!==JSON.stringify(expectedBounds))))throw Error('Manifesto de cartas inválido');
  d.frames=d.frames.map((f,i)=>{const step=9+i*3;if(f.step!==step||Date.parse(f.valid_utc)!==Date.parse(d.run_utc)+step*3600000||!/^VIS_\d{3}\.png$/.test(f.file))throw Error('Prazo VIS inválido');return {...f,url:root+d.directory+'/'+f.file};});
  return d;
@@ -3818,7 +3818,7 @@ async function fillPointMeteogramVisibility(chart,samples,point,run,request){
   }
   const p=sample.cloudV2Profile;
   const W=p?.W||273,H=p?.H||113;
-  const native=mfCloudProfileV2c.areaCell({x:Array.from({length:W},(_,i)=>-49+i/4),y:Array.from({length:H},(_,i)=>22.5+i/4),resolution:.25},point);
+  const native=mfCloudProfileV2c.areaCell({x:Array.from({length:W},(_,i)=>-49+i/4),y:Array.from({length:H},(_,i)=>(W===317?17:22.5)+i/4),resolution:.25},point);
   if(!native)return;
   const ev=mfVisibilityV3d.evidence(sample,run,native.k);
   const detail=mfVisibilityV3d.diagnostic(code,ev);
@@ -4655,7 +4655,8 @@ const productNames={snow:'Neve',cloud_rgb:'Nebulosidade RGB',thetae:'Theta-E',vi
 const forecastAreas = [
  [[22.5,-49],[50.5,19]], // Área A
  [[25,-65],[65,25]], // legado C, enquanto o RUN anterior estiver disponível
- [[22.5,-49],[65,25]] // nova Área A
+ [[22.5,-49],[65,25]], // Área A2 em transição
+ [[17,-49],[65,30]] // Área A3
 ];
 const forecastOutlines = [];
 let thetaeOverlay=null;
@@ -4720,10 +4721,13 @@ function appendCloudLegend(legend){
   const item=document.createElement('span');item.append(swatch(index),name);legend.append(item);
  }
 }
+function forecastGeometryKey(f){
+ return f?.x&&f?.y?[f.x.length,f.y.length,f.x[0],f.x.at(-1),f.y[0],f.y.at(-1)].join(','):'';
+}
 function makeRaster(d,mode,f,local,outline){
  if(mode==='snow'&&outline)return {snowField:f};
  if(mode==='tcucb'&&outline)return {thunderField:f};
- const z=scales[mode];const key=d.run_utc+'|'+mode+'|'+f.step+'|'+(local?'B':'A')+'|'+(f.resampled?'legacy':'native')+'|'+outline+(mode==='cloud_rgb'?'|'+cloudMask.join(','):'');let raster=rasterCache.get(key);if(raster)cacheRaster(key,raster);if(!raster){const c=document.createElement('canvas');c.width=2400;c.height=1800;const ctx=c.getContext('2d'), x=f.x,y=f.y, west=x[0],east=x.at(-1),south=y[0],north=y.at(-1);const merc=v=>Math.log(Math.tan(Math.PI/4+v*Math.PI/360));const sy=merc(south),ny=merc(north);const px=v=>(v-west)/(east-west)*c.width,py=v=>(ny-merc(v))/(ny-sy)*c.height;
+ const z=scales[mode];const key=d.run_utc+'|'+mode+'|'+f.step+'|'+(local?'B':'A')+'|'+(f.resampled?'legacy':'native')+'|'+forecastGeometryKey(f)+'|'+forecastGeometryKey(local)+'|'+outline+(mode==='cloud_rgb'?'|'+cloudMask.join(','):'');let raster=rasterCache.get(key);if(raster)cacheRaster(key,raster);if(!raster){const c=document.createElement('canvas');c.width=2400;c.height=1800;const ctx=c.getContext('2d'), x=f.x,y=f.y, west=x[0],east=x.at(-1),south=y[0],north=y.at(-1);const merc=v=>Math.log(Math.tan(Math.PI/4+v*Math.PI/360));const sy=merc(south),ny=merc(north);const px=v=>(v-west)/(east-west)*c.width,py=v=>(ny-merc(v))/(ny-sy)*c.height;
 const gustContours=mode==='gust'&&outline;
 const gustValues=gustContours?new Float32Array(c.width*c.height).fill(NaN):null;
 function paint(field){
@@ -4857,7 +4861,7 @@ function requestRainPixels(f,local,wanted){
  });
 }
 async function prepareRainRaster(d,f,local,wanted){
- const key=d.run_utc+'|rain|'+f.step+'|'+(local?'B':'A')+'|'+(f.resampled?'legacy':'native')+'|false';
+ const key=d.run_utc+'|rain|'+f.step+'|'+(local?'B':'A')+'|'+(f.resampled?'legacy':'native')+'|'+forecastGeometryKey(f)+'|'+forecastGeometryKey(local)+'|false';
  const cached=rasterCache.get(key);
  if(cached)return cacheRaster(key,cached);
  const pixels=await requestRainPixels(f,local,wanted);
@@ -4872,7 +4876,7 @@ async function prepareRainRaster(d,f,local,wanted){
 async function prepareGenericRaster(d,p,f,local,outline,wanted){
  if(outline&&(p==='snow'||p==='tcucb'))return makeRaster(d,p,f,local,outline);
  const mask=cloudMask.slice();
- const key=d.run_utc+'|'+p+'|'+f.step+'|'+(local?'B':'A')+'|'+(f.resampled?'legacy':'native')+'|'+outline+(p==='cloud_rgb'?'|'+mask.join(','):'');
+ const key=d.run_utc+'|'+p+'|'+f.step+'|'+(local?'B':'A')+'|'+(f.resampled?'legacy':'native')+'|'+forecastGeometryKey(f)+'|'+forecastGeometryKey(local)+'|'+outline+(p==='cloud_rgb'?'|'+mask.join(','):'');
  const cached=rasterCache.get(key);
  if(cached)return cacheRaster(key,cached);
  const ready=window.MeteoFoxRender?await window.MeteoFoxRender.render('native',{f,local,mode:p,outline,z:scales[p],cloudMask:mask},wanted):null;
@@ -5552,10 +5556,10 @@ window.addEventListener('pagehide',()=>{
  });
 })();
 </script>
-<script src="./meteofox_grid.js?v=area-a2-dense"></script>
-<script src="./meteofox_render_tasks.js?v=area-a2-dense"></script>
-<script src="./meteofox_thetae.js?v=area-a2"></script>
-<script src="./meteofox_map_models.js?v=area-a2-dense"></script>
+<script src="./meteofox_grid.js?v=area-a3-dense"></script>
+<script src="./meteofox_render_tasks.js?v=area-a3-dense"></script>
+<script src="./meteofox_thetae.js?v=area-a3"></script>
+<script src="./meteofox_map_models.js?v=area-a3-dense"></script>
 <script src="./meteofox_map_help.js?v=20261225-1"></script>
 <script>(()=>{const b=document.getElementById("mfMapHelpButton");if(b){b.textContent="?";b.setAttribute("aria-label","Ajuda");b.title="Ajuda";}})();</script>
 <style id="mf-mobile-menu-cleanup">

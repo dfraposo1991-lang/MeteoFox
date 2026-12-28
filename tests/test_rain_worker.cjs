@@ -18,7 +18,7 @@ function fakeCanvas(){
 const reference=vm.createContext({document:{createElement:fakeCanvas},scales:{rain:scale},rasterCache:new Map(),cacheRaster:(k,r)=>r});
 reference.window=reference;
 vm.runInContext(gridSource,reference);
-vm.runInContext(html.slice(html.indexOf('function makeRaster('),html.indexOf('// The Play scheduler still prepares')),reference);
+vm.runInContext(html.slice(html.indexOf('function forecastGeometryKey('),html.indexOf('// The Play scheduler still prepares')),reference);
 const worker=vm.createContext({});
 worker.self=worker;
 worker.importScripts=()=>vm.runInContext(gridSource,worker);
@@ -31,8 +31,9 @@ const wet=field(ax,ay,(i,j)=>.1+50*(i+j)/(ax.length+ay.length));
 const sparse=field(ax,ay,patch);
 const dry=field(bx,by,()=>0);
 const missing=field(bx,by,(i,j)=>((i+j)%3===0?null:.1+Math.sin(i*j)*.05));
+const wide=field(axis(-49,317,.25),axis(17,193,.25),patch);
 const boundary=field(ax,ay,(i,j)=>[.1-1.1e-10,.1-1e-10,.1,.2,.3,.35,.4,.5][(i+j)%8]);
-for(const [name,f,b] of [['sparse',sparse,null],['wet',wet,null],['wet+dry B',wet,dry],['sparse+missing B',sparse,missing],['threshold edges',boundary,null]]){
+for(const [name,f,b] of [['sparse',sparse,null],['wet',wet,null],['wet+dry B',wet,dry],['sparse+missing B',sparse,missing],['threshold edges',boundary,null],['A3 sparse + B',wide,missing]]){
  const start=performance.now();
  const old=reference.makeRaster({run_utc:name},'rain',f,b,false).canvas.pixels;
  const legacyTime=performance.now()-start,begin=performance.now();
