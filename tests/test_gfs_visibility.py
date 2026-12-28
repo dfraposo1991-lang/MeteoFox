@@ -47,3 +47,30 @@ class VisibilityTests(unittest.TestCase):
             self.assertEqual(json.loads((root/'manifest.json').read_text())['runs'][0]['source'],'NOAA GFS')
             self.assertFalse((root/'pending').exists())
 if __name__=='__main__':unittest.main()
+
+class IntegratedTests(unittest.TestCase):
+    def test_same_process_index_cache_and_failure_isolation(self):
+        import gfs_hourly as hourly
+        with tempfile.TemporaryDirectory() as temp:
+            root=Path(temp)
+            with patch.object(hourly,'collect',return_value={'grid':[],'frames':[]}) as rain,patch.object(hourly,'export') as export,patch.object(g,'publish',side_effect=OSError('VIS pending')):
+                # hourly imports gfs_visibility (same path namespace in production)
+                with patch('gfs_visibility.publish',side_effect=OSError('VIS pending')) as vis:
+                    hourly.update(CYCLE,root,54)
+                    rain.assert_called_once(); export.assert_called_once()
+                    vis.assert_called_once_with(CYCLE,root/'visibility',54,root/'pending'/'visibility')
+            (root/'cycle54').write_text(g.stamp(CYCLE));(root/f'B-{g.stamp(CYCLE)}.json').write_text('{}')
+            with patch.object(hourly,'collect',side_effect=AssertionError('duplicate rain')),patch('gfs_visibility.publish') as vis:
+                hourly.update(CYCLE,root,54)
+                vis.assert_called_once()
+    def test_short_collection_only_eligible_leads_and_long_resume(self):
+        x,y=g.axes();v=np.zeros((len(y),len(x)),dtype=np.uint32)
+        with tempfile.TemporaryDirectory() as temp:
+            root=Path(temp);root.mkdir(exist_ok=True)
+            with patch.object(g,'fetch',return_value=v) as request:
+                g.publish(CYCLE,root,54,root/'staging')
+                self.assertEqual(sorted(c.args[1] for c in request.call_args_list),list(range(0,55,3)))
+                self.assertFalse((root/'manifest.json').exists())
+                request.reset_mock();g.publish(CYCLE,root,120,root/'staging')
+                self.assertEqual(sorted(c.args[1] for c in request.call_args_list),list(range(57,121,3)))
+                self.assertTrue((root/'manifest.json').exists())

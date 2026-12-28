@@ -1,8 +1,7 @@
-"""NOAA GFS native visibility, independent of IFS and GFS precipitation.
+"""NOAA GFS native visibility, collected inside the normal GFS hourly producer.
 Collect one GRIB record per 3 h lead, preserve partial progress, publish only
 complete atomic runs. No new requests for runs already published.
 """
-import argparse
 import datetime as dt
 import hashlib
 import json
@@ -93,9 +92,9 @@ def render(values,path):
     Image.fromarray(PALETTE[classes]).save(path,optimize=True)
 
 
-def collect(cycle,root):
+def collect(cycle,root,horizon=120,pending_root=None):
     directory=stamp(cycle)
-    pending=root/'pending'/directory;pending.mkdir(parents=True,exist_ok=True)
+    pending=(pending_root or root/'pending')/directory;pending.mkdir(parents=True,exist_ok=True)
     x,y=axes()
     def one(lead):
         path=pending/f'{lead:03}.npy'
@@ -111,7 +110,7 @@ def collect(cycle,root):
         print(f'VIS +{lead:03} · {values.size} pontos',flush=True)
         return values
     with ThreadPoolExecutor(max_workers=4) as pool:
-        return np.stack(list(pool.map(one,STEPS)))
+        return np.stack(list(pool.map(one,[lead for lead in STEPS if lead<=horizon])))
 
 
 def build(cycle,root,values):
@@ -137,26 +136,27 @@ def build(cycle,root,values):
                 size=list(SIZE),point_tiles=dict(version=1,width=len(x),height=len(y),tile_size=TILE,hashes=hashes))
 
 
-def publish(cycle,root):
+def publish(cycle,root,horizon=120,pending_root=None):
     root.mkdir(exist_ok=True,parents=True)
     manifest=root/'manifest.json'
     old=json.loads(manifest.read_text()) if manifest.exists() else {'runs':[]}
     runs=old['runs']
     if runs and dt.datetime.fromisoformat(runs[0]['run_utc'])>=cycle:
         print('VIS já publicada; sem pedidos NOAA');return
-    values=collect(cycle,root)
-    fresh=build(cycle,root,values)
+    values=collect(cycle,root,horizon,pending_root)
+    if horizon<120:return
+    try:
+        fresh=build(cycle,root,values)
+    except Exception:
+        import shutil
+        shutil.rmtree(root/(stamp(cycle)+'-gfs1'),ignore_errors=True)
+        raise
     # The latest complete series, plus the preceding validated runs, remain
     # available to clients using another model's valid-time axis.
     runs=[fresh,*runs][:4]
     tmp=manifest.with_suffix('.tmp');tmp.write_text(json.dumps(dict(schema=1,runs=runs),separators=(',',':')));tmp.replace(manifest)
     import shutil
-    shutil.rmtree(root/'pending',ignore_errors=True)
+    shutil.rmtree((pending_root or root/'pending')/stamp(cycle),ignore_errors=True)
+    if pending_root is None:shutil.rmtree(root/'pending',ignore_errors=True)
     for p in root.glob('*-gfs1'):
         if p.name not in {r['directory'] for r in runs}:shutil.rmtree(p)
-
-if __name__=='__main__':
-    p=argparse.ArgumentParser();p.add_argument('cycle');p.add_argument('root',type=Path);args=p.parse_args()
-    cycle=dt.datetime.strptime(args.cycle,'%Y-%m-%dT%HZ').replace(tzinfo=dt.timezone.utc)
-    assert cycle.hour%6==0
-    publish(cycle,args.root)

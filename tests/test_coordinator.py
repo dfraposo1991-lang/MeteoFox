@@ -41,7 +41,7 @@ class Coordinator(unittest.TestCase):
         data = {"regions": {r: views for r in ("PT", "Açores", "Madeira")}} if gust else {}
         fake = """
         gh() {
-          if [[ "$*" == *meteofox-gfs-hourly* ]]; then echo "$FULL"; elif [[ "$*" == *avisos_rajadas* ]]; then echo "$GUST"; else echo "$STATUS"; fi
+          if [[ "$*" == *visibility/manifest.json* ]]; then printf '{"runs":[{"directory":"%s-gfs1"}]}\n' "$FULL"; elif [[ "$*" == *meteofox-gfs-hourly* ]]; then echo "$FULL"; elif [[ "$*" == *avisos_rajadas* ]]; then echo "$GUST"; else echo "$STATUS"; fi
         }
         date() {
           if [[ "$*" == "-u +%s" ]]; then echo "$NOW"; else command date "$@"; fi
