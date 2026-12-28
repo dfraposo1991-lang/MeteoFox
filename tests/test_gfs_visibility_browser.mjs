@@ -20,6 +20,7 @@ for(const mobile of [false,true]){
    if(!name.startsWith(run.directory+'/')||name.includes('..'))return r.abort();
    return r.fulfill({body:await fs.readFile(path.join(base,name)),contentType:'image/png',headers:{'access-control-allow-origin':'*'}});
   }
+  if(u.hostname==='127.0.0.1'&&u.pathname.endsWith('/mapa.html')){const response=await r.fetch();const body=(await response.text()).replace("window.addEventListener('pagehide',stopWindCanvas);","window.addEventListener('pagehide',stopWindCanvas);window.__mfVisQA=source=>eval(source);");return r.fulfill({response,body});}
   if(u.hostname==='127.0.0.1')return r.continue();
   if(u.pathname.includes('leaflet')&&u.pathname.endsWith('.js'))return r.fulfill({body:await fs.readFile('node_modules/leaflet/dist/leaflet.js'),contentType:'application/javascript'});
   if(u.pathname.includes('leaflet')&&u.pathname.endsWith('.css'))return r.fulfill({body:await fs.readFile('node_modules/leaflet/dist/leaflet.css'),contentType:'text/css'});
@@ -29,24 +30,25 @@ for(const mobile of [false,true]){
   return r.fulfill({status:404,headers:{'access-control-allow-origin':'*'},body:'{}'});
  });
  await page.goto('http://127.0.0.1:8765/mapa.html',{waitUntil:'domcontentloaded'});
- await page.waitForFunction(()=>typeof MeteoFoxVisibility!=='undefined'&&typeof window.wxNative==='function');
+ await page.waitForFunction(()=>typeof MeteoFoxVisibility!=='undefined'&&typeof window.__mfVisQA==='function');
  // Native data values at the extreme corners and in the area that ECMWF lacked.
- const samples=await page.evaluate(async({cycle})=>{
+ const samples=await page.evaluate(({cycle})=>window.__mfVisQA('('+ (async(cycle)=>{
   const value=await MeteoFoxVisibility.point({lat:17,lng:-49},[cycle,cycle+3*3600000,cycle+120*3600000,cycle+3600000]);
   const ne=await MeteoFoxVisibility.point({lat:65,lng:30},[cycle]);
   const outside=await MeteoFoxVisibility.point({lat:16.999,lng:-49},[cycle]);
   const meter=await readPointVisibilityCodes({lat:17,lng:-49},cycle-6*3600000,[cycle+3*3600000]);
   return {value,ne,outside,meter};
- },{cycle});
+ }).toString()+')('+cycle+')'),{cycle});
  assert.deepEqual(samples.value.map(x=>x?.metres??null),[50,150,4050,null]);
  assert.equal(samples.ne[0].metres,50);assert.equal(samples.outside[0],null);assert.equal(samples.meter[0].metres,150);
  // The actual GFS product button still uses the native image timeline, with exact time and full bounds.
- await page.locator('#fcToggle').click();
- await page.locator('#modelSet [data-m="g"]').click();
  const control=page.locator('[data-fc-product="visibility_gfs"]');
+ if(await control.isHidden())await page.locator('#fcToggle').click();
+ await page.locator('#modelSet [data-m="g"]').click();
+ if(await control.isHidden())await page.locator('#fcToggle').click();
  await control.click();
- await page.waitForFunction(()=>multiLayers.has('visibility_gfs')&&renderedFrame?.step===0,{timeout:15000});
- const view=await page.evaluate(async({cycle})=>{
+ await page.waitForFunction(()=>window.__mfVisQA("multiLayers.has('visibility_gfs')&&renderedFrame?.step===0"),null,{timeout:15000});
+ const view=await page.evaluate(({cycle})=>window.__mfVisQA('('+ (async(cycle)=>{
   time.value='1';await draw();
   const layer=multiLayers.get('visibility_gfs');const bounds=layer.getBounds();
   const selected={stamp:Date.parse(renderedFrame.valid_utc),bounds:[[bounds.getSouth(),bounds.getWest()],[bounds.getNorth(),bounds.getEast()]],opacity:layer.options.opacity};
@@ -54,7 +56,7 @@ for(const mobile of [false,true]){
   for(let i=0;i<100&&!forecastPointVisibility(forecastPoint);i++)await new Promise(r=>setTimeout(r,25));
   selected.point=forecastPointVisibility(forecastPoint);forecastPoint=null;
   return selected;
- },{cycle});
+ }).toString()+')('+cycle+')'),{cycle});
  assert.equal(view.stamp,cycle+3*3600000);assert.deepEqual(view.bounds,[[17,-49],[65,30]]);assert.equal(view.opacity,.8);assert.equal(view.point.metres,150);
  await page.goto('http://127.0.0.1:8765/index.html',{waitUntil:'domcontentloaded'});
  await page.waitForFunction(()=>typeof productMaps!=='undefined');
