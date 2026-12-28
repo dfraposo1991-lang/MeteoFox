@@ -5,11 +5,6 @@ importScripts('./meteofox_grid.js?v=render-worker-v2','./meteofox_thetae.js?v=th
 const cloudFields=['lcc','mcc','hcc'];
 const cloudColors=['','#FFD64E','#FFAEE6','#FF851D','#FFF8DF','#FFBA00','#AD5CFF','#646B73'];
 const cloudRgb=cloudColors.map(color=>parseInt(color.slice(1),16));
-function sampleCloud(grid,i,j,s,t){
- const a=grid?.[j]?.[i],b=grid?.[j]?.[i+1],d=grid?.[j+1]?.[i],e=grid?.[j+1]?.[i+1];
- if(!Number.isFinite(a)||!Number.isFinite(b)||!Number.isFinite(d)||!Number.isFinite(e))return NaN;
- return Math.max(0,Math.min(1,((a+(b-a)*s)*(1-t)+(d+(e-d)*s)*t)/100));
-}
 function cloudCategory(low,mid,high){
  const category=(low>=.1?1:0)+(mid>=.1?2:0)+(high>=.1?4:0);
  if(category)return category;
@@ -23,6 +18,22 @@ function cloudInsetWeight(axis,count,coordinate){
  const start=axis[0],end=axis.at(-1),weights=new Float64Array(count);
  for(let i=0;i<count;i++)weights[i]=Math.max(0,Math.min(1,Math.min(coordinate(i)-start,end-coordinate(i))/.35));
  return weights;
+}
+// The horizontal interpolation depends only on the source row and output
+// column. Cache its last two rows (not a full raster) and perform the same
+// Float64 operations as the original bilinear formula. Missing corners stay NaN.
+function horizontalRows(values,xx){
+ const cache=new Map();
+ return row=>{
+  if(cache.has(row))return cache.get(row);
+  const a=values?.[row],out=new Float64Array(xx.indices.length);
+  for(let p=0;p<out.length;p++){
+   const i=xx.indices[p],left=a?.[i],right=a?.[i+1];
+   out[p]=Number.isFinite(left)&&Number.isFinite(right)?left+(right-left)*xx.weights[p]:NaN;
+  }
+  cache.set(row,out);while(cache.size>2)cache.delete(cache.keys().next().value);
+  return out;
+ };
 }
 function nativeRaster({f,local,mode,outline,z,cloudMask}){
  const c=new OffscreenCanvas(2400,1800);const ctx=c.getContext('2d'), x=f.x,y=f.y, west=x[0],east=x.at(-1),south=y[0],north=y.at(-1);const merc=v=>Math.log(Math.tan(Math.PI/4+v*Math.PI/360));const sy=merc(south),ny=merc(north);const px=v=>(v-west)/(east-west)*c.width,py=v=>(ny-merc(v))/(ny-sy)*c.height;
@@ -51,19 +62,27 @@ function paint(field){
  const cloudLocal=mode==='cloud_rgb'&&local;
  const localX=cloudLocal&&axisLookup(local.x,w,pixelLon),localY=cloudLocal&&axisLookup(local.y,h,pixelLat);
  const localLon=cloudLocal&&cloudInsetWeight(local.x,w,pixelLon),localLat=cloudLocal&&cloudInsetWeight(local.y,h,pixelLat);
- const channels=[0,0,0];
+ const channels=[0,0,0],isCloud=mode==='cloud_rgb';
+ const horizontal=!isCloud&&mode!=='ceiling'?horizontalRows(values,xx):null;
+ const cloudHorizontal=isCloud?cloudFields.map((name,n)=>cloudMask[n]?horizontalRows(field[name],xx):null):null;
+ const fineHorizontal=cloudLocal?cloudFields.map((name,n)=>cloudMask[n]?horizontalRows(local[name],localX):null):null;
+ const cloudValue=(a,b,t)=>Math.max(0,Math.min(1,(a*(1-t)+b*t)/100));
  for(let q=0;q<h;q++){
    const j=yy.indices[q],t=yy.weights[q],row0=values[j],row1=values[j+1];
+   const horizontal0=horizontal?.(j),horizontal1=horizontal?.(j+1);
+   const regionalRows=isCloud?cloudHorizontal.map(read=>read?[read(j),read(j+1)]:null):null;
+   const fineJ=cloudLocal?localY.indices[q]:0,fineT=cloudLocal?localY.weights[q]:0;
+   const fineRows=cloudLocal&&localLat[q]>0?fineHorizontal.map(read=>read?[read(fineJ),read(fineJ+1)]:null):null;
    for(let p=0;p<w;p++){
-     const i=xx.indices[p],s=xx.weights[p],a=row0[i],b=row0[i+1],d=row1[i],e=row1[i+1];
-     if(mode==='cloud_rgb'){
+     if(isCloud){
        const inset=cloudLocal?Math.min(localLon[p],localLat[q]):0;
        const weight=inset*inset*(3-2*inset);
        for(let n=0;n<3;n++){
-         const name=cloudFields[n];
          if(!cloudMask[n]){channels[n]=0;continue;}
-         const regional=sampleCloud(field[name],i,j,s,t);
-         const fine=weight?sampleCloud(local[name],localX.indices[p],localY.indices[q],localX.weights[p],localY.weights[q]):NaN;
+         const a=regionalRows[n];
+         const regional=cloudValue(a[0][p],a[1][p],t);
+         const b=fineRows?.[n];
+         const fine=weight&&b?cloudValue(b[0][p],b[1][p],fineT):NaN;
          channels[n]=Number.isFinite(fine)?regional+weight*(fine-regional):regional;
        }
        if(!channels.every(Number.isFinite))continue;
@@ -78,14 +97,16 @@ function paint(field){
      let v;
      if(mode==='ceiling'){
        // Interpolate the cloud-presence mask separately from valid LCL heights.
+       const i=xx.indices[p],s=xx.weights[p],a=row0[i],b=row0[i+1],d=row1[i],e=row1[i+1];
        const samples=[a,b,d,e],weights=[(1-s)*(1-t),s*(1-t),(1-s)*t,s*t];
        let coverage=0,sum=0;
        for(let k=0;k<4;k++)if(Number.isFinite(samples[k])){coverage+=weights[k];sum+=weights[k]*samples[k];}
        if(coverage<.5)continue;
        v=sum/coverage;
      }else{
-       if(!Number.isFinite(a)||!Number.isFinite(b)||!Number.isFinite(d)||!Number.isFinite(e))continue;
-       v=(a+(b-a)*s)*(1-t)+(d+(e-d)*s)*t;
+       const a=horizontal0[p],b=horizontal1[p];
+       if(!Number.isFinite(a)||!Number.isFinite(b))continue;
+       v=a*(1-t)+b*t;
      }
      if(gustValues){gustValues[(top+q)*c.width+left+p]=v;continue;}
      if(rain?v<.1-1e-10:mode!=='thetae'&&v<levels[0])continue;

@@ -17,7 +17,7 @@ window.MeteoFoxRender=(()=>{
    active=job;
    try{
     if(!worker){
-     worker=new Worker('./meteofox_forecast_worker.js?v=1');
+     worker=new Worker('./meteofox_forecast_worker.js?v=2');
      worker.onerror=e=>{e.preventDefault();fail();};
      worker.onmessageerror=fail;
      worker.onmessage=({data})=>{

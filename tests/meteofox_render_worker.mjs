@@ -139,6 +139,54 @@ async function pixels(page){
  });
  console.log('REGIONAL RASTER EQUALITY',JSON.stringify(regional));for(const r of regional)assert.equal(r.different,0,JSON.stringify(r));
 }
+async function nativePlay(page,variant){
+ return page.evaluate(async variant=>window.__renderQA('('+ (async variant=>{
+  if(variant==='baseline'){
+   prepareGenericRaster=async(d,p,f,local,outline,wanted)=>wanted()?makeRaster(d,p,f,local,outline):null;
+   const remove=removeMulti;removeMulti=()=>remove(new Set());
+  }
+  const metrics=[],products=['snow','tcucb','k_index','gust','ceiling','thetae','cloud_rgb'];
+  const run_utc=new Date(Math.floor(Date.now()/21600000)*21600000).toISOString();
+  for(const p of products){
+   window.wxReset();
+   const stepSize=p==='thetae'?.5:.25;
+   const x=Array.from({length:17},(_,i)=>-11+i*stepSize),y=Array.from({length:13},(_,i)=>37+i*stepSize);
+   const frames=Array.from({length:9},(_,n)=>{
+    const step=9+n*3,sample=(i,j)=>Math.sin(i*.25+j*.2+n*.3)**2;
+    const field=p==='snow'?20:p==='gust'?80:p==='ceiling'?5000:100;
+    const f={x,y,step,valid_utc:new Date(Date.parse(run_utc)+step*3600000).toISOString(),resolution:stepSize,[p]:y.map((lat,j)=>x.map((lon,i)=>p==='thetae'?260+100*sample(i,j):p==='gust'?22+field*sample(i,j):p==='ceiling'&&(i+j)%6===0?null:field*sample(i,j)))};
+    if(p==='cloud_rgb')for(const [k,name] of cloudFields.entries())f[name]=f[p].map(row=>row.map(q=>(q+k*20)%100));
+    if(p==='gust'){f.u=y.map(()=>x.map(()=>8));f.v=y.map(()=>x.map(()=>4));}
+    return f;
+   });
+   const d={run_utc,frames};
+   selectedProducts.set(p,d);grid=d;mode=p;time.max=frames.length-1;time.value='0';
+   for(const speed of [.5,1,1.5,2,3]){
+    stop();rasterCache.clear();time.value='0';await draw();
+    const canvas=multiLayers.get(p)?.canvas;
+    if(!canvas)throw Error('Missing initial native '+p);
+    while(forecastSpeeds[forecastSpeedIndex]!==speed)el('fcSpeed').click();
+    const intervals=[],raf=[],commits=[];let last=performance.now(),lastDraw=last,previous=9,blank=0,invalid=0,replaced=0;
+    el('fcPlay').click();const begin=last;
+    while(commits.length<4&&performance.now()-begin<20000&&timer){
+     await new Promise(resolve=>requestAnimationFrame(resolve));
+     const now=performance.now(),step=renderedFrame?.step,layer=multiLayers.get(p);
+     raf.push(now-lastDraw);lastDraw=now;
+     if(!layer?.canvas?.isConnected)blank++;
+     if(grid.frames[+time.value]?.step!==step)invalid++;
+     if(variant==='candidate'&&layer?.canvas!==canvas)replaced++;
+     if(step!==previous){commits.push(step);intervals.push(now-last);last=now;previous=step;}
+    }
+    stop();
+    if(JSON.stringify(commits)!=='[12,15,18,21]'||blank||invalid||replaced)throw Error('Native sequence '+p+' '+speed+' '+JSON.stringify({commits,blank,invalid,replaced}));
+    const pct=(v,q)=>[...v].sort((a,b)=>a-b)[Math.min(v.length-1,Math.floor(v.length*q))];
+    metrics.push({product:p,speed,fps:Math.round(1000*raf.length/raf.reduce((a,b)=>a+b,0)*10)/10,medianMs:Math.round(pct(intervals,.5)),worstMs:Math.round(Math.max(...intervals)),rafP95:Math.round(pct(raf,.95))});
+   }
+  }
+  window.wxReset();
+  return metrics;
+ }).toString()+')('+JSON.stringify(variant)+')'),variant);
+}
 async function observation(page,mode,speed,variant){
  const data=await page.evaluate(async({mode,speed,variant})=>{
   if(!sat.radarOn)await sat.setRadar(true);
@@ -176,6 +224,10 @@ async function observation(page,mode,speed,variant){
 try{
  const {page,context}=await setup(profiles[0][1],'candidate');
  try{await pixels(page);}finally{await context.close();}
+ for(const [name,profile] of profiles)for(const variant of ['baseline','candidate']){
+  const {page,context}=await setup(profile,variant);
+  try{const metrics=await nativePlay(page,variant);console.log('NATIVE PLAY PERFORMANCE',JSON.stringify({name,variant,metrics}));}finally{await context.close();}
+ }
  for(const [name,profile] of profiles)for(const variant of ['baseline','candidate']){
   const {page,context,requestCounts}=await setup(profile,variant);
   try{
