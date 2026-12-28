@@ -1,0 +1,29 @@
+name: Isolated C2 repeat comparison
+on:
+  push:
+    branches:
+      - 'test/c2-recheck-20261228'
+permissions:
+  contents: read
+jobs:
+  compare:
+    strategy:
+      fail-fast: false
+      matrix:
+        phase: [native, regional, observations]
+        profile: [desktop, 'Pixel 7']
+    runs-on: ubuntu-24.04
+    timeout-minutes: 22
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 3
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --no-save playwright@1.58.2 leaflet@1.9.4
+      - run: npx playwright install chromium
+      - run: |
+          python3 -m http.server 8765 --bind 127.0.0.1 >/tmp/meteofox_c2_http.log 2>&1 &
+          sleep 2
+          node tests/test_c2_recheck.mjs "${{ matrix.phase }}" "${{ matrix.profile }}"
