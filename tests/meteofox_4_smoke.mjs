@@ -132,6 +132,27 @@ await page.route(/\/forecast_A_(rain|gust|temperature|cloud_rgb|snow)_\d{3}\.jso
  const values={rain:{rain:[[1,1],[1,1]]},gust:{gust:[[20,20],[20,20]],u:[[3,3],[3,3]],v:[[4,4],[4,4]]},temperature:{temperature:[[18,18],[18,18]]},cloud_rgb:{lcc:[[20,20],[20,20]],mcc:[[30,30],[30,30]],hcc:[[40,40],[40,40]]},snow:{snow:[[0,0],[0,0]]}};
  return r.fulfill({json:{run_utc:nativeCycle,frame:{step:Number(step),resolution:.25,x:[-.5,-.25],y:[39.25,39.5],...values[p]}}});
 });
+ // Hover previews the validity at the pointed index, never seeks or changes
+ // the committed timestamp; actual native thumb travel excludes 13px on either side.
+ const auditTimelineHover=async(expectedTimes,label)=>{
+  const mapTimeline=page.locator('#mfUnifiedSlider');
+  const before=await page.evaluate(()=>({value:document.getElementById('mfUnifiedSlider').value,stamp:document.getElementById('mfUnifiedStamp').textContent}));
+  const box=await mapTimeline.boundingBox(),max=Number(await mapTimeline.getAttribute('max')),tip=page.locator('#mfUnifiedHover');
+  assert.equal(expectedTimes.length,max+1,label);
+  for(const i of [0,Math.round(max/2),max]){
+   const x=box.x+13+(box.width-26)*i/max;
+   await page.mouse.move(x,box.y+box.height/2);
+   await tip.waitFor({state:'visible'});
+   const expected=await page.evaluate(t=>mfCompactUTC(t,true),expectedTimes[i]);
+   assert.equal(await tip.textContent(),expected,label);
+   const rect=await tip.boundingBox();
+   assert.ok(rect.x>=0&&rect.x+rect.width<=await page.evaluate(()=>innerWidth)+1,label);
+   assert.deepEqual(await page.evaluate(()=>({value:document.getElementById('mfUnifiedSlider').value,stamp:document.getElementById('mfUnifiedStamp').textContent})),before,label+' hover never seeks');
+  }
+  await page.mouse.move(box.x+box.width/2,Math.max(0,box.y-80));
+  assert.equal(await tip.isHidden(),true,label+' leave');
+  console.log('TIMELINE HOVER AUDIT',label,'first/middle/last; no seek; bounded; hidden on leave');
+ };
 const moduleName=process.argv[2]||'all';
 const enabled=name=>moduleName==='all'||moduleName===name;
 try{
@@ -940,26 +961,6 @@ try{
  assert.equal(await page.evaluate(()=>sat.index),miniStarting,'Teclado deve avançar com painel recolhido');
  await togglePanel.click();
  const mapTimeline=page.locator('#mfUnifiedSlider');
- // Hover previews the validity at the pointed index, never seeks or changes
- // the committed timestamp; actual native thumb travel excludes 13px on either side.
- const auditTimelineHover=async(expectedTimes,label)=>{
-  const before=await page.evaluate(()=>({value:document.getElementById('mfUnifiedSlider').value,stamp:document.getElementById('mfUnifiedStamp').textContent}));
-  const box=await mapTimeline.boundingBox(),max=Number(await mapTimeline.getAttribute('max')),tip=page.locator('#mfUnifiedHover');
-  assert.equal(expectedTimes.length,max+1,label);
-  for(const i of [0,Math.round(max/2),max]){
-   const x=box.x+13+(box.width-26)*i/max;
-   await page.mouse.move(x,box.y+box.height/2);
-   await tip.waitFor({state:'visible'});
-   const expected=await page.evaluate(t=>mfCompactUTC(t,true),expectedTimes[i]);
-   assert.equal(await tip.textContent(),expected,label);
-   const rect=await tip.boundingBox();
-   assert.ok(rect.x>=0&&rect.x+rect.width<=await page.evaluate(()=>innerWidth)+1,label);
-   assert.deepEqual(await page.evaluate(()=>({value:document.getElementById('mfUnifiedSlider').value,stamp:document.getElementById('mfUnifiedStamp').textContent})),before,label+' hover never seeks');
-  }
-  await page.mouse.move(box.x+box.width/2,Math.max(0,box.y-80));
-  assert.equal(await tip.isHidden(),true,label+' leave');
-  console.log('TIMELINE HOVER AUDIT',label,'first/middle/last; no seek; bounded; hidden on leave');
- };
  await auditTimelineHover(await page.evaluate(()=>sat.timeline.slice()),'Satellite/radar');
  await mapTimeline.fill('0');
  await page.locator('#showLegends').focus();
