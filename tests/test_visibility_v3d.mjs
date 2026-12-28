@@ -55,9 +55,9 @@ function mk(){
  getBoundingClientRect(){return {left:180,top:200}}};
 }
 function runtime(src,codes,request){
- const c=vm.createContext({atob,document:{createElement:mk},window:{innerWidth:320},pointDialogRequest:request,readPointVisibilityCodes:async()=>codes});
+ const c=vm.createContext({atob,document:{createElement:mk},window:{innerWidth:320},pointDialogRequest:request,readPointVisibilityCodes:async()=>codes.map(code=>code?{code,metres:1500,run}:null),MeteoFoxVisibility:{runLabel:()=>"GFS · RUN"}});
  vm.runInContext(part(src,'// BEGIN MF_CLOUD_PROFILE_V2C','async function convectionPair()'),c);
- vm.runInContext(part(src,src.includes('// BEGIN MF_VISIBILITY_V3D')?'// BEGIN MF_VISIBILITY_V3D':'const pointVisibilityLabels=','async function loadPointVisibilityGrid('),c);
+ vm.runInContext(part(src,src.includes('// BEGIN MF_VISIBILITY_V3D')?'// BEGIN MF_VISIBILITY_V3D':'const pointVisibilityLabels=','async function readPointVisibilityCodes('),c);
  vm.runInContext(part(src,src.includes('function createVisibilityV3dDetails(')?'function createVisibilityV3dDetails(':'async function fillPointMeteogramVisibility(','function readPointCloudProfile('),c);
  return vm.runInContext('fillPointMeteogramVisibility',c);
 }

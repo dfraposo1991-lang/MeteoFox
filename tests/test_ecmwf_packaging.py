@@ -47,7 +47,7 @@ class PackagingTests(unittest.TestCase):
         (self.public / "forecast_B_rain_index.json").write_text(json.dumps({"run_utc": CYCLE.isoformat()}))
         self.bundle = self.public / "produtos_area_b"
 
-    def test_bundle_uses_grids_and_keeps_independent_visibility(self):
+    def test_bundle_uses_grids_without_legacy_visibility(self):
         def collect(region, product, reader, *, expected_cycle):
             self.assertEqual(expected_cycle, CYCLE)
             return CYCLE, {f"forecast_{region}_{product}_index.json": {"run_utc": CYCLE.isoformat()}}, 0, True
@@ -62,14 +62,15 @@ class PackagingTests(unittest.TestCase):
         self.assertEqual({p.name for p in run.glob("*.json")},
                          {f"forecast_B_{product}_index.json" for product in ("rain", "gust", "ceiling", "cloud_rgb", "temperature")})
         self.assertFalse(list(run.glob("*.png")))
-        self.assertEqual(len(list((run / "visibility").rglob("*.png"))), len(STEPS))
+        self.assertFalse((run / "visibility").exists())
+        self.assertFalse((self.public / "data/visibility_ecmwf_europe").exists())
 
     def test_incomplete_grids_do_not_become_a_products_cycle(self):
         with patch.object(assets, "remote", return_value=None), patch.object(assets, "collect", return_value=None):
             assets.preserve_area_b_cards(self.public)
         self.assertFalse((self.bundle / "manifest.json").exists())
 
-    def test_same_cycle_uses_archived_visibility_not_new_ecmwf_requests(self):
+    def test_same_cycle_does_not_read_archived_ecmwf_visibility(self):
         import io
         visibility = self.public / 'data/visibility_ecmwf_europe/manifest.json'
         saved = visibility.read_bytes()
@@ -79,15 +80,14 @@ class PackagingTests(unittest.TestCase):
         def remote(name):
             return previous if name == 'produtos_area_b/manifest.json' else None
         def download(url, timeout):
-            self.assertIn(f'produtos_area_b/{directory}/visibility/', url)
-            return io.BytesIO(saved if url.endswith('manifest.json') else PNG)
+            raise AssertionError(f"Unexpected meteorological request: {url}")
         def collect(region, product, reader, *, expected_cycle):
             return CYCLE, {f'forecast_B_{product}_index.json': {'run_utc': CYCLE.isoformat()}}, 0, True
         with patch.object(assets, 'remote', side_effect=remote), patch.object(assets, 'urlopen', side_effect=download), patch.object(assets, 'collect', side_effect=collect):
             assets.preserve_area_b_cards(self.public)
         manifest = json.loads((self.bundle / 'manifest.json').read_text())
         self.assertEqual(manifest['cycle_utc'], CYCLE.isoformat())
-        self.assertEqual(len(list((self.bundle / directory / 'visibility').rglob('*.png'))), len(STEPS))
+        self.assertFalse((self.bundle / directory / 'visibility').exists())
 
 
 class SEOAssetTests(unittest.TestCase):

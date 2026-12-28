@@ -5,7 +5,7 @@ const combinedWind="wind_gust_combined";
 const PRODUCTS=[[combinedWind,"Vento + rajadas"],["precipitation_total","Precipitação"],["ceiling","Ceiling"],["visibility","Visibilidade"],["cloud_low","Nuvens baixas"],["cloud_medium","Nuvens médias"],["cloud_high","Nuvens altas"],["cloud_total","Nebulosidade total"]];
 const $=id=>document.getElementById(id);
 const mapView=document.documentElement.classList.contains("products-map");
-let models={}, validTimes=[], renderVersion=0, timeRenderTimer;
+let models={}, validTimes=[], renderVersion=0, timeRenderTimer, visibilityRuns=[];
 const unavailable=reason=>({status:"unavailable",reason});
 const state={models:new Set(MODELS.map(x=>x[0])),products:new Set(mapView?[]:[combinedWind,"precipitation_total"]),validTime:null};
 const selection={models:new Set(state.models),products:new Set(state.products)};
@@ -88,7 +88,7 @@ async function load(){
  const refresh=$("refresh");
  refresh.disabled=true;
  try{
-  models=await loadModels(models);
+  [models,visibilityRuns]=await Promise.all([loadModels(models),MeteoFoxVisibility.catalog().catch(()=>visibilityRuns)]);
   const loaded=Object.values(models).filter(model=>model.cycle&&Object.keys(model.steps).length);
   const times=validTimes=[...new Set(loaded.flatMap(model=>Object.keys(model.steps)))].sort();
   const common=times.find(time=>loaded.every(model=>model.steps[time]));
@@ -104,6 +104,14 @@ function precipitationHours(model){
 }
 function fieldFile(model,product){
  const entry=models[model],step=entry?.steps?.[state.validTime];
+ if(product==='visibility'){
+  if(model!=='gfs')return unavailable('Visibilidade publicada pelo GFS.');
+  const valid=Date.parse(state.validTime.replace(/T(\d{2})Z$/,'T$1:00:00Z'));
+  const run=visibilityRuns.find(r=>r.byTime.has(valid));
+  if(!run)return unavailable('Visibilidade GFS indisponível nesta hora.');
+  const lead=(valid-run.run)/3600000;
+  return {status:'success',meta:{cycle:new Date(run.run).toISOString().slice(0,13)+'Z',lead_hours:lead},chart:()=>productMaps.chart(product,run.run_utc,lead,mapView)};
+ }
  if(supplementaryProducts.has(product)){
   if(model!=="ifs")return unavailable("Carta publicada para o IFS 0,1° na Área B.");
   if(!step||!entry.regionalSteps?.has(step.lead_hours))return unavailable("Carta IFS indisponível nesta hora.");
@@ -247,7 +255,7 @@ function chartTimestamp(date,run){
 function card(item,validTime){
  const {model,source,chart}=item;
  const label=model==="ifs"&&item.product==="cloud_total"?"IFS 0,25°":MODELS.find(([id])=>id===model)[1];
- const title=`${item.label==="Visibilidade"?"ECMWF ENS":label} - ${item.label}`;
+ const title=`${label} - ${item.label}`;
  const article=document.createElement("article");
  article.className="wx-card";
  article.dataset.validTime=validTime;
