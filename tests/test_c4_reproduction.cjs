@@ -72,8 +72,10 @@ const stats=a=>{const b=a.slice().sort((x,y)=>x-y);return {median:b[Math.floor(b
 async function setup(profile,kind){
  variant=kind;reads={};
  const browser=await chromium.launch({headless:true,args:['--no-sandbox','--disable-dev-shm-usage']});
- const context=await browser.newContext(profile==='desktop'?{viewport:{width:1440,height:900},locale:'pt-PT'}:{...devices['Pixel 7'],locale:'pt-PT'});
- const page=await context.newPage();const errors=[];
+ let page;const errors=[];try{
+ console.log('SETUP START',profile,kind);
+ const context=await browser.newContext(profile==='desktop'?{viewport:{width:1440,height:900},locale:'pt-PT',serviceWorkers:'block'}:{...devices['Pixel 7'],locale:'pt-PT',serviceWorkers:'block'});
+ page=await context.newPage();
  page.on('pageerror',e=>errors.push(String(e)));
  await context.addInitScript(()=>{localStorage.setItem('mf-map-tour-completed','1');localStorage.setItem('meteofox_language','pt');localStorage.setItem('meteofox.analytics-consent.v1','denied');});
  let externalRequests=0; 
@@ -87,15 +89,15 @@ async function setup(profile,kind){
   if(n.endsWith('.png')||n.endsWith('.jpeg')||n.endsWith('.jpg'))return r.fulfill({contentType:'image/png',body:png,headers:{'access-control-allow-origin':'*'}});
   return r.fulfill({status:404,body:''});
  });
- await page.goto('http://127.0.0.1:'+server.address().port+'/mapa.html',{waitUntil:'domcontentloaded'});
- await page.waitForFunction(()=>typeof appMap!=='undefined'&&appMap&&window.MeteoFoxGrid&&window.wxTime);
+ await page.goto('http://127.0.0.1:'+server.address().port+'/mapa.html',{waitUntil:'domcontentloaded',timeout:45000});console.log('NAVIGATED',profile,kind);
+ await page.waitForFunction(()=>typeof appMap!=='undefined'&&appMap&&window.MeteoFoxGrid&&window.wxTime,null,{timeout:30000});console.log('MAP READY',profile,kind);
  await page.evaluate(async()=>{
   appMap.setView([37,-25],5,{animate:false});
   for(const p of ['rain','snow','tcucb'])await select(p);
  });
- try{await page.waitForFunction(()=>multiLayers.size===3&&['rain','snow','tcucb'].every(k=>multiLayers.get(k)?.canvas?.isConnected)&&renderedFrame?.valid_utc,{timeout:30000});}
- catch(e){console.error('SETUP',await page.evaluate(()=>({products:[...selectedProducts.keys()],layers:[...multiLayers.keys()],status:document.querySelector('#fcStatus')?.textContent})),errors);await browser.close();throw e;}
- return {browser,page,errors,readCount:()=>Object.values(reads).reduce((a,b)=>a+b,0),external:()=>externalRequests};
+ await page.waitForFunction(()=>multiLayers.size===3&&['rain','snow','tcucb'].every(k=>multiLayers.get(k)?.canvas?.isConnected)&&renderedFrame?.valid_utc,null,{timeout:30000});
+ console.log('LAYERS READY',profile,kind);return {browser,page,errors,readCount:()=>Object.values(reads).reduce((a,b)=>a+b,0),external:()=>externalRequests};
+ }catch(e){console.error('SETUP FAILED',profile,kind,e.message,errors);if(page){try{console.error('SETUP STATE',await Promise.race([page.evaluate(()=>({map:typeof appMap,products:typeof selectedProducts!=='undefined'?[...selectedProducts.keys()]:null,layers:typeof multiLayers!=='undefined'?[...multiLayers.keys()]:null,status:document.querySelector('#fcStatus')?.textContent,grid:!!window.MeteoFoxGrid,wx:!!window.wxTime})),sleep(2000).then(()=>null)]));}catch{}}await browser.close();throw e;}
 }
 async function pixelValidation(profile,kind){
  const {browser,page}=await setup(profile,kind);
@@ -123,14 +125,14 @@ async function benchmark(profile,kind,round){
   const order=round===1?[.5,1,1.5,2,3]:[3,2,1.5,1,.5];
   for(const speed of order){
    await page.evaluate(async speed=>{
-    if(timer)stop();while(forecastSpeeds[forecastSpeedIndex]!==speed)el('fcSpeed').click();
+    if(timer)stop();for(let j=0;j<forecastSpeeds.length&&forecastSpeeds[forecastSpeedIndex]!==speed;j++)el('fcSpeed').click();if(forecastSpeeds[forecastSpeedIndex]!==speed)throw Error('Speed control failed');
     appMap.setView([37,-25],5,{animate:false});time.value='0';await draw();
    },speed);
    await sleep(350);
    for(const zoom of [false,true]){
     const from=readCount();
     const memory=[];const handle=setInterval(()=>memory.push(mem()),750);
-    const metrics=await page.evaluate(async({zoom})=>{
+    let metrics;try{metrics=await page.evaluate(async({zoom})=>{
      const frames=[],commits=[],faults=[],canvases=['rain','snow','tcucb'].map(p=>multiLayers.get(p).canvas);
      const times=grid.frames.map(f=>f.valid_utc);let prev=+time.value,last=performance.now(),start=last,zoomCount=0,nextZoom=start+250;
      el('fcPlay').click();
@@ -149,8 +151,7 @@ async function benchmark(profile,kind,round){
      }
      el('fcPlay').click();if(timer)stop();
      return {elapsed:last-start,frames,commits,faults,zoomCount};
-    },{zoom});
-    clearInterval(handle);
+    },{zoom});}finally{clearInterval(handle);}
     const intervals=metrics.commits.slice(1).map((v,i)=>v-metrics.commits[i]);
     const row={profile,kind,round,speed,zoom,fps:metrics.frames.length*1000/metrics.elapsed,frameP95:stats(metrics.frames).p95,pauses:metrics.frames.filter(v=>v>33.5).length,interval:stats(intervals).median,intervalP95:stats(intervals).p95,commits:metrics.commits.length,memMiB:stats(memory).median,zoomCount:metrics.zoomCount,faultCount:metrics.faults.length,faults:metrics.faults.slice(0,5),requests:readCount()-from};
     result.push(row);console.log('RESULT '+JSON.stringify(row));fs.appendFileSync('c4-results.jsonl',JSON.stringify(row)+'\n');
@@ -171,5 +172,6 @@ async function benchmark(profile,kind,round){
   // Keep the measurements even if visual equality fails: candidate must not be published.
   for(const round of [1,2])for(const kind of round===1?['dot','replica']:['replica','dot'])await benchmark(profile,kind,round);
   assert.deepEqual(c4,base,'Visual equivalence of five fixed frames');
- }finally{server.close();}
+ }finally{server.closeAllConnections();server.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});
+setTimeout(()=>{console.error('BENCHMARK DEADLINE EXCEEDED');process.exit(2);}, 11*60*1000).unref();
