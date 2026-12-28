@@ -11,6 +11,9 @@ from datetime import datetime, time, timedelta, timezone
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
+# Direct execution by the Pages workflows must see the repository modules.
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
 import numpy as np
 import shapely as sh
 from pyproj.enums import TransformDirection

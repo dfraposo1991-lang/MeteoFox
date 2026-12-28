@@ -1,4 +1,6 @@
 import json
+import os
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -39,6 +41,16 @@ def fake_grid(f, x, y):
 
 
 class TemperatureTests(unittest.TestCase):
+    def test_direct_pages_entrypoint_without_pythonpath(self):
+        root = Path(__file__).resolve().parents[1]
+        env = os.environ.copy()
+        env.pop("PYTHONPATH", None)
+        with tempfile.TemporaryDirectory() as folder:
+            result = subprocess.run(
+                [sys.executable, str(root / "scripts/avisos_temperatura.py"), folder],
+                cwd=root, env=env, capture_output=True, text=True, timeout=30
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
     def test_calendar(self):
         for month, day in [(3, 28), (10, 24), (12, 23)]:
             for hour in (0, 6, 12, 18):
