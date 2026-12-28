@@ -1486,12 +1486,13 @@ try{
  let modelRequests=0;
  const cors={'access-control-allow-origin':'*'};
  await page.route('**/meteofox-gfs-hourly/regional.json.gz',r=>{modelRequests++;return r.fulfill({body:gfsFixture,contentType:'application/gzip',headers:cors});});
- // ICON renderer uses its published IC03 binary layout and native density.
- const iconCount=19040,icon=Buffer.alloc(12+18*iconCount*4);
+ // ICON fixture uses IC03 and a dense 0.125-degree mesh across the entire old A.
+ // A complete mesh is necessary for the new coverage check; actual published IC03 has ~115k cells.
+ const iconNx=545,iconNy=225,iconCount=iconNx*iconNy,icon=Buffer.alloc(12+18*iconCount*4);
  icon.writeUInt32BE(0x49433033,0);icon.writeUInt32LE(Date.parse(nativeCycle)/1000,4);icon.writeUInt32LE(iconCount,8);
  for(let i=0;i<iconCount;i++){
-  icon.writeFloatLE(22.5+Math.floor(i/140)*28/135,12+i*4);
-  icon.writeFloatLE(-49+(i%140)*68/139,12+(iconCount+i)*4);
+  icon.writeFloatLE(22.5+Math.floor(i/iconNx)/8,12+i*4);
+  icon.writeFloatLE(-49+(i%iconNx)/8,12+(iconCount+i)*4);
   for(let j=2;j<18;j++)icon.writeFloatLE(3,12+(j*iconCount+i)*4);
  }
  const iconFixture=gzipSync(icon);
