@@ -1,14 +1,14 @@
 function gridImage(frame,rows,key,model){
- const zone=frame||wideRain()?areaA:areaB;
+ const zone=frame||wideRain()?oldA:areaB;
  const [[south,west],[north,east]]=zone;
  const merc=lat=>Math.asinh(Math.tan(lat*Math.PI/180));
  const cloud=Object.hasOwn(names,key);
- const image=document.createElement('canvas'),width=image.width=zone===areaA?2040:(cloud?480:region.width);
+ const image=document.createElement('canvas'),width=image.width=zone===oldA?2040:(cloud?480:region.width);
  const height=image.height=Math.round(width*(merc(north)-merc(south))*180/Math.PI/(east-west));
  const x=lon=>(lon-west)*width/(east-west),y=lat=>(merc(north)-merc(lat))*height/(merc(north)-merc(south));
  const ctx=image.getContext('2d');
  const geometry={width,height,x,y};
- if(model==='i'&&key==='rain'&&zone===areaA)geometry.iconRainWidth=iconWidth;
+ if(model==='i'&&key==='rain'&&zone===oldA)geometry.iconRainWidth=iconWidth;
  if(frame){
   const values=frame[key];
   if(!values)throw Error(key);

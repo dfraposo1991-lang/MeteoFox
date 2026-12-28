@@ -217,7 +217,7 @@ async function regionalPlay(page,variant){
      return {latitude,longitude,value:band>.1?Math.max(.1,band**2*4):0};
     });
     const lead=9+n*3;
-    return {rows,lead_hours:lead,time:run+lead*3600000};
+    return {rows,bounds:wide?[[22.5,-49],[50.5,19]]:null,lead_hours:lead,time:run+lead*3600000};
    });
    series=frames;wx.times=frames.map(f=>f.time);wx.run=run;wx.index=0;
    for(const speed of [.5,1,1.5,2]){
