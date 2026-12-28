@@ -8,7 +8,7 @@ from pathlib import Path
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from meteofox_domains import AREA_A
+from meteofox_domains import AREA_A, AREA_A_REVISION
 
 LEADS = range(6, 55, 3)
 OUTPUT = "icon-rain-3h.bin.gz"
@@ -18,7 +18,7 @@ def capture(folder, cycle, lead, lat, lon, values):
     """Persist just the native subset during partial retries. Keep a fringe for interpolation."""
     if lead not in LEADS:
         return
-    prefix = f"rainA-{cycle:%Y%m%d%H}"
+    prefix = f"rainA-{AREA_A_REVISION}-{cycle:%Y%m%d%H}"
     path = folder / f"{prefix}-{lead:03}.npz"
     if path.exists():
         return
@@ -35,17 +35,17 @@ def capture(folder, cycle, lead, lat, lon, values):
 
 
 def publish(folder, cycle):
-    prefix = f"rainA-{cycle:%Y%m%d%H}"
+    prefix = f"rainA-{AREA_A_REVISION}-{cycle:%Y%m%d%H}"
     grid = np.load(folder / f"{prefix}.npy")
     signature = hashlib.sha256(grid).hexdigest()
     lat, lon = grid
     w, e, s, n = AREA_A
-    coverage = np.histogram2d(lat, lon, bins=(28,68), range=((s,n),(w,e)))[0]
+    coverage = np.histogram2d(lat, lon, bins=(round(n-s),round(e-w)), range=((s,n),(w,e)))[0]
     if coverage.min() < 10 or not np.isfinite(grid).all():
         raise ValueError("Incomplete ICON coverage")
     # One atomic payload. Little-endian header, latitude, longitude and
     # sixteen 3-hour fields in native cell order, all arrays float32.
-    payload = bytearray(struct.pack("<4sII", b"IC03", int(cycle.timestamp()), len(lat)))
+    payload = bytearray(struct.pack("<4sII", b"IC04", int(cycle.timestamp()), len(lat)))
     payload.extend(grid.astype("<f4").tobytes())
     previous = None
     for lead in LEADS:

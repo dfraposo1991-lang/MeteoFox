@@ -5,7 +5,7 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from meteofox_domains import AREA_A, AREA_B, AREA_C
+from meteofox_domains import AREA_A, AREA_B, LEGACY_AREA_A, LEGACY_AREA_C
 REQUIRED = (
     "meteofox_aviation_codes.js", "meteofox_product_maps.js", "index.html", "mapa.html", "meteofox_map_help.js", "space-weather.html", "laboratorio.html",
     "meteofox-logo.png", "MeteoFox_icon_v1_solid.svg",
@@ -65,7 +65,7 @@ def collect(region, product, reader, *, allow_legacy=False, expected_cycle=None)
     frames = index["frames"]
     if {m["step"] for m in frames} != expected or len(frames) != len(expected):
         raise ValueError(f"{prefix}: incomplete forecast")
-    bounds_target = AREA_C if product == 'thetae' else AREA_B if region == 'B' else AREA_A
+    bounds_target = AREA_B if region == 'B' else AREA_A
     resolution = .1 if region == "B" else (.5 if product == "thetae" else .25)
     def check(meta):
         step = meta["step"]
@@ -84,7 +84,9 @@ def collect(region, product, reader, *, allow_legacy=False, expected_cycle=None)
         bounds = bounds_target
         legacy = (-40,0,25,50)
         actual = (x[0],x[-1],y[0],y[-1])
-        supported = (bounds, legacy) if region == "A" and product != "thetae" and allow_legacy else (bounds,)
+        supported = (bounds,)
+        if region == "A" and allow_legacy:
+            supported += (LEGACY_AREA_C,) if product == "thetae" else (LEGACY_AREA_A, legacy)
         if not any(all(abs(a-b)<1e-5 for a,b in zip(actual, candidate)) for candidate in supported):
             raise ValueError("Invalid grid bounds")
         if product == "temperature" and (f.get("parameter") != "2t" or f.get("unit") != "°C"):
@@ -149,7 +151,7 @@ def preserve_forecasts(public):
                 candidates = [candidate for candidate in candidates
                               if regional is not None and candidate[0] == regional[0]]
             if candidates:
-                chosen[region] = max(candidates,key=lambda v:(v[4],v[3]==0,v[0],-v[3]))
+                chosen[region] = max(candidates,key=lambda v:(v[3]==0,v[0],v[4],-v[3]))
             elif region == "B" or product in ("cloud_rgb","temperature","snow"):
                 # Omit incomplete optional grids when no complete fallback exists.
                 for path in public.glob(prefix + "_*.json"):
@@ -170,8 +172,8 @@ def preserve_forecasts(public):
                 aggregate = public / (prefix+".json")
                 if aggregate.exists():
                     aggregate.write_text(json.dumps({"run_utc":files[prefix+"_index.json"]["run_utc"],"frames":[files[m["file"]]["frame"] for m in files[prefix+"_index.json"]["frames"]]},separators=(",",":")))
-        cycle,origin,_,missing,_ = chosen["A"]
-        report[product] = {"cycle_utc":cycle.isoformat(),"status":"partial" if missing else ("retained" if origin=="previous" else "new"),"missing_frames":missing,"region_b_cycle_utc":chosen["B"][0].isoformat() if "B" in chosen else None}
+        cycle,origin,_,missing,wide = chosen["A"]
+        report[product] = {"cycle_utc":cycle.isoformat(),"status":"partial" if missing else ("retained" if origin=="previous" else "new"),"missing_frames":missing,"region_b_cycle_utc":chosen["B"][0].isoformat() if "B" in chosen else None,"area_geometry":"a2" if wide else "legacy"}
         print(product,report[product])
     (public/"forecast_products_status.json").write_text(json.dumps(report,indent=2))
 
@@ -232,8 +234,9 @@ def preserve_area_b_cards(public):
         vis_dir = visibility["directory"]
         legacy = vis_dir == cycle.strftime("%Y%m%d%H%M") + "-v2"
         current = vis_dir in {cycle.strftime("%Y%m%d%H%M") + version for version in ("-v3", "-v4", "-v5", "-v6", "-v7")}
-        bounds = [[25, -40], [50, 0]] if legacy else [[22.5, -49], [50.5, 19]]
-        if (dt(visibility["run_utc"]) != cycle or not (legacy or current)
+        expanded = vis_dir == cycle.strftime("%Y%m%d%H%M") + "-v8"
+        bounds = [[25,-40],[50,0]] if legacy else [[22.5,-49],[65,25]] if expanded else [[22.5,-49],[50.5,19]]
+        if (dt(visibility["run_utc"]) != cycle or not (legacy or current or expanded)
                 or visibility["product"] != "medium-visibility"
                 or visibility["projection"] != "EPSG:3857"
                 or visibility["bounds"] != bounds):
@@ -335,7 +338,7 @@ def preserve_fronts(public):
     # Prefer the newest complete set. At equal dates, local/cache before network.
     for _, reader in sorted(candidates, key=lambda candidate: candidate[0], reverse=True):
         try:
-            cycle, files = validate(reader)
+            cycle, files = validate(reader,allow_legacy=True)
         except (OSError, ValueError, KeyError, TypeError, AttributeError) as error:
             print("Sinótica incompleta ou indisponível:", error)
             continue

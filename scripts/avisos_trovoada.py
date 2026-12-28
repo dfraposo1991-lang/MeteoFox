@@ -9,7 +9,8 @@ from avisos_geo import is_district
 import avisos_recovery as recovery
 from avisos_temperatura import land_grids
 from convection26 import (FILE, SHAPE, STORM_MASK, X, Y, build, alignment, cycles,
-                          has_point_thunder3h, pack_point_thunder, thunder_gate)
+                          has_point_thunder3h, pack_point_thunder, thunder_gate, FIELD_DIR)
+from meteofox_domains import AREA_A
 
 
 def cells(x, y):
@@ -61,6 +62,8 @@ def aggregate(levels, weights, district):
 
 
 def generate(root, pair):
+    if pair.get("bounds") != list(AREA_A):
+        raise ValueError("A aguardar conjunto A2 completo; manter avisos existentes")
     stamp = pair["run_utc"]
     runs = cycles(pair)
     cycle, offsets, steps = alignment(runs)
@@ -78,7 +81,7 @@ def generate(root, pair):
     if not cache.exists():
         # One-time upgrade for a pair produced before V27.
         rain = []
-        rebuilt = build(folder / "v26", rain, runs, include_cloud_mask=pair.get("cloud_profile_mask_version") == 1,
+        rebuilt = build(folder / FIELD_DIR, rain, runs, include_cloud_mask=pair.get("cloud_profile_mask_version") == 1,
                         include_point_thunder=has_point_thunder3h(pair))
         if "runs" not in pair:
             rebuilt.pop("runs")
