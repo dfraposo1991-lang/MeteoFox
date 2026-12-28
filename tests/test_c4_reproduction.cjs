@@ -46,6 +46,8 @@ const conv={run_utc:run,version:26,models:['ifs','gfs','icon'],runs:{ifs:run,gfs
 const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGNwaPgPAALDAcBv0mA2AAAAAElFTkSuQmCC','base64');
 const contentType=n=>n.endsWith('.html')?'text/html; charset=utf-8':n.endsWith('.js')?'application/javascript':n.endsWith('.css')?'text/css':n.endsWith('.json')?'application/json':n.endsWith('.png')?'image/png':'application/octet-stream';
 let variant='dot', reads={}; 
+function instrument(source){return swap(source,"window.addEventListener('pagehide',stopWindCanvas);","window.addEventListener('pagehide',stopWindCanvas);window.__mfC4QA=(source,arg)=>eval('('+source+')')(arg);");}
+const inside=(page,fn,arg)=>page.evaluate(({source,arg})=>window.__mfC4QA(source,arg),{source:fn.toString(),arg});
 const server=http.createServer((req,res)=>{
  const n=decodeURIComponent(new URL(req.url,'http://localhost').pathname); 
  function send(status,data,type){res.writeHead(status,{'Content-Type':type||contentType(n),'Cache-Control':'no-store','Access-Control-Allow-Origin':'*'});res.end(data);}
@@ -54,7 +56,7 @@ const server=http.createServer((req,res)=>{
  if(m){const [,r,p]=m;reads[n]=(reads[n]||0)+1;return json({run_utc:run,frames:steps.map(s=>({step:s,valid_utc:valid(s),file:'fixtures/'+r+'/'+p+'/'+s+'.json'}))});}
  m=/^\/fixtures\/([AB])\/(rain|snow)\/(\d+)\.json$/.exec(n);
  if(m){reads[n]=(reads[n]||0)+1;return json(frame(m[2],m[1],+m[3]));}
- if(n==='/mapa.html')return send(200,variant==='replica'?replica:original);
+ if(n==='/mapa.html')return send(200,instrument(variant==='replica'?replica:original));
  if(n==='/meteofox_rain_worker.js')return send(200,variant==='replica'?replicaWorker:worker);
  const f=path.resolve(root,'.'+n);if(f.startsWith(root+'/')&&fs.existsSync(f)&&fs.statSync(f).isFile()&&!n.endsWith('.json'))return send(200,fs.readFileSync(f));
  return send(404,'');
@@ -90,19 +92,19 @@ async function setup(profile,kind){
   return r.fulfill({status:404,body:''});
  });
  await page.goto('http://127.0.0.1:'+server.address().port+'/mapa.html',{waitUntil:'domcontentloaded',timeout:45000});console.log('NAVIGATED',profile,kind);
- await page.waitForFunction(()=>typeof appMap!=='undefined'&&appMap&&window.MeteoFoxGrid&&window.wxTime,null,{timeout:30000});console.log('MAP READY',profile,kind);
- await page.evaluate(async()=>{
+ await page.waitForFunction(()=>typeof appMap!=='undefined'&&appMap&&window.MeteoFoxGrid&&window.wxTime&&typeof window.__mfC4QA==='function',null,{timeout:30000});console.log('MAP READY',profile,kind);
+ await inside(page,async()=>{
   appMap.setView([37,-25],5,{animate:false});
   for(const p of ['rain','snow','tcucb'])await select(p);
  });
- await page.waitForFunction(()=>multiLayers.size===3&&['rain','snow','tcucb'].every(k=>multiLayers.get(k)?.canvas?.isConnected)&&renderedFrame?.valid_utc,null,{timeout:30000});
+ await page.waitForFunction(source=>window.__mfC4QA(source),(()=>multiLayers.size===3&&['rain','snow','tcucb'].every(k=>multiLayers.get(k)?.canvas?.isConnected)&&renderedFrame?.valid_utc).toString(),{timeout:30000});
  console.log('LAYERS READY',profile,kind);return {browser,page,errors,readCount:()=>Object.values(reads).reduce((a,b)=>a+b,0),external:()=>externalRequests};
- }catch(e){console.error('SETUP FAILED',profile,kind,e.message,errors);if(page){try{console.error('SETUP STATE',await Promise.race([page.evaluate(()=>({map:typeof appMap,products:typeof selectedProducts!=='undefined'?[...selectedProducts.keys()]:null,layers:typeof multiLayers!=='undefined'?[...multiLayers.keys()]:null,status:document.querySelector('#fcStatus')?.textContent,grid:!!window.MeteoFoxGrid,wx:!!window.wxTime})),sleep(2000).then(()=>null)]));}catch{}}await browser.close();throw e;}
+ }catch(e){console.error('SETUP FAILED',profile,kind,e.message,errors);if(page){try{console.error('SETUP STATE',await Promise.race([inside(page,()=>({map:typeof appMap,products:typeof selectedProducts!=='undefined'?[...selectedProducts.keys()]:null,layers:typeof multiLayers!=='undefined'?[...multiLayers.keys()]:null,status:document.querySelector('#fcStatus')?.textContent,grid:!!window.MeteoFoxGrid,wx:!!window.wxTime})),sleep(2000).then(()=>null)]));}catch{}}await browser.close();throw e;}
 }
 async function pixelValidation(profile,kind){
  const {browser,page}=await setup(profile,kind);
  try{
-  const snapshots=await page.evaluate(async()=>{
+  const snapshots=await inside(page,async()=>{
    const out=[];
    for(const i of [0,1,2,3,4]){
     time.value=String(i);if(!await draw())throw Error('draw failed');
@@ -124,7 +126,7 @@ async function benchmark(profile,kind,round){
  try{
   const order=round===1?[.5,1,1.5,2,3]:[3,2,1.5,1,.5];
   for(const speed of order){
-   await page.evaluate(async speed=>{
+   await inside(page,async speed=>{
     if(timer)stop();for(let j=0;j<forecastSpeeds.length&&forecastSpeeds[forecastSpeedIndex]!==speed;j++)el('fcSpeed').click();if(forecastSpeeds[forecastSpeedIndex]!==speed)throw Error('Speed control failed');
     appMap.setView([37,-25],5,{animate:false});time.value='0';await draw();
    },speed);
@@ -132,7 +134,7 @@ async function benchmark(profile,kind,round){
    for(const zoom of [false,true]){
     const from=readCount();
     const memory=[];const handle=setInterval(()=>memory.push(mem()),750);
-    let metrics;try{metrics=await page.evaluate(async({zoom})=>{
+    let metrics;try{metrics=await inside(page,async({zoom})=>{
      const frames=[],commits=[],faults=[],canvases=['rain','snow','tcucb'].map(p=>multiLayers.get(p).canvas);
      const times=grid.frames.map(f=>f.valid_utc);let prev=+time.value,last=performance.now(),start=last,zoomCount=0,nextZoom=start+250;
      el('fcPlay').click();
