@@ -1,0 +1,49 @@
+name: GFS VIS consumer integration (isolated)
+on:
+  push:
+    branches: ['test/smoke-locale-gfs-vis-*']
+    paths: ['.github/workflows/test_gfs_visibility.yml']
+permissions:
+  contents: read
+jobs:
+  offline:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: pip install numpy eccodes pillow scipy pytest pyyaml requests shapely pyproj ecmwf-opendata
+      - run: PYTHONPATH=.:scripts python -m pytest -q tests/test_gfs_visibility.py tests/test_gfs_hourly.py tests/test_coordinator.py tests/test_ecmwf_packaging.py tests/test_cloud_profile_mask.py tests/test_vis_retry.py tests/test_ecmwf_reuse.py tests/test_ecmwf_publication.py
+      - run: node --test tests/test_gfs_visibility_source.cjs tests/test_meteogram_legend.mjs tests/test_visibility_v3d.mjs
+  browser:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install numpy eccodes pillow
+      - run: npm install --no-save playwright@1.58.2 leaflet@1.9.4 chart.js@4.4.3 && npx playwright install chromium
+      - name: Produce synthetic native values through the actual VIS packager
+        run: |
+          PYTHONPATH=.:scripts python - <<'PY'
+          import json, datetime as dt, numpy as np
+          from pathlib import Path
+          from scripts.gfs_visibility import build, axes, STEPS
+          root=Path('/tmp/mf-vis-fixture');root.mkdir();x,y=axes()
+          values=np.stack([np.full((len(y),len(x)),50+100*i,dtype=np.uint32) for i in range(len(STEPS))]);r=build(dt.datetime(2026,12,28,18,tzinfo=dt.timezone.utc),root,values)
+          (root/'manifest.json').write_text(json.dumps({'schema':1,'runs':[r]}))
+          PY
+      - run: |
+          python3 -m http.server 8765 --bind 127.0.0.1 >/tmp/meteofox_http.log 2>&1 &
+          sleep 2
+          node tests/test_gfs_visibility_browser.mjs
