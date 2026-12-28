@@ -133,6 +133,7 @@ async function graph(page){return page.locator('#meteoLargeSvg').evaluate(svg=>(
     await page.locator('#meteoTimeSlider').evaluate(e=>{e.value=e.max;e.dispatchEvent(new Event('input',{bubbles:true}));});
     assert.ok(await page.locator('.meteo-modal-body').evaluate(e=>e.scrollLeft)>0,name+' landscape scroll');
     await page.locator('#meteoTimeSlider').evaluate(e=>{e.value=e.min;e.dispatchEvent(new Event('input',{bubbles:true}));});
+    assert.equal(await page.locator('.meteo-modal-body').evaluate(e=>e.scrollLeft),0,name+' first hour restores all row labels');
    }
    await page.screenshot({path:'meteogram-simple-'+name+'.png'});
    await page.locator('#meteoClose').click();

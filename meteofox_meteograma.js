@@ -216,7 +216,8 @@ function select(i){if(!rows.length)return;active=Math.max(0,Math.min(rows.length
  $('meteoTimeSlider').value=String(active);
  if($('meteoDialog')?.classList.contains('is-point')){
   const body=$('meteoLargeSvg').parentElement, selected=$('meteoLargeSvg').querySelector('[data-mf-selected]');
-  if(selected&&body.scrollWidth>body.clientWidth){
+  if(active===0)body.scrollLeft=0;
+  else if(selected&&body.scrollWidth>body.clientWidth){
    const b=body.getBoundingClientRect(),r=selected.getBoundingClientRect();
    if(r.left<b.left)body.scrollLeft+=r.left-b.left;
    else if(r.right>b.right)body.scrollLeft+=r.right-b.right;
