@@ -30,13 +30,6 @@ const wx=window.wxTime={
  get model(){return models[m]},
  get active(){return this.times.length>0},
  get chart(){return chart},
- coverage(){
-  const result=[];
-  if(chart&&charts?.bounds){const [w,e,s,n]=charts.bounds;result.push([[s,w],[n,e]]);}
-  if(product&&layer?.bounds)result.push(layer.bounds);
-  else if(product&&regionalWindRows.length)result.push(areaB);
-  return result;
- },
  opacityTarget(){return productOpacityKey()||(chart?'f:chart':null)},
  setOpacity(key,value){
   if(key==='f:chart'&&chart)canvas.style.opacity=String(value);

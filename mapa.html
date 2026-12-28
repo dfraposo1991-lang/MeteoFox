@@ -5311,34 +5311,10 @@ window.wxSync=syncUnified;
 window.wxStop=stop;
 function activeForecastViewport(){
  const ctl=window.mfForecastViewport;if(!ctl)return;
- const wx=window.wxTime;
- const active=!!(selectedProducts.size&&grid||wx?.active);
- if(!active){ctl.set(null);return;}
- const bounds=[];
- const add=raw=>{
-  if(!raw)return;
-  const b=L.latLngBounds(raw);
-  if(!b.isValid())return;
-  // Do not turn malformed/incomplete grid fragments into a camera boundary.
-  const domains=[[[22.5,-49],[50.5,19]],[[22.5,-49],[65,25]],[[25,-65],[65,25]],[[25,-40],[50,0]],[[36.9,-10],[42.2,-6]]];
-  if(!domains.some(d=>b.equals(L.latLngBounds(d),1e-5)))return;
-  bounds.push(b);
- };
- for(const [product,layer] of multiLayers){
-  if(!selectedProducts.has(product))continue;
-  const f=layer instanceof WeatherSymbols?layer.field:null;
-  add(f?.x&&f?.y?[[f.y[0],f.x[0]],[f.y.at(-1),f.x.at(-1)]]:layer.bounds||layer.getBounds?.());
- }
- for(const b of wx?.coverage?.()||[])add(b);
- if(!bounds.length)return; // keep the previous domain during frame preparation or a gap
- // The union keeps the context when stacking products; the Area A ceiling
- // prohibits zooming beyond the planned domain even on a retained legacy-C chart.
- const combined=L.latLngBounds(bounds.flatMap(b=>[b.getSouthWest(),b.getNorthEast()]));
- const maximum=L.latLngBounds([[22.5,-49],[65,25]]);
- const sw=L.latLng(Math.max(combined.getSouth(),maximum.getSouth()),Math.max(combined.getWest(),maximum.getWest()));
- const ne=L.latLng(Math.min(combined.getNorth(),maximum.getNorth()),Math.min(combined.getEast(),maximum.getEast()));
- if(sw.lat>=ne.lat||sw.lng>=ne.lng)return;
- ctl.set([sw,ne]);
+ // One geographic maximum for all prediction products, regardless of model
+ // or their smaller native grids. Observations alone stay worldwide.
+ const active=!!(selectedProducts.size&&grid||window.wxTime?.active);
+ ctl.set(active?[[22.5,-49],[65,25]]:null);
  if(forecastPoint&&!pointObservationActive()&&!ctl.allows(forecastPoint)){
    // Clear an outside point, rather than silently assigning weather at another location.
    ++pointQuerySequence;forecastPoint=null;updateForecastPoint();
@@ -5644,7 +5620,7 @@ window.addEventListener('pagehide',()=>{
 <script src="./meteofox_grid.js?v=area-a2-dense"></script>
 <script src="./meteofox_render_tasks.js?v=area-a2-dense"></script>
 <script src="./meteofox_thetae.js?v=area-a2"></script>
-<script src="./meteofox_map_models.js?v=area-a2-dense-viewport1"></script>
+<script src="./meteofox_map_models.js?v=area-a2-dense"></script>
 <script src="./meteofox_map_help.js?v=20261225-1"></script>
 <script>(()=>{const b=document.getElementById("mfMapHelpButton");if(b){b.textContent="?";b.setAttribute("aria-label","Ajuda");b.title="Ajuda";}})();</script>
 <style id="mf-mobile-menu-cleanup">

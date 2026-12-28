@@ -89,9 +89,9 @@ async function setup(profile,variant){
 async function integration(page,variant){
  return page.evaluate(async variant=>window.__renderQA('('+ (async variant=>{
    const n=variant==='new'?65:50.5,e=variant==='new'?25:19;
-   const bounds=L.latLngBounds([[22.5,-49],[n,e]]);
+   const bounds=L.latLngBounds([[22.5,-49],[65,25]]);
    const wait=ms=>new Promise(r=>setTimeout(r,ms));
-   const inside=()=>{const v=appMap.getBounds();return bounds.contains(v.getNorthWest())&&bounds.contains(v.getSouthEast());};
+   const inside=()=>{const v=appMap.getBounds(),z=appMap.getZoom(),nw=appMap.project(v.getNorthWest(),z),se=appMap.project(v.getSouthEast(),z),a=appMap.project(bounds.getNorthWest(),z),c=appMap.project(bounds.getSouthEast(),z);return Math.max(0,a.x-nw.x,a.y-nw.y,se.x-c.x,se.y-c.y)<=1.01;};
    window.wxReset();appMap.setView([0,140],2,{animate:false});
    const run_utc=new Date(Math.floor(Date.now()/21600000)*21600000).toISOString();
    const x=Array.from({length:Math.round((e+49)*4)+1},(_,i)=>-49+i/4);
@@ -126,12 +126,28 @@ async function integration(page,variant){
    return {variant,first,pointCleared,exact,scenes,blank,misaligned,moved,floor,pan,released};
  }).toString()+')('+JSON.stringify(variant)+')'),variant);
 }
+async function regionalB(page){
+ return page.evaluate(async()=>window.__regionalQA('('+ (async()=>{
+  window.wxReset();resetLayer();m='g';product='rain';chart=false;regionalGap=false;interval.value='3';
+  const run=Math.floor(Date.now()/21600000)*21600000;
+  const rows=Array.from({length:357},(_,i)=>({latitude:37+Math.floor(i/17)*.25,longitude:-10+(i%17)*.25,value:3}));
+  series=[{rows,time:run+9*3600000},{rows,time:run+12*3600000}];
+  wx.times=series.map(f=>f.time);wx.run=run;wx.index=0;
+  await wx.set(0);await new Promise(r=>setTimeout(r,200));
+  const result={bound:window.mfForecastViewport.bounds?.equals(L.latLngBounds([[22.5,-49],[65,25]])),image:!!layer?.getElement()?.isConnected};
+  product='';series=[];wx.times=[];resetLayer();window.wxSync();
+  map.setView([0,140],2,{animate:false});
+  result.released=window.mfForecastViewport.bounds===null&&map.getZoom()===2&&map.getCenter().lng===140;
+  return result;
+ }).toString()+')()'));
+}
 try{
  for(const [name,profile] of profiles)for(const variant of ['old','new']){
   const {page,context}=await setup(profile,variant);
   try{
    const r=await integration(page,variant);console.log('INTEGRATION',JSON.stringify({name,...r}));
    assert(r.first&&r.pointCleared&&r.exact&&r.scenes>=2&&!r.blank&&!r.misaligned&&!r.moved&&r.floor&&r.pan&&r.released,JSON.stringify(r));
+   if(variant==='new'){const b=await regionalB(page);console.log('REGIONAL B',JSON.stringify({name,...b}));assert(b.bound&&b.image&&b.released,JSON.stringify(b));}
   }finally{await context.close();}
  }
 }finally{await browser.close();}
