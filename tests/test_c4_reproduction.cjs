@@ -71,12 +71,12 @@ function mem(){
  return kb/1024;
 }
 const stats=a=>{const b=a.slice().sort((x,y)=>x-y);return {median:b[Math.floor(b.length/2)]||0,p95:b[Math.floor((b.length-1)*.95)]||0}};
-async function setup(profile,kind){
+async function setup(profile,kind,staticSymbols=false){
  variant=kind;reads={};
  const browser=await chromium.launch({headless:true,args:['--no-sandbox','--disable-dev-shm-usage']});
  let page;const errors=[];try{
  console.log('SETUP START',profile,kind);
- const context=await browser.newContext(profile==='desktop'?{viewport:{width:1440,height:900},locale:'pt-PT',serviceWorkers:'block'}:{...devices['Pixel 7'],locale:'pt-PT',serviceWorkers:'block'});
+ const context=await browser.newContext(profile==='desktop'?{viewport:{width:1440,height:900},locale:'pt-PT',serviceWorkers:'block',reducedMotion:staticSymbols?'reduce':'no-preference'}:{...devices['Pixel 7'],locale:'pt-PT',serviceWorkers:'block',reducedMotion:staticSymbols?'reduce':'no-preference'});
  page=await context.newPage();
  page.on('pageerror',e=>errors.push(String(e)));
  await context.addInitScript(()=>{localStorage.setItem('mf-map-tour-completed','1');localStorage.setItem('meteofox_language','pt');localStorage.setItem('meteofox.analytics-consent.v1','denied');});
@@ -102,7 +102,7 @@ async function setup(profile,kind){
  }catch(e){console.error('SETUP FAILED',profile,kind,e.message,errors);if(page){try{console.error('SETUP STATE',await Promise.race([inside(page,()=>({map:typeof appMap,products:typeof selectedProducts!=='undefined'?[...selectedProducts.keys()]:null,layers:typeof multiLayers!=='undefined'?[...multiLayers.keys()]:null,status:document.querySelector('#fcStatus')?.textContent,grid:!!window.MeteoFoxGrid,wx:!!window.wxTime})),sleep(2000).then(()=>null)]));}catch{}}await browser.close();throw e;}
 }
 async function pixelValidation(profile,kind){
- const {browser,page}=await setup(profile,kind);
+ const {browser,page}=await setup(profile,kind,true);
  try{
   const snapshots=await inside(page,async()=>{
    const out=[];
@@ -118,6 +118,35 @@ async function pixelValidation(profile,kind){
    return out;
   });
   return snapshots;
+ }finally{await browser.close();}
+}
+async function zoomDiagnostic(profile,kind){
+ const {browser,page}=await setup(profile,kind);
+ try{
+  return await inside(page,async()=>{
+   const hash=async()=>{const c=multiLayers.get('rain').canvas;return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',c.getContext('2d').getImageData(0,0,c.width,c.height).data)),x=>x.toString(16).padStart(2,'0')).join('');};
+   const ids=['rain','snow','tcucb'], canvases=ids.map(p=>multiLayers.get(p).canvas);
+   const raf=()=>new Promise(r=>requestAnimationFrame(r));
+   const waitZoom=async()=>{let deadline=performance.now()+1500;while(!appMap._animatingZoom&&performance.now()<deadline)await raf();return !!appMap._animatingZoom;};
+   const finishZoom=async()=>{let deadline=performance.now()+2000;while(appMap._animatingZoom&&performance.now()<deadline)await raf();return !appMap._animatingZoom;};
+   const stable=idx=>ids.every((p,i)=>{const l=multiLayers.get(p);return l?.canvas===canvases[i]&&l.canvas.isConnected&&l.canvas.style.opacity==='0.8'&&(!i||l.field?.step===grid.frames[idx].step);})&&renderedFrame?.valid_utc===grid.frames[idx].valid_utc;
+   time.value='0';await draw();
+   const before=rainWorkerId,initialHash=await hash();await draw();const repeated={jobs:rainWorkerId-before,samePixels:initialHash===await hash(),valid:stable(0)};
+   rasterCache.clear();const beforeMiss=rainWorkerId;
+   // Start a real animated zoom before preparing an uncached validity.
+   appMap.setZoom(6,{animate:true});const activeDuringPreparation=await waitZoom();
+   const prepared=await prepareNativeFrame(1,null,()=>true),finished=await finishZoom();
+   time.value='1';const committed=await draw(null,null,prepared);
+   const missed={jobs:rainWorkerId-beforeMiss,activeDuringPreparation,finished,committed,valid:stable(1),hash:await hash(),workerHealthy:!rainWorkerDisabled&&!rainWorkerActive};
+   // Prepare another validity first; start zoom before committing the ready frame.
+   const beforePrepared=rainWorkerId,second=await prepareNativeFrame(2,null,()=>true);
+   const jobsAfterPrep=rainWorkerId-beforePrepared;
+   appMap.setZoom(5,{animate:true});const activeDuringCommit=await waitZoom();
+   time.value='2';const didCommit=await draw(null,null,second);
+   const during={jobsAfterPrep,extraJobs:rainWorkerId-beforePrepared-jobsAfterPrep,activeDuringCommit,committed:didCommit,valid:stable(2),hash:await hash(),workerHealthy:!rainWorkerDisabled&&!rainWorkerActive};
+   await finishZoom();during.validAfter=stable(2);
+   return {repeated,missed,during};
+  });
  }finally{await browser.close();}
 }
 async function benchmark(profile,kind,round){
@@ -171,6 +200,19 @@ async function benchmark(profile,kind,round){
   const profile=process.argv[2]||'desktop';
   const base=await pixelValidation(profile,'dot'), c4=await pixelValidation(profile,'replica');
   console.log('PIXELS '+JSON.stringify({profile,base,c4,exact:JSON.stringify(base)===JSON.stringify(c4)}));
+  if(process.argv.includes('--diagnostic')){
+   const baseline=await zoomDiagnostic(profile,'dot'), candidate=await zoomDiagnostic(profile,'replica');
+   console.log('DIAGNOSTIC '+JSON.stringify({profile,baseline,candidate}));
+   assert.deepEqual(c4,base,'Same five frames at identical (non-pulsing) symbol phase');
+   for(const v of [baseline,candidate]){
+    assert.deepEqual(v.repeated,{jobs:0,samePixels:true,valid:true});
+    assert.ok(v.missed.activeDuringPreparation&&v.missed.finished&&v.missed.committed&&v.missed.valid&&v.missed.workerHealthy&&v.missed.jobs===1,JSON.stringify(v));
+    assert.ok(v.during.activeDuringCommit&&v.during.committed&&v.during.valid&&v.during.validAfter&&v.during.workerHealthy&&v.during.jobsAfterPrep===1&&v.during.extraJobs===0,JSON.stringify(v));
+   }
+   assert.equal(baseline.missed.hash,candidate.missed.hash);
+   assert.equal(baseline.during.hash,candidate.during.hash);
+   return;
+  }
   // Keep the measurements even if visual equality fails: candidate must not be published.
   for(const round of [1,2])for(const kind of round===1?['dot','replica']:['replica','dot'])await benchmark(profile,kind,round);
   assert.deepEqual(c4,base,'Visual equivalence of five fixed frames');
