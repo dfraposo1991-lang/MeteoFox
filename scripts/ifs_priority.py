@@ -9,7 +9,7 @@ from tempfile import TemporaryDirectory
 import numpy as np
 from gerar_perfis_meteograma import LEVELS, cloud_levels, read_fields, request
 from scripts.ifs_fields import Client
-from scripts.convection26 import profile
+from scripts.convection26 import profile, FIELD_DIR
 from avisos_recovery import Task, complete, stamp
 from avisos_shared import capture
 
@@ -25,7 +25,7 @@ def project(client, cycle, step, root, kind):
             raise ValueError(f"Incomplete AUTO {task.key}")
         if kind == "tpb54":
             return
-        folder = root / "fields" / stamp(cycle) / "v26"
+        folder = root / "fields" / stamp(cycle) / FIELD_DIR
         if not (folder / f"{name}-{step:03}.npz").is_file():
             raise ValueError(f"Missing Area A {task.key}")
         if kind == "tp54":

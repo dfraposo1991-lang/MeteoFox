@@ -121,7 +121,8 @@ def import_fields(root, sources, cycles):
     """Revalidate all handoffs; missing producer fields are never downloaded by AUTO."""
     for source in sources:
         for cycle in cycles:
-            relative = Path("fields") / r.stamp(cycle) / "v26"
+            from convection26 import FIELD_DIR
+            relative = Path("fields") / r.stamp(cycle) / FIELD_DIR
             for item in (source / relative).glob("*.npz"):
                 try:
                     dest = root / relative / item.name

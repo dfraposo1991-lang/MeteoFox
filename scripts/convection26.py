@@ -9,10 +9,13 @@ from hashlib import sha256
 import tempfile
 
 import numpy as np
+import sys
+sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
+from meteofox_domains import AREA_A, AREA_A_REVISION, axes
 
 STEPS = range(9, 55, 3)
-X = np.arange(-49, 19.01, 0.25)
-Y = np.arange(22.5, 50.51, 0.25)
+X,Y = axes()
+FIELD_DIR = "v26-" + AREA_A_REVISION
 SHAPE = len(Y), len(X)
 FILE = "convection-v26.json"
 # Retain only the cells near AUTO territories for late hourly handoffs.
@@ -126,7 +129,7 @@ def humidity_layers(sp, levels, thermo):
 
 def save(root, cycle, name, lead, values, grid="", error=0.0):
     stamp = cycle.strftime("%Y%m%d%H")
-    folder = Path(root) / "fields" / stamp / "v26"
+    folder = Path(root) / "fields" / stamp / FIELD_DIR
     folder.mkdir(parents=True, exist_ok=True)
     a = np.asarray(values, dtype="f4")
     if not np.isfinite(a).all() or a.min() < -0.001:
@@ -187,9 +190,9 @@ def capture(root, task, x, y, z, packing_error=0.0):
         return
     if task.model == "icon":
         # Native points plus a margin for the boundary cells.
-        mask = (x >= -49.5) & (x <= 19.5) & (y >= 22) & (y <= 51)
+        mask = (x >= X[0]-.5) & (x <= X[-1]+.5) & (y >= Y[0]-.5) & (y <= Y[-1]+.5)
         mesh = np.stack((x[mask], y[mask])).astype("<f4")
-        if mesh.shape[1] < 50000:
+        if mesh.shape[1] < 50000 or np.histogram2d(mesh[1],mesh[0],bins=(round(Y[-1]-Y[0]),round(X[-1]-X[0])),range=((Y[0],Y[-1]),(X[0],X[-1])))[0].min()<10:
             raise ValueError("Waiting for full ICON coordinates")
         # Only the mesh digest travels with each field. Coordinates are already
         # shared by the ICON producer and checked against the native GRIB UUID.
@@ -211,7 +214,7 @@ def remap(lon, lat):
 
     x, y = np.meshgrid(X, Y)
     if (
-        np.histogram2d(lat, lon, bins=(28, 68), range=((22.5, 50.5), (-49, 19)))[
+        np.histogram2d(lat, lon, bins=(round(Y[-1]-Y[0]),round(X[-1]-X[0])), range=((Y[0],Y[-1]),(X[0],X[-1])))[
             0
         ].min()
         < 10
@@ -256,14 +259,14 @@ def build(folder, storm_rain=None, runs=None, include_cloud_mask=False, include_
     if runs is None:
         runs = dict.fromkeys(FIELDS, datetime.strptime(folder.parent.name, "%Y%m%d%H").replace(tzinfo=timezone.utc))
     cycle, offsets, steps = alignment(runs)
-    folders = {m: folder.parents[1] / t.strftime("%Y%m%d%H") / "v26" for m,t in runs.items()}
+    folders = {m: folder.parents[1] / t.strftime("%Y%m%d%H") / FIELD_DIR for m,t in runs.items()}
     owners = {name:m for m,names in FIELDS.items() for name in names}
     with np.load(folders["icon"] / f"TOT_PREC-{6+offsets['icon']:03}.npz", allow_pickle=False) as baseline:
         digest = baseline["grid"].item()
     for path in (folder.parents[2] / "coordinates").glob("*.npz"):
         with np.load(path, allow_pickle=False) as data:
             x, y = data["x"], data["y"]
-            mask = (x >= -49.5) & (x <= 19.5) & (y >= 22) & (y <= 51)
+            mask = (x >= X[0]-.5) & (x <= X[-1]+.5) & (y >= Y[0]-.5) & (y <= Y[-1]+.5)
             mesh = np.stack((x[mask], y[mask])).astype("<f4")
             if sha256(mesh).hexdigest() == digest:
                 break
@@ -343,6 +346,7 @@ def build(folder, storm_rain=None, runs=None, include_cloud_mask=False, include_
         frames.append(frame)
     pair = dict(
         version=26,
+        bounds=list(AREA_A),
         run_utc=cycle.isoformat(),
         runs={m:t.isoformat() for m,t in runs.items()},
         models=["ifs", "gfs", "icon"],
@@ -360,7 +364,7 @@ def publish(root):
     previous = json.loads(target.read_text()) if target.exists() else {}
     prior = cycles(previous) if previous else {}
     folders = {datetime.strptime(p.parent.name, "%Y%m%d%H").replace(tzinfo=timezone.utc):p
-               for p in (root/"fields").glob("??????????/v26")}
+               for p in (root/"fields").glob("??????????/"+FIELD_DIR)}
     available = {t:{f.name for f in p.glob("*.npz")} for t,p in folders.items()}
     # Prefer the newest cohort, then the most up-to-date inputs. Never roll back
     # a model when a newer cycle is incomplete, including same-reference upgrades.

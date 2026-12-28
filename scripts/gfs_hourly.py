@@ -12,6 +12,8 @@ import eccodes as ec
 import numpy as np
 
 from avisos_campos import index, read, select
+sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
+from meteofox_domains import AREA_A, AREA_A_REVISION, axes
 
 
 def fetch(cycle, lead):
@@ -46,10 +48,11 @@ def fetch_field(url, cycle, lead, start):
                 raise ValueError((lead, key, ec.codes_get(gid, key)))
         lat = ec.codes_get_array(gid, "latitudes")
         lon = (ec.codes_get_array(gid, "longitudes") + 180) % 360 - 180
-        mask = (lat >= 22.5) & (lat <= 50.5) & (lon >= -49) & (lon <= 19)
+        w,e,s,n = AREA_A
+        mask = (lat >= s) & (lat <= n) & (lon >= w) & (lon <= e)
         grid = np.column_stack((lat[mask], lon[mask]))
         values = ec.codes_get_values(gid)[mask]
-        if len(values) != 113*273 or not np.isfinite(values).all() or values.min() < 0:
+        if len(values) != len(axes()[0])*len(axes()[1]) or not np.isfinite(values).all() or values.min() < 0:
             raise ValueError(f"Grelha inválida +{lead}")
         return grid, values
     finally:
@@ -86,10 +89,10 @@ def hourly(records, horizon=120):
 
 def collect(cycle, directory, horizon=120):
     directory.mkdir(parents=True, exist_ok=True)
-    grid = np.array([(lat, lon) for lat in np.arange(50.5, 22.49, -.25)
-                     for lon in np.arange(-49, 19.01, .25)])
+    x, y = axes()
+    grid = np.array([(lat,lon) for lat in y[::-1] for lon in x])
     def cached(h):
-        path = directory / f"{cycle:%Y%m%d%H}-{h:03}.npy"
+        path = directory / f"{AREA_A_REVISION}-{cycle:%Y%m%d%H}-{h:03}.npy"
         if path.exists():
             try:
                 values = np.load(path, allow_pickle=False)
@@ -168,7 +171,7 @@ def export(cycle, data, root):
     if len(rain) == 54:
         return
     # Keep one compressed, self-contained file so a reader cannot mix cycles.
-    payload = dict(cycle=r.cycle_iso(cycle), grid=data["grid"], frames=data["frames"])
+    payload = dict(cycle=r.cycle_iso(cycle), bounds=AREA_A, grid=data["grid"], frames=data["frames"])
     (root/"hourly.json.gz").write_bytes(gzip.compress(json.dumps(payload, separators=(",", ":"),
                                              allow_nan=False).encode(), compresslevel=5, mtime=0))
     (root/"cycle").write_text(stamp)
