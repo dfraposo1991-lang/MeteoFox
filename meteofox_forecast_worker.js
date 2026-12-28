@@ -1,7 +1,7 @@
 // One raster job at a time; the browser owns cadence, exact validity and display.
 // Native algorithm mirrors makeRaster in mapa.html, tested against it pixel-for-pixel.
 self.window=self;
-importScripts('./meteofox_grid.js?v=render-worker-v2','./meteofox_thetae.js?v=theta-v2');
+importScripts('./meteofox_grid.js?v=render-worker-v4','./meteofox_thetae.js?v=theta-v2');
 const cloudFields=['lcc','mcc','hcc'];
 const cloudColors=['','#FFD64E','#FFAEE6','#FF851D','#FFF8DF','#FFBA00','#AD5CFF','#646B73'];
 const cloudRgb=cloudColors.map(color=>parseInt(color.slice(1),16));
@@ -158,9 +158,12 @@ function regionalRaster({rows,values,model,bounds,width,height,colors,iconRainWi
  const [[south,west],[north,east]]=bounds;
  const merc=lat=>Math.asinh(Math.tan(lat*Math.PI/180));
  const x=lon=>(lon-west)*width/(east-west),y=lat=>(merc(north)-merc(lat))*height/(merc(north)-merc(south));
- const c=new OffscreenCanvas(width,height);
- MeteoFoxGrid.drawField(c.getContext('2d'),rows,model,{width,height,x,y,iconRainWidth},colors,values,true);
- return {bitmap:c.transferToImageBitmap(),bounds};
+ // drawField only reads/writes an image buffer for a regional raster. It is
+ // initially transparent, so no OffscreenCanvas upload/readback or PNG is needed.
+ const pixels=new Uint8ClampedArray(width*height*4);
+ const ctx={getImageData:()=>({data:pixels}),putImageData:()=>{}};
+ MeteoFoxGrid.drawField(ctx,rows,model,{width,height,x,y,iconRainWidth},colors,values,true,1,true);
+ return {pixels:pixels.buffer,width,height,bounds};
 }
 self.onmessage=({data:{id,kind,args}})=>{
  try{

@@ -23,6 +23,7 @@ on:
       - 'meteofox_grid.js'
       - 'tests/meteofox_render_worker.mjs'
       - 'tests/fixtures/satellite_stage_pr211.txt'
+      - 'tests/fixtures/regional_render_pr211.txt'
       - 'tests/test_rain_worker.cjs'
       - 'tests/meteofox_rain_worker.mjs'
       - 'meteofox_satelite.js'
@@ -173,7 +174,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        phase: [native, observations]
+        phase: [native, observations, regional]
     runs-on: ubuntu-24.04
     timeout-minutes: 18
     steps:

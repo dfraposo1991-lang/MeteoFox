@@ -211,7 +211,7 @@ const RegionalRaster=L.Layer.extend({
  setOpacity(v){this.canvas.style.opacity=String(v);return this;},
  animateZoom(e){if(!this.bounds||!this._map)return;L.DomUtil.setTransform(this.canvas,this._map._latLngBoundsToNewLayerBounds(this.bounds,e.zoom,e.center).min,this._map.getZoomScale(e.zoom,this.canvasZoom));},
  reset(){if(!this.bounds||!this._map)return;const map=this._map,a=map.latLngToLayerPoint(this.bounds.getNorthWest()),b=map.latLngToLayerPoint(this.bounds.getSouthEast());this.canvasZoom=map.getZoom();L.DomUtil.setPosition(this.canvas,a);this.canvas.style.width=Math.max(1,b.x-a.x)+'px';this.canvas.style.height=Math.max(1,b.y-a.y)+'px';if(map._animatingZoom)this.animateZoom({zoom:map._animateToZoom,center:map._animateToCenter});},
- setRaster(r){const c=this.canvas;if(c.width!==r.image.width)c.width=r.image.width;if(c.height!==r.image.height)c.height=r.image.height;const ctx=c.getContext('2d');ctx.globalCompositeOperation='copy';ctx.drawImage(r.image,0,0);ctx.globalCompositeOperation='source-over';this.bounds=L.latLngBounds(r.bounds);this.reset();return this;}
+ setRaster(r){const c=this.canvas,image=r.imageData||r.image;if(c.width!==image.width)c.width=image.width;if(c.height!==image.height)c.height=image.height;const ctx=c.getContext('2d');if(r.imageData)ctx.putImageData(r.imageData,0,0);else{ctx.globalCompositeOperation='copy';ctx.drawImage(image,0,0);ctx.globalCompositeOperation='source-over';}this.bounds=L.latLngBounds(r.bounds);this.reset();return this;}
 });
 async function gridImage(frame,rows,key,model,wanted=()=>true){
  const zone=frame||wideRain()?areaA:areaB;
@@ -236,12 +236,13 @@ async function gridImage(frame,rows,key,model,wanted=()=>true){
  const ready=window.MeteoFoxRender?await window.MeteoFoxRender.render('regional',{rows,values,model:source,bounds:zone,width,height,colors:productScale(field),iconRainWidth:geometry.iconRainWidth},wanted):null;
  if(!wanted()){ready?.bitmap?.close();return null;}
  if(ready===undefined)return null;
- let image=ready?.bitmap;
- if(!image){
+ let image=ready?.bitmap,imageData=null;
+ if(ready?.pixels){try{imageData=new ImageData(new Uint8ClampedArray(ready.pixels),ready.width,ready.height);}catch{}}
+ if(!image&&!imageData){
   image=document.createElement('canvas');image.width=width;image.height=height;
   drawField(image.getContext('2d'),rows,field,source,geometry);
  }
- return {image,bounds:zone,options:{pane:'modelCloud',opacity:modelOpacity(model,key),interactive:false,attribution:model==='g'?'NOAA GFS':model==='i'?'DWD ICON':'ECMWF · CC BY 4.0'}};
+ return {image,imageData,bounds:zone,options:{pane:'modelCloud',opacity:modelOpacity(model,key),interactive:false,attribution:model==='g'?'NOAA GFS':model==='i'?'DWD ICON':'ECMWF · CC BY 4.0'}};
 }
 // Exactly one frame can be prepared by Play. It includes a decoded image
 // (or a wind-only field) and the precise chart validity; no layer is mounted.

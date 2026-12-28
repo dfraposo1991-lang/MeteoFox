@@ -17,13 +17,13 @@ window.MeteoFoxRender=(()=>{
    active=job;
    try{
     if(!worker){
-     worker=new Worker('./meteofox_forecast_worker.js?v=3');
+     worker=new Worker('./meteofox_forecast_worker.js?v=4');
      worker.onerror=e=>{e.preventDefault();fail();};
      worker.onmessageerror=fail;
      worker.onmessage=({data})=>{
       const job=active;
       if(!job||data.id!==job.id){data.bitmap?.close();return;}
-      if(data.error||!data.bounds||!data.bitmap&&(!(data.pixels instanceof ArrayBuffer)||data.width!==2400||data.height!==1800||data.pixels.byteLength!==data.width*data.height*4)){data.bitmap?.close();fail();return;}
+      if(data.error||!data.bounds||!data.bitmap&&(!(data.pixels instanceof ArrayBuffer)||!Number.isInteger(data.width)||!Number.isInteger(data.height)||data.width<1||data.height<1||data.width*data.height>4320000||data.pixels.byteLength!==data.width*data.height*4)){data.bitmap?.close();fail();return;}
       clearTimeout(job.timeout);active=null;
       if(job.wanted())job.resolve(data);
       else{data.bitmap?.close();job.resolve(undefined);}

@@ -5,6 +5,7 @@ import {deflateSync} from 'node:zlib';
 const root='http://127.0.0.1:8765';
 const html=await readFile('mapa.html','utf8'),satJs=await readFile('meteofox_satelite.js','utf8');
 const baselineStage=await readFile('tests/fixtures/satellite_stage_pr211.txt','utf8');
+const modelJs=await readFile('meteofox_map_models.js','utf8'),baselineRegional=await readFile('tests/fixtures/regional_render_pr211.txt','utf8');
 const hook="window.addEventListener('pagehide',stopWindCanvas);";
 assert.ok(html.includes(hook));
 const times=Array.from({length:10},(_,i)=>Math.floor(Date.now()/600000)*600000-(9-i)*600000);
@@ -36,6 +37,16 @@ async function setup(profile,variant){
    return r.fulfill({contentType:'image/png',body:baseTile});
   }
   if(p.endsWith('/mapa.html'))return r.fulfill({contentType:'text/html',body:html.replace(hook,hook+'window.__renderQA=source=>eval(source);')});
+  if(p.endsWith('/meteofox_map_models.js')){
+   let code=modelJs;
+   if(variant==='baseline'){
+    const a=code.indexOf('// The regional renderer uses one persistent georeferenced canvas.'),b=code.indexOf('async function paint(',a);
+    if(a<0||b<0)throw Error('Regional baseline anchor');
+    code=code.slice(0,a)+baselineRegional+code.slice(b);
+   }
+   const end=code.lastIndexOf('})();');
+   return r.fulfill({contentType:'application/javascript',body:code.slice(0,end)+'window.__regionalQA=source=>eval(source);\n'+code.slice(end)});
+  }
   if(p.endsWith('/meteofox_satelite.js')){
    let code=satJs.replace('https://view.eumetsat.int/geoserver/wms',root+'/fixture-wms')
     .replace('https://raw.githubusercontent.com/dfraposo1991-lang/MeteoFox/oca-global-data/',root+'/fixture-oca/');
@@ -128,9 +139,9 @@ async function pixels(page){
     const iconRainWidth=model==='icon_global'&&product==='rain'?240:undefined;
     const begin=performance.now();g.drawField(c.getContext('2d'),rows,model,{width,height,x,y,iconRainWidth},colors,values,true);const legacyMs=performance.now()-begin;
     const next=performance.now(),res=await window.MeteoFoxRender.render('regional',{rows,values,model,bounds,width,height,colors,iconRainWidth});
-    if(!res?.bitmap)throw Error('Regional Worker unavailable '+model);
+    if(!res?.bitmap&&!res?.pixels)throw Error('Regional Worker unavailable '+model);
     const workerMs=performance.now()-next;
-    const output=document.createElement('canvas');output.width=width;output.height=height;output.getContext('2d').drawImage(res.bitmap,0,0);res.bitmap.close();
+    const output=document.createElement('canvas');output.width=width;output.height=height;if(res.bitmap){output.getContext('2d').drawImage(res.bitmap,0,0);res.bitmap.close();}else output.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(res.pixels),res.width,res.height),0,0);
     const old=document.createElement('canvas');old.width=width;old.height=height;old.getContext('2d').drawImage(c,0,0);
     const a=old.getContext('2d').getImageData(0,0,width,height).data,b=output.getContext('2d').getImageData(0,0,width,height).data;
     let different=0;for(let k=0;k<a.length;k++)if(a[k]!==b[k])different++;
@@ -189,6 +200,53 @@ async function nativePlay(page,variant){
   return metrics;
  }).toString()+')('+JSON.stringify(variant)+')'),variant);
 }
+async function regionalPlay(page,variant){
+ await page.waitForFunction(()=>typeof window.__regionalQA==='function');
+ return page.evaluate(async variant=>window.__regionalQA('('+ (async variant=>{
+  window.wxReset();
+  const metrics=[];
+  const run= Math.floor(Date.now()/21600000)*21600000;
+  for(const [code,name] of [['g','GFS'],['i','ICON'],['a','AIFS']]){
+   resetLayer();m=code;product='rain';chart=false;regionalGap=false;interval.value='3';
+   const wide=code==='i',count=wide?19040:357;
+   const frames=Array.from({length:9},(_,n)=>{
+    const rows=Array.from({length:count},(_,i)=>{
+     const latitude=wide?22.5+Math.floor(i/140)*28/135:37+Math.floor(i/17)*.25;
+     const longitude=wide?-49+(i%140)*68/139:-10+(i%17)*.25;
+     const band=Math.sin(longitude*.27+n*.22)+Math.cos(latitude*.43-n*.1);
+     return {latitude,longitude,value:band>.1?Math.max(.1,band**2*4):0};
+    });
+    const lead=9+n*3;
+    return {rows,lead_hours:lead,time:run+lead*3600000};
+   });
+   series=frames;wx.times=frames.map(f=>f.time);wx.run=run;wx.index=0;
+   for(const speed of [.5,1,1.5,2,3]){
+    await wx.set(0);
+    const initial=layer?.getElement();
+    if(!initial?.isConnected)throw Error('Missing regional layer '+name);
+    const button=document.getElementById('fcSpeed');
+    for(let i=0;i<5&&!button.textContent.includes(' '+speed+'×');i++)button.click();
+    let last=0,start=performance.now(),previous=start,lastDraw=start,blank=0,invalid=0,replaced=0;
+    const intervals=[],raf=[],commits=[];
+    document.getElementById('fcPlay').click();
+    while(commits.length<4&&performance.now()-start<20000){
+     await new Promise(resolve=>requestAnimationFrame(resolve));const now=performance.now();raf.push(now-lastDraw);lastDraw=now;
+     const image=layer?.getElement();
+     if(!image?.isConnected)blank++;
+     if(wx.renderedTime!==wx.times[wx.index])invalid++;
+     if(variant==='candidate'&&image!==initial)replaced++;
+     if(wx.index!==last){commits.push(wx.index);intervals.push(now-previous);previous=now;last=wx.index;}
+    }
+    window.wxStop();
+    if(JSON.stringify(commits)!=='[1,2,3,4]'||blank||invalid||replaced)throw Error('Regional sequence '+JSON.stringify({name,speed,commits,blank,invalid,replaced}));
+    const pct=(v,p)=>[...v].sort((a,b)=>a-b)[Math.min(v.length-1,Math.floor(v.length*p))];
+    metrics.push({product:name,speed,fps:Math.round(1000*raf.length/raf.reduce((a,b)=>a+b,0)*10)/10,medianMs:Math.round(pct(intervals,.5)),worstMs:Math.round(Math.max(...intervals)),rafP95:Math.round(pct(raf,.95))});
+   }
+  }
+  window.wxStop();resetLayer();
+  return metrics;
+ }).toString()+')('+JSON.stringify(variant)+')'),variant);
+}
 async function observation(page,mode,speed,variant){
  const data=await page.evaluate(async({mode,speed,variant})=>{
   if(!sat.radarOn)await sat.setRadar(true);
@@ -232,6 +290,10 @@ try{
    const {page,context}=await setup(profile,variant);
    try{const metrics=await nativePlay(page,variant);console.log('NATIVE PLAY PERFORMANCE',JSON.stringify({name,variant,metrics}));}finally{await context.close();}
   }
+ }
+ if(phase==='all'||phase==='regional')for(const [name,profile] of profiles)for(const variant of name==='Pixel 7'?['candidate','baseline']:['baseline','candidate']){
+  const {page,context}=await setup(profile,variant);
+  try{const metrics=await regionalPlay(page,variant);console.log('REGIONAL PERFORMANCE COMPARISON',JSON.stringify({name,variant,metrics}));}finally{await context.close();}
  }
  if(phase==='all'||phase==='observations')for(const [name,profile] of profiles)for(const variant of ['baseline','candidate']){
   const {page,context,requestCounts}=await setup(profile,variant);
