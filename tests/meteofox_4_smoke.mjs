@@ -940,6 +940,27 @@ try{
  assert.equal(await page.evaluate(()=>sat.index),miniStarting,'Teclado deve avançar com painel recolhido');
  await togglePanel.click();
  const mapTimeline=page.locator('#mfUnifiedSlider');
+ // Hover previews the validity at the pointed index, never seeks or changes
+ // the committed timestamp; actual native thumb travel excludes 13px on either side.
+ const auditTimelineHover=async(expectedTimes,label)=>{
+  const before=await page.evaluate(()=>({value:document.getElementById('mfUnifiedSlider').value,stamp:document.getElementById('mfUnifiedStamp').textContent}));
+  const box=await mapTimeline.boundingBox(),max=Number(await mapTimeline.getAttribute('max')),tip=page.locator('#mfUnifiedHover');
+  assert.equal(expectedTimes.length,max+1,label);
+  for(const i of [0,Math.round(max/2),max]){
+   const x=box.x+13+(box.width-26)*i/max;
+   await page.mouse.move(x,box.y+box.height/2);
+   await tip.waitFor({state:'visible'});
+   const expected=await page.evaluate(t=>mfCompactUTC(t,true),expectedTimes[i]);
+   assert.equal(await tip.textContent(),expected,label);
+   const rect=await tip.boundingBox();
+   assert.ok(rect.x>=0&&rect.x+rect.width<=await page.evaluate(()=>innerWidth)+1,label);
+   assert.deepEqual(await page.evaluate(()=>({value:document.getElementById('mfUnifiedSlider').value,stamp:document.getElementById('mfUnifiedStamp').textContent})),before,label+' hover never seeks');
+  }
+  await page.mouse.move(box.x+box.width/2,Math.max(0,box.y-80));
+  assert.equal(await tip.isHidden(),true,label+' leave');
+  console.log('TIMELINE HOVER AUDIT',label,'first/middle/last; no seek; bounded; hidden on leave');
+ };
+ await auditTimelineHover(await page.evaluate(()=>sat.timeline.slice()),'Satellite/radar');
  await mapTimeline.fill('0');
  await page.locator('#showLegends').focus();
  await page.keyboard.press('Home');
@@ -1206,6 +1227,10 @@ try{
  assert.equal(await page.evaluate(()=>sat.index),0);
  await unified.fill('1');
  assert.equal(await page.evaluate(()=>sat.index),1);
+ // Touch still moves the native slider normally; no hover popup is left over.
+ await unified.dispatchEvent('pointermove',{pointerType:'touch',clientX:150});
+ assert.equal(await page.locator('#mfUnifiedHover').isHidden(),true);
+ assert.equal(await unified.inputValue(),'1');
  await togglePanel.click();
  assert.equal(await unified.isVisible(),true);
  assert.equal(await page.locator('#mapMiniTimeline').isHidden(),true);
@@ -1617,6 +1642,9 @@ try{
   return {held,exact};
  }).toString()+')()'));
  console.log('MANUAL AUTO CURSOR AUDIT',JSON.stringify(autoManual));assert.ok(autoManual.held&&autoManual.exact);
+ await page.evaluate(()=>window.__mfWindQA('window.__mfSavedAuto=window.mfAuto;window.mfAuto=window.__mfTestAuto;syncUnified();'));
+ await auditTimelineHover(await page.evaluate(()=>window.mfAuto.times.slice()),'AUTO');
+ await page.evaluate(()=>window.__mfWindQA('window.mfAuto=window.__mfSavedAuto;syncUnified();'));
 
  // Restore mobile controls and let the existing static/stop checks run.
  await page.evaluate(()=>window.wxNative('gust'));
@@ -1671,6 +1699,7 @@ try{
  await page.waitForFunction(()=>window.__mfWindQA("renderedFrame?.step===9&&multiLayers.has('rain')"));
  await page.evaluate(()=>window.wxNative('snow'));
  await page.waitForFunction(()=>window.__mfWindQA("renderedFrame?.step===9&&multiLayers.has('rain')&&multiLayers.has('snow')"));
+ await auditTimelineHover(await page.evaluate(()=>window.__mfWindQA('grid.frames.map(f=>frameStamp(grid,f))')),'IFS');
  // Measure real snow sprites against the previous size at the current zoom/DPR.
  // The layer must remain animated and anchored to the same forecast field.
  const snowGlyphs=await page.evaluate(()=>window.__mfWindQA('('+(() => {
@@ -1829,7 +1858,7 @@ try{
   }
  };
  await page.evaluate(()=>document.getElementById('gfsInterval').value='3');
- await checkModel('g','GFS',.8);await checkRegionOpacity(42);await checkRegionalPlay('GFS');
+ await checkModel('g','GFS',.8);await auditTimelineHover(await page.evaluate(()=>window.wxTime.times.slice()),'GFS');await checkRegionOpacity(42);await checkRegionalPlay('GFS');
  const speedTiming=await page.evaluate(async()=>{
   const wx=window.wxTime,original=wx.index,button=document.getElementById('fcSpeed');
   const speeds=[];
