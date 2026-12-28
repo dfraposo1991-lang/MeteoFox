@@ -149,6 +149,66 @@ async function zoomDiagnostic(profile,kind){
   });
  }finally{await browser.close();}
 }
+async function geometryDiagnostic(profile,kind){
+ const {browser,page}=await setup(profile,kind);
+ try{
+  return await inside(page,async()=>{
+   const ids=['rain','snow','tcucb'], points=[[37,-25],[35,-24],[39,-27]];
+   const rain=multiLayers.get('rain'), reference=L.imageOverlay('data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7',rain.bounds,{opacity:0,interactive:false}).addTo(appMap);
+   const raf=()=>new Promise(r=>requestAnimationFrame(r));
+   await raf();await raf();
+   const pos=(ll,rect,bounds,zoom)=>{const a=appMap.project(bounds.getNorthWest(),zoom),b=appMap.project(bounds.getSouthEast(),zoom),p=appMap.project(ll,zoom);return [rect.left+(p.x-a.x)/(b.x-a.x)*rect.width,rect.top+(p.y-a.y)/(b.y-a.y)*rect.height];};
+   const report=[];
+   for(const speed of [1,3]){
+    for(let i=0;i<forecastSpeeds.length&&forecastSpeeds[forecastSpeedIndex]!==speed;i++)el('fcSpeed').click();
+    appMap.setView([37,-25],5,{animate:false});time.value='0';await draw();await raf();await raf();
+    for(const style of ['anchored','rapid-wheel']){
+     let sampleCount=0,animCount=0,zoomCommits=0,commits=0,last=+time.value,lastSample=null,changes=0,errors=0;
+     const max={rain:0,snow:0,tcucb:0},animatedMax={rain:0,snow:0,tcucb:0};
+     const faults=[],samples=[];
+     const start=performance.now();let next=start+200,step=0;
+     el('fcPlay').click();
+     while(performance.now()-start<8500){
+      await raf();const now=performance.now();
+      if(now>=next&&step<24){
+       const box=appMap.getContainer().getBoundingClientRect(),at=L.point(box.width*(step%3===0?.37:step%3===1?.58:.48),box.height*(step%2?.61:.42));
+       if(style==='anchored'){
+        if(!appMap._animatingZoom){appMap.setZoomAround(at,appMap.getZoom()===5?6:5,{animate:true});step++;next=now+470;}
+       }else{
+        const delta=(Math.floor(step/3)%2===0?-90:90);
+        appMap.getContainer().dispatchEvent(new WheelEvent('wheel',{deltaY:delta,deltaMode:0,clientX:box.left+at.x,clientY:box.top+at.y,bubbles:true,cancelable:true}));
+        step++;next=now+140;
+       }
+      }
+      const ref=reference.getElement().getBoundingClientRect(),rb=reference.getBounds(),anim=!!appMap._animatingZoom;
+      sampleCount++;if(anim)animCount++;
+      const current=+time.value;
+      if(current!==last){commits++;if(anim)zoomCommits++;last=current;}
+      if(lastSample!==appMap.getZoom()){changes++;lastSample=appMap.getZoom();}
+      const sample={t:Math.round(now-start),anim,valid:renderedFrame?.valid_utc,zoom:appMap.getZoom(),max:{}};
+      for(const p of ids){
+       const l=multiLayers.get(p),r=l?.canvas?.getBoundingClientRect();
+       if(!r||!l.canvas.isConnected||!l.bounds){errors++;continue;}
+       let layerError=0;
+       for(const ll of points){
+        const e=pos(ll,ref,rb,appMap.getZoom());
+        let a;
+        if(p==='rain')a=pos(ll,r,l.bounds,l.canvasZoom);
+        else{const v=l.symbolView,q=appMap.project(ll,v.zoom);a=[r.left+(q.x-v.world.x)/v.size.x*r.width,r.top+(q.y-v.world.y)/v.size.y*r.height];}
+        layerError=Math.max(layerError,Math.hypot(a[0]-e[0],a[1]-e[1]));
+       }
+       max[p]=Math.max(max[p],layerError);if(anim)animatedMax[p]=Math.max(animatedMax[p],layerError);sample.max[p]=layerError;
+       if(layerError>2&&faults.length<12)faults.push({...sample,layer:p,rect:{x:r.x,y:r.y,w:r.width,h:r.height},ref:{x:ref.x,y:ref.y,w:ref.width,h:ref.height},transform:getComputedStyle(l.canvas).transform,refTransform:getComputedStyle(reference.getElement()).transform});
+      }
+     }
+     if(timer)stop();const timeout=performance.now()+1500;while(appMap._animatingZoom&&performance.now()<timeout)await raf();
+     report.push({speed,style,sampleCount,animCount,zoomCommits,commits,changes,max,animatedMax,errors,faults});
+    }
+   }
+   appMap.removeLayer(reference);return report;
+  });
+ }finally{await browser.close();}
+}
 async function benchmark(profile,kind,round){
  const {browser,page,errors,readCount}=await setup(profile,kind);
  const result=[];
@@ -198,6 +258,12 @@ async function benchmark(profile,kind,round){
  await new Promise(r=>server.listen(0,'127.0.0.1',r));
  try{
   const profile=process.argv[2]||'desktop';
+  if(process.argv.includes('--geometry')){
+   const baseline=await geometryDiagnostic(profile,'dot'),candidate=await geometryDiagnostic(profile,'replica');
+   console.log('GEOMETRY '+JSON.stringify({profile,baseline,candidate}));
+   for(const set of [baseline,candidate])for(const x of set){assert.ok(x.sampleCount>20&&x.animCount>0&&x.zoomCommits>0&&x.errors===0,JSON.stringify(x));}
+   return;
+  }
   const base=await pixelValidation(profile,'dot'), c4=await pixelValidation(profile,'replica');
   console.log('PIXELS '+JSON.stringify({profile,base,c4,exact:JSON.stringify(base)===JSON.stringify(c4)}));
   if(process.argv.includes('--diagnostic')){

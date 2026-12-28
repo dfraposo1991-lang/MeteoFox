@@ -20,10 +20,10 @@ jobs:
           node-version: '22'
       - run: npm install --no-save playwright@1.58.2 leaflet@1.9.4
       - run: npx playwright install chromium
-      - run: node tests/test_c4_reproduction.cjs ${{ matrix.profile }} --diagnostic
+      - run: node tests/test_c4_reproduction.cjs ${{ matrix.profile }} --geometry
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: c4-diagnostic-${{ matrix.profile }}
+          name: c4-geometry-${{ matrix.profile }}
           path: c4-results.jsonl
           if-no-files-found: warn
