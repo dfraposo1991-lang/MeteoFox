@@ -24,6 +24,8 @@ function thunderFixture(mismatch=false){
   // would incorrectly report 40, but bilinear interpolation is below 25.
   if(step===(mismatch?12:18)){grid[k]=37;grid[k+1]=38;grid[k+273]=35;grid[k+274]=38;}
   if(step===21)grid[k+274]=40;
+  const category={24:50,27:70,30:90}[step];
+  if(category!==undefined)for(const cell of [k,k+1,k+273,k+274])grid[cell]=category;
   return {step,k_index:empty,tcucb:grid.toString('base64')};
  });
  return {version:26,run_utc:modelRun,models:['ifs','gfs','icon'],runs:{ifs:modelRun,gfs:modelRun,icon:modelRun},frames};
@@ -102,17 +104,39 @@ async function graph(page){return page.locator('#meteoLargeSvg').evaluate(svg=>(
    },point);
    await page.locator('#meteoDialog').waitFor({state:'visible'});
    await page.waitForFunction(()=>document.querySelector('#meteoRunFooter')?.textContent==='ECMWF · Run 28/12/2026 00Z');
-   if(!mismatch)await page.waitForFunction(()=>document.querySelectorAll('#meteoLargeSvg [data-mf-thunder]').length===1);
+   if(!mismatch)await page.waitForFunction(()=>document.querySelectorAll('#meteoLargeSvg [data-mf-thunder]').length===4);
    else await page.clock.runFor(250);
    const g=await graph(page);
    assert.equal(reads.filter(r=>r==='thunder').length,1,name+' reuses one published V26 product request');
-   assert.equal(await page.locator('#meteoLargeSvg [data-mf-thunder]').count(),mismatch?0:1,name+' exact cycle, time and interpolated point only');
+   assert.equal(await page.locator('#meteoLargeSvg [data-mf-thunder]').count(),mismatch?0:4,name+' exact cycle, time and interpolated point only');
    if(!mismatch){
-    assert.equal(await page.locator('#meteoLargeSvg [data-mf-thunder] path[fill="#ffc83d"]').count(),1,name+' visible SVG lightning bolt');
+    assert.equal(await page.locator('#meteoLargeSvg [data-mf-thunder] path[fill="#ffc83d"]').count(),4,name+' visible SVG lightning bolt');
     await page.locator('#meteoNext').click();
-    assert.match(await page.locator('#meteoDetails').textContent(),/18h UTC/);
-    await page.locator('#meteoPrevious').click();
+    assert.match(await page.locator('#meteoDetails').textContent(),/18h UTC.*Potencial de Trovoada: Moderado/);
+    const levels=['Moderado','Elevado','Muito elevado','Extremo'];
+    for(const [index,level] of levels.entries()){
+     const symbol=page.locator('#meteoLargeSvg [data-mf-thunder-level="'+(index+1)+'"]');
+     assert.equal(await symbol.getAttribute('aria-label'),'Potencial de Trovoada: '+level);
+    }
+    const seek=async i=>page.locator('#meteoTimeSlider').evaluate((e,i)=>{e.value=String(i);e.dispatchEvent(new Event('input',{bubbles:true}));},i);
+    for(const [i,level] of [[3,'Elevado'],[4,'Muito elevado'],[5,'Extremo']]){
+     await seek(i);
+     assert.ok((await page.locator('#meteoDetails').textContent()).includes('Potencial de Trovoada: '+level),name+' level on cursor');
+     if(landscape&&i===4){
+      const fits=await page.locator('.meteo-modal-body').evaluate(e=>{
+       const b=e.getBoundingClientRect(),g=e.querySelector('svg').getBoundingClientRect();
+       return g.top>=b.top-1&&g.bottom<=b.bottom+1&&e.scrollHeight<=e.clientHeight+1&&g.height>130;
+      });
+      assert.ok(fits,name+' full graph with the longest thunder level in landscape');
+     }
+    }
+    await seek(1);
+    await page.screenshot({path:'meteogram-simple-'+name+'-level.png'});
+    await seek(2);
+    assert.ok(!(await page.locator('#meteoDetails').textContent()).includes('Potencial de Trovoada:'),name+' no false level below 25');
+    await seek(0);
    }
+   if(mismatch)assert.ok(!(await page.locator('#meteoDetails').textContent()).includes('Potencial de Trovoada:'),name+' no wrong-cycle level');
    assert.ok(g.icons>6&&g.rain>0&&g.snow>0,JSON.stringify({name,...g,markup:undefined}));
    assert.ok(g.texts.includes('16°')&&g.texts.includes('14°')&&g.texts.includes('Nuvens')&&g.texts.includes('Precipitação'));
    assert.equal(await page.locator('.mf-point-forecast[open]').count(),0);
@@ -165,9 +189,11 @@ async function graph(page){return page.locator('#meteoLargeSvg').evaluate(svg=>(
      window.MeteoFoxMeteogram.setForecast('Fixture',rows,{point:{lat,lon}});
      document.querySelector('#meteoPreview').click();
     },point);
-    await page.waitForFunction(()=>document.querySelectorAll('#meteoLargeSvg [data-mf-thunder]').length===1);
+    await page.waitForFunction(()=>document.querySelectorAll('#meteoLargeSvg [data-mf-thunder]').length===4);
     const fromSummary=await page.locator('#meteoLargeSvg').evaluate(svg=>svg.innerHTML);
     assert.equal(fromSummary,reference,'exact SVG parity with Síntese');
+    await page.locator('#meteoNext').click();
+    assert.match(await page.locator('#meteoDetails').textContent(),/Potencial de Trovoada: Moderado/);
    }
    await context.close();
   }
