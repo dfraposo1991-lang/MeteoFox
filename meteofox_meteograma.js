@@ -257,11 +257,13 @@ function draw(target,compact){
   if(!compact){var hit=add(svg,'rect',{x:x,y:33,width:col,height:385,fill:'transparent',style:'cursor:pointer'});hit.addEventListener('click',function(){select(i);});}
  });
 }
+// Point/location is already in the map dialog title; keep its details compact.
+function detailPlace(){return $('meteoDialog')?.classList.contains('is-point')?'':region+' · ';}
 function select(i){if(!rows.length)return;active=Math.max(0,Math.min(rows.length-1,i));draw('meteoLargeSvg',false);if(!$('meteoDetails'))return;var r=rows[active],d=dateOf(r);
  const thunder=thunderTimes.has(d.getTime())?' · '+thunderDescription(thunderTimes.get(d.getTime())):'';
  $('meteoDetails').textContent=isRussian()?
-  region+' · '+dayName(d)+' '+hour(d)+' UTC · Осадки '+fmtValue(r.rain_3h_mm,2)+' мм/3 ч'+thunder+' · Температура '+fmtValue(r.temp_c,1)+' °C · Ветер '+fmtValue(r.wind_kt,0)+' км/ч · Порывы '+fmtValue(r.gust_kt,0)+' км/ч · Облачность '+fmtValue(r.cloud_percent,0)+'%':
-  region+' · '+dayName(d)+' '+hour(d)+' UTC · Precipitação total '+fmtValue(r.rain_3h_mm,2)+' mm/3h'+thunder+' · Temperatura '+fmtValue(r.temp_c,1)+' °C · Vento '+fmtValue(r.wind_kt,0)+' kt · Rajadas '+fmtValue(r.gust_kt,0)+' kt · Nuvens '+fmtValue(r.cloud_percent,0)+'% · Neve '+fmtValue(r.snow_3h_mm,1)+' mm';
+  detailPlace()+dayName(d)+' '+hour(d)+' UTC · Осадки '+fmtValue(r.rain_3h_mm,2)+' мм/3 ч'+thunder+' · Температура '+fmtValue(r.temp_c,1)+' °C · Ветер '+fmtValue(r.wind_kt,0)+' км/ч · Порывы '+fmtValue(r.gust_kt,0)+' км/ч · Облачность '+fmtValue(r.cloud_percent,0)+'%':
+  detailPlace()+dayName(d)+' '+hour(d)+' UTC · Precipitação total '+fmtValue(r.rain_3h_mm,2)+' mm/3h'+thunder+' · Temperatura '+fmtValue(r.temp_c,1)+' °C · Vento '+fmtValue(r.wind_kt,0)+' kt · Rajadas '+fmtValue(r.gust_kt,0)+' kt · Nuvens '+fmtValue(r.cloud_percent,0)+'% · Neve '+fmtValue(r.snow_3h_mm,1)+' mm';
  $('meteoTimeSlider').value=String(active);
  if($('meteoDialog')?.classList.contains('is-point')){
   const body=$('meteoLargeSvg').parentElement, selected=$('meteoLargeSvg').querySelector('[data-mf-selected]');
@@ -307,8 +309,8 @@ function fromHourly(data){
  return output;
 }
 function reset(){forecastSerial++;thunderTimes=new Map();if($('meteoRunFooter'))$('meteoRunFooter').textContent='';rows=[];if($('meteoPreview'))$('meteoPreview').disabled=true;$('meteoSmallSvg')?.replaceChildren();$('meteoLargeSvg')?.replaceChildren();}
-function loading(name){region=name;reset();const info=$('meteoInfo')||$('meteoDetails');info.textContent=isRussian()?name+' · Загрузка прогноза ECMWF…':name+' · A consultar previsão ECMWF…';$('meteoModalTitle').textContent=(isRussian()?'Метеограмма · ':'Meteograma · ')+name;}
-function error(name,exception){if(name!==region)return;reset();const info=$('meteoInfo')||$('meteoDetails');info.textContent=name+(isRussian()?' · Метеограмма недоступна: ':' · Meteograma indisponível: ')+exception.message;}
+function loading(name){region=name;reset();const info=$('meteoInfo')||$('meteoDetails');info.textContent=detailPlace()+(isRussian()?'Загрузка прогноза ECMWF…':'A consultar previsão ECMWF…');$('meteoModalTitle').textContent=(isRussian()?'Метеограмма · ':'Meteograma · ')+name;}
+function error(name,exception){if(name!==region)return;reset();const info=$('meteoInfo')||$('meteoDetails');info.textContent=detailPlace()+(isRussian()?'Метеограмма недоступна: ':'Meteograma indisponível: ')+exception.message;}
 function setForecast(name,data,{pending=false,point=null}={}){
  const serial=++forecastSerial;
  var selectedTime=region===name?rows[active]?.valid_utc:null;
