@@ -960,7 +960,7 @@ try{
  const forecastSpeed=page.locator('#fcSpeed');
  await page.locator('#fcToggle').click();
  assert.equal(await forecastSpeed.isVisible(),true);
- assert.equal(await forecastSpeed.innerText(),'Velocidade: 1×');
+ assert.equal(await forecastSpeed.innerText(),'Velocidade: 0.5×');
  const buttonStyle=await page.evaluate(()=>{
   const props=['backgroundColor','color','borderColor','borderWidth','borderRadius','fontSize','fontFamily','fontWeight','paddingTop','paddingRight','paddingBottom','paddingLeft'];
   const styles=el=>Object.fromEntries(props.map(p=>[p,getComputedStyle(el)[p]]));
@@ -969,7 +969,7 @@ try{
  });
  assert.equal(buttonStyle.adjacent,true);assert.ok(buttonStyle.gap>=0&&buttonStyle.gap<=10);
  assert.deepEqual(buttonStyle.forecast,buttonStyle.satellite,'Mesmo aspeto do botão do satélite');
- for(const value of [1.5,2,3,.5,1]){
+ for(const value of [1,1.5,2,.5]){
   await forecastSpeed.click();assert.equal(await forecastSpeed.innerText(),'Velocidade: '+value+'×');
   assert.equal(await page.evaluate(()=>sat.speeds[sat.speedIndex]),1,'Velocidades independentes');
  }
@@ -1288,10 +1288,10 @@ try{
   assert.equal(mobileButtons.style,true,JSON.stringify(mobileButtons));
  }
  await page.setViewportSize({width:390,height:844});
- await forecastSpeed.click();assert.equal(await forecastSpeed.innerText(),'Velocidade: 1.5×');
+ await forecastSpeed.click();assert.equal(await forecastSpeed.innerText(),'Velocidade: 1×');
  assert.equal(await page.evaluate(()=>sat.speeds[sat.speedIndex]),1);
- for(let n=0;n<4;n++)await forecastSpeed.click();
- assert.equal(await forecastSpeed.innerText(),'Velocidade: 1×');
+ for(let n=0;n<3;n++)await forecastSpeed.click();
+ assert.equal(await forecastSpeed.innerText(),'Velocidade: 0.5×');
  await page.locator('#fcToggle').click();
  console.log('FORECAST SPEED UI Android/320: lado a lado, tamanho/estilo iguais, sem overflow');
  await page.evaluate(async()=>{await sat.setSatellite(false);await sat.setRadar(false);});
@@ -1956,7 +1956,7 @@ try{
  const checkRegionalPlay=async model=>{
   const result=await page.evaluate(async()=>{
    const wx=window.wxTime,original=wx.index,button=document.getElementById('fcSpeed'),results=[];
-   for(const speed of [.5,1,1.5,2,3]){
+   for(const speed of [.5,1,1.5,2]){
     while(!button.textContent.includes(' '+speed+'×'))button.click();
     await wx.set(0);
     const img=appMap.getPane('modelCloud').querySelector('canvas.mf-regional-raster');
@@ -1972,11 +1972,11 @@ try{
     window.wxStop();const stopped=wx.index;await new Promise(r=>setTimeout(r,350));
     results.push({speed,commits,blank,inconsistent,stopped,after:wx.index,fps:Math.round(1000*raf.length/raf.reduce((a,b)=>a+b,0)*10)/10});
    }
-   while(!button.textContent.includes(' 1×'))button.click();
+   while(!button.textContent.includes(' 0.5×'))button.click();
    await wx.set(original);
    return results;
   });
-  console.log('REGIONAL FIVE SPEED AUDIT',model,JSON.stringify(result));
+  console.log('REGIONAL FOUR SPEED AUDIT',model,JSON.stringify(result));
   for(const test of result){
    assert.equal(test.commits.length,2,JSON.stringify(test));assert.equal(test.blank,0);assert.equal(test.inconsistent,0);
    assert.equal(test.after,test.stopped);for(const f of test.commits)assert.equal(f.index,f.expected);
@@ -1999,18 +1999,18 @@ try{
    }
    window.wxStop();return {label:button.textContent,commits,blank,satellite:sat.speeds[sat.speedIndex]};
   };
-  for(let n=0;n<3;n++)button.click();speeds.push(await measure()); // 3x
+  for(let n=0;n<3;n++)button.click();speeds.push(await measure()); // 2x
   button.click();speeds.push(await measure()); // 0.5x
-  button.click();await wx.set(original); // restore forecast 1x and exact validity
+  await wx.set(original); // restore default forecast 0.5x and exact validity
   return {speeds,reset:button.textContent};
  });
  console.log('FORECAST SPEED PLAY',JSON.stringify(speedTiming));
- assert.equal(speedTiming.reset,'Velocidade: 1×');
+ assert.equal(speedTiming.reset,'Velocidade: 0.5×');
  for(const result of speedTiming.speeds){
   assert.equal(result.commits.length,2,JSON.stringify(result));assert.equal(result.blank,0);assert.equal(result.satellite,1);
   for(const f of result.commits)assert.equal(f.index,f.expected);
  }
- assert.equal(speedTiming.speeds[0].label,'Velocidade: 3×');assert.equal(speedTiming.speeds[1].label,'Velocidade: 0.5×');
+ assert.equal(speedTiming.speeds[0].label,'Velocidade: 2×');assert.equal(speedTiming.speeds[1].label,'Velocidade: 0.5×');
  assert.ok(Math.max(...speedTiming.speeds[0].commits.map(f=>f.ms))<Math.min(...speedTiming.speeds[1].commits.map(f=>f.ms)),JSON.stringify(speedTiming));
  assert.ok(speedTiming.speeds[1].commits.every(f=>f.ms>=550),JSON.stringify(speedTiming));
 

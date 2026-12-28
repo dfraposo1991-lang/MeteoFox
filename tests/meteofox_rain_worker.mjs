@@ -122,7 +122,7 @@ try{
  for(const [name,profile] of profiles)for(const variant of ['baseline','candidate']){
   const {page,context,requests}=await setup(profile,variant);
   try{
-   const metrics=[];for(const speed of [.5,1,1.5,2,3])metrics.push(await play(page,speed,variant));
+   const metrics=[];for(const speed of [.5,1,1.5,2])metrics.push(await play(page,speed,variant));
    const zoomMetrics=await zoom(page);
    assert.ok([...requests.values()].every(n=>n===1),JSON.stringify([...requests]));
    const entry={profile:name,variant,metrics,zoom:zoomMetrics,weatherRequests:requests.size};results.push(entry);

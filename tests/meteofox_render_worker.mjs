@@ -174,7 +174,7 @@ async function nativePlay(page,variant){
    });
    const d={run_utc,frames};
    selectedProducts.set(p,d);grid=d;mode=p;time.max=frames.length-1;time.value='0';
-   for(const speed of [.5,1,1.5,2,3]){
+   for(const speed of [.5,1,1.5,2]){
     stop();rasterCache.clear();time.value='0';await draw();
     const canvas=multiLayers.get(p)?.canvas;
     if(!canvas)throw Error('Missing initial native '+p);
@@ -220,7 +220,7 @@ async function regionalPlay(page,variant){
     return {rows,lead_hours:lead,time:run+lead*3600000};
    });
    series=frames;wx.times=frames.map(f=>f.time);wx.run=run;wx.index=0;
-   for(const speed of [.5,1,1.5,2,3]){
+   for(const speed of [.5,1,1.5,2]){
     await wx.set(0);
     const initial=layer?.getElement();
     if(!initial?.isConnected)throw Error('Missing regional layer '+name);
