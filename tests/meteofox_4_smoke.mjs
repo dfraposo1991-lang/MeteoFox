@@ -137,16 +137,17 @@ await page.route(/\/forecast_A_(rain|gust|temperature|cloud_rgb|snow)_\d{3}\.jso
  const auditTimelineHover=async(expectedTimes,label)=>{
   const mapTimeline=page.locator('#mfUnifiedSlider'),tip=page.locator('#mfUnifiedHover');
   const viewport=page.viewportSize();
-  let box=await mapTimeline.boundingBox(),emulated=false;
-  // Chromium CDP touch emulation can leave neither desktop hover nor coarse-pointer
-  // media matching after it is disabled. At a narrow viewport the genuine mobile
-  // CSS shows the same range; dispatch mouse-pointer events only in this test
-  // environment. The actual desktop pointer above is exercised on radar/satellite.
+  let box=await mapTimeline.boundingBox(),resized=false;
+  // The wind subprocess toggles CDP touch emulation and may leave both
+  // pointer media queries unmatched. Exercise its real DOM with a synthetic
+  // mouse pointer in a visible narrow layout; satellite/radar uses real mouse.
+  const emulated=label!=='Satellite/radar';
   if(!box){
    assert.equal(await page.locator('#mfUnifiedTime').getAttribute('hidden'),null,label);
    await page.setViewportSize({width:800,height:viewport.height});
    await mapTimeline.waitFor({state:'visible'});
-   box=await mapTimeline.boundingBox();emulated=true;
+   box=await mapTimeline.boundingBox();resized=true;
+   await page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));
   }
   assert.ok(box,label+' slider must be visible');
   const before=await page.evaluate(()=>({value:document.getElementById('mfUnifiedSlider').value,stamp:document.getElementById('mfUnifiedStamp').textContent}));
@@ -154,21 +155,33 @@ await page.route(/\/forecast_A_(rain|gust|temperature|cloud_rgb|snow)_\d{3}\.jso
   assert.equal(expectedTimes.length,max+1,label);
   try{
    for(const i of [0,Math.round(max/2),max]){
-    const x=box.x+13+(box.width-26)*i/max,y=box.y+box.height/2;
-    if(emulated)await mapTimeline.dispatchEvent('pointermove',{pointerType:'mouse',clientX:x,clientY:y});
-    else await page.mouse.move(x,y);
-    await tip.waitFor({state:'visible'});
     const expected=await page.evaluate(t=>mfCompactUTC(t,true),expectedTimes[i]);
-    assert.equal(await tip.textContent(),expected,label);
-    const rect=await tip.boundingBox();
-    assert.ok(rect.x>=0&&rect.x+rect.width<=await page.evaluate(()=>innerWidth)+1,label);
-    assert.deepEqual(await page.evaluate(()=>({value:document.getElementById('mfUnifiedSlider').value,stamp:document.getElementById('mfUnifiedStamp').textContent})),before,label+' hover never seeks');
+    if(emulated){
+     // Dispatch and read atomically, before an asynchronous emulated viewport
+     // resize can legitimately dismiss the hover.
+     const state=await page.evaluate(({i,max})=>{
+      const slider=document.getElementById('mfUnifiedSlider'),tip=document.getElementById('mfUnifiedHover'),box=slider.getBoundingClientRect();
+      slider.dispatchEvent(new PointerEvent('pointermove',{pointerType:'mouse',clientX:box.left+13+(box.width-26)*i/max,clientY:box.top+box.height/2}));
+      const rect=tip.getBoundingClientRect();
+      return {visible:!tip.hidden&&rect.width>0,label:tip.textContent,bounded:rect.left>=0&&rect.right<=innerWidth+1,value:slider.value,stamp:document.getElementById('mfUnifiedStamp').textContent};
+     },{i,max});
+     assert.ok(state.visible&&state.bounded,label+' visible and bounded');
+     assert.equal(state.label,expected,label);
+     assert.deepEqual({value:state.value,stamp:state.stamp},before,label+' hover never seeks');
+    }else{
+     await page.mouse.move(box.x+13+(box.width-26)*i/max,box.y+box.height/2);
+     await tip.waitFor({state:'visible'});
+     assert.equal(await tip.textContent(),expected,label);
+     const rect=await tip.boundingBox();
+     assert.ok(rect&&rect.x>=0&&rect.x+rect.width<=await page.evaluate(()=>innerWidth)+1,label);
+     assert.deepEqual(await page.evaluate(()=>({value:document.getElementById('mfUnifiedSlider').value,stamp:document.getElementById('mfUnifiedStamp').textContent})),before,label+' hover never seeks');
+    }
    }
    if(emulated)await mapTimeline.dispatchEvent('pointerleave',{pointerType:'mouse'});
    else await page.mouse.move(box.x+box.width/2,Math.max(0,box.y-80));
    assert.equal(await tip.isHidden(),true,label+' leave');
    console.log('TIMELINE HOVER AUDIT',label,'first/middle/last; no seek; bounded; hidden on leave',emulated?'(emulated pointer)':'(mouse)');
-  }finally{if(emulated)await page.setViewportSize(viewport);}
+  }finally{if(resized)await page.setViewportSize(viewport);}
  };
 const moduleName=process.argv[2]||'all';
 const enabled=name=>moduleName==='all'||moduleName===name;
