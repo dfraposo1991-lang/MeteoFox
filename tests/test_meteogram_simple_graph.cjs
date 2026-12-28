@@ -107,12 +107,17 @@ async function graph(page){return page.locator('#meteoLargeSvg').evaluate(svg=>(
    if(!mismatch)await page.waitForFunction(()=>document.querySelectorAll('#meteoLargeSvg [data-mf-thunder]').length===4);
    else await page.clock.runFor(250);
    const g=await graph(page);
+   assert.match(await page.locator('#meteoModalTitle').textContent(),/38\.690°, -9\.300°/,name+' coordinates remain in title');
+   assert.doesNotMatch(await page.locator('#meteoDetails').textContent(),/[-+]?\d{1,2}\.\d{3}°/,name+' coordinates not repeated below');
+   assert.match(await page.locator('#meteoDetails').textContent(),/^segunda, 28\/12 15h UTC/,name+' details begin with the date and time');
+
    assert.equal(reads.filter(r=>r==='thunder').length,1,name+' reuses one published V26 product request');
    assert.equal(await page.locator('#meteoLargeSvg [data-mf-thunder]').count(),mismatch?0:4,name+' exact cycle, time and interpolated point only');
    if(!mismatch){
     assert.equal(await page.locator('#meteoLargeSvg [data-mf-thunder] path[fill="#ffc83d"]').count(),4,name+' visible SVG lightning bolt');
     await page.locator('#meteoNext').click();
     assert.match(await page.locator('#meteoDetails').textContent(),/18h UTC.*Potencial de Trovoada: Moderado/);
+    assert.doesNotMatch(await page.locator('#meteoDetails').textContent(),/[-+]?\d{1,2}\.\d{3}°/,name+' no coordinates after moving slider');
     const levels=['Moderado','Elevado','Muito elevado','Extremo'];
     for(const [index,level] of levels.entries()){
      const symbol=page.locator('#meteoLargeSvg [data-mf-thunder-level="'+(index+1)+'"]');
@@ -193,7 +198,7 @@ async function graph(page){return page.locator('#meteoLargeSvg').evaluate(svg=>(
     const fromSummary=await page.locator('#meteoLargeSvg').evaluate(svg=>svg.innerHTML);
     assert.equal(fromSummary,reference,'exact SVG parity with Síntese');
     await page.locator('#meteoNext').click();
-    assert.match(await page.locator('#meteoDetails').textContent(),/Potencial de Trovoada: Moderado/);
+    assert.match(await page.locator('#meteoDetails').textContent(),/^Fixture · .*Potencial de Trovoada: Moderado/);
    }
    await context.close();
   }
