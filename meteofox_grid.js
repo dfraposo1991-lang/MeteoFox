@@ -1,4 +1,5 @@
 // Shared percentage scales and geographic interpolation for both interactive maps.
+// Background rendering uses meteofox_forecast_worker.js; the synchronous renderer remains the fallback.
 window.MeteoFoxGrid=(()=>{
 const cloudOpacity=.8;
 const names={lcc:'cloud_low',mcc:'cloud_medium',hcc:'cloud_high',tcc:'cloud_total'};
