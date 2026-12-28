@@ -163,10 +163,10 @@ async function regionalPlay(page,variant){
    if(code==='g'){
     for(let latitude=22.5;latitude<=north;latitude+=.25)for(let longitude=-49;longitude<=east;longitude+=.25)coords.push({latitude,longitude});
    }else{
-    // Match the approximately 19,040 cells in today's wide ICON series,
+    // Match the actual 115,184 cells in today's wide ICON series,
     // with an equal-area longitudinal step and an interpolation fringe.
-    for(let latitude=22.0,j=0;latitude<=north+.5;latitude+=.294,j++){
-     const delta=.294/Math.cos(latitude*Math.PI/180);
+    for(let latitude=22.0,j=0;latitude<=north+.5;latitude+=.118,j++){
+     const delta=.118/Math.cos(latitude*Math.PI/180);
      for(let longitude=-49.5+(j%2)*delta*.5;longitude<=east+.5;longitude+=delta)coords.push({latitude,longitude});
     }
    }
@@ -179,7 +179,7 @@ async function regionalPlay(page,variant){
     return {rows,bounds:[[22.5,-49],[north,east]],lead_hours:lead,time:run+lead*3600000};
    });
    series=frames;wx.times=frames.map(f=>f.time);wx.run=run;wx.index=0;
-   for(const speed of [1,1.5])for(const zoom of [true]){
+   for(const speed of [.5,1,1.5,2])for(const zoom of [true]){
     await wx.set(0);
     const initial=layer?.getElement();
     if(!initial?.isConnected)throw Error('Missing regional layer '+name);
