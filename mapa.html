@@ -569,7 +569,7 @@ if(/Android/i.test(navigator.userAgent)&&/\bwv\b/i.test(navigator.userAgent))doc
  </div>
 </div>
 <script src="./meteofox_location.js?v=1"></script><script src="./meteofox_meteograma.js?v=shared-point-v5"></script><script src="./meteofox_fir.js?v=20261222-fir"></script><script src="./meteofox_aviation_codes.js"></script><script src="./meteofox_aviation_snapshot.js?v=recent-observations-v1"></script><script src="./meteofox_world_aviation.js?v=1"></script>
-<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script><script src="./meteofox_popup_layout.js?v=20261209-language"></script><script src="./meteofox_fog_mask.js"></script><script src="./meteofox_satelite.js?v=render-worker-v2&analytics=1"></script><script src="./meteofox_ru_aviation.js"></script><script src="./meteofox_warning_aviation.js?v=20261208"></script><script>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script><script src="./meteofox_popup_layout.js?v=20261209-language"></script><script src="./meteofox_fog_mask.js"></script><script src="./meteofox_satelite.js?v=render-worker-c2&analytics=1"></script><script src="./meteofox_ru_aviation.js"></script><script src="./meteofox_warning_aviation.js?v=20261208"></script><script>
 const $=id=>document.getElementById(id);
 
 const VALENCIA_DATA_URL='https://raw.githubusercontent.com/dfraposo1991-lang/MeteoFox/main/data/aviation_valencia.json';
@@ -2883,7 +2883,10 @@ const ForecastCanvas=L.Layer.extend({
  const bounds=L.latLngBounds(r.bounds);
  // Do not change the projection of a live zoom when only the pixels change.
  const sameZoom=this._map?._animatingZoom&&this.bounds?.equals(bounds);
- this.bounds=bounds;const ctx=this.canvas.getContext('2d');if(r.imageData){ctx.putImageData(r.imageData,0,0);}else{ctx.clearRect(0,0,this.canvas.width,this.canvas.height);ctx.drawImage(r.canvas,0,0,this.canvas.width,this.canvas.height);}if(!sameZoom)this.reset();},
+ this.bounds=bounds;const ctx=this.canvas.getContext('2d');if(r.imageData){ctx.putImageData(r.imageData,0,0);
+ if(r.recycleRain){freeRainBuffer=r.imageData.data.buffer;r.released=true;}
+ else if(r.recycleRender){window.MeteoFoxRender?.recycle(r.imageData.data.buffer);r.released=true;}
+ }else{ctx.clearRect(0,0,this.canvas.width,this.canvas.height);ctx.drawImage(r.canvas,0,0,this.canvas.width,this.canvas.height);}if(!sameZoom)this.reset();},
  setOpacity(v){this.canvas.style.opacity=String(v);}
 });
 // Particle overlays for precipitation with snow or thunder.
@@ -4799,6 +4802,7 @@ raster=cacheRaster(key,{canvas:c,bounds:[[south,west],[north,east]],...(mode==='
 return raster;}
 // The Play scheduler still prepares only one exact next validity. Rapid manual
 // seeks may replace the waiting request, never create a queue of future images.
+let freeRainBuffer=null;
 let rainWorker=null,rainWorkerDisabled=false,rainWorkerActive=null,rainWorkerWaiting=null,rainWorkerId=0;
 function failRainWorker(){
  rainWorker?.terminate();rainWorker=null;rainWorkerDisabled=true;
@@ -4810,7 +4814,7 @@ function startRainWorkerJob(job){
  if(rainWorkerDisabled){job.resolve(null);return;}
  try{
   if(!rainWorker){
-   rainWorker=new Worker('./meteofox_rain_worker.js?v=1');
+   rainWorker=new Worker('./meteofox_rain_worker.js?v=2-c2');
    rainWorker.onerror=event=>{event.preventDefault();failRainWorker();};
    rainWorker.onmessageerror=failRainWorker;
    rainWorker.onmessage=({data})=>{
@@ -4825,7 +4829,8 @@ function startRainWorkerJob(job){
   }
   rainWorkerActive=job;
   job.timeout=setTimeout(failRainWorker,10000);
-  rainWorker.postMessage({id:job.id,field:job.field,local:job.local,levels:scales.rain.levels,colors:scales.rain.colors});
+  const reuse=freeRainBuffer;freeRainBuffer=null;
+  rainWorker.postMessage({reuse,id:job.id,field:job.field,local:job.local,levels:scales.rain.levels,colors:scales.rain.colors},reuse?[reuse]:[]);
  }catch{failRainWorker();job.resolve(null);}
 }
 function requestRainPixels(f,local,wanted){
@@ -4848,9 +4853,9 @@ async function prepareRainRaster(d,f,local,wanted){
  if(!wanted()||pixels===undefined)return null;
  if(!pixels)return makeRaster(d,'rain',f,local,false);
  try{
-  const c=document.createElement('canvas');c.width=2400;c.height=1800;
-  c.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(pixels),c.width,c.height),0,0);
-  return cacheRaster(key,{canvas:c,bounds:[[f.y[0],f.x[0]],[f.y.at(-1),f.x.at(-1)]]});
+  const imageData=new ImageData(new Uint8ClampedArray(pixels),2400,1800);
+  // Single-use raster. Do not retain transferred pixel storage in the shared cache.
+  return {imageData,recycleRain:true,bounds:[[f.y[0],f.x[0]],[f.y.at(-1),f.x.at(-1)]]};
  }catch{return makeRaster(d,'rain',f,local,false);}
 }
 async function prepareGenericRaster(d,p,f,local,outline,wanted){
@@ -4860,13 +4865,13 @@ async function prepareGenericRaster(d,p,f,local,outline,wanted){
  const cached=rasterCache.get(key);
  if(cached)return cacheRaster(key,cached);
  const ready=window.MeteoFoxRender?await window.MeteoFoxRender.render('native',{f,local,mode:p,outline,z:scales[p],cloudMask:mask},wanted):null;
- if(!wanted()){ready?.bitmap?.close();return null;}
+ if(!wanted()){ready?.bitmap?.close();window.MeteoFoxRender?.recycle(ready?.pixels);return null;}
  if(ready===undefined)return null;
  if(!ready)return makeRaster(d,p,f,local,outline);
  if(ready.bitmap)return cacheRaster(key,{canvas:ready.bitmap,bounds:ready.bounds,thetaContours:ready.thetaContours});
  // Scalar rasters are opaque or transparent. The full RGBA buffer is already
  // the staged image, so commit it directly instead of making a second canvas.
- try{return cacheRaster(key,{imageData:new ImageData(new Uint8ClampedArray(ready.pixels),ready.width,ready.height),bounds:ready.bounds,thetaContours:ready.thetaContours});}
+ try{return {imageData:new ImageData(new Uint8ClampedArray(ready.pixels),ready.width,ready.height),bounds:ready.bounds,thetaContours:ready.thetaContours,recycleRender:true};}
  catch{return makeRaster(d,p,f,local,outline);}
 }
 function frameStamp(d,f){return Date.parse(f.valid_utc)||Date.parse(d.run_utc)+f.step*3600000;}
@@ -4933,7 +4938,7 @@ async function prepareNativeFrame(index,stagedWind=null,stillWanted=()=>true){
  const thetaReady=theta&&thetaExtras?{...thetaExtras,stamp,contours:theta.raster.thetaContours||[],suppressWind:!!gust}:null;
  return {sourceGrid,selection,index,target,stamp,entries,result,windNext,chartReady,thetaReady};
 }
-const nativePreparedValid=(prepared,index)=>prepared&&prepared.sourceGrid===grid&&prepared.selection===selectionSequence&&prepared.index===index;
+const nativePreparedValid=(prepared,index)=>prepared&&prepared.sourceGrid===grid&&prepared.selection===selectionSequence&&prepared.index===index&&!prepared.result?.some(item=>item.raster?.released);
 async function draw(stagedWind=null,play=null,prepared=null,manualSeek=false){
  const seq=++drawSequence,index=play?.index??+time.value;
  const current=()=>seq===drawSequence&&(!play||play.valid());
@@ -5537,9 +5542,9 @@ window.addEventListener('pagehide',()=>{
 })();
 </script>
 <script src="./meteofox_grid.js?v=render-worker-v4"></script>
-<script src="./meteofox_render_tasks.js?v=4"></script>
+<script src="./meteofox_render_tasks.js?v=5-c2"></script>
 <script src="./meteofox_thetae.js?v=theta-v2"></script>
-<script src="./meteofox_map_models.js?v=render-worker-v4"></script>
+<script src="./meteofox_map_models.js?v=render-worker-c2"></script>
 <script src="./meteofox_map_help.js?v=20261225-1"></script>
 <script>(()=>{const b=document.getElementById("mfMapHelpButton");if(b){b.textContent="?";b.setAttribute("aria-label","Ajuda");b.title="Ajuda";}})();</script>
 <style id="mf-mobile-menu-cleanup">
