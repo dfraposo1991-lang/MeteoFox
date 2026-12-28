@@ -1,0 +1,101 @@
+ async stageFrame(time,play=null){
+  this.dropPrefetch();this.cancelTransition();
+  const seq=this.transitionSeq,mode=this.satMode;
+  const playValid=()=>!play||(this.playing&&this.playEpoch===play.epoch&&this.timeline[play.index]===time);
+  // Do not change validity while a previous zoom level is still displayed.
+  // This wait also coalesces rapid gestures and does not issue tile requests.
+  const deadline=performance.now()+20000;
+  while(this.cameraMoving||performance.now()<this.cameraSettledAt||
+       (this.satLayer?.meteofoxZoomPending?.())||
+       (this.radarLayer?.meteofoxZoomPending?.())){
+   if(!playValid()||seq!==this.transitionSeq||performance.now()>deadline)return false;
+   await new Promise(resolve=>setTimeout(resolve,35));
+  }
+  if(!playValid()||seq!==this.transitionSeq)return false;
+  const cameraEpoch=this.cameraEpoch;
+  const satTime=this.satOn?this.nearestSat(time):null;
+  const radFrame=this.radarOn?this.rainViewerAt(time):null;
+  const opera=this.operaAt(time);
+  if(satTime===null&&!radFrame&&!opera&&!this.liOn)return false;
+  const oldSat=this.satLayer,oldRadar=this.radarLayer;
+  const persistent=!!(satTime!==null&&oldSat&&this.map.hasLayer(oldSat)&&oldSat.meteofoxMode===mode&&oldSat.meteofoxViewportReady());
+  const satLayer=satTime!==null?(persistent?oldSat:this.createSatLayer(satTime)):null;
+  const radarUrl=radFrame?this.radarHost+radFrame.path+'/256/{z}/{x}/{y}/2/1_1.png':null;
+  const reuseRadar=!!(radarUrl&&oldRadar?.meteofoxUrl===radarUrl&&this.map.hasLayer(oldRadar));
+  const radarLayer=!radarUrl?null:reuseRadar?oldRadar:smoothWeatherZoom(L.tileLayer(radarUrl,{pane:'meteofoxRadar',opacity:this.radarOpacity,zIndex:450,maxNativeZoom:10,maxZoom:18,attribution:'Radar © RainViewer',keepBuffer:0,updateWhenIdle:true,updateWhenZooming:false}));
+  if(radarLayer)radarLayer.meteofoxUrl=radarUrl;
+  const fresh=[persistent?null:satLayer,reuseRadar?null:radarLayer].filter(Boolean);
+  const job={layers:fresh,timeout:null,abort:()=>{},play};this.transition=job;
+  const valid=()=>this.transition===job&&seq===this.transitionSeq&&playValid();
+  const mount=layer=>new Promise((resolve,reject)=>{
+   let errors=0;
+   layer.on('tileerror',()=>errors++);
+   layer.once('error',()=>reject(Error('imagem indisponível')));
+   layer.once('load',()=>errors?reject(Error('tile error')):resolve());
+   layer.once('add',()=>{const c=layer.getContainer?.()||layer.getElement?.();if(c)c.style.visibility='hidden';});
+   layer.addTo(this.map);
+  });
+  if(satLayer)satLayer.meteofoxArchiveUsed=false;
+  const prepare=async()=>{
+   if(!persistent)return [];
+   const tiles=Object.values(satLayer._tiles||{}).filter(t=>t.current&&t.coords&&t.el);
+   if(!tiles.length)throw Error('No visible tiles');
+   return Promise.all(tiles.map(async t=>{
+    const img=await this.satelliteTile(satLayer,t.coords,satTime);
+    if(!valid())throw Error('cancelled');
+    const canvas=document.createElement('canvas');canvas.width=canvas.height=512;
+    canvas.getContext('2d').drawImage(img,0,0,512,512);
+    return {tile:t,canvas};
+   }));
+  };
+  try{
+   const [prepared]=await Promise.race([
+    Promise.all([prepare(),...fresh.map(mount)]),
+    new Promise((_,reject)=>{job.timeout=setTimeout(()=>reject(Error('timeout')),20000);job.abort=()=>reject(Error('cancelled'));})
+   ]);
+   clearTimeout(job.timeout);
+   if(play&&performance.now()<play.due)await new Promise((resolve,reject)=>{
+    job.timeout=setTimeout(resolve,Math.max(0,play.due-performance.now()));
+    job.abort=()=>reject(Error('cancelled'));
+   });
+   clearTimeout(job.timeout);
+   if(!valid())return false;
+   if(cameraEpoch!==this.cameraEpoch||this.cameraMoving)throw Error('Viewport changed');
+   if(persistent){
+    const current=Object.values(satLayer._tiles||{}).filter(t=>t.current&&t.coords&&t.el);
+    if(!satLayer.meteofoxViewportReady()||current.length!==prepared.length||current.some(t=>!prepared.some(p=>p.tile===t)))throw Error('Viewport changed');
+    // Hidden tiles from the old temporal validity must not become visible
+    // during the next zoom. Remove them, then update current pixels atomically.
+    for(const [key,tile] of Object.entries(satLayer._tiles))if(!tile.current)satLayer._removeTile(key);
+    // No await or clear of the displayed canvas between tile updates.
+    for(const p of prepared){const ctx=p.tile.el.getContext('2d');ctx.globalCompositeOperation='copy';ctx.drawImage(p.canvas,0,0);ctx.globalCompositeOperation='source-over';}
+    satLayer.meteofoxTime=satTime;satLayer.wmsParams.time=new Date(satTime).toISOString().replace('.000Z','Z');
+   }
+   for(const layer of fresh){const c=layer.getContainer?.()||layer.getElement?.();if(c){for(const tile of c.querySelectorAll('.leaflet-tile')){tile.style.setProperty('transition','none','important');tile.style.setProperty('opacity','1','important');}c.style.visibility='visible';}}
+   if(oldSat&&oldSat!==satLayer&&this.map.hasLayer(oldSat))this.map.removeLayer(oldSat);
+   if(oldRadar&&oldRadar!==radarLayer&&this.map.hasLayer(oldRadar))this.map.removeLayer(oldRadar);
+   this.radarLayers.clear();if(radarLayer)this.radarLayers.add(radarLayer);
+   this.satLayer=satLayer;this.radarLayer=radarLayer;this.radarRenderedTime=radarLayer?Number(radFrame.time)*1000:null;this.fogLayer=null;this.satRenderedTime=satTime;this.satRenderedMode=mode;
+   this.radarRenderedFrame=radFrame;this.renderedTimelineTime=time;
+   if(play){this.index=play.index;this.slider.value=String(play.index);}
+   this.transition=null;this.syncSatelliteBorders();
+   const lightning=this.syncLightning();
+   this.observationChanged();
+   const info=[];if(satLayer)info.push((mode==='oca'?'Cloud Type Modified':mode==='fog'?'RGB Fog':'GeoColour RGB')+' · '+fmt(satTime)+' · idade '+Math.max(0,Math.round((Date.now()-satTime)/60000))+' min');
+   if(this.radarOn){
+    info.push('RainViewer · '+(radFrame?fmt(radFrame.time*1000):'—'));
+    info.push('OPERA · '+(opera?fmt(opera.rateEnd):'—'));
+   }
+   this.state(info.length?info.join(' · ')+' · '+(satLayer?.meteofoxArchiveUsed?'Arquivo MeteoFox / WMS':'carregado'):'Descargas · '+fmt(time));
+   // With the optional LI overlay active, serialize its existing requests too.
+   // Slow lightning data must not start a backlog as playback gets faster.
+   if(play&&this.liOn)await lightning;
+   return playValid();
+  }catch(e){
+   clearTimeout(job.timeout);if(!valid())return false;
+   for(const layer of fresh)if(this.map.hasLayer(layer))this.map.removeLayer(layer);
+   this.transition=null;
+   if(e.message==='Viewport changed'&&(play?playValid():this.timeline[this.index]===time))return this.stageFrame(time,play);
+   this.state('Imagem anterior mantida · '+e.message);return false;
+  }
+ }

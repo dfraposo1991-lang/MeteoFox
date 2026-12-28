@@ -550,7 +550,7 @@ if(/Android/i.test(navigator.userAgent)&&/\bwv\b/i.test(navigator.userAgent))doc
 
 </aside>
 </main><script src="./meteofox_fir.js?v=20261222-fir"></script><script src="./meteofox_aviation_codes.js"></script><script src="./meteofox_aviation_snapshot.js?v=recent-observations-v1"></script><script src="./meteofox_world_aviation.js?v=1"></script>
-<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script><script src="./meteofox_popup_layout.js?v=20261209-language"></script><script src="./meteofox_fog_mask.js"></script><script src="./meteofox_satelite.js?v=20261221-observations-zoom1-play1-cursor1&analytics=1"></script><script src="./meteofox_ru_aviation.js"></script><script src="./meteofox_warning_aviation.js?v=20261208"></script><script>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script><script src="./meteofox_popup_layout.js?v=20261209-language"></script><script src="./meteofox_fog_mask.js"></script><script src="./meteofox_satelite.js?v=render-worker-v2&analytics=1"></script><script src="./meteofox_ru_aviation.js"></script><script src="./meteofox_warning_aviation.js?v=20261208"></script><script>
 const $=id=>document.getElementById(id);
 
 const VALENCIA_DATA_URL='https://raw.githubusercontent.com/dfraposo1991-lang/MeteoFox/main/data/aviation_valencia.json';
@@ -2860,7 +2860,7 @@ const ForecastCanvas=L.Layer.extend({
  onRemove(map){map.off('zoom viewreset moveend',this.reset,this);map.off('zoomanim',this.animateZoom,this);this.canvas.remove();},
  animateZoom(e){if(!this.bounds||!this._map)return;L.DomUtil.setTransform(this.canvas,this._map._latLngBoundsToNewLayerBounds(this.bounds,e.zoom,e.center).min,this._map.getZoomScale(e.zoom,this.canvasZoom));},
  reset(){if(!this.bounds||!this._map)return;const map=this._map,a=map.latLngToLayerPoint(this.bounds.getNorthWest()),b=map.latLngToLayerPoint(this.bounds.getSouthEast());this.canvasZoom=map.getZoom();L.DomUtil.setPosition(this.canvas,a);this.canvas.style.width=Math.max(1,b.x-a.x)+'px';this.canvas.style.height=Math.max(1,b.y-a.y)+'px';if(map._animatingZoom)this.animateZoom({zoom:map._animateToZoom,center:map._animateToCenter});},
- setRaster(r){this.bounds=L.latLngBounds(r.bounds);const ctx=this.canvas.getContext('2d');ctx.clearRect(0,0,this.canvas.width,this.canvas.height);ctx.drawImage(r.canvas,0,0,this.canvas.width,this.canvas.height);this.reset();},
+ setRaster(r){this.bounds=L.latLngBounds(r.bounds);const ctx=this.canvas.getContext('2d');if(r.imageData){ctx.putImageData(r.imageData,0,0);}else{ctx.clearRect(0,0,this.canvas.width,this.canvas.height);ctx.drawImage(r.canvas,0,0,this.canvas.width,this.canvas.height);}this.reset();},
  setOpacity(v){this.canvas.style.opacity=String(v);}
 });
 // Particle overlays for precipitation with snow or thunder.
@@ -4522,11 +4522,10 @@ function outlineForecastAreas(){
   }).addTo(appMap));
  }
 }
-function removeMulti(){
+function removeMulti(keep=new Set()){
  thetaeOverlay?.clear();
  el('fcLegend').querySelector('[data-thetae-companions]')?.remove();
- for(const l of multiLayers.values())appMap.removeLayer(l);
- multiLayers.clear();
+ for(const [p,l] of multiLayers)if(!keep.has(p)){appMap.removeLayer(l);multiLayers.delete(p);}
  for(const outline of forecastOutlines)appMap.removeLayer(outline);
  forecastOutlines.length=0;
  clear();
@@ -4662,6 +4661,78 @@ if(gustValues){window.MeteoFoxGrid.drawGustContours(ctx,gustValues,c.width,c.hei
 else if(outline){const im=ctx.getImageData(0,0,c.width,c.height),a=im.data,copy=new Uint8ClampedArray(a),w=c.width,h=c.height;for(let y=0;y<h;y++)for(let x=0;x<w;x++){const k=(y*w+x)*4;if(!copy[k+3])continue;let edge=false;for(const [dx,dy] of [[-2,0],[2,0],[0,-2],[0,2]]){const xx=x+dx,yy=y+dy;if(xx<0||xx>=w||yy<0||yy>=h)continue;const j=(yy*w+xx)*4;if(copy[j+3]!==copy[k+3]||copy[j]!==copy[k]||copy[j+1]!==copy[k+1]||copy[j+2]!==copy[k+2]){edge=true;break;}}if(!edge)a[k+3]=0;}ctx.putImageData(im,0,0);}
 raster=cacheRaster(key,{canvas:c,bounds:[[south,west],[north,east]],...(mode==='thetae'?{thetaContours:window.MeteoFoxThetae.contours(f)}:{})});}
 return raster;}
+// The Play scheduler still prepares only one exact next validity. Rapid manual
+// seeks may replace the waiting request, never create a queue of future images.
+let rainWorker=null,rainWorkerDisabled=false,rainWorkerActive=null,rainWorkerWaiting=null,rainWorkerId=0;
+function failRainWorker(){
+ rainWorker?.terminate();rainWorker=null;rainWorkerDisabled=true;
+ for(const job of [rainWorkerActive,rainWorkerWaiting])if(job){clearTimeout(job.timeout);job.resolve(null);}
+ rainWorkerActive=rainWorkerWaiting=null;
+}
+function startRainWorkerJob(job){
+ if(!job.wanted()){job.resolve(undefined);return;}
+ if(rainWorkerDisabled){job.resolve(null);return;}
+ try{
+  if(!rainWorker){
+   rainWorker=new Worker('./meteofox_rain_worker.js?v=1');
+   rainWorker.onerror=event=>{event.preventDefault();failRainWorker();};
+   rainWorker.onmessageerror=failRainWorker;
+   rainWorker.onmessage=({data})=>{
+    const current=rainWorkerActive;
+    if(!current||data.id!==current.id)return;
+    if(data.error||!(data.pixels instanceof ArrayBuffer)||data.pixels.byteLength!==2400*1800*4){failRainWorker();return;}
+    clearTimeout(current.timeout);rainWorkerActive=null;
+    current.resolve(current.wanted()?data.pixels:undefined);
+    const next=rainWorkerWaiting;rainWorkerWaiting=null;
+    if(next)startRainWorkerJob(next);
+   };
+  }
+  rainWorkerActive=job;
+  job.timeout=setTimeout(failRainWorker,10000);
+  rainWorker.postMessage({id:job.id,field:job.field,local:job.local,levels:scales.rain.levels,colors:scales.rain.colors});
+ }catch{failRainWorker();job.resolve(null);}
+}
+function requestRainPixels(f,local,wanted){
+ if(!wanted())return Promise.resolve(undefined);
+ if(rainWorkerDisabled)return Promise.resolve(null);
+ const field=f=>f&&{x:f.x,y:f.y,rain:f.rain};
+ return new Promise(resolve=>{
+  const job={id:++rainWorkerId,field:field(f),local:field(local),wanted,resolve};
+  if(rainWorkerActive){
+   rainWorkerWaiting?.resolve(undefined);
+   rainWorkerWaiting=job;
+  }else startRainWorkerJob(job);
+ });
+}
+async function prepareRainRaster(d,f,local,wanted){
+ const key=d.run_utc+'|rain|'+f.step+'|'+(local?'B':'A')+'|'+(f.resampled?'legacy':'native')+'|false';
+ const cached=rasterCache.get(key);
+ if(cached)return cacheRaster(key,cached);
+ const pixels=await requestRainPixels(f,local,wanted);
+ if(!wanted()||pixels===undefined)return null;
+ if(!pixels)return makeRaster(d,'rain',f,local,false);
+ try{
+  const c=document.createElement('canvas');c.width=2400;c.height=1800;
+  c.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(pixels),c.width,c.height),0,0);
+  return cacheRaster(key,{canvas:c,bounds:[[f.y[0],f.x[0]],[f.y.at(-1),f.x.at(-1)]]});
+ }catch{return makeRaster(d,'rain',f,local,false);}
+}
+async function prepareGenericRaster(d,p,f,local,outline,wanted){
+ if(outline&&(p==='snow'||p==='tcucb'))return makeRaster(d,p,f,local,outline);
+ const mask=cloudMask.slice();
+ const key=d.run_utc+'|'+p+'|'+f.step+'|'+(local?'B':'A')+'|'+(f.resampled?'legacy':'native')+'|'+outline+(p==='cloud_rgb'?'|'+mask.join(','):'');
+ const cached=rasterCache.get(key);
+ if(cached)return cacheRaster(key,cached);
+ const ready=window.MeteoFoxRender?await window.MeteoFoxRender.render('native',{f,local,mode:p,outline,z:scales[p],cloudMask:mask},wanted):null;
+ if(!wanted()){ready?.bitmap?.close();return null;}
+ if(ready===undefined)return null;
+ if(!ready)return makeRaster(d,p,f,local,outline);
+ if(ready.bitmap)return cacheRaster(key,{canvas:ready.bitmap,bounds:ready.bounds,thetaContours:ready.thetaContours});
+ // Scalar rasters are opaque or transparent. The full RGBA buffer is already
+ // the staged image, so commit it directly instead of making a second canvas.
+ try{return cacheRaster(key,{imageData:new ImageData(new Uint8ClampedArray(ready.pixels),ready.width,ready.height),bounds:ready.bounds,thetaContours:ready.thetaContours});}
+ catch{return makeRaster(d,p,f,local,outline);}
+}
 function frameStamp(d,f){return Date.parse(f.valid_utc)||Date.parse(d.run_utc)+f.step*3600000;}
 // Theta-E uses the published A/C grids and the existing Traçado cache.
 // Companions never constrain the scalar raster extent or pause the timeline
@@ -4715,7 +4786,9 @@ async function prepareNativeFrame(index,stagedWind=null,stillWanted=()=>true){
   const raw=await ensureFrame(d,i);if(!stillWanted())return {p,error:true};if(p==='thetae'&&Date.parse(raw.valid_utc)!==stamp)throw Error('Validade Theta-E incompatível');const f=regionalFrame(raw,p),local=await localFrame(d,p,f.step);
   if(!Array.isArray(f[p])&&!Array.isArray(local?.[p])&&p!=='gust')throw Error('campo ausente');
   if(!stillWanted()||selection!==selectionSequence||sourceGrid!==grid)return {p,error:true};
-  const raster=(Array.isArray(f[p])||Array.isArray(local?.[p]))?makeRaster(d,p,f,local,(p==='gust'?entries.length>1:entries.some(([k])=>k==='rain')&&(p==='tcucb'||p==='snow'))):null;
+  const wanted=()=>stillWanted()&&selection===selectionSequence&&sourceGrid===grid;
+  const raster=(Array.isArray(f[p])||Array.isArray(local?.[p]))?p==='rain'?await prepareRainRaster(d,f,local,wanted):await prepareGenericRaster(d,p,f,local,(p==='gust'?entries.length>1:entries.some(([k])=>k==='rain')&&(p==='tcucb'||p==='snow')),wanted):null;
+  if(!wanted()||!raster&&(Array.isArray(f[p])||Array.isArray(local?.[p])))return {p,error:true};
   return {p,d,f,local,raster};
  }catch(e){return {p,error:true};}}));
  const [windNext,chartReady,thetaExtras]=await Promise.all([windPending,chartPending,thetaPending]);
@@ -4764,7 +4837,12 @@ async function draw(stagedWind=null,play=null,prepared=null,manualSeek=false){
   status.textContent='Animação em pausa · vento indisponível';return false;
  }
  time.value=String(index);el('wxUnavailable').hidden=true;
- removeMulti();const errors=[];for(const item of result){const {p,d,f,local,img,raster}=item;if(item.error){errors.push(productNames[p]);continue;}const name='forecastMulti_'+p,pane=appMap.getPane(name)||appMap.createPane(name);pane.style.zIndex=String(540+Math.max(0,stackOrder.indexOf(p))*10);pane.style.pointerEvents='none';try{let l;if(img)l=L.imageOverlay(img,p==='visibility_ecmwf'?d.bounds:[[25,-40],[50,0]],{pane:name,opacity:1,interactive:false,...(p==='visibility_ecmwf'?{attribution:'ECMWF OpenCharts · CC BY 4.0',className:'mf-visibility-classes'}:{})}).addTo(appMap);else if(Array.isArray(f[p])||Array.isArray(local?.[p])){l=selectedProducts.has("rain")&&(p==="tcucb"||p==="snow")?new WeatherSymbols():new ForecastCanvas();l.paneName=name;l.addTo(appMap);l.setRaster(raster||makeRaster(d,p,f,local,(p==='gust'?selectedProducts.size>1:selectedProducts.has('rain')&&(p==='tcucb'||p==='snow'))));}if(l){l.setOpacity(forecastOpacityValue(p));multiLayers.set(p,l);}if(p==='gust'){renderedLocal=local;gustFrame=f;gustLocal=local;refreshBarbs();} }catch(e){errors.push(productNames[p]);}}commitThetae(frame.thetaReady);const pointUpdate=forecastPoint&&!pointObservationActive()?refreshPointQuery(stamp,Date.parse(grid.run_utc)):null;if(errors.length&&window.mfAuto?.active)window.wxFail(result.find(item=>item.error).p);if(multiLayers.size)outlineForecastAreas();const legend=el('fcLegend');legend.querySelector('[data-gust-period]')?.remove();const gustResult=result.find(item=>item.p==='gust'&&!item.error);if(gustResult){const note=document.createElement('span');note.dataset.gustPeriod='';note.textContent=Number(gustResult.f.step)===93?'Rajada máxima: últimas 3 h':'Rajada máxima: última 1 h';legend.append(note);} renderedFrame={...target,valid_utc:new Date(stamp).toISOString()};valid.textContent=new Date(stamp).toISOString().slice(0,16)+' UTC';const modelStatus=entries.filter(([,d])=>d.runs?.length===3).map(([p,d])=>productNames[p]+' ('+(new Set(d.runs).size>1?d.runs.map((r,j)=>['IFS','GFS','ICON'][j]+' '+new Date(r).toISOString().slice(0,13)+'Z').join(' · '):d.run_utc.slice(0,16)+'Z')+')').join(' · ');status.textContent=[modelStatus,errors.length?'Indisponível: '+errors.join(', '):''].filter(Boolean).join(' | ');commitAnimatedWind(windNext);if(window.wxTime?.chart)window.wxTime.match(stamp,frame.chartReady);refreshWarnings();window.wxSync();await pointUpdate;return current();}
+ // Reuse native canvases only when their renderer is unchanged.
+ // Rendering and the validity label still commit together in this synchronous step.
+ const keep=new Set(result.filter(item=>!item.error&&item.raster&&
+  ((item.raster.snowField||item.raster.thunderField)?multiLayers.get(item.p) instanceof WeatherSymbols:
+   multiLayers.get(item.p) instanceof ForecastCanvas&&!(multiLayers.get(item.p) instanceof WeatherSymbols))).map(item=>item.p));
+ removeMulti(keep);const errors=[];for(const item of result){const {p,d,f,local,img,raster}=item;if(item.error){errors.push(productNames[p]);continue;}const name='forecastMulti_'+p,pane=appMap.getPane(name)||appMap.createPane(name);pane.style.zIndex=String(540+Math.max(0,stackOrder.indexOf(p))*10);pane.style.pointerEvents='none';try{let l;if(img)l=L.imageOverlay(img,p==='visibility_ecmwf'?d.bounds:[[25,-40],[50,0]],{pane:name,opacity:1,interactive:false,...(p==='visibility_ecmwf'?{attribution:'ECMWF OpenCharts · CC BY 4.0',className:'mf-visibility-classes'}:{})}).addTo(appMap);else if(Array.isArray(f[p])||Array.isArray(local?.[p])){l=multiLayers.get(p);if(!l){l=selectedProducts.has("rain")&&(p==="tcucb"||p==="snow")?new WeatherSymbols():new ForecastCanvas();l.paneName=name;l.addTo(appMap);}l.setRaster(raster||makeRaster(d,p,f,local,(p==='gust'?selectedProducts.size>1:selectedProducts.has('rain')&&(p==='tcucb'||p==='snow'))));}if(l){l.setOpacity(forecastOpacityValue(p));multiLayers.set(p,l);}if(p==='gust'){renderedLocal=local;gustFrame=f;gustLocal=local;refreshBarbs();} }catch(e){const previous=multiLayers.get(p);if(previous){appMap.removeLayer(previous);multiLayers.delete(p);}errors.push(productNames[p]);}}commitThetae(frame.thetaReady);const pointUpdate=forecastPoint&&!pointObservationActive()?refreshPointQuery(stamp,Date.parse(grid.run_utc)):null;if(errors.length&&window.mfAuto?.active)window.wxFail(result.find(item=>item.error).p);if(multiLayers.size)outlineForecastAreas();const legend=el('fcLegend');legend.querySelector('[data-gust-period]')?.remove();const gustResult=result.find(item=>item.p==='gust'&&!item.error);if(gustResult){const note=document.createElement('span');note.dataset.gustPeriod='';note.textContent=Number(gustResult.f.step)===93?'Rajada máxima: últimas 3 h':'Rajada máxima: última 1 h';legend.append(note);} renderedFrame={...target,valid_utc:new Date(stamp).toISOString()};valid.textContent=new Date(stamp).toISOString().slice(0,16)+' UTC';const modelStatus=entries.filter(([,d])=>d.runs?.length===3).map(([p,d])=>productNames[p]+' ('+(new Set(d.runs).size>1?d.runs.map((r,j)=>['IFS','GFS','ICON'][j]+' '+new Date(r).toISOString().slice(0,13)+'Z').join(' · '):d.run_utc.slice(0,16)+'Z')+')').join(' · ');status.textContent=[modelStatus,errors.length?'Indisponível: '+errors.join(', '):''].filter(Boolean).join(' | ');commitAnimatedWind(windNext);if(window.wxTime?.chart)window.wxTime.match(stamp,frame.chartReady);refreshWarnings();window.wxSync();await pointUpdate;return current();}
 let gustFrame=null,gustLocal=null,selectionSequence=0;
 const incompatibleForecasts={thetae:'vis_sim',vis_sim:'thetae'};
 function syncForecastChecks(pending=null){
@@ -5271,9 +5349,10 @@ window.addEventListener('pagehide',()=>{
  });
 })();
 </script>
-<script src="./meteofox_grid.js?v=rain-v1b"></script>
+<script src="./meteofox_grid.js?v=render-worker-v4"></script>
+<script src="./meteofox_render_tasks.js?v=4"></script>
 <script src="./meteofox_thetae.js?v=theta-v2"></script>
-<script src="./meteofox_map_models.js?v=rain-v1b-opacity80-zoom1-play1-cursor1-theta-v2"></script>
+<script src="./meteofox_map_models.js?v=render-worker-v4"></script>
 <script src="./meteofox_map_help.js?v=20261225-1"></script>
 <script>(()=>{const b=document.getElementById("mfMapHelpButton");if(b){b.textContent="?";b.setAttribute("aria-label","Ajuda");b.title="Ajuda";}})();</script>
 <style id="mf-mobile-menu-cleanup">

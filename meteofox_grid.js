@@ -129,7 +129,7 @@ function iconSampler(rows,values,{x,y,width,height}){
 
 // Resample the scalar field before applying the same discrete scale as GFS.
 // Reuse the point-query neighbour table instead of allocating four times as many weights.
-function iconRainSampler(rows,values,{x,y,width,height},nx){
+function iconRainSampler(rows,values,{x,y,width,height},nx,fast=false){
  const ny=Math.round(height*nx/width);
  const native=iconSampler(rows,values,{width:nx,height:ny,x:v=>x(v)*nx/width,y:v=>y(v)*ny/height});
  const field=new Float64Array(nx*ny);
@@ -151,6 +151,25 @@ function iconRainSampler(rows,values,{x,y,width,height},nx){
  });
  const xs=axis(width,nx),ys=axis(height,ny);
  const mix=(a,b,t)=>a+(b-a)*t;
+ if(fast){
+  // Same Float64 bilinear formula, reusing two source rows at the display
+  // resolution. A source row does not depend on the target latitude.
+  const cache=new Map();
+  const row=source=>{
+   if(cache.has(source))return cache.get(source);
+   const out=new Float64Array(width),offset=source*nx;
+   for(let col=0;col<width;col++){
+    const [left,right,u]=xs[col];out[col]=mix(field[offset+left],field[offset+right],u);
+   }
+   cache.set(source,out);while(cache.size>2)cache.delete(cache.keys().next().value);
+   return out;
+  };
+  let previous=-1,topValues,bottomValues,v;
+  return (col,line)=>{
+   if(line!==previous){const pair=ys[line];topValues=row(pair[0]);bottomValues=row(pair[1]);v=pair[2];previous=line;}
+   return mix(topValues[col],bottomValues[col],v);
+  };
+ }
  return (col,line)=>{
   const [left,right,u]=xs[col],[top,bottom,v]=ys[line];
   return mix(mix(field[top*nx+left],field[top*nx+right],u),
@@ -281,13 +300,13 @@ function drawGustContours(ctx,field,width,height,limits,colors){
  ctx.restore();return paths;
 }
 
-function drawField(ctx,rows,model,geometry,colors,values,mapView,opacity=1){
+function drawField(ctx,rows,model,geometry,colors,values,mapView,opacity=1,fast=false){
  const {width,height}=geometry;
  const isCloud=colors.units==="%";
  // Coarse CSVs are cut at Area B. Hold the last row/column for up to one grid interval at the cut.
  const edgeCells=mapView&&(model==="aifs_single"||model==="gfs")?1:.5;
  const sample=model!=="icon_global"?regularSampler(rows,values,geometry,edgeCells):
-  geometry.iconRainWidth?iconRainSampler(rows,values,geometry,geometry.iconRainWidth):iconSampler(rows,values,geometry);
+  geometry.iconRainWidth?iconRainSampler(rows,values,geometry,geometry.iconRainWidth,fast):iconSampler(rows,values,geometry);
  const pixels=ctx.getImageData(0,0,width,height);
  const palette=colors.colors.map(color=>parseInt(color.slice(1),16));
  for(let line=0;line<height;line++)for(let col=0;col<width;col++){
@@ -295,7 +314,10 @@ function drawField(ctx,rows,model,geometry,colors,values,mapView,opacity=1){
   if(!Number.isFinite(value))continue;
   if(isCloud&&value<=0)continue;
   const bounded=isCloud?Math.min(100,Math.max(0,value)):value;
-  const index=colors.limits.findLastIndex(limit=>bounded>=limit);
+  if(colors.continuousRain&&bounded<.1-1e-10)continue;
+  let index;
+  if(fast){let lo=-1,hi=colors.limits.length;while(hi-lo>1){const mid=(lo+hi)>>1;if(bounded>=colors.limits[mid])lo=mid;else hi=mid;}index=lo;}
+  else index=colors.limits.findLastIndex(limit=>bounded>=limit);
   let rgb=colors.continuousRain?rainRgb(bounded,colors.limits,palette,index):colors.continuousGust?gustRgb(bounded,colors.limits,palette,index):palette[index];
   if(isCloud&&index>=0&&index<palette.length-1){
    const next=palette[index+1];
@@ -305,8 +327,17 @@ function drawField(ctx,rows,model,geometry,colors,values,mapView,opacity=1){
   }
   if(rgb===undefined)continue;
   const pixel=(line*width+col)*4;
-  if(colors.continuousRain){paintGustPixel(pixels.data,pixel,rgb,opacity*rainOpacityFactor(value));continue;}
-  if(colors.continuousGust){paintGustPixel(pixels.data,pixel,rgb,opacity);continue;}
+  if(colors.continuousRain||colors.continuousGust){
+   const alpha=colors.continuousRain?opacity*rainOpacityFactor(value):opacity;
+   if(fast&&pixels.data[pixel+3]===0){
+    // Source-over an initially transparent render buffer has its original RGB
+    // and rounded source alpha, exactly as paintGustPixel.
+    const a=Math.max(0,Math.min(1,alpha));if(a){
+     pixels.data[pixel]=rgb>>16&255;pixels.data[pixel+1]=rgb>>8&255;pixels.data[pixel+2]=rgb&255;pixels.data[pixel+3]=Math.round(a*255);
+    }
+   }else paintGustPixel(pixels.data,pixel,rgb,alpha);
+   continue;
+  }
   pixels.data[pixel]=rgb>>16;
   pixels.data[pixel+1]=(rgb>>8)&255;
   pixels.data[pixel+2]=rgb&255;

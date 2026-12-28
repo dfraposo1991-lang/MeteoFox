@@ -741,6 +741,48 @@ class MeteoFoxSatellite{
   while(this.tileCache.size>this.tileCacheLimit)this.tileCache.delete(this.tileCache.keys().next().value);
   return entry;
  }
+ // Images already loaded by the network can be decoded before commit without
+ // a temporary second canvas. On older browsers use the established staging copy.
+ async preparedTile(img,size){
+  if(img instanceof HTMLCanvasElement)return img;
+  if(typeof img.decode==='function'){
+   try{await img.decode();return img;}catch{/* Keep the original staging path. */}
+  }
+  const canvas=document.createElement('canvas');canvas.width=canvas.height=size;
+  canvas.getContext('2d').drawImage(img,0,0,size,size);
+  return canvas;
+ }
+ radarTile(layer,coords,url){
+  // Use the identical RainViewer URL and ordinary HTTP cache, not another
+  // application cache or speculative download. Leaflet wraps world coordinates.
+  const c=layer._wrapCoords(coords);
+  const target=L.Util.template(url,{z:c.z,x:c.x,y:c.y});
+  return new Promise((resolve,reject)=>{
+   const image=new Image();image.onload=()=>resolve(image);image.onerror=()=>reject(Error('Radar tile failed'));image.src=target;
+  });
+ }
+ // One persistent canvas per visible RainViewer tile, with precisely the same
+ // zoom-level policy as satellite. Old pixels remain until every new tile is ready.
+ createRadarLayer(url){
+  const layer=L.tileLayer(url,{pane:'meteofoxRadar',opacity:this.radarOpacity,zIndex:450,maxNativeZoom:10,maxZoom:18,attribution:'Radar © RainViewer',keepBuffer:0,updateWhenIdle:true,updateWhenZooming:false});
+  layer.meteofoxUrl=url;
+  layer.createTile=(coords,done)=>{
+   const tile=document.createElement('canvas');tile.width=tile.height=256;
+   tile.setAttribute('aria-hidden','true');tile.style.setProperty('transition','none','important');tile.style.setProperty('opacity','1','important');
+   this.radarTile(layer,coords,layer.meteofoxUrl).then(img=>this.preparedTile(img,256)).then(img=>{
+    tile.getContext('2d').drawImage(img,0,0,256,256);done(null,tile);
+   }).catch(error=>done(error,tile));
+   return tile;
+  };
+  layer._abortLoading=function(){
+   for(const [key,tile] of Object.entries(this._tiles||{})){
+    if(tile.coords.z===this._tileZoom||(tile.loaded&&tile.el.classList.contains('leaflet-tile-loaded')))continue;
+    this._removeTile(key);this.fire('tileabort',{tile:tile.el,coords:tile.coords});
+   }
+  };
+  layer.meteofoxPersistentRadar=true;
+  return smoothWeatherZoom(layer);
+ }
  createSatLayer(time){
   const mode=this.modeForTime(time);
   const layer=L.tileLayer.wms(WMS,{
@@ -910,9 +952,9 @@ class MeteoFoxSatellite{
   const satLayer=satTime!==null?(persistent?oldSat:this.createSatLayer(satTime)):null;
   const radarUrl=radFrame?this.radarHost+radFrame.path+'/256/{z}/{x}/{y}/2/1_1.png':null;
   const reuseRadar=!!(radarUrl&&oldRadar?.meteofoxUrl===radarUrl&&this.map.hasLayer(oldRadar));
-  const radarLayer=!radarUrl?null:reuseRadar?oldRadar:smoothWeatherZoom(L.tileLayer(radarUrl,{pane:'meteofoxRadar',opacity:this.radarOpacity,zIndex:450,maxNativeZoom:10,maxZoom:18,attribution:'Radar © RainViewer',keepBuffer:0,updateWhenIdle:true,updateWhenZooming:false}));
-  if(radarLayer)radarLayer.meteofoxUrl=radarUrl;
-  const fresh=[persistent?null:satLayer,reuseRadar?null:radarLayer].filter(Boolean);
+  const persistentRadar=!!(radarUrl&&!reuseRadar&&oldRadar?.meteofoxPersistentRadar&&this.map.hasLayer(oldRadar)&&oldRadar.meteofoxViewportReady());
+  const radarLayer=!radarUrl?null:(reuseRadar||persistentRadar)?oldRadar:this.createRadarLayer(radarUrl);
+  const fresh=[persistent?null:satLayer,(reuseRadar||persistentRadar)?null:radarLayer].filter(Boolean);
   const job={layers:fresh,timeout:null,abort:()=>{},play};this.transition=job;
   const valid=()=>this.transition===job&&seq===this.transitionSeq&&playValid();
   const mount=layer=>new Promise((resolve,reject)=>{
@@ -924,21 +966,28 @@ class MeteoFoxSatellite{
    layer.addTo(this.map);
   });
   if(satLayer)satLayer.meteofoxArchiveUsed=false;
-  const prepare=async()=>{
-   if(!persistent)return [];
-   const tiles=Object.values(satLayer._tiles||{}).filter(t=>t.current&&t.coords&&t.el);
+  const prepare=async(layer,enabled,load,size)=>{
+   if(!enabled)return [];
+   const tiles=Object.values(layer._tiles||{}).filter(t=>t.current&&t.coords&&t.el);
    if(!tiles.length)throw Error('No visible tiles');
    return Promise.all(tiles.map(async t=>{
-    const img=await this.satelliteTile(satLayer,t.coords,satTime);
+    const img=await this.preparedTile(await load(t.coords),size);
     if(!valid())throw Error('cancelled');
-    const canvas=document.createElement('canvas');canvas.width=canvas.height=512;
-    canvas.getContext('2d').drawImage(img,0,0,512,512);
-    return {tile:t,canvas};
+    return {tile:t,img};
    }));
   };
+  const sameViewport=(layer,prepared)=>{
+   const current=Object.values(layer._tiles||{}).filter(t=>t.current&&t.coords&&t.el);
+   return layer.meteofoxViewportReady()&&current.length===prepared.length&&current.every(t=>prepared.some(p=>p.tile===t));
+  };
+  const commitTiles=(layer,prepared,size)=>{
+   for(const [key,tile] of Object.entries(layer._tiles))if(!tile.current)layer._removeTile(key);
+   for(const p of prepared){const ctx=p.tile.el.getContext('2d');ctx.globalCompositeOperation='copy';ctx.drawImage(p.img,0,0,size,size);ctx.globalCompositeOperation='source-over';}
+  };
   try{
-   const [prepared]=await Promise.race([
-    Promise.all([prepare(),...fresh.map(mount)]),
+   const [prepared,preparedRadar]=await Promise.race([
+    Promise.all([prepare(satLayer,persistent,coords=>this.satelliteTile(satLayer,coords,satTime),512),
+      prepare(radarLayer,persistentRadar,coords=>this.radarTile(radarLayer,coords,radarUrl),256),...fresh.map(mount)]),
     new Promise((_,reject)=>{job.timeout=setTimeout(()=>reject(Error('timeout')),20000);job.abort=()=>reject(Error('cancelled'));})
    ]);
    clearTimeout(job.timeout);
@@ -949,15 +998,16 @@ class MeteoFoxSatellite{
    clearTimeout(job.timeout);
    if(!valid())return false;
    if(cameraEpoch!==this.cameraEpoch||this.cameraMoving)throw Error('Viewport changed');
+   // Validate BOTH viewports before changing any displayed pixels. The two
+   // products and their UTC label still commit together, with no intermediate wait.
+   if(persistent&&!sameViewport(satLayer,prepared)||persistentRadar&&!sameViewport(radarLayer,preparedRadar))throw Error('Viewport changed');
    if(persistent){
-    const current=Object.values(satLayer._tiles||{}).filter(t=>t.current&&t.coords&&t.el);
-    if(!satLayer.meteofoxViewportReady()||current.length!==prepared.length||current.some(t=>!prepared.some(p=>p.tile===t)))throw Error('Viewport changed');
-    // Hidden tiles from the old temporal validity must not become visible
-    // during the next zoom. Remove them, then update current pixels atomically.
-    for(const [key,tile] of Object.entries(satLayer._tiles))if(!tile.current)satLayer._removeTile(key);
-    // No await or clear of the displayed canvas between tile updates.
-    for(const p of prepared){const ctx=p.tile.el.getContext('2d');ctx.globalCompositeOperation='copy';ctx.drawImage(p.canvas,0,0);ctx.globalCompositeOperation='source-over';}
+    commitTiles(satLayer,prepared,512);
     satLayer.meteofoxTime=satTime;satLayer.wmsParams.time=new Date(satTime).toISOString().replace('.000Z','Z');
+   }
+   if(persistentRadar){
+    commitTiles(radarLayer,preparedRadar,256);
+    radarLayer.meteofoxUrl=radarUrl;radarLayer._url=radarUrl;
    }
    for(const layer of fresh){const c=layer.getContainer?.()||layer.getElement?.();if(c){for(const tile of c.querySelectorAll('.leaflet-tile')){tile.style.setProperty('transition','none','important');tile.style.setProperty('opacity','1','important');}c.style.visibility='visible';}}
    if(oldSat&&oldSat!==satLayer&&this.map.hasLayer(oldSat))this.map.removeLayer(oldSat);

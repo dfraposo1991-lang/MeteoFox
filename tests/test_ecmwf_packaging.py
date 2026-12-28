@@ -105,6 +105,8 @@ class SEOAssetTests(unittest.TestCase):
             for name in assets.REQUIRED:
                 (source / name).write_text(references + " " * 120, encoding="utf-8")
             (source / "favicon.ico").write_bytes(b"favicon fixture")
+            if include_seo:
+                (source / "meteofox_rain_worker.js").write_bytes(b"rain worker fixture")
             seo = {name: (ROOT / name).read_bytes() for name in ("robots.txt", "sitemap.xml", "app/index.html")}
             if include_seo:
                 for name, payload in seo.items():
@@ -125,6 +127,10 @@ class SEOAssetTests(unittest.TestCase):
                     else:
                         self.assertFalse((public / name).exists())
             self.assertEqual((public / "favicon.ico").read_bytes(), b"favicon fixture")
+            if include_seo:
+                self.assertEqual((public / "meteofox_rain_worker.js").read_bytes(), b"rain worker fixture")
+            else:
+                self.assertFalse((public / "meteofox_rain_worker.js").exists())
             self.assertEqual(forecast.read_bytes(), b'{"run_utc":"2026-12-25T06:00:00Z"}')
 
     def test_existing_seo_files_are_preserved(self):
