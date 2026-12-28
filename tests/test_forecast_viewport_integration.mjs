@@ -146,11 +146,27 @@ async function regionalB(page){
   wx.times=series.map(f=>f.time);wx.run=run;wx.index=0;
   await wx.set(0);await new Promise(r=>setTimeout(r,200));
   const result={bound:window.mfForecastViewport.bounds?.equals(L.latLngBounds([[22.5,-49],[65,25]])),image:!!layer?.getElement()?.isConnected};
-  product='';series=[];wx.times=[];resetLayer();window.wxSync();
-  map.setView([0,140],2,{animate:false});
-  result.released=window.mfForecastViewport.bounds===null&&map.getZoom()===2&&map.getCenter().lng===140;
   return result;
  }).toString()+')()'));
+}
+async function edgeTouchAndRelease(page,mobile){
+  const before=await page.evaluate(()=>window.__renderQA('('+ (()=>{
+   const v=appMap.getSize();forecastPoint=appMap.containerPointToLatLng([v.x-1,v.y-1]);updateForecastPoint();
+   return [forecastPoint.lat,forecastPoint.lng];
+  }).toString()+')()'));
+  const box=page.locator('.mf-forecast-point');
+  await box.waitFor({state:'visible'});
+  if(mobile)await box.tap({position:{x:12,y:12}});
+  const after=await page.evaluate(()=>window.__renderQA('('+ (()=>{
+   const el=pointMarker?.getElement();
+   return {point:forecastPoint?[forecastPoint.lat,forecastPoint.lng]:null,visible:!!el&&getComputedStyle(el).visibility!=='hidden',edge:el?.dataset.forecastEdge};
+  }).toString()+')()'));
+  const release=await page.evaluate(()=>window.__regionalQA('('+ (()=>{
+   product='';series=[];wx.times=[];resetLayer();window.wxSync();
+   map.setView([0,140],2,{animate:false});
+   return window.mfForecastViewport.bounds===null&&map.getZoom()===2&&map.getCenter().lng===140;
+  }).toString()+')()'));
+  return {before,after,release};
 }
 try{
  for(const [name,profile] of profiles)for(const variant of ['old','new']){
@@ -158,7 +174,7 @@ try{
   try{
    const r=await integration(page,variant);console.log('INTEGRATION',JSON.stringify({name,...r}));
    assert(r.first&&r.pointCleared&&r.exact&&r.edgeBoxes.every(b=>b.inside&&b.anchorError<=1.5)&&r.scenes>=2&&!r.blank&&!r.misaligned&&!r.moved&&r.floor&&r.pan&&r.released,JSON.stringify(r));
-   if(variant==='new'){const b=await regionalB(page);console.log('REGIONAL B',JSON.stringify({name,...b}));assert(b.bound&&b.image&&b.released,JSON.stringify(b));}
+   if(variant==='new'){const b=await regionalB(page),t=await edgeTouchAndRelease(page,name!=='desktop');console.log('REGIONAL B',JSON.stringify({name,...b,t}));assert(b.bound&&b.image&&t.release&&t.after.visible&&t.after.edge==='true'&&JSON.stringify(t.after.point)===JSON.stringify(t.before),JSON.stringify({b,t}));}
   }finally{await context.close();}
  }
 }finally{await browser.close();}

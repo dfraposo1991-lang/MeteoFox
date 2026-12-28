@@ -1462,6 +1462,10 @@ function initialize(){
      }
      map.setMinZoom(minimum);
      map.setMaxBounds(cameraBounds);
+     // A change of domain must settle now, not leave Leaflet's animated
+     // pan running from the old domain while a forecast is drawn.
+     map.stop();
+     map.panInsideBounds(cameraBounds,{animate:false});
    }
    function set(raw){
      const next=raw?L.latLngBounds(raw):null;
@@ -1477,7 +1481,11 @@ function initialize(){
      apply();
    }
    map.on('resize',()=>{if(!coverage||resizing)return;resizing=true;requestAnimationFrame(()=>{resizing=false;apply()});});
-   return {set,allows:point=>!coverage||coverage.contains(point),get bounds(){return coverage}};
+   return {set,allows:point=>{
+     if(!coverage||coverage.contains(point))return true;
+     const z=map.getZoom(),p=map.project(point,z),nw=map.project(coverage.getNorthWest(),z),se=map.project(coverage.getSouthEast(),z);
+     return p.x>=nw.x-2&&p.x<=se.x+2&&p.y>=nw.y-2&&p.y<=se.y+2;
+   },get bounds(){return coverage}};
  }
  window.mfForecastViewport=installForecastViewport(appMap);
 
@@ -3230,7 +3238,10 @@ function installForecastBoxPosition(marker,map){
  const refresh=()=>{
   raf=0;if(!marker.getElement()||!map.hasLayer(marker))return;
   const p=map.latLngToContainerPoint(marker.getLatLng()),v=map.getSize();
-  if(p.x<0||p.y<0||p.x>v.x||p.y>v.y){el.style.visibility='hidden';return;}
+  // The pixel origin rounds at fractional zoom. A point on a visible
+  // viewport edge may project one or two pixels over it; keep the box and
+  // geographic leader visible instead of hiding a valid selection.
+  if(p.x<-3||p.y<-3||p.x>v.x+3||p.y>v.y+3){el.style.visibility='hidden';return;}
   if(!size)size=L.point(el.offsetWidth,el.offsetHeight);
   if(!size.x||!size.y)return;
   const view=map.getContainer().getBoundingClientRect();
@@ -3250,6 +3261,7 @@ function installForecastBoxPosition(marker,map){
   el.style.setProperty('--mf-leader-length',layout.len+'px');
   el.style.setProperty('--mf-leader-angle',layout.angle+'deg');
   el.dataset.forecastSide=layout.side;
+  el.dataset.forecastEdge=String(layout.side!=='right'||Math.abs(layout.dy+12)>.5);
  };
  const schedule=()=>{if(!raf)raf=requestAnimationFrame(refresh);};
  const remeasure=()=>{size=null;schedule();};
@@ -3298,6 +3310,7 @@ function createForecastPointMarker(){
  marker.on('click',()=>{
   if(!dismissOnClick)return;
   dismissOnClick=false;
+  if(window.mfForecastViewport?.bounds&&!pointObservationActive()&&element.dataset.forecastEdge==='true')return;
   forecastPoint=null;
   updateForecastPoint();
  });
