@@ -169,14 +169,19 @@ async function dragToEdges(page,mobile){
   const end=[test.edge==='right'?m.x+m.w-2:test.edge==='left'?m.x+2:start[0],test.edge==='top'?m.y+2:test.edge==='bottom'?m.y+m.h-2:start[1]];
   if(session)await session.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:start[0],y:start[1]}]});
   else{await page.mouse.move(...start);await page.mouse.down();}
-  let prev=initial,maxJump=0,maxAnchorError=0,allVisible=true,stable=true,within=true;
+  let prev=initial,maxJump=0,maxUnexpectedJump=0,maxAnchorError=0,allVisible=true,stable=true,within=true;
   for(let n=1;n<=20;n++){
    const x=start[0]+(end[0]-start[0])*n/20,y=start[1]+(end[1]-start[1])*n/20;
    if(session)await session.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x,y}]});
    else await page.mouse.move(x,y);
    await page.waitForTimeout(40);
    const v=await snapshot();allVisible&&=v.visible;stable&&=v.side===initial.side;
-   if(v.box&&prev.box){maxJump=Math.max(maxJump,Math.hypot(v.box.x-prev.box.x,v.box.y-prev.box.y));within&&=v.box.x>=m.x-.5&&v.box.x+v.box.w<=m.x+m.w+.5&&v.box.y>=m.y-.5&&v.box.y+v.box.h<=m.y+m.h+.5;}
+   if(v.box&&prev.box){const boxDelta=Math.hypot(v.box.x-prev.box.x,v.box.y-prev.box.y);
+     maxJump=Math.max(maxJump,boxDelta);
+     const anchorDelta=v.anchor&&prev.anchor?Math.hypot(v.anchor.x-prev.anchor.x,v.anchor.y-prev.anchor.y):0;
+     const layoutDelta=Math.hypot(v.box.w-prev.box.w,v.box.h-prev.box.h);
+     maxUnexpectedJump=Math.max(maxUnexpectedJump,boxDelta-anchorDelta-layoutDelta);
+     within&&=v.box.x>=m.x-.5&&v.box.x+v.box.w<=m.x+m.w+.5&&v.box.y>=m.y-.5&&v.box.y+v.box.h<=m.y+m.h+.5;}
    if(v.error!==null)maxAnchorError=Math.max(maxAnchorError,v.error);
    prev=v;
   }
@@ -184,8 +189,9 @@ async function dragToEdges(page,mobile){
   else await page.mouse.up();
   await page.waitForTimeout(100);const final=await snapshot();
   const maxFingerStep=Math.hypot(end[0]-start[0],end[1]-start[1])/20;
-  const last={test,side:initial.side,maxJump,maxFingerStep,maxAnchorError,allVisible,stable,within,final};
-  assert(allVisible&&stable&&within&&final.visible&&final.anchor&&maxJump<=maxFingerStep+8&&maxAnchorError<=1.5,JSON.stringify(last));results.push(last);
+  const last={test,side:initial.side,maxJump,maxFingerStep,maxUnexpectedJump,maxAnchorError,allVisible,stable,within,final};
+  assert(allVisible&&stable&&within&&final.visible&&final.anchor&&final.side===initial.side&&maxUnexpectedJump<=2&&maxAnchorError<=1.5,JSON.stringify(last));results.push(last);
+  await page.waitForTimeout(450);
  }
  await session?.detach();return results;
 }
