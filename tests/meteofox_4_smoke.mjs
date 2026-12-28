@@ -132,6 +132,57 @@ await page.route(/\/forecast_A_(rain|gust|temperature|cloud_rgb|snow)_\d{3}\.jso
  const values={rain:{rain:[[1,1],[1,1]]},gust:{gust:[[20,20],[20,20]],u:[[3,3],[3,3]],v:[[4,4],[4,4]]},temperature:{temperature:[[18,18],[18,18]]},cloud_rgb:{lcc:[[20,20],[20,20]],mcc:[[30,30],[30,30]],hcc:[[40,40],[40,40]]},snow:{snow:[[0,0],[0,0]]}};
  return r.fulfill({json:{run_utc:nativeCycle,frame:{step:Number(step),resolution:.25,x:[-.5,-.25],y:[39.25,39.5],...values[p]}}});
 });
+ // Hover previews the validity at the pointed index, never seeks or changes
+ // the committed timestamp; actual native thumb travel excludes 13px on either side.
+ const auditTimelineHover=async(expectedTimes,label)=>{
+  const mapTimeline=page.locator('#mfUnifiedSlider'),tip=page.locator('#mfUnifiedHover');
+  const viewport=page.viewportSize();
+  let box=await mapTimeline.boundingBox(),resized=false;
+  // The wind subprocess toggles CDP touch emulation and may leave both
+  // pointer media queries unmatched. Exercise its real DOM with a synthetic
+  // mouse pointer in a visible narrow layout; satellite/radar uses real mouse.
+  const emulated=label!=='Satellite/radar';
+  if(!box){
+   assert.equal(await page.locator('#mfUnifiedTime').getAttribute('hidden'),null,label);
+   await page.setViewportSize({width:800,height:viewport.height});
+   await mapTimeline.waitFor({state:'visible'});
+   box=await mapTimeline.boundingBox();resized=true;
+   await page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));
+  }
+  assert.ok(box,label+' slider must be visible');
+  const before=await page.evaluate(()=>({value:document.getElementById('mfUnifiedSlider').value,stamp:document.getElementById('mfUnifiedStamp').textContent}));
+  const max=Number(await mapTimeline.getAttribute('max'));
+  assert.equal(expectedTimes.length,max+1,label);
+  try{
+   for(const i of [0,Math.round(max/2),max]){
+    const expected=await page.evaluate(t=>mfCompactUTC(t,true),expectedTimes[i]);
+    if(emulated){
+     // Dispatch and read atomically, before an asynchronous emulated viewport
+     // resize can legitimately dismiss the hover.
+     const state=await page.evaluate(({i,max})=>{
+      const slider=document.getElementById('mfUnifiedSlider'),tip=document.getElementById('mfUnifiedHover'),box=slider.getBoundingClientRect();
+      slider.dispatchEvent(new PointerEvent('pointermove',{pointerType:'mouse',clientX:box.left+13+(box.width-26)*i/max,clientY:box.top+box.height/2}));
+      const rect=tip.getBoundingClientRect();
+      return {visible:!tip.hidden&&rect.width>0,label:tip.textContent,bounded:rect.left>=0&&rect.right<=innerWidth+1,value:slider.value,stamp:document.getElementById('mfUnifiedStamp').textContent};
+     },{i,max});
+     assert.ok(state.visible&&state.bounded,label+' visible and bounded');
+     assert.equal(state.label,expected,label);
+     assert.deepEqual({value:state.value,stamp:state.stamp},before,label+' hover never seeks');
+    }else{
+     await page.mouse.move(box.x+13+(box.width-26)*i/max,box.y+box.height/2);
+     await tip.waitFor({state:'visible'});
+     assert.equal(await tip.textContent(),expected,label);
+     const rect=await tip.boundingBox();
+     assert.ok(rect&&rect.x>=0&&rect.x+rect.width<=await page.evaluate(()=>innerWidth)+1,label);
+     assert.deepEqual(await page.evaluate(()=>({value:document.getElementById('mfUnifiedSlider').value,stamp:document.getElementById('mfUnifiedStamp').textContent})),before,label+' hover never seeks');
+    }
+   }
+   if(emulated)await mapTimeline.dispatchEvent('pointerleave',{pointerType:'mouse'});
+   else await page.mouse.move(box.x+box.width/2,Math.max(0,box.y-80));
+   assert.equal(await tip.isHidden(),true,label+' leave');
+   console.log('TIMELINE HOVER AUDIT',label,'first/middle/last; no seek; bounded; hidden on leave',emulated?'(emulated pointer)':'(mouse)');
+  }finally{if(resized)await page.setViewportSize(viewport);}
+ };
 const moduleName=process.argv[2]||'all';
 const enabled=name=>moduleName==='all'||moduleName===name;
 try{
@@ -940,6 +991,7 @@ try{
  assert.equal(await page.evaluate(()=>sat.index),miniStarting,'Teclado deve avançar com painel recolhido');
  await togglePanel.click();
  const mapTimeline=page.locator('#mfUnifiedSlider');
+ await auditTimelineHover(await page.evaluate(()=>sat.timeline.slice()),'Satellite/radar');
  await mapTimeline.fill('0');
  await page.locator('#showLegends').focus();
  await page.keyboard.press('Home');
@@ -1206,6 +1258,10 @@ try{
  assert.equal(await page.evaluate(()=>sat.index),0);
  await unified.fill('1');
  assert.equal(await page.evaluate(()=>sat.index),1);
+ // Touch still moves the native slider normally; no hover popup is left over.
+ await unified.dispatchEvent('pointermove',{pointerType:'touch',clientX:150});
+ assert.equal(await page.locator('#mfUnifiedHover').isHidden(),true);
+ assert.equal(await unified.inputValue(),'1');
  await togglePanel.click();
  assert.equal(await unified.isVisible(),true);
  assert.equal(await page.locator('#mapMiniTimeline').isHidden(),true);
@@ -1617,6 +1673,9 @@ try{
   return {held,exact};
  }).toString()+')()'));
  console.log('MANUAL AUTO CURSOR AUDIT',JSON.stringify(autoManual));assert.ok(autoManual.held&&autoManual.exact);
+ await page.evaluate(()=>window.__mfWindQA('window.__mfSavedAuto=window.mfAuto;window.mfAuto=window.__mfTestAuto;syncUnified();'));
+ await auditTimelineHover(await page.evaluate(()=>window.mfAuto.times.slice()),'AUTO');
+ await page.evaluate(()=>window.__mfWindQA('window.mfAuto=window.__mfSavedAuto;syncUnified();'));
 
  // Restore mobile controls and let the existing static/stop checks run.
  await page.evaluate(()=>window.wxNative('gust'));
@@ -1671,6 +1730,7 @@ try{
  await page.waitForFunction(()=>window.__mfWindQA("renderedFrame?.step===9&&multiLayers.has('rain')"));
  await page.evaluate(()=>window.wxNative('snow'));
  await page.waitForFunction(()=>window.__mfWindQA("renderedFrame?.step===9&&multiLayers.has('rain')&&multiLayers.has('snow')"));
+ await auditTimelineHover(await page.evaluate(()=>window.__mfWindQA('grid.frames.map(f=>frameStamp(grid,f))')),'IFS');
  // Measure real snow sprites against the previous size at the current zoom/DPR.
  // The layer must remain animated and anchored to the same forecast field.
  const snowGlyphs=await page.evaluate(()=>window.__mfWindQA('('+(() => {
@@ -1829,7 +1889,7 @@ try{
   }
  };
  await page.evaluate(()=>document.getElementById('gfsInterval').value='3');
- await checkModel('g','GFS',.8);await checkRegionOpacity(42);await checkRegionalPlay('GFS');
+ await checkModel('g','GFS',.8);await auditTimelineHover(await page.evaluate(()=>window.wxTime.times.slice()),'GFS');await checkRegionOpacity(42);await checkRegionalPlay('GFS');
  const speedTiming=await page.evaluate(async()=>{
   const wx=window.wxTime,original=wx.index,button=document.getElementById('fcSpeed');
   const speeds=[];
