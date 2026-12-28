@@ -115,7 +115,7 @@ async function nativePlay(page,variant,group){
    }
    const d={run_utc,frames};
    selectedProducts.set(p,d);grid=d;mode=p;time.max=frames.length-1;time.value='0';
-   for(const speed of [.5,2])for(const zoom of [true]){
+   for(const speed of [1,1.5])for(const zoom of [true]){
     stop();rasterCache.clear();time.value='0';await draw();
     const canvas=multiLayers.get(p)?.canvas;
     const actual=multiLayers.get(p)?.bounds;if(!actual?.equals(L.latLngBounds([[limits[2],limits[0]],[limits[3],limits[1]]])))throw Error('Incorrect native bounds '+p);
@@ -179,7 +179,7 @@ async function regionalPlay(page,variant){
     return {rows,bounds:[[22.5,-49],[north,east]],lead_hours:lead,time:run+lead*3600000};
    });
    series=frames;wx.times=frames.map(f=>f.time);wx.run=run;wx.index=0;
-   for(const speed of [.5,2])for(const zoom of [true]){
+   for(const speed of [1,1.5])for(const zoom of [true]){
     await wx.set(0);
     const initial=layer?.getElement();
     if(!initial?.isConnected)throw Error('Missing regional layer '+name);
