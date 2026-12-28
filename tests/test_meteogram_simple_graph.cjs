@@ -59,6 +59,7 @@ loadPointMeteogramProduct=async product=>Array.from({length:24},(_,i)=>({
 }));
 fillPointMeteogramVisibility=async()=>{};
 window.__mfTestOpenPoint=openForecastPointMeteogram;
+window.__mfTestPair=convectionPair;window.__mfTestThunderReading=pointThunderReading;
 `)});
    }
    const file=path.resolve('.'+decodeURIComponent(n));
@@ -83,10 +84,10 @@ async function graph(page){return page.locator('#meteoLargeSvg').evaluate(svg=>(
    await page.evaluate(({lat,lon})=>appMap.setView([lat,lon],8,{animate:false}),point);
    if(name==='desktop'){
     const parity=await page.evaluate(async p=>{
-     const pair=await convectionPair(),frame=pair.frames.find(f=>f.step===18),below=pair.frames.find(f=>f.step===21);
+     const pair=await window.__mfTestPair(),frame=pair.frames.find(f=>f.step===18),below=pair.frames.find(f=>f.step===21);
      const pt=L.latLng(p.lat,p.lon);
-     return {value:window.MeteoFoxMeteogram.thunderPotential(frame,p),map:pointThunderReading(frame,pt,false),
-      belowValue:window.MeteoFoxMeteogram.thunderPotential(below,p),belowMap:pointThunderReading(below,pt,false)};
+     return {value:window.MeteoFoxMeteogram.thunderPotential(frame,p),map:window.__mfTestThunderReading(frame,pt,false),
+      belowValue:window.MeteoFoxMeteogram.thunderPotential(below,p),belowMap:window.__mfTestThunderReading(below,pt,false)};
     },point);
     assert.ok(parity.value>=25&&parity.map[1]==='Moderado'&&parity.belowValue<25&&parity.belowMap===null,JSON.stringify(parity));
    }
