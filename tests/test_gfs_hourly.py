@@ -36,8 +36,8 @@ class Hourly(unittest.TestCase):
         import test_model_multifield_series as series
 
         cycle = dt.datetime(2026, 12, 22, 6, tzinfo=dt.timezone.utc)
-        grid = np.array([(lat, lon) for lat in np.arange(65, 22.49, -.25)
-                         for lon in np.arange(-49, 25.01, .25)])
+        grid = np.array([(lat, lon) for lat in np.arange(65, 16.99, -.25)
+                         for lon in np.arange(-49, 30.01, .25)])
         def fetch(c, h):
             self.assertEqual(c, cycle)
             return grid, np.full(len(grid), float((h - 1) % 6 + 1))
@@ -57,16 +57,16 @@ class Hourly(unittest.TestCase):
             def regional_count():
                 return len(json.loads(gzip.decompress((root/"regional.json.gz").read_bytes()))["frames"])
             self.assertEqual(regional_count(), 54)
-            self.assertTrue((root/"shared/fields/2026122206/v26-a2/APCP-054.npz").is_file())
+            self.assertTrue((root/"shared/fields/2026122206/v26-a3/APCP-054.npz").is_file())
             self.assertEqual(shared.import_fields(root/"early", [root/"shared"], [cycle]), {"2026122206":49})
             gfs.collect(cycle, root)
             self.assertEqual(sorted(c.args[1] for c in source.call_args_list), list(range(1,121)))
             self.assertEqual(source.call_count, 120)
-            (root/"a2-2026122206-072.npy").unlink()
+            (root/"a3-2026122206-072.npy").unlink()
             source.reset_mock()
             data = gfs.collect(cycle, root)
             source.assert_called_once_with(cycle, 72)
-            self.assertEqual(len(data["grid"]), 50787)
+            self.assertEqual(len(data["grid"]), 61181)
             with patch.object(gfs, "share", side_effect=AssertionError("duplicate export")):
                 gfs.export(cycle, data, root)
             self.assertEqual(regional_count(), 120)

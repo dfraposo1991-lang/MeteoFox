@@ -274,25 +274,26 @@ body.mf-map-menus-hidden :is(.map-header,#toggleMapControls,#mapControlsPanel,#f
 </style>
 <style>
 .mf-forecast-point{
- width:max-content!important;height:auto!important;padding:4px 9px;
+ width:max-content!important;height:auto!important;padding:3px 7px;
  border:1px solid rgba(255,255,255,.48);border-radius:8px;
  background:rgba(19,55,84,.75);color:#fff;
  backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);
  box-shadow:0 2px 12px rgba(4,26,46,.16);
- font:600 12px/1.4 Inter,system-ui,sans-serif;font-variant-numeric:tabular-nums;
+ font:600 11px/1.25 Inter,system-ui,sans-serif;font-variant-numeric:tabular-nums;
  white-space:nowrap;touch-action:none;user-select:none;cursor:grab
 }
-.mf-forecast-point-header,.mf-forecast-point-row{display:flex;align-items:baseline;justify-content:space-between;gap:12px}
-.mf-forecast-point-header{padding:1px 0 4px;margin-bottom:3px;border-bottom:1px solid rgba(255,255,255,.36);font-weight:750}
-.mf-forecast-point-row{padding:1px 0}
+.mf-forecast-point-header,.mf-forecast-point-row{display:flex;align-items:baseline;justify-content:space-between;gap:9px}
+.mf-forecast-point-header{padding:0 0 3px;margin-bottom:2px;border-bottom:1px solid rgba(255,255,255,.36);font-weight:750}
+.mf-forecast-point-row{padding:0}
+@media (max-width:760px),(pointer:coarse){.mf-forecast-point{font-size:10px;line-height:1.2;padding:3px 5px;border-radius:6px}.mf-forecast-point-header,.mf-forecast-point-row{gap:7px}.mf-forecast-point-header{padding-bottom:2px;margin-bottom:1px}}
 .mf-forecast-point-label{font-weight:500}
 .mf-forecast-point-value{font-weight:700}
 .mf-forecast-point-value[data-highlight="gust"]{color:#ff9f9f}
 .mf-forecast-point-value[data-highlight="rain"]{color:#ffe363}
-/* The leader starts at the same pixel as the geographic marker anchor. */
-.mf-forecast-point::before,.mf-forecast-point::after{content:'';position:absolute;pointer-events:none;background:#16466f}
-.mf-forecast-point::before{width:22px;height:2px;left:-23px;top:10px;box-shadow:0 0 0 1px #fff}
-.mf-forecast-point::after{width:6px;height:6px;left:-26px;top:8px;border-radius:50%;box-shadow:0 0 0 1px #fff}
+/* Leader remains anchored to the marker's exact geographic position. */
+.mf-forecast-point::before,.mf-forecast-point::after{content:'';position:absolute;pointer-events:none;background:#16466f}.mf-forecast-point::before{z-index:2}.mf-forecast-point::after{z-index:3}
+.mf-forecast-point::before{width:var(--mf-leader-length,22px);height:2px;left:var(--mf-leader-x,-23px);top:calc(var(--mf-leader-y,11px) - 1px);transform-origin:0 50%;transform:rotate(var(--mf-leader-angle,0deg));box-shadow:0 0 0 1px #fff}
+.mf-forecast-point::after{width:6px;height:6px;left:calc(var(--mf-leader-x,-23px) - 3px);top:calc(var(--mf-leader-y,11px) - 3px);border-radius:50%;box-shadow:0 0 0 1px #fff}
 .mf-forecast-point{will-change:transform}
 .mf-forecast-point.leaflet-dragging,.leaflet-dragging .mf-forecast-point{cursor:grabbing}
 .mf-visibility-classes{image-rendering:pixelated}
@@ -568,7 +569,7 @@ if(/Android/i.test(navigator.userAgent)&&/\bwv\b/i.test(navigator.userAgent))doc
   <div class="meteo-modal-foot"><button id="meteoPrevious" class="meteo-control" type="button" aria-label="Prazo anterior">◀</button><input id="meteoTimeSlider" type="range" min="0" max="29" value="0" step="1" aria-label="Selecionar prazo do meteograma"><button id="meteoNext" class="meteo-control" type="button" aria-label="Prazo seguinte">▶</button><div id="meteoDetails" class="meteo-details" aria-live="polite"></div></div>
  </div>
 </div>
-<script src="./meteofox_location.js?v=area-a2"></script><script src="./meteofox_meteograma.js?v=area-a2"></script><script src="./meteofox_fir.js?v=20261222-fir"></script><script src="./meteofox_aviation_codes.js"></script><script src="./meteofox_aviation_snapshot.js?v=recent-observations-v1"></script><script src="./meteofox_world_aviation.js?v=1"></script>
+<script src="./meteofox_location.js?v=area-a3"></script><script src="./meteofox_meteograma.js?v=area-a3"></script><script src="./meteofox_fir.js?v=20261222-fir"></script><script src="./meteofox_aviation_codes.js"></script><script src="./meteofox_aviation_snapshot.js?v=recent-observations-v1"></script><script src="./meteofox_world_aviation.js?v=1"></script>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script><script src="./meteofox_popup_layout.js?v=20261209-language"></script><script src="./meteofox_fog_mask.js"></script><script src="./meteofox_satelite.js?v=render-worker-c2-contiguous-v1&analytics=1"></script><script src="./meteofox_ru_aviation.js"></script><script src="./meteofox_warning_aviation.js?v=20261208"></script><script>
 const $=id=>document.getElementById(id);
 
@@ -1428,6 +1429,124 @@ function initialize(){
  appMap=L.map('largeMap',{preferCanvas:true,scrollWheelZoom:true,zoomControl:false,zoomSnap:0}).setView(validCamera?camera.center:[37.6,-14.9],validCamera?camera.zoom:5);
  const saveCamera=()=>{try{const c=appMap.getCenter();localStorage.setItem(cameraKey,JSON.stringify({center:[c.lat,c.lng],zoom:appMap.getZoom()}));}catch{}};
  appMap.on('moveend zoomend',saveCamera);
+ // Limit only the active forecast viewport, not worldwide observations.
+ // The zoom floor is derived from the projected coverage and container size;
+ // unlike fitBounds(), it never needs empty margins outside the domain.
+ function installForecastViewport(map){
+   const original={min:map.options.minZoom,bounds:map.options.maxBounds,viscosity:map.options.maxBoundsViscosity};
+   let coverage=null,signature='',resizing=false,cameraBounds=null,minimum=0;
+   let wheelElastic=false,wheelTimer=0;
+   const clamp=(v,lo,hi)=>lo>hi?(lo+hi)/2:Math.min(hi,Math.max(lo,v));
+   function bounded(center,zoom){
+     const tl=map.project(cameraBounds.getNorthWest(),zoom),br=map.project(cameraBounds.getSouthEast(),zoom);
+     const half=map.getSize().divideBy(2),current=map.project(map.wrapLatLng(center),zoom);
+     return map.unproject(L.point(clamp(current.x,tl.x+half.x,br.x-half.x),clamp(current.y,tl.y+half.y,br.y-half.y)),zoom);
+   }
+   function cancelWheel(){
+     clearTimeout(wheelTimer);wheelTimer=0;
+     if(wheelElastic){wheelElastic=false;map.off('moveend',map._panInsideMaxBounds);if(cameraBounds)map.on('moveend',map._panInsideMaxBounds);}
+   }
+   function settleWheel(){
+     clearTimeout(wheelTimer);
+     if(!coverage||!wheelElastic)return;
+     // Wait for the last native wheel animation before issuing one correction.
+     if(map._animatingZoom||map.scrollWheelZoom?._startTime){wheelTimer=setTimeout(settleWheel,45);return;}
+     const zoom=Math.max(map.getZoom(),minimum);
+     const center=bounded(map.getCenter(),zoom);
+     cancelWheel();
+     // Specify center AND zoom together; never zoom and then separately pan.
+     if(zoom!==map.getZoom()||map.project(center,zoom).distanceTo(map.project(map.getCenter(),zoom))>.5)
+       map.setView(center,zoom,{animate:true});
+   }
+   const wheel=map.scrollWheelZoom;
+   if(wheel){
+     const nativeWheel=wheel._performZoom;
+     wheel._performZoom=function(){
+       if(!coverage||!cameraBounds)return nativeWheel.call(this);
+       const d2=this._delta/(map.options.wheelPxPerZoomLevel*4);
+       const d3=4*Math.log(2/(1+Math.exp(-Math.abs(d2))))/Math.LN2;
+       const snap=map.options.zoomSnap||0,delta=snap?Math.ceil(d3/snap)*snap:d3;
+       const requested=map.getZoom()+(this._delta>0?delta:-delta);
+       if(!wheelElastic&&requested>=minimum)return nativeWheel.call(this);
+       if(!wheelElastic){wheelElastic=true;map.off('moveend',map._panInsideMaxBounds);}
+       // Only the wheel interaction gets a temporary, bounded elastic overshoot.
+       // Programmatic zoom and ordinary pan retain the normal coverage limit.
+       const oldMin=map.options.minZoom,oldBounds=map.options.maxBounds;
+       map.options.minZoom=Math.max(original.min??0,minimum-.65);map.options.maxBounds=null;
+       try{nativeWheel.call(this);}finally{map.options.minZoom=oldMin;map.options.maxBounds=oldBounds;}
+       clearTimeout(wheelTimer);wheelTimer=setTimeout(settleWheel,190);
+     };
+   }
+   const touch=map.touchZoom;
+   if(touch){
+     const nativeEnd=touch._onTouchEnd;
+     touch._onTouchEnd=function(){
+       // Leaflet normally snaps the zoom, then runs panInsideMaxBounds,
+       // producing two distinct movements. Set the destination beforehand.
+       if(coverage&&cameraBounds&&this._moved&&this._zooming&&this._center){
+         const zoom=map._limitZoom(this._zoom);
+         this._center=bounded(this._center,zoom);
+       }
+       return nativeEnd.call(this);
+     };
+   }
+   function apply(){
+     if(!coverage)return;
+     cancelWheel();
+     const size=map.getSize();
+     if(!size.x||!size.y)return;
+     const nw=map.project(coverage.getNorthWest(),0),se=map.project(coverage.getSouthEast(),0);
+     const extent=se.subtract(nw);
+     // A two-pixel inset on each edge protects against Leaflet's pixel rounding.
+     const fit=map.getScaleZoom(Math.max((size.x+4)/extent.x,(size.y+4)/extent.y),0);
+     minimum=Math.min(map.getMaxZoom(),Math.max(original.min??0,fit));
+     const zoom=Math.max(map.getZoom(),minimum);
+     // Leaflet rounds panning offsets to whole pixels. A one-and-a-half
+     // pixel inner camera bound at the minimum zoom absorbs that rounding.
+     // The actual selected point and its data use the unmodified coverage.
+     const inset=L.point(1.5,1.5);
+     cameraBounds=L.latLngBounds(map.unproject(map.project(coverage.getNorthWest(),minimum).add(inset),minimum),map.unproject(map.project(coverage.getSouthEast(),minimum).subtract(inset),minimum));
+     const tl=map.project(cameraBounds.getNorthWest(),zoom),br=map.project(cameraBounds.getSouthEast(),zoom);
+     const half=size.divideBy(2),current=map.project(map.wrapLatLng(map.getCenter()),zoom);
+     const clamp=(v,lo,hi)=>lo>hi?(lo+hi)/2:Math.min(hi,Math.max(lo,v));
+     const next=L.point(clamp(current.x,tl.x+half.x,br.x-half.x),clamp(current.y,tl.y+half.y,br.y-half.y));
+     map.options.maxBoundsViscosity=1;
+     // Install the bound before the single atomic camera adjustment.
+     map.options.maxBounds=cameraBounds;
+     if(zoom!==map.getZoom()||current.distanceTo(next)>.5||!coverage.contains(map.getCenter())){
+       map.stop();
+       map.setView(map.unproject(next,zoom),zoom,{animate:false});
+     }
+     map.setMinZoom(minimum);
+     map.setMaxBounds(cameraBounds);
+     // A change of domain must settle now, not leave Leaflet's animated
+     // pan running from the old domain while a forecast is drawn.
+     map.stop();
+     map.panInsideBounds(cameraBounds,{animate:false});
+   }
+   function set(raw){
+     const next=raw?L.latLngBounds(raw):null;
+     const key=next?.isValid()?next.toBBoxString():'';
+     if(key===signature)return;
+     cancelWheel();
+     signature=key;coverage=key?next:null;
+     if(!coverage){
+       cameraBounds=null;map.setMaxBounds(original.bounds);
+       map.setMinZoom(original.min);
+       map.options.maxBoundsViscosity=original.viscosity;
+       return;
+     }
+     apply();
+   }
+   map.on('resize',()=>{if(!coverage||resizing)return;resizing=true;requestAnimationFrame(()=>{resizing=false;apply()});});
+   return {set,allows:point=>{
+     if(!coverage||coverage.contains(point))return true;
+     const z=map.getZoom(),p=map.project(point,z),nw=map.project(coverage.getNorthWest(),z),se=map.project(coverage.getSouthEast(),z);
+     return p.x>=nw.x-2&&p.x<=se.x+2&&p.y>=nw.y-2&&p.y<=se.y+2;
+   },get bounds(){return coverage}};
+ }
+ window.mfForecastViewport=installForecastViewport(appMap);
+
  window.addEventListener('pagehide',saveCamera);
  installRouteSearch(appMap);
  // One-finger double-tap drag zoom; ordinary taps and pinch remain native Leaflet.
@@ -2721,13 +2840,13 @@ function pointDisplayWindDirection(value){
  // Native Area A only; dimensions and geometry must agree before matching point indices.
  function dimensions(frame){
   const W=frame?.x?.length,H=frame?.y?.length;
-  return !frame?.resampled&&frame?.resolution===.25&&((W===273&&H===113)||(W===297&&H===171))&&
-   frame.x.every((x,i)=>x===-49+i/4)&&frame.y.every((y,i)=>y===22.5+i/4)?{W,H}:null;
+  return !frame?.resampled&&frame?.resolution===.25&&((W===273&&H===113)||(W===297&&H===171)||(W===317&&H===193))&&
+   frame.x.every((x,i)=>x===-49+i/4)&&frame.y.every((y,i)=>y===(W===317?17:22.5)+i/4)?{W,H}:null;
  }
  function areaCell(frame,point){
   const d=dimensions(frame);
   if(!d||!Number.isFinite(point.lat)||!Number.isFinite(point.lng)||point.lng<frame.x[0]||point.lng>frame.x.at(-1)||point.lat<frame.y[0]||point.lat>frame.y.at(-1))return null;
-  const i=Math.round((point.lng+49)*4),j=Math.round((point.lat-22.5)*4);
+  const i=Math.round((point.lng+49)*4),j=Math.round((point.lat-frame.y[0])*4);
   return {i,j,k:j*d.W+i,W:d.W,H:d.H};
  }
  function decodeMask(value,W=273,H=113){
@@ -2776,7 +2895,7 @@ function decodePair(payload){
     payload.version!==26||!Number.isFinite(run)||run%21600000||
     payload.models?.join(',')!=='ifs,gfs,icon'||payload.frames?.length!==(gap?14:16))throw Error('Conjunto V26 inválido');
  const b=payload.bounds||[-49,19,22.5,50.5];
- if(![[-49,19,22.5,50.5],[-49,25,22.5,65]].some(a=>JSON.stringify(a)===JSON.stringify(b)))throw Error("Limites V26 inválidos");
+ if(![[-49,19,22.5,50.5],[-49,25,22.5,65],[-49,30,17,65]].some(a=>JSON.stringify(a)===JSON.stringify(b)))throw Error("Limites V26 inválidos");
  const x=Array.from({length:Math.round((b[1]-b[0])*4)+1},(_,i)=>b[0]+i/4),y=Array.from({length:Math.round((b[3]-b[2])*4)+1},(_,j)=>b[2]+j/4);
  const frames=payload.frames.map((frame,i)=>{
   const step=9+i*3;
@@ -2844,7 +2963,7 @@ async function load(product){
  if(!response.ok)throw Error('VIS indisponível');
  const d=await response.json();
  const visibility=product==='visibility_ecmwf';
- const expectedBounds=/-v8$/.test(d.directory)?[[22.5,-49],[65,25]]:/-v[34567]$/.test(d.directory)?[[22.5,-49],[50.5,19]]:[[25,-40],[50,0]];
+ const expectedBounds=/-v9$/.test(d.directory)?[[17,-49],[65,30]]:/-v8$/.test(d.directory)?[[22.5,-49],[65,25]]:/-v[34567]$/.test(d.directory)?[[22.5,-49],[50.5,19]]:[[25,-40],[50,0]];
  if(d.projection!=='EPSG:3857'||!Number.isFinite(Date.parse(d.run_utc))||d.frames?.length!==29||
     !(visibility?/^\d{12}-v[2345678]$/:/^\d{12}-v2$/).test(d.directory)||
     (visibility&&(d.product!=='medium-visibility'||JSON.stringify(d.bounds)!==JSON.stringify(expectedBounds))))throw Error('Manifesto de cartas inválido');
@@ -3098,6 +3217,7 @@ function visImage(url){if(!visCache.has(url)){const p=new Promise((resolve,rejec
 const selectedProducts=new Map(), multiLayers=new Map();
 const pointProductFrames=new Map();
 let forecastPoint=null, pointMarker=null, pointPressTimer=null, pointDragging=false;
+let forecastPointDragSuppressUntil=0;
 let pointDialog=null, pointDialogRequest=0;
 
 function forecastCell(frame,{lat,lng}){
@@ -3148,18 +3268,106 @@ function cancelPointPress(){
  clearTimeout(pointPressTimer);
  pointPressTimer=null;
 }
+function mfForecastBoxLayout(point,size,box,margin=8,gap=22,insets={},preferredSide=null){
+ // The anchor is always the selected geographic point (0,0 relative to the icon).
+ // Prefer the existing right-hand box; mirror it only when space requires it.
+ const x=point.x,y=point.y,w=box.x,h=box.y,W=size.x,H=size.y;
+ const clamp=(v,lo,hi)=>Math.max(lo,Math.min(Math.max(lo,hi),v));
+ let minY=Math.max(margin,insets.top||0),maxY=Math.min(H-margin,H-(insets.bottom||0));
+ if(maxY-minY<h){minY=margin;maxY=H-margin;}
+ let left,top,side;
+ // After a side is chosen, keep it while the point moves. The box stops at
+ // the margin rather than teleporting to the opposite side.
+ if(preferredSide==='right'||(!preferredSide&&x+gap+w<=W-margin)){left=clamp(x+gap,margin,W-margin-w);top=clamp(y-12,minY,maxY-h);side='right';}
+ else if(preferredSide==='left'||(!preferredSide&&x-gap-w>=margin)){left=clamp(x-gap-w,margin,W-margin-w);top=clamp(y-12,minY,maxY-h);side='left';}
+ else{
+  // On narrow screens the box may not fit horizontally on either side.
+  left=clamp(x-w/2,margin,W-margin-w);
+  const below=y+gap+h<=maxY,above=y-gap-h>=minY;
+  const preferBelow=preferredSide==='below'||(preferredSide!=='above'&&(below||(!above&&H-y>=y)));
+  top=clamp(preferBelow?y+gap:y-gap-h,minY,maxY-h);
+  side=preferBelow?'below':'above';
+ }
+ // Connect to the closest face of the clamped box. If the anchor traverses
+ // the box during an extreme drag, the dot remains visibly on top at its
+ // exact coordinate; the box itself does not jump.
+ let edgeX=clamp(x,left,left+w),edgeY=clamp(y,top,top+h);
+ if(x>=left&&x<=left+w&&y>=top&&y<=top+h){
+   const nearest=[{d:x-left,x:left,y},{d:left+w-x,x:left+w,y},{d:y-top,x,y:top},{d:top+h-y,x,y:top+h}].reduce((a,b)=>a.d<=b.d?a:b);
+   edgeX=nearest.x;edgeY=nearest.y;
+ }
+
+ const vx=edgeX-x,vy=edgeY-y;
+ return {dx:left-x,dy:top-y,len:Math.hypot(vx,vy),angle:Math.atan2(vy,vx)*180/Math.PI,side,clamped:Math.abs(left-(side==='right'?x+gap:side==='left'?x-gap-w:x-w/2))>.5||Math.abs(top-(side==='below'?y+gap:side==='above'?y-gap-h:y-12))>.5};
+}
+function installForecastBoxPosition(marker,map){
+ const el=marker.getElement();
+ let size=null,last='',raf=0,observer,preferredSide=null;
+ const refresh=()=>{
+  raf=0;if(!marker.getElement()||!map.hasLayer(marker))return;
+  const p=map.latLngToContainerPoint(marker.getLatLng()),v=map.getSize();
+  // The pixel origin rounds at fractional zoom. A point on a visible
+  // viewport edge may project one or two pixels over it; keep the box and
+  // geographic leader visible instead of hiding a valid selection.
+  if(p.x<-3||p.y<-3||p.x>v.x+3||p.y>v.y+3){el.style.visibility='hidden';return;}
+  if(!size)size=L.point(el.offsetWidth,el.offsetHeight);
+  if(!size.x||!size.y)return;
+  const view=map.getContainer().getBoundingClientRect();
+  const chrome=selector=>{const node=document.querySelector(selector);return node&&node.getClientRects().length?node.getBoundingClientRect():null;};
+  const header=chrome('.map-header'),models=chrome('#mfModelBar'),timeline=chrome('#mfUnifiedTime');
+  const top=Math.max(0,...[header,models].filter(Boolean).map(r=>r.bottom-view.top+5));
+  const bottom=timeline?Math.max(0,view.bottom-timeline.top+5):0;
+  const layout=mfForecastBoxLayout(p,v,size,8,22,{top,bottom},preferredSide);
+  preferredSide=layout.side;
+  const key=[layout.dx,layout.dy,layout.len,layout.angle].map(v=>Math.round(v*10)/10).join('|');
+  el.style.visibility='visible';
+  el.dataset.forecastSide=layout.side;
+  el.dataset.forecastEdge=String(layout.clamped||layout.side!=='right'||Math.abs(layout.dy+12)>.5);
+  if(key===last)return;last=key;
+  el.style.marginLeft=layout.dx+'px';
+  el.style.marginTop=layout.dy+'px';
+  // Pseudo-elements are relative to the padding edge, one border inside the icon.
+  el.style.setProperty('--mf-leader-x',(-layout.dx-el.clientLeft)+'px');
+  el.style.setProperty('--mf-leader-y',(-layout.dy-el.clientTop)+'px');
+  el.style.setProperty('--mf-leader-length',layout.len+'px');
+  el.style.setProperty('--mf-leader-angle',layout.angle+'deg');
+ };
+ const schedule=()=>{if(!raf)raf=requestAnimationFrame(refresh);};
+ const remeasure=()=>{size=null;schedule();};
+ if(typeof ResizeObserver==='function'){observer=new ResizeObserver(remeasure);observer.observe(el);}
+ map.on('move zoom resize zoomend moveend',schedule);
+ marker.on('drag move',schedule);
+ marker.on('remove',()=>{map.off('move zoom resize zoomend moveend',schedule);observer?.disconnect();if(raf)cancelAnimationFrame(raf);raf=0;});
+ marker.mfResetBoxSide=()=>{preferredSide=null;last='';schedule();};
+ schedule();return observer?schedule:remeasure;
+}
+
 function createForecastPointMarker(){
  const pane=appMap.getPane('forecastPoint')||appMap.createPane('forecastPoint');
  pane.style.zIndex='710';
  const marker=L.marker(forecastPoint,{pane:'forecastPoint',draggable:true,bubblingMouseEvents:false,
-  icon:L.divIcon({className:'mf-forecast-point',iconSize:[0,0],iconAnchor:[-22,12]})}).addTo(appMap);
+  icon:L.divIcon({className:'mf-forecast-point',iconSize:[0,0],iconAnchor:[0,0]})}).addTo(appMap);
  const element=marker.getElement();
  element.setAttribute('aria-haspopup','dialog');
  const header=document.createElement('header');
  header.className='mf-forecast-point-header';
  header.append(document.createElement('span'),document.createElement('time'));
  element.append(header);
- let origin=null, dismissOnClick=false, touchPress=false;
+ element.style.visibility='hidden';
+ marker.mfRepositionBox=installForecastBoxPosition(marker,appMap);
+ const draggable=marker.dragging?._draggable;
+ const clampDragAnchor=()=>{
+  if(pointObservationActive()||!window.mfForecastViewport?.bounds||!draggable?._newPos)return;
+  const size=appMap.getSize(),coverage=window.mfForecastViewport.bounds;
+  const a=appMap.containerPointToLayerPoint([0,0]),b=appMap.containerPointToLayerPoint([size.x-1,size.y-1]);
+  const nw=appMap.latLngToLayerPoint(coverage.getNorthWest()),se=appMap.latLngToLayerPoint(coverage.getSouthEast());
+  const clamp=(n,min,max)=>Math.max(min,Math.min(max,n));
+  draggable._newPos.x=clamp(draggable._newPos.x,Math.max(a.x,nw.x),Math.min(b.x,se.x));
+  draggable._newPos.y=clamp(draggable._newPos.y,Math.max(a.y,nw.y),Math.min(b.y,se.y));
+ };
+ draggable?.on('predrag',clampDragAnchor);
+ marker.on('remove',()=>draggable?.off('predrag',clampDragAnchor));
+ let origin=null, dismissOnClick=false, touchPress=false,lastDragEnd=-Infinity;
  element.addEventListener('pointerdown',event=>{
   if(event.button!==0||!event.isPrimary)return;
   origin=L.point(event.clientX,event.clientY);
@@ -3182,8 +3390,9 @@ function createForecastPointMarker(){
   element.addEventListener(type,cancelPointPress);
  }
  marker.on('click',()=>{
-  if(!dismissOnClick)return;
+  if(!dismissOnClick||performance.now()-lastDragEnd<400)return;
   dismissOnClick=false;
+  if(window.mfForecastViewport?.bounds&&!pointObservationActive()&&element.dataset.forecastEdge==='true')return;
   forecastPoint=null;
   updateForecastPoint();
  });
@@ -3211,6 +3420,7 @@ function createForecastPointMarker(){
  marker.on('dragstart',()=>{
   dismissOnClick=false;
   pointDragging=true;
+  forecastPointDragSuppressUntil=Infinity;
   lastSample=-Infinity;
   cancelPointPress();
  });
@@ -3219,12 +3429,18 @@ function createForecastPointMarker(){
   if(!redraw)redraw=requestAnimationFrame(sampleDrag);
  });
  marker.on('dragend',()=>{
+  lastDragEnd=performance.now();dismissOnClick=false;
+  forecastPointDragSuppressUntil=lastDragEnd+400;
   cancelDragRedraw();
   pointDragging=false;
   forecastPoint=marker.getLatLng();
+  if(!pointObservationActive()&&window.mfForecastViewport&&!window.mfForecastViewport.allows(forecastPoint)){
+   ++pointQuerySequence;forecastPoint=null;
+  }
   updateForecastPoint(true);
  });
  marker.on('remove',()=>{
+  if(pointDragging)forecastPointDragSuppressUntil=performance.now()+400;
   pointDragging=false;
   cancelDragRedraw();
  });
@@ -3472,7 +3688,7 @@ function updateForecastPoint(dragging=false){
  const selectedTime=observation?observation.time:pointForecastStamp;
  const stamp=Number.isFinite(selectedTime)?new Date(selectedTime).toISOString():'';
  const element=pointMarker.getElement(),signature=JSON.stringify([forecastTitle,stamp,content]);
- if(element.dataset.forecastValues===signature)return;
+ if(element.dataset.forecastValues===signature){pointMarker.mfRepositionBox?.();return;}
  element.dataset.forecastValues=signature;
  const [heading,validTime]=element.firstElementChild.children;
  if(heading.textContent!==forecastTitle)heading.textContent=forecastTitle;
@@ -3509,6 +3725,7 @@ function updateForecastPoint(dragging=false){
   const accessibleValue=label+': '+value+(description?' · '+description:'');
   if(row.getAttribute('aria-label')!==accessibleValue)row.setAttribute('aria-label',accessibleValue);
  });
+ pointMarker.mfRepositionBox?.();
 }
 function snowEquivalent(total,regionalTotal,regionalSnow){
  if(!Number.isFinite(total)||!Number.isFinite(regionalTotal)||!Number.isFinite(regionalSnow)||regionalTotal<=0)return null;
@@ -3818,7 +4035,7 @@ async function fillPointMeteogramVisibility(chart,samples,point,run,request){
   }
   const p=sample.cloudV2Profile;
   const W=p?.W||273,H=p?.H||113;
-  const native=mfCloudProfileV2c.areaCell({x:Array.from({length:W},(_,i)=>-49+i/4),y:Array.from({length:H},(_,i)=>22.5+i/4),resolution:.25},point);
+  const native=mfCloudProfileV2c.areaCell({x:Array.from({length:W},(_,i)=>-49+i/4),y:Array.from({length:H},(_,i)=>(W===317?17:22.5)+i/4),resolution:.25},point);
   if(!native)return;
   const ev=mfVisibilityV3d.evidence(sample,run,native.k);
   const detail=mfVisibilityV3d.diagnostic(code,ev);
@@ -4600,8 +4817,10 @@ async function openForecastPointMeteogram(point,icao=null,mode='profile'){
  void fillPointMeteogramVisibility(chart,samples,point,rainRun,request);
 }
 appMap.on('click',event=>{
- if(event.sourceTarget!==appMap||event.originalEvent?._stopped)return;
+ if(event.sourceTarget!==appMap||event.originalEvent?._stopped||pointDragging||performance.now()<forecastPointDragSuppressUntil)return;
+ if(!pointObservationActive()&&window.mfForecastViewport&&!window.mfForecastViewport.allows(event.latlng))return;
  forecastPoint=event.latlng;
+ pointMarker?.mfResetBoxSide?.();
  updateForecastPoint();
  if(!pointObservationActive())void refreshCurrentPointForecast();
 });
@@ -4655,7 +4874,8 @@ const productNames={snow:'Neve',cloud_rgb:'Nebulosidade RGB',thetae:'Theta-E',vi
 const forecastAreas = [
  [[22.5,-49],[50.5,19]], // Área A
  [[25,-65],[65,25]], // legado C, enquanto o RUN anterior estiver disponível
- [[22.5,-49],[65,25]] // nova Área A
+ [[22.5,-49],[65,25]], // Área A2 em transição
+ [[17,-49],[65,30]] // Área A3
 ];
 const forecastOutlines = [];
 let thetaeOverlay=null;
@@ -4720,10 +4940,13 @@ function appendCloudLegend(legend){
   const item=document.createElement('span');item.append(swatch(index),name);legend.append(item);
  }
 }
+function forecastGeometryKey(f){
+ return f?.x&&f?.y?[f.x.length,f.y.length,f.x[0],f.x.at(-1),f.y[0],f.y.at(-1)].join(','):'';
+}
 function makeRaster(d,mode,f,local,outline){
  if(mode==='snow'&&outline)return {snowField:f};
  if(mode==='tcucb'&&outline)return {thunderField:f};
- const z=scales[mode];const key=d.run_utc+'|'+mode+'|'+f.step+'|'+(local?'B':'A')+'|'+(f.resampled?'legacy':'native')+'|'+outline+(mode==='cloud_rgb'?'|'+cloudMask.join(','):'');let raster=rasterCache.get(key);if(raster)cacheRaster(key,raster);if(!raster){const c=document.createElement('canvas');c.width=2400;c.height=1800;const ctx=c.getContext('2d'), x=f.x,y=f.y, west=x[0],east=x.at(-1),south=y[0],north=y.at(-1);const merc=v=>Math.log(Math.tan(Math.PI/4+v*Math.PI/360));const sy=merc(south),ny=merc(north);const px=v=>(v-west)/(east-west)*c.width,py=v=>(ny-merc(v))/(ny-sy)*c.height;
+ const z=scales[mode];const key=d.run_utc+'|'+mode+'|'+f.step+'|'+(local?'B':'A')+'|'+(f.resampled?'legacy':'native')+'|'+forecastGeometryKey(f)+'|'+forecastGeometryKey(local)+'|'+outline+(mode==='cloud_rgb'?'|'+cloudMask.join(','):'');let raster=rasterCache.get(key);if(raster)cacheRaster(key,raster);if(!raster){const c=document.createElement('canvas');c.width=2400;c.height=1800;const ctx=c.getContext('2d'), x=f.x,y=f.y, west=x[0],east=x.at(-1),south=y[0],north=y.at(-1);const merc=v=>Math.log(Math.tan(Math.PI/4+v*Math.PI/360));const sy=merc(south),ny=merc(north);const px=v=>(v-west)/(east-west)*c.width,py=v=>(ny-merc(v))/(ny-sy)*c.height;
 const gustContours=mode==='gust'&&outline;
 const gustValues=gustContours?new Float32Array(c.width*c.height).fill(NaN):null;
 function paint(field){
@@ -4872,7 +5095,7 @@ async function prepareRainRaster(d,f,local,wanted){
 async function prepareGenericRaster(d,p,f,local,outline,wanted){
  if(outline&&(p==='snow'||p==='tcucb'))return makeRaster(d,p,f,local,outline);
  const mask=cloudMask.slice();
- const key=d.run_utc+'|'+p+'|'+f.step+'|'+(local?'B':'A')+'|'+(f.resampled?'legacy':'native')+'|'+outline+(p==='cloud_rgb'?'|'+mask.join(','):'');
+ const key=d.run_utc+'|'+p+'|'+f.step+'|'+(local?'B':'A')+'|'+(f.resampled?'legacy':'native')+'|'+forecastGeometryKey(f)+'|'+forecastGeometryKey(local)+'|'+outline+(p==='cloud_rgb'?'|'+mask.join(','):'');
  const cached=rasterCache.get(key);
  if(cached)return cacheRaster(key,cached);
  const ready=window.MeteoFoxRender?await window.MeteoFoxRender.render('native',{f,local,mode:p,outline,z:scales[p],cloudMask:mask},wanted):null;
@@ -5071,6 +5294,7 @@ window.wxReset=()=>{
  valid.textContent=status.textContent='';forecastOpacityFocus=null;syncForecastOpacity();
  if(windAnimationActive)windAnimationButton.click();refreshBarbs();
  if(sat){sat.forecastBordersOn=false;sat.syncSatelliteBorders()}
+ activeForecastViewport();
 };
 async function select(m,validTime=null){if(window.wxHandle?.(m,validTime))return;if(!scales[m])return;const seq=++selectionSequence;++drawSequence;stop();const oldStamp=validTime??window.wxNativeStamp();if(selectedProducts.has(m))selectedProducts.delete(m);else{
  const incompatible=incompatibleForecasts[m];
@@ -5087,7 +5311,7 @@ async function select(m,validTime=null){if(window.wxHandle?.(m,validTime))return
  if(symbols)a.textContent='❄ '+a.textContent;
  else a.style.background='linear-gradient(to right,'+z.colors[i]+','+(z.colors[i+1]||z.colors[i])+')';
  if(i>=3)a.style.color='white';
-}if(z.labels){a.dataset.v26='';if(i>=2)a.style.color='white';}el('fcLegend').append(a);}}if(sat){sat.forecastBordersOn=!!mode&&!selectedProducts.has('vis_sim');sat.syncSatelliteBorders();}if(!grid){if(window.wxTime)window.wxTime.pendingTime=null;if(forecastPoint&&!pointObservationActive())refreshPointQuery(oldStamp??NaN,NaN);valid.textContent='';status.textContent='';if(warningsOn)setupWarningTime();updateAnimatedWind();return;}
+}if(z.labels){a.dataset.v26='';if(i>=2)a.style.color='white';}el('fcLegend').append(a);}}if(sat){sat.forecastBordersOn=!!mode&&!selectedProducts.has('vis_sim');sat.syncSatelliteBorders();}if(!grid){activeForecastViewport();if(window.wxTime)window.wxTime.pendingTime=null;if(forecastPoint&&!pointObservationActive())refreshPointQuery(oldStamp??NaN,NaN);valid.textContent='';status.textContent='';if(warningsOn)setupWarningTime();updateAnimatedWind();return;}
  if(Number.isFinite(validTime)&&!grid.frames.some(f=>frameStamp(grid,f)===validTime)){
   const placeholder={valid_utc:new Date(validTime).toISOString(),missing:true};
   grid={...grid,frames:[...grid.frames,placeholder].sort((a,b)=>frameStamp(grid,a)-frameStamp(grid,b))};
@@ -5256,7 +5480,19 @@ if(mobilePlatform){
 }
 window.wxSync=syncUnified;
 window.wxStop=stop;
+function activeForecastViewport(){
+ const ctl=window.mfForecastViewport;if(!ctl)return;
+ // One geographic maximum for all prediction products, regardless of model
+ // or their smaller native grids. Observations alone stay worldwide.
+ const active=!!(selectedProducts.size&&grid||window.wxTime?.active);
+ ctl.set(active?[[17,-49],[65,30]]:null);
+ if(forecastPoint&&!pointObservationActive()&&!ctl.allows(forecastPoint)){
+   // Clear an outside point, rather than silently assigning weather at another location.
+   ++pointQuerySequence;forecastPoint=null;updateForecastPoint();
+ }
+}
 function syncUnified(){
+ activeForecastViewport();
  const auto=window.mfAuto;
  if(auto?.active){
   el('mfUnifiedTime').hidden=false;source.value='forecast';source.options[1].disabled=false;
@@ -5552,10 +5788,10 @@ window.addEventListener('pagehide',()=>{
  });
 })();
 </script>
-<script src="./meteofox_grid.js?v=area-a2-dense"></script>
-<script src="./meteofox_render_tasks.js?v=area-a2-dense"></script>
-<script src="./meteofox_thetae.js?v=area-a2"></script>
-<script src="./meteofox_map_models.js?v=area-a2-dense"></script>
+<script src="./meteofox_grid.js?v=area-a3-dense"></script>
+<script src="./meteofox_render_tasks.js?v=area-a3-dense"></script>
+<script src="./meteofox_thetae.js?v=area-a3"></script>
+<script src="./meteofox_map_models.js?v=area-a3-dense"></script>
 <script src="./meteofox_map_help.js?v=20261225-1"></script>
 <script>(()=>{const b=document.getElementById("mfMapHelpButton");if(b){b.textContent="?";b.setAttribute("aria-label","Ajuda");b.title="Ajuda";}})();</script>
 <style id="mf-mobile-menu-cleanup">

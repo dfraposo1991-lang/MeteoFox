@@ -130,6 +130,8 @@ def restored_wind_rain(out, region, steps):
         prefix = f"forecast_{region}_"
         rain, gust = [json.loads((out / f"{prefix}{product}_{step:03d}.json").read_text())["frame"]
                       for product in ("rain", "gust")]
+        if any(rain.get(k) != gust.get(k) for k in ("x", "y", "resolution")):
+            raise ValueError(f"Grelhas chuva/vento incompatíveis {region} +{step}")
         frames.append({**rain, **gust})
     return frames
 

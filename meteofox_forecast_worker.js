@@ -1,7 +1,7 @@
 // One raster job at a time; the browser owns cadence, exact validity and display.
 // Native algorithm mirrors makeRaster in mapa.html, tested against it pixel-for-pixel.
 self.window=self;
-importScripts('./meteofox_grid.js?v=area-a2-dense','./meteofox_thetae.js?v=area-a2');
+importScripts('./meteofox_grid.js?v=area-a3-dense','./meteofox_thetae.js?v=area-a3');
 const cloudFields=['lcc','mcc','hcc'];
 const cloudColors=['','#FFD64E','#FFAEE6','#FF851D','#FFF8DF','#FFBA00','#AD5CFF','#646B73'];
 const cloudRgb=cloudColors.map(color=>parseInt(color.slice(1),16));

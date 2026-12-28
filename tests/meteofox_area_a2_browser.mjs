@@ -92,7 +92,7 @@ async function nativePlay(page,variant,group){
   for(const p of products){
    window.wxReset();
    const stepSize=p==='thetae'?.5:.25, newA=variant==='new';
-   const limits=newA?[-49,25,22.5,65]:p==='thetae'?[-65,25,25,65]:[-49,19,22.5,50.5];
+   const limits=newA?[-49,30,17,65]:variant==='previous'?[-49,25,22.5,65]:p==='thetae'?[-65,25,25,65]:[-49,19,22.5,50.5];
    const axis=(a,b,h)=>Array.from({length:Math.round((b-a)/h)+1},(_,i)=>+(a+i*h).toFixed(3));
    const makeFrame=(n,local=false)=>{
     const x=local?axis(-10,-6,.1):axis(limits[0],limits[1],stepSize);
@@ -115,7 +115,7 @@ async function nativePlay(page,variant,group){
    }
    const d={run_utc,frames};
    selectedProducts.set(p,d);grid=d;mode=p;time.max=frames.length-1;time.value='0';
-   for(const speed of [1,1.5])for(const zoom of [true]){
+   for(const speed of [.5,1,1.5,2])for(const zoom of [true]){
     stop();rasterCache.clear();time.value='0';await draw();
     const canvas=multiLayers.get(p)?.canvas;
     const actual=multiLayers.get(p)?.bounds;if(!actual?.equals(L.latLngBounds([[limits[2],limits[0]],[limits[3],limits[1]]])))throw Error('Incorrect native bounds '+p);
@@ -138,7 +138,7 @@ async function nativePlay(page,variant,group){
 
      if(grid.frames[+time.value]?.step!==step)invalid++;
      if(layer?.canvas!==canvas)replaced++;
-     if(zoom&&zoomCount<4&&!appMap._animatingZoom&&now-begin>400+zoomCount*1000){appMap.setZoom(appMap.getZoom()===4?5:4,{animate:true});zoomCount++;}
+     if(zoom&&zoomCount<4&&!appMap._animatingZoom&&now-begin>400+zoomCount*1000){appMap.setZoom(zoomCount%2?Math.max(appMap.getMinZoom(),4):Math.max(appMap.getMinZoom()+.8,5),{animate:true});zoomCount++;}
      if(step!==previous){if(step!==(previous===33?9:previous+3))invalid++;commits.push(step);intervals.push(now-last);last=now;previous=step;}
     }
     stop();while(appMap._animatingZoom)await new Promise(r=>requestAnimationFrame(r));ref.remove();
@@ -159,13 +159,13 @@ async function regionalPlay(page,variant){
   const run= Math.floor(Date.now()/21600000)*21600000;
   for(const [code,name] of [['g','GFS'],['i','ICON']]){
    resetLayer();m=code;product='rain';chart=false;regionalGap=false;interval.value=code==='g'?'1':'3';
-   const north=variant==='new'?65:50.5,east=variant==='new'?25:19, coords=[];
+   const north=variant==='old'?50.5:65,east=variant==='new'?30:variant==='previous'?25:19,south=variant==='new'?17:22.5, coords=[];
    if(code==='g'){
-    for(let latitude=22.5;latitude<=north;latitude+=.25)for(let longitude=-49;longitude<=east;longitude+=.25)coords.push({latitude,longitude});
+    for(let latitude=south;latitude<=north;latitude+=.25)for(let longitude=-49;longitude<=east;longitude+=.25)coords.push({latitude,longitude});
    }else{
     // Match the actual 115,184 cells in today's wide ICON series,
     // with an equal-area longitudinal step and an interpolation fringe.
-    for(let latitude=22.0,j=0;latitude<=north+.5;latitude+=.118,j++){
+    for(let latitude=south-.5,j=0;latitude<=north+.5;latitude+=.118,j++){
      const delta=.118/Math.cos(latitude*Math.PI/180);
      for(let longitude=-49.5+(j%2)*delta*.5;longitude<=east+.5;longitude+=delta)coords.push({latitude,longitude});
     }
@@ -173,7 +173,7 @@ async function regionalPlay(page,variant){
    let frames;
    if(code==='i'){
     const count=coords.length,buffer=new ArrayBuffer(12+18*count*4),d=new DataView(buffer);
-    d.setUint32(0,variant==='new'?0x49433034:0x49433033);d.setUint32(4,run/1000,true);d.setUint32(8,count,true);
+    d.setUint32(0,variant==='new'?0x49433035:variant==='previous'?0x49433034:0x49433033);d.setUint32(4,run/1000,true);d.setUint32(8,count,true);
     const v=new Float32Array(buffer,12);
     for(let i=0;i<count;i++){v[i]=coords[i].latitude;v[count+i]=coords[i].longitude;}
     for(let n=0;n<16;n++)for(let i=0;i<count;i++){
@@ -187,7 +187,7 @@ async function regionalPlay(page,variant){
      return {latitude,longitude,value:band>.1?+Math.max(.1,band**2*4).toFixed(2):0};
     });
     const lead=9+n*(code==='g'?1:3);
-    return {rows,bounds:[[22.5,-49],[north,east]],lead_hours:lead,time:run+lead*3600000};
+    return {rows,bounds:[[south,-49],[north,east]],lead_hours:lead,time:run+lead*3600000};
    });
    series=frames;wx.times=frames.map(f=>f.time);wx.run=run;wx.index=0;
    for(const speed of [.5,1,1.5,2])for(const zoom of [true]){
@@ -197,7 +197,7 @@ async function regionalPlay(page,variant){
     const ref=L.imageOverlay('data:image/svg+xml,%3Csvg xmlns=%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22 width=%221%22 height=%221%22%2F%3E',layer.getBounds(),{opacity:0,interactive:false}).addTo(map);
     let align=0,alignmentSamples=0;
 
-    if(!layer.getBounds().equals(L.latLngBounds([[22.5,-49],[north,east]])))throw Error('Incorrect regional bounds '+name);
+    if(!layer.getBounds().equals(L.latLngBounds([[south,-49],[north,east]])))throw Error('Incorrect regional bounds '+name);
     const button=document.getElementById('fcSpeed');
     for(let i=0;i<5&&!button.textContent.includes(' '+speed+'×');i++)button.click();
     let last=0,start=performance.now(),previous=start,lastDraw=start,blank=0,invalid=0,replaced=0;
@@ -214,7 +214,7 @@ async function regionalPlay(page,variant){
 
      if(wx.renderedTime!==wx.times[wx.index])invalid++;
      if(image!==initial)replaced++;
-     if(zoom&&zoomCount<4&&!map._animatingZoom&&now-start>400+zoomCount*1000){map.setZoom(map.getZoom()===4?5:4,{animate:true});zoomCount++;}
+     if(zoom&&zoomCount<4&&!map._animatingZoom&&now-start>400+zoomCount*1000){map.setZoom(zoomCount%2?Math.max(map.getMinZoom(),4):Math.max(map.getMinZoom()+.8,5),{animate:true});zoomCount++;}
      if(wx.index!==last){if(wx.index!==(last+1)%frames.length)invalid++;commits.push(wx.index);intervals.push(now-previous);previous=now;last=wx.index;}
     }
     window.wxStop();while(map._animatingZoom)await new Promise(r=>requestAnimationFrame(r));ref.remove();
@@ -230,23 +230,23 @@ async function regionalPlay(page,variant){
 
 async function geometryChecks(page,variant){
  const result=await page.evaluate(async variant=>window.__regionalQA('('+ (async variant=>{
-   const nx=variant==='new'?297:273,ny=variant==='new'?171:113,n=variant==='new'?65:50.5,e=variant==='new'?25:19, bounds=[[22.5,-49],[n,e]];
+   const nx=variant==='new'?317:variant==='previous'?297:273,ny=variant==='new'?193:variant==='previous'?171:113,n=variant==='old'?50.5:65,e=variant==='new'?30:variant==='previous'?25:19,s=variant==='new'?17:22.5, bounds=[[s,-49],[n,e]];
    const grid=Array.from({length:ny},(_,j)=>Array.from({length:nx},(_,i)=>[n-j/4,-49+i/4])).flat();
    const v=Array(grid.length).fill(3), cycle=new Date(Math.floor(Date.now()/21600000)*21600000).toISOString();
-   const data={cycle,grid,frames:Array(120).fill(v),...(variant==='new'?{bounds:[-49,e,22.5,n]}:{})};
+   const data={cycle,grid,frames:Array(120).fill(v),...(variant!=='old'?{bounds:[-49,e,s,n]}:{})};
    const g=hourlySeries(data,1),b=hourlySeries(data,3);
    if(JSON.stringify(g[0].bounds)!==JSON.stringify(bounds)||g[0].rows.length!==nx*ny||b[0].rows.length!==357||b[0].bounds!==null)throw Error('GFS geometry');
-   const count=grid.length,buf=new ArrayBuffer(12+18*count*4),d=new DataView(buf);d.setUint32(0,variant==='new'?0x49433034:0x49433033);d.setUint32(4,Date.parse(cycle)/1000,true);d.setUint32(8,count,true);
+   const count=grid.length,buf=new ArrayBuffer(12+18*count*4),d=new DataView(buf);d.setUint32(0,variant==='new'?0x49433035:variant==='previous'?0x49433034:0x49433033);d.setUint32(4,Date.parse(cycle)/1000,true);d.setUint32(8,count,true);
    const fields=new Float32Array(buf,12);for(let i=0;i<count;i++){fields[i]=grid[i][0];fields[count+i]=grid[i][1];}
    fields.fill(3,2*count);
    const icon=decodeIcon(buf);
    if(icon.steps.length!==16||JSON.stringify(icon.steps[0].bounds)!==JSON.stringify(bounds)||icon.steps[0].rows.length!==count)throw Error('ICON geometry');
-   if(variant==='old'){d.setUint32(0,0x49433034);let refused=false;try{decodeIcon(buf)}catch{refused=true;}if(!refused)throw Error('Accepted relabelled old ICON');}
+   if(variant!=='new'){d.setUint32(0,0x49433035);let refused=false;try{decodeIcon(buf)}catch{refused=true;}if(!refused)throw Error('Accepted relabelled old ICON');}
    return {gfsPoints:grid.length,gfsB:b[0].rows.length,iconPoints:count};
  }).toString()+')('+JSON.stringify(variant)+')'),variant);
  const profile=await page.evaluate(variant=>window.__renderQA('('+ (variant=>{
-   const w=variant==='new'?297:273,h=variant==='new'?171:113,N=w*h,n=variant==='new'?65:50.5,e=variant==='new'?25:19;
-   const x=Array.from({length:w},(_,i)=>-49+i/4),y=Array.from({length:h},(_,j)=>22.5+j/4);
+   const w=variant==='new'?317:variant==='previous'?297:273,h=variant==='new'?193:variant==='previous'?171:113,N=w*h,n=variant==='old'?50.5:65,e=variant==='new'?30:variant==='previous'?25:19,s=variant==='new'?17:22.5;
+   const x=Array.from({length:w},(_,i)=>-49+i/4),y=Array.from({length:h},(_,j)=>s+j/4);
    const f={x,y,resolution:.25};
    const cell=mfCloudProfileV2c.areaCell(f,{lng:e,lat:n});
    if(!cell||cell.k!==N-1||cell.W!==w||cell.H!==h)throw Error('profile cell');
@@ -254,11 +254,11 @@ async function geometryChecks(page,variant){
    const pack=a=>btoa(Array.from(a,v=>String.fromCharCode(v)).join(''));
    const scores=pack(new Uint8Array(N).fill(70)), mask=pack(raw);
    const time=new Date(Math.floor(Date.now()/21600000)*21600000).toISOString();
-   const payload={version:26,run_utc:time,models:['ifs','gfs','icon'],runs:{ifs:time,gfs:time,icon:time},cloud_profile_mask_version:1,...(variant==='new'?{bounds:[-49,e,22.5,n]}:{}),frames:Array.from({length:16},(_,i)=>({step:9+i*3,k_index:scores,tcucb:scores,cloud_profile_mask:mask}))};
+   const payload={version:26,run_utc:time,models:['ifs','gfs','icon'],runs:{ifs:time,gfs:time,icon:time},cloud_profile_mask_version:1,...(variant!=='old'?{bounds:[-49,e,s,n]}:{}),frames:Array.from({length:16},(_,i)=>({step:9+i*3,k_index:scores,tcucb:scores,cloud_profile_mask:mask}))};
    const data=decodePair(payload);
    if(data.frames[0].tcucb[h-1][w-1]!==70||!mfCloudProfileV2c.bit(data.frames[0].cloudProfileMask,N-1,N))throw Error('mask index');
    raw[raw.length-1]|=128;if(mfCloudProfileV2c.decodeMask(pack(raw),w,h)!==null)throw Error('Bad padding');
-   if(variant==='old'&&mfCloudProfileV2c.areaCell(f,{lng:10,lat:60})!==null)throw Error('Old coverage falsely enlarged');
+   if(variant!=='new'&&mfCloudProfileV2c.areaCell(f,{lng:0,lat:17})!==null)throw Error('Old coverage falsely enlarged');
    return {w,h,N,last:cell.k};
  }).toString()+')('+JSON.stringify(variant)+')'),variant);
  return {result,profile};
@@ -275,11 +275,12 @@ function browserMem(){
  return kb/1024;
 }
 try{
- for(const [name,profile] of selectedProfiles)for(const round of [1])for(const variant of ((round===1)===(name==='desktop')?['old','new']:['new','old'])){
+ for(const [name,profile] of selectedProfiles)for(const round of [1])for(const variant of ((round===1)===(name==='desktop')?['previous','new']:['new','previous'])){
   const {page,context}=await setup(profile,variant);const mem=[];
   const memTimer=setInterval(()=>mem.push(browserMem()),500);
   try{
-   const contract=await geometryChecks(page,variant);console.log('AREA A2 CONTRACT',name,variant,JSON.stringify(contract));
+   if(variant==='previous')console.log('AREA A1 LEGACY',JSON.stringify(await geometryChecks(page,'old')));
+   const contract=await geometryChecks(page,variant);console.log('AREA A3 CONTRACT',name,variant,JSON.stringify(contract));
    const metrics=phase==='regional'?await regionalPlay(page,variant):await nativePlay(page,variant,phase);
    const memory=mem.sort((a,b)=>a-b)[Math.floor(mem.length/2)];
    const data={phase,name,variant,round,memMiB:memory,metrics};

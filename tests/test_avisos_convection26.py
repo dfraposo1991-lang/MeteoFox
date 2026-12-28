@@ -39,7 +39,7 @@ class PairTests(unittest.TestCase):
     def test_atomic_pair(self):
         with TemporaryDirectory() as tmp:
             root = Path(tmp)
-            x, y = np.meshgrid(np.arange(-49.4, 25.5, 0.15), np.arange(22.1, 65.5, 0.13))
+            x, y = np.meshgrid(np.arange(-49.4, 30.5, 0.15), np.arange(16.6, 65.5, 0.13))
             x, y = x.ravel(), y.ravel()
             (root / "coordinates").mkdir()
             np.savez(root / "coordinates/grid.npz", x=x, y=y)
@@ -61,7 +61,7 @@ class PairTests(unittest.TestCase):
             target = root / v.FILE
             old = json.dumps(dict(run_utc="2026-12-22T18:00:00+00:00"))
             target.write_text(old)
-            path = root / "fields/2026122300/v26-a2/ACPCP-054.npz"
+            path = root / "fields/2026122300/v26-a3/ACPCP-054.npz"
             original = path.read_bytes()
             path.unlink()
             v.publish(root)
@@ -75,8 +75,8 @@ class PairTests(unittest.TestCase):
             self.assertEqual(pair["run_utc"], RUN.isoformat())
             self.assertEqual(len(pair["frames"]), 16)
             for frame in pair["frames"]:
-                self.assertEqual(len(frame["tcucb"]), 67716)
-                self.assertEqual(len(frame["k_index"]), 67716)
+                self.assertEqual(len(frame["tcucb"]), 81576)
+                self.assertEqual(len(frame["k_index"]), 81576)
             future = json.dumps(dict(run_utc="2026-12-23T06:00:00+00:00"))
             target.write_text(future)
             v.publish(root)
@@ -120,7 +120,7 @@ class PairTests(unittest.TestCase):
             pair=json.loads((root/v.FILE).read_text())
             self.assertEqual(len(pair["frames"]),14)
             self.assertEqual(pair["runs"]["ifs"], RUN.isoformat())
-            with np.load(root/"fields/2026122306/storm-rain.npz") as data:
+            with np.load(root/"fields/2026122306/storm-rain-a3.npz") as data:
                 self.assertEqual(data["rain"][0,0,0],15**2-12**2)
             grids={r:(np.array([-8]),np.array([40]),None,{"0":np.array([0])})
                    for r in ("PT","Madeira","Açores")}

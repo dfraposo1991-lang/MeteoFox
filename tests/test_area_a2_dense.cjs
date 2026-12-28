@@ -6,10 +6,10 @@ const original=worker(before),packed=worker('.');
 const limits=[.2,.5,1,2,3,4,5,7,10,15,20,50],colors=['#48D0EF','#17BCCC','#19AA80','#21A54A','#57B913','#9AD90B','#DBF000','#FFE324','#FF9D1C','#EF482C','#C8131C','#710A0C'];
 const palette={limits,colors,units:'mm',continuousRain:true},merc=lat=>Math.asinh(Math.tan(lat*Math.PI/180));
 let n=0;
-for(const [north,east] of [[50.5,19],[65,25]]){
- const bounds=[[22.5,-49],[north,east]],width=2040,height=Math.round(width*(merc(north)-merc(22.5))*180/Math.PI/(east+49));
+for(const [south,north,east] of [[22.5,50.5,19],[22.5,65,25],[17,65,30]]){
+ const bounds=[[south,-49],[north,east]],width=2040,height=Math.round(width*(merc(north)-merc(south))*180/Math.PI/(east+49));
  const rows=[];
- for(let latitude=22,j=0;latitude<=north+.5;latitude+=.118,j++){
+ for(let latitude=south-.5,j=0;latitude<=north+.5;latitude+=.118,j++){
   const delta=.118/Math.cos(latitude*Math.PI/180);
   for(let longitude=-49.5+(j%2)*delta*.5;longitude<=east+.5;longitude+=delta)rows.push({latitude,longitude});
  }

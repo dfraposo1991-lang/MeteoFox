@@ -45,7 +45,7 @@ def publish(folder, cycle):
         raise ValueError("Incomplete ICON coverage")
     # One atomic payload. Little-endian header, latitude, longitude and
     # sixteen 3-hour fields in native cell order, all arrays float32.
-    payload = bytearray(struct.pack("<4sII", b"IC04", int(cycle.timestamp()), len(lat)))
+    payload = bytearray(struct.pack("<4sII", b"IC05", int(cycle.timestamp()), len(lat)))
     payload.extend(grid.astype("<f4").tobytes())
     previous = None
     for lead in LEADS:

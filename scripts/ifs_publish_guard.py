@@ -41,7 +41,8 @@ def check(candidate, live):
             continue
         if new.get("status") == "unavailable" or not new.get("cycle_utc"):
             raise ValueError(f"{name}: perda do produto publicado")
-        if old.get("area_geometry")=="a2" and new.get("area_geometry")!="a2":
+        rank = {"legacy":0,"a2":1,"a3":2}
+        if rank.get(old.get("area_geometry"),0) > rank.get(new.get("area_geometry"),0):
             raise ValueError(f"{name}: regressão da Área A alargada")
         before, after = cycle(old["cycle_utc"]), cycle(new["cycle_utc"])
         if after < before or new["missing_frames"] > old["missing_frames"]:
