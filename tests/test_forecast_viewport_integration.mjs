@@ -104,6 +104,17 @@ async function integration(page,variant){
    forecastPoint=L.latLng(0,140);
    await draw();await wait(400);
    const first=inside(),pointCleared=forecastPoint===null,exact=window.mfForecastViewport.bounds?.equals(bounds);
+   const edgeBoxes=[];const v=appMap.getSize();
+   for(const loc of [[4,4],[v.x-4,4],[4,v.y-4],[v.x-4,v.y-4],[v.x/2,v.y/2]]){
+    forecastPoint=appMap.containerPointToLatLng(loc);updateForecastPoint();
+    await wait(100);
+    const el=pointMarker.getElement(),box=el.getBoundingClientRect(),mapRect=appMap.getContainer().getBoundingClientRect();
+    const expected=appMap.latLngToContainerPoint(forecastPoint),style=getComputedStyle(el);
+    const actualX=box.left-mapRect.left+el.clientLeft+parseFloat(style.getPropertyValue('--mf-leader-x'));
+    const actualY=box.top-mapRect.top+el.clientTop+parseFloat(style.getPropertyValue('--mf-leader-y'));
+    edgeBoxes.push({side:el.dataset.forecastSide,inside:box.left>=mapRect.left-.5&&box.right<=mapRect.right+.5&&box.top>=mapRect.top-.5&&box.bottom<=mapRect.bottom+.5,anchorError:Math.hypot(expected.x-actualX,expected.y-actualY)});
+   }
+   forecastPoint=null;updateForecastPoint();
    const initial=multiLayers.get('rain').canvas;
    let scenes=0,blank=0,misaligned=0,moved=0;
    const oldZoom=appMap.getZoom();
@@ -123,7 +134,7 @@ async function integration(page,variant){
    appMap.setView([84,120],appMap.getZoom(),{animate:false});await wait(200);
    const pan=inside();window.wxReset();appMap.setView([0,140],2,{animate:false});await wait(100);
    const released=window.mfForecastViewport.bounds===null&&appMap.getZoom()===2&&appMap.getCenter().lng===140;
-   return {variant,first,pointCleared,exact,scenes,blank,misaligned,moved,floor,pan,released};
+   return {variant,first,pointCleared,exact,edgeBoxes,scenes,blank,misaligned,moved,floor,pan,released};
  }).toString()+')('+JSON.stringify(variant)+')'),variant);
 }
 async function regionalB(page){
@@ -146,7 +157,7 @@ try{
   const {page,context}=await setup(profile,variant);
   try{
    const r=await integration(page,variant);console.log('INTEGRATION',JSON.stringify({name,...r}));
-   assert(r.first&&r.pointCleared&&r.exact&&r.scenes>=2&&!r.blank&&!r.misaligned&&!r.moved&&r.floor&&r.pan&&r.released,JSON.stringify(r));
+   assert(r.first&&r.pointCleared&&r.exact&&r.edgeBoxes.every(b=>b.inside&&b.anchorError<=1.5)&&r.scenes>=2&&!r.blank&&!r.misaligned&&!r.moved&&r.floor&&r.pan&&r.released,JSON.stringify(r));
    if(variant==='new'){const b=await regionalB(page);console.log('REGIONAL B',JSON.stringify({name,...b}));assert(b.bound&&b.image&&b.released,JSON.stringify(b));}
   }finally{await context.close();}
  }

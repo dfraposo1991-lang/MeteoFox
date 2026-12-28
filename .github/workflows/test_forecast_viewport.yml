@@ -15,6 +15,7 @@ jobs:
           node-version: '22'
       - run: npm install --no-save playwright@1.58.2 leaflet@1.9.4
       - run: npx playwright install chromium
+      - run: node tests/test_point_layout.cjs
       - run: node tests/test_forecast_viewport.mjs
       - run: |
           python3 -m http.server 8765 --bind 127.0.0.1 >/tmp/viewport.log 2>&1 &
