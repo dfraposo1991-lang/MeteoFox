@@ -36,7 +36,12 @@ function horizontalRows(values,xx){
  };
 }
 function nativeRaster({f,local,mode,outline,z,cloudMask}){
- const c=new OffscreenCanvas(2400,1800);const ctx=c.getContext('2d'), x=f.x,y=f.y, west=x[0],east=x.at(-1),south=y[0],north=y.at(-1);const merc=v=>Math.log(Math.tan(Math.PI/4+v*Math.PI/360));const sy=merc(south),ny=merc(north);const px=v=>(v-west)/(east-west)*c.width,py=v=>(ny-merc(v))/(ny-sy)*c.height;
+ const raw=mode!=='cloud_rgb'&&!outline;
+ const c=raw?{width:2400,height:1800}:new OffscreenCanvas(2400,1800);
+ const ctx=raw?null:c.getContext('2d'),pixels=raw?new Uint8ClampedArray(c.width*c.height*4):null;
+ // Opaque RGBA in native little-endian buffers; retain the byte path on atypical hosts.
+ const packed=pixels&&new Uint8Array(new Uint32Array([0x01000000]).buffer)[3]===1?new Uint32Array(pixels.buffer):null;
+ const x=f.x,y=f.y,west=x[0],east=x.at(-1),south=y[0],north=y.at(-1);const merc=v=>Math.log(Math.tan(Math.PI/4+v*Math.PI/360));const sy=merc(south),ny=merc(north);const px=v=>(v-west)/(east-west)*c.width,py=v=>(ny-merc(v))/(ny-sy)*c.height;
 const gustContours=mode==='gust'&&outline;
 const gustValues=gustContours?new Float32Array(c.width*c.height).fill(NaN):null;
 function paint(field){
@@ -46,8 +51,18 @@ function paint(field){
  const top=Math.max(0,Math.round(py(y.at(-1)))),bottom=Math.min(c.height,Math.round(py(y[0])));
  const w=right-left,h=bottom-top;if(w<=0||h<=0)return;
  if(gustValues)for(let q=top;q<bottom;q++)gustValues.fill(NaN,q*c.width+left,q*c.width+right);
- const image=ctx.createImageData(w,h),data=image.data;
+ const image=raw||gustContours?null:ctx.createImageData(w,h),data=raw?pixels:image?.data;
  const palette=z.colors.map(hex=>parseInt(hex.slice(1),16)),levels=z.levels,rain=mode==='rain';
+ const continuous=mode==='gust'||mode==='thetae'||mode==='snow';
+ const red=palette.map(c=>c>>16&255),green=palette.map(c=>c>>8&255),blue=palette.map(c=>c&255);
+ const lastLevel=palette.length-1;
+ function rgbAt(v,lo){
+  if(lo>=lastLevel)return palette[lastLevel];
+  const t=Math.max(0,Math.min(1,(v-levels[lo])/(levels[lo+1]-levels[lo])));
+  if(t===0)return palette[lo];if(t===1)return palette[lo+1];
+  const h=1-t;
+  return (Math.round(red[lo]*h+red[lo+1]*t)<<16)|(Math.round(green[lo]*h+green[lo+1]*t)<<8)|Math.round(blue[lo]*h+blue[lo+1]*t);
+ }
  function axisLookup(axis,count,coordinate){
    const indices=new Int32Array(count),weights=new Float64Array(count);
    for(let p=0;p<count;p++){
@@ -68,6 +83,8 @@ function paint(field){
  const fineHorizontal=cloudLocal?cloudFields.map((name,n)=>cloudMask[n]?horizontalRows(local[name],localX):null):null;
  const cloudValue=(a,b,t)=>Math.max(0,Math.min(1,(a*(1-t)+b*t)/100));
  for(let q=0;q<h;q++){
+   const offset=raw?((top+q)*c.width+left)*4:q*w*4;
+   if(raw&&field!==f)data.fill(0,offset,offset+w*4);
    const j=yy.indices[q],t=yy.weights[q],row0=values[j],row1=values[j+1];
    const horizontal0=horizontal?.(j),horizontal1=horizontal?.(j+1);
    const regionalRows=isCloud?cloudHorizontal.map(read=>read?[read(j),read(j+1)]:null):null;
@@ -98,9 +115,11 @@ function paint(field){
      if(mode==='ceiling'){
        // Interpolate the cloud-presence mask separately from valid LCL heights.
        const i=xx.indices[p],s=xx.weights[p],a=row0[i],b=row0[i+1],d=row1[i],e=row1[i+1];
-       const samples=[a,b,d,e],weights=[(1-s)*(1-t),s*(1-t),(1-s)*t,s*t];
-       let coverage=0,sum=0;
-       for(let k=0;k<4;k++)if(Number.isFinite(samples[k])){coverage+=weights[k];sum+=weights[k]*samples[k];}
+       let coverage=0,sum=0,weight;
+       if(Number.isFinite(a)){weight=(1-s)*(1-t);coverage+=weight;sum+=weight*a;}
+       if(Number.isFinite(b)){weight=s*(1-t);coverage+=weight;sum+=weight*b;}
+       if(Number.isFinite(d)){weight=(1-s)*t;coverage+=weight;sum+=weight*d;}
+       if(Number.isFinite(e)){weight=s*t;coverage+=weight;sum+=weight*e;}
        if(coverage<.5)continue;
        v=sum/coverage;
      }else{
@@ -111,12 +130,13 @@ function paint(field){
      if(gustValues){gustValues[(top+q)*c.width+left+p]=v;continue;}
      if(rain?v<.1-1e-10:mode!=='thetae'&&v<levels[0])continue;
      let lo=0,hi=levels.length;while(hi-lo>1){const mid=(lo+hi)>>1;if(levels[mid]<=v)lo=mid;else hi=mid;}
-     const rgb=rain?window.MeteoFoxGrid.rainRgb(v,levels,palette,lo):(mode==='gust'||mode==='thetae'||mode==='snow')?window.MeteoFoxGrid.gustRgb(v,levels,palette,lo):palette[Math.min(lo,palette.length-1)],k=(q*w+p)*4;
-     data[k]=rgb>>16&255;data[k+1]=rgb>>8&255;data[k+2]=rgb&255;data[k+3]=rain?Math.round(255*window.MeteoFoxGrid.rainOpacityFactor(v)):255;
+     const rgb=rain?window.MeteoFoxGrid.rainRgb(v,levels,palette,lo):continuous?rgbAt(v,lo):palette[Math.min(lo,lastLevel)],k=offset+p*4;
+     if(packed&&!rain)packed[k>>2]=0xff000000|((rgb&255)<<16)|(rgb&0xff00)|(rgb>>16&255);
+     else{data[k]=rgb>>16&255;data[k+1]=rgb>>8&255;data[k+2]=rgb&255;data[k+3]=rain?Math.round(255*window.MeteoFoxGrid.rainOpacityFactor(v)):255;}
    }
  }
  // putImageData replaces the local rectangle, including transparent rain pixels.
- ctx.putImageData(image,left,top);
+ if(image)ctx.putImageData(image,left,top);
 }
 paint(f);
 if(mode==='cloud_rgb'){
@@ -132,7 +152,7 @@ if(mode==='cloud_rgb'){
 if(gustValues){window.MeteoFoxGrid.drawGustContours(ctx,gustValues,c.width,c.height,z.levels,z.colors);}
 else if(outline){const im=ctx.getImageData(0,0,c.width,c.height),a=im.data,copy=new Uint8ClampedArray(a),w=c.width,h=c.height;for(let y=0;y<h;y++)for(let x=0;x<w;x++){const k=(y*w+x)*4;if(!copy[k+3])continue;let edge=false;for(const [dx,dy] of [[-2,0],[2,0],[0,-2],[0,2]]){const xx=x+dx,yy=y+dy;if(xx<0||xx>=w||yy<0||yy>=h)continue;const j=(yy*w+xx)*4;if(copy[j+3]!==copy[k+3]||copy[j]!==copy[k]||copy[j+1]!==copy[k+1]||copy[j+2]!==copy[k+2]){edge=true;break;}}if(!edge)a[k+3]=0;}ctx.putImageData(im,0,0);}
 
- return {bitmap:c.transferToImageBitmap(),bounds:[[south,west],[north,east]],...(mode==='thetae'?{thetaContours:window.MeteoFoxThetae.contours(f)}:{})};
+ return {...(raw?{pixels:pixels.buffer,width:c.width,height:c.height}:{bitmap:c.transferToImageBitmap()}),bounds:[[south,west],[north,east]],...(mode==='thetae'?{thetaContours:window.MeteoFoxThetae.contours(f)}:{})};
 }
 function regionalRaster({rows,values,model,bounds,width,height,colors,iconRainWidth}){
  const [[south,west],[north,east]]=bounds;
@@ -146,6 +166,6 @@ self.onmessage=({data:{id,kind,args}})=>{
  try{
   const result=kind==='native'?nativeRaster(args):kind==='regional'?regionalRaster(args):null;
   if(!result)throw Error('Unsupported render task');
-  self.postMessage({id,...result},[result.bitmap]);
+  self.postMessage({id,...result},[result.bitmap||result.pixels]);
  }catch{self.postMessage({id,error:true});}
 };

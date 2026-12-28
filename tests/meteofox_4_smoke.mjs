@@ -1718,27 +1718,32 @@ try{
  };
  const checkRegionalPlay=async model=>{
   const result=await page.evaluate(async()=>{
-   const wx=window.wxTime,original=wx.index;
-   await wx.set(0);
-   const img=appMap.getPane('modelCloud').querySelector('canvas.mf-regional-raster');
-   let last=0,commits=[],blank=0,inconsistent=0;
-   const start=performance.now();
-   document.getElementById('fcPlay').click();
-   while(commits.length<2&&performance.now()-start<7000){
-    await new Promise(r=>requestAnimationFrame(r));
-    const imgs=appMap.getPane('modelCloud').querySelectorAll('canvas.mf-regional-raster');
-    if(imgs.length!==1||!imgs[0].isConnected||!imgs[0].width||!imgs[0].height)blank++;
-    if(wx.index!==last){commits.push({index:wx.index,expected:(last+1)%wx.times.length,time:wx.times[wx.index]});last=wx.index;if(imgs[0]!==img||+document.getElementById('mfUnifiedSlider').value!==wx.index||document.getElementById('mfUnifiedStamp').textContent!==mfCompactUTC(wx.renderedTime,true))inconsistent++;}
+   const wx=window.wxTime,original=wx.index,button=document.getElementById('fcSpeed'),results=[];
+   for(const speed of [.5,1,1.5,2,3]){
+    while(!button.textContent.includes(' '+speed+'×'))button.click();
+    await wx.set(0);
+    const img=appMap.getPane('modelCloud').querySelector('canvas.mf-regional-raster');
+    let last=0,commits=[],blank=0,inconsistent=0;
+    const start=performance.now();let prev=start,lastRaf=start;const raf=[];
+    document.getElementById('fcPlay').click();
+    while(commits.length<2&&performance.now()-start<12000){
+     await new Promise(r=>requestAnimationFrame(r));const now=performance.now();raf.push(now-lastRaf);lastRaf=now;
+     const imgs=appMap.getPane('modelCloud').querySelectorAll('canvas.mf-regional-raster');
+     if(imgs.length!==1||!imgs[0].isConnected||!imgs[0].width||!imgs[0].height)blank++;
+     if(wx.index!==last){commits.push({index:wx.index,expected:(last+1)%wx.times.length,time:wx.times[wx.index],ms:Math.round(now-prev)});prev=now;last=wx.index;if(imgs[0]!==img||+document.getElementById('mfUnifiedSlider').value!==wx.index||document.getElementById('mfUnifiedStamp').textContent!==mfCompactUTC(wx.renderedTime,true))inconsistent++;}
+    }
+    window.wxStop();const stopped=wx.index;await new Promise(r=>setTimeout(r,350));
+    results.push({speed,commits,blank,inconsistent,stopped,after:wx.index,fps:Math.round(1000*raf.length/raf.reduce((a,b)=>a+b,0)*10)/10});
    }
-   window.wxStop();const stopped=wx.index;await new Promise(r=>setTimeout(r,450));
-   return {commits,blank,inconsistent,stopped,after:wx.index,original};
+   while(!button.textContent.includes(' 1×'))button.click();
+   await wx.set(original);
+   return results;
   });
-  console.log('REGIONAL PLAY AUDIT',model,JSON.stringify(result));
-  assert.equal(result.commits.length,2,JSON.stringify(result));assert.equal(result.blank,0);assert.equal(result.inconsistent,0);
-  assert.equal(result.after,result.stopped);
-  for(const f of result.commits)assert.equal(f.index,f.expected);
-  // Restore the exact previous frame for independent model switch tests.
-  await page.evaluate(i=>window.wxTime.set(i),result.original);
+  console.log('REGIONAL FIVE SPEED AUDIT',model,JSON.stringify(result));
+  for(const test of result){
+   assert.equal(test.commits.length,2,JSON.stringify(test));assert.equal(test.blank,0);assert.equal(test.inconsistent,0);
+   assert.equal(test.after,test.stopped);for(const f of test.commits)assert.equal(f.index,f.expected);
+  }
  };
  await page.evaluate(()=>document.getElementById('gfsInterval').value='3');
  await checkModel('g','GFS',.8);await checkRegionOpacity(42);await checkRegionalPlay('GFS');
@@ -1783,7 +1788,7 @@ try{
  await page.evaluate(()=>{const box=document.querySelector('[data-cloud="tcc"]');box.checked=true;box.dispatchEvent(new Event('change',{bubbles:true}));});
  await page.waitForFunction(()=>window.wxTime.opacityTarget()==='a:tcc'&&Number(appMap.getPane('modelCloud').querySelector('canvas.mf-regional-raster')?.style.opacity)===.8,{timeout:45000});
  assert.equal(await page.locator('#fcOpacity').inputValue(),'80');
- await checkRegionOpacity(38);
+ await checkRegionOpacity(38);await checkRegionalPlay('AIFS · nebulosidade');
  await page.evaluate(()=>window.wxNative('rain'));
  await page.waitForFunction(()=>window.wxTime.opacityTarget()==='a:rain'&&Number(appMap.getPane('modelCloud').querySelector('canvas.mf-regional-raster')?.style.opacity)===.27);
  assert.equal(await page.locator('#fcOpacity').inputValue(),'27');

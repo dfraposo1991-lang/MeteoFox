@@ -17,16 +17,16 @@ window.MeteoFoxRender=(()=>{
    active=job;
    try{
     if(!worker){
-     worker=new Worker('./meteofox_forecast_worker.js?v=2');
+     worker=new Worker('./meteofox_forecast_worker.js?v=3');
      worker.onerror=e=>{e.preventDefault();fail();};
      worker.onmessageerror=fail;
      worker.onmessage=({data})=>{
       const job=active;
       if(!job||data.id!==job.id){data.bitmap?.close();return;}
-      if(data.error||!data.bitmap||!data.bounds){data.bitmap?.close();fail();return;}
+      if(data.error||!data.bounds||!data.bitmap&&(!(data.pixels instanceof ArrayBuffer)||data.width!==2400||data.height!==1800||data.pixels.byteLength!==data.width*data.height*4)){data.bitmap?.close();fail();return;}
       clearTimeout(job.timeout);active=null;
       if(job.wanted())job.resolve(data);
-      else{data.bitmap.close();job.resolve(undefined);}
+      else{data.bitmap?.close();job.resolve(undefined);}
       next();
      };
     }

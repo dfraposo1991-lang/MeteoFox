@@ -2860,7 +2860,7 @@ const ForecastCanvas=L.Layer.extend({
  onRemove(map){map.off('zoom viewreset moveend',this.reset,this);map.off('zoomanim',this.animateZoom,this);this.canvas.remove();},
  animateZoom(e){if(!this.bounds||!this._map)return;L.DomUtil.setTransform(this.canvas,this._map._latLngBoundsToNewLayerBounds(this.bounds,e.zoom,e.center).min,this._map.getZoomScale(e.zoom,this.canvasZoom));},
  reset(){if(!this.bounds||!this._map)return;const map=this._map,a=map.latLngToLayerPoint(this.bounds.getNorthWest()),b=map.latLngToLayerPoint(this.bounds.getSouthEast());this.canvasZoom=map.getZoom();L.DomUtil.setPosition(this.canvas,a);this.canvas.style.width=Math.max(1,b.x-a.x)+'px';this.canvas.style.height=Math.max(1,b.y-a.y)+'px';if(map._animatingZoom)this.animateZoom({zoom:map._animateToZoom,center:map._animateToCenter});},
- setRaster(r){this.bounds=L.latLngBounds(r.bounds);const ctx=this.canvas.getContext('2d');ctx.clearRect(0,0,this.canvas.width,this.canvas.height);ctx.drawImage(r.canvas,0,0,this.canvas.width,this.canvas.height);this.reset();},
+ setRaster(r){this.bounds=L.latLngBounds(r.bounds);const ctx=this.canvas.getContext('2d');if(r.imageData){ctx.putImageData(r.imageData,0,0);}else{ctx.clearRect(0,0,this.canvas.width,this.canvas.height);ctx.drawImage(r.canvas,0,0,this.canvas.width,this.canvas.height);}this.reset();},
  setOpacity(v){this.canvas.style.opacity=String(v);}
 });
 // Particle overlays for precipitation with snow or thunder.
@@ -4727,7 +4727,11 @@ async function prepareGenericRaster(d,p,f,local,outline,wanted){
  if(!wanted()){ready?.bitmap?.close();return null;}
  if(ready===undefined)return null;
  if(!ready)return makeRaster(d,p,f,local,outline);
- return cacheRaster(key,{canvas:ready.bitmap,bounds:ready.bounds,thetaContours:ready.thetaContours});
+ if(ready.bitmap)return cacheRaster(key,{canvas:ready.bitmap,bounds:ready.bounds,thetaContours:ready.thetaContours});
+ // Scalar rasters are opaque or transparent. The full RGBA buffer is already
+ // the staged image, so commit it directly instead of making a second canvas.
+ try{return cacheRaster(key,{imageData:new ImageData(new Uint8ClampedArray(ready.pixels),ready.width,ready.height),bounds:ready.bounds,thetaContours:ready.thetaContours});}
+ catch{return makeRaster(d,p,f,local,outline);}
 }
 function frameStamp(d,f){return Date.parse(f.valid_utc)||Date.parse(d.run_utc)+f.step*3600000;}
 // Theta-E uses the published A/C grids and the existing Traçado cache.
@@ -5346,7 +5350,7 @@ window.addEventListener('pagehide',()=>{
 })();
 </script>
 <script src="./meteofox_grid.js?v=render-worker-v2"></script>
-<script src="./meteofox_render_tasks.js?v=2"></script>
+<script src="./meteofox_render_tasks.js?v=3"></script>
 <script src="./meteofox_thetae.js?v=theta-v2"></script>
 <script src="./meteofox_map_models.js?v=render-worker-v2"></script>
 <script src="./meteofox_map_help.js?v=20261225-1"></script>

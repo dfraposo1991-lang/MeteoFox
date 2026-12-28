@@ -98,13 +98,15 @@ async function pixels(page){
    if(p==='cloud_rgb')for(const v of [f,b])for(const [n,k] of cloudFields.entries())v[k]=v[p].map(row=>row.map(q=>(q+n*20)%100));
    const a=performance.now(),old=makeRaster({run_utc:'worker-all-pixels'},p,f,b,outline),legacyMs=performance.now()-a;
    const now=performance.now(),res=await window.MeteoFoxRender.render('native',{f,local:b,mode:p,outline,z:scales[p],cloudMask:cloudMask.slice()});
-   if(!res?.bitmap)throw Error('Worker unavailable '+p);
+   if(!res?.bitmap&&!res?.pixels)throw Error('Worker unavailable '+p);
    const workerMs=performance.now()-now;
    const from=(img)=>{const canvas=document.createElement('canvas');canvas.width=img.width;canvas.height=img.height;const ctx=canvas.getContext('2d');ctx.drawImage(img,0,0);return ctx.getImageData(0,0,canvas.width,canvas.height).data;};
-   const v1=from(old.canvas),v2=from(res.bitmap);let different=0,maxDelta=0;
+   let rendered=res.bitmap;
+   if(!rendered){rendered=document.createElement('canvas');rendered.width=res.width;rendered.height=res.height;rendered.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(res.pixels),res.width,res.height),0,0);}
+   const v1=from(old.canvas),v2=from(rendered);let different=0,maxDelta=0;
    for(let k=0;k<v1.length;k++)if(v1[k]!==v2[k]){different++;maxDelta=Math.max(maxDelta,Math.abs(v1[k]-v2[k]));}
    results.push({p,outline,pixels:v1.length/4,different,maxDelta,legacyMs:Math.round(legacyMs),workerMs:Math.round(workerMs),thetaMatch:p!=='thetae'||JSON.stringify(old.thetaContours)===JSON.stringify(res.thetaContours)});
-   res.bitmap.close();rasterCache.clear();
+   res.bitmap?.close();rasterCache.clear();
   }
   return results;
  }).toString()+')()'));
@@ -221,14 +223,17 @@ async function observation(page,mode,speed,variant){
  const pct=(v,p)=>[...v].sort((a,b)=>a-b)[Math.min(v.length-1,Math.floor(v.length*p))];
  return {speed,fps:Math.round(1000*data.raf.length/data.raf.reduce((a,b)=>a+b,0)*10)/10,medianMs:Math.round(pct(data.intervals,.5)),worstMs:Math.round(Math.max(...data.intervals)),rafP95:Math.round(pct(data.raf,.95))};
 }
+const phase=process.argv[2]||'all';
 try{
- const {page,context}=await setup(profiles[0][1],'candidate');
- try{await pixels(page);}finally{await context.close();}
- for(const [name,profile] of profiles)for(const variant of ['baseline','candidate']){
-  const {page,context}=await setup(profile,variant);
-  try{const metrics=await nativePlay(page,variant);console.log('NATIVE PLAY PERFORMANCE',JSON.stringify({name,variant,metrics}));}finally{await context.close();}
+ if(phase==='all'||phase==='native'){
+  const {page,context}=await setup(profiles[0][1],'candidate');
+  try{await pixels(page);}finally{await context.close();}
+  for(const [name,profile] of profiles)for(const variant of name==='Pixel 7'?['candidate','baseline']:['baseline','candidate']){
+   const {page,context}=await setup(profile,variant);
+   try{const metrics=await nativePlay(page,variant);console.log('NATIVE PLAY PERFORMANCE',JSON.stringify({name,variant,metrics}));}finally{await context.close();}
+  }
  }
- for(const [name,profile] of profiles)for(const variant of ['baseline','candidate']){
+ if(phase==='all'||phase==='observations')for(const [name,profile] of profiles)for(const variant of ['baseline','candidate']){
   const {page,context,requestCounts}=await setup(profile,variant);
   try{
    const metrics=[];
