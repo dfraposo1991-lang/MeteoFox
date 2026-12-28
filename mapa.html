@@ -274,17 +274,18 @@ body.mf-map-menus-hidden :is(.map-header,#toggleMapControls,#mapControlsPanel,#f
 </style>
 <style>
 .mf-forecast-point{
- width:max-content!important;height:auto!important;padding:4px 9px;
+ width:max-content!important;height:auto!important;padding:3px 7px;
  border:1px solid rgba(255,255,255,.48);border-radius:8px;
  background:rgba(19,55,84,.75);color:#fff;
  backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);
  box-shadow:0 2px 12px rgba(4,26,46,.16);
- font:600 12px/1.4 Inter,system-ui,sans-serif;font-variant-numeric:tabular-nums;
+ font:600 11px/1.25 Inter,system-ui,sans-serif;font-variant-numeric:tabular-nums;
  white-space:nowrap;touch-action:none;user-select:none;cursor:grab
 }
-.mf-forecast-point-header,.mf-forecast-point-row{display:flex;align-items:baseline;justify-content:space-between;gap:12px}
-.mf-forecast-point-header{padding:1px 0 4px;margin-bottom:3px;border-bottom:1px solid rgba(255,255,255,.36);font-weight:750}
-.mf-forecast-point-row{padding:1px 0}
+.mf-forecast-point-header,.mf-forecast-point-row{display:flex;align-items:baseline;justify-content:space-between;gap:9px}
+.mf-forecast-point-header{padding:0 0 3px;margin-bottom:2px;border-bottom:1px solid rgba(255,255,255,.36);font-weight:750}
+.mf-forecast-point-row{padding:0}
+@media (max-width:760px),(pointer:coarse){.mf-forecast-point{font-size:10px;line-height:1.2;padding:3px 5px;border-radius:6px}.mf-forecast-point-header,.mf-forecast-point-row{gap:7px}.mf-forecast-point-header{padding-bottom:2px;margin-bottom:1px}}
 .mf-forecast-point-label{font-weight:500}
 .mf-forecast-point-value{font-weight:700}
 .mf-forecast-point-value[data-highlight="gust"]{color:#ff9f9f}
@@ -1433,22 +1434,78 @@ function initialize(){
  // unlike fitBounds(), it never needs empty margins outside the domain.
  function installForecastViewport(map){
    const original={min:map.options.minZoom,bounds:map.options.maxBounds,viscosity:map.options.maxBoundsViscosity};
-   let coverage=null,signature='',resizing=false;
+   let coverage=null,signature='',resizing=false,cameraBounds=null,minimum=0;
+   let wheelElastic=false,wheelTimer=0;
+   const clamp=(v,lo,hi)=>lo>hi?(lo+hi)/2:Math.min(hi,Math.max(lo,v));
+   function bounded(center,zoom){
+     const tl=map.project(cameraBounds.getNorthWest(),zoom),br=map.project(cameraBounds.getSouthEast(),zoom);
+     const half=map.getSize().divideBy(2),current=map.project(map.wrapLatLng(center),zoom);
+     return map.unproject(L.point(clamp(current.x,tl.x+half.x,br.x-half.x),clamp(current.y,tl.y+half.y,br.y-half.y)),zoom);
+   }
+   function cancelWheel(){
+     clearTimeout(wheelTimer);wheelTimer=0;
+     if(wheelElastic){wheelElastic=false;map.off('moveend',map._panInsideMaxBounds);if(cameraBounds)map.on('moveend',map._panInsideMaxBounds);}
+   }
+   function settleWheel(){
+     clearTimeout(wheelTimer);
+     if(!coverage||!wheelElastic)return;
+     // Wait for the last native wheel animation before issuing one correction.
+     if(map._animatingZoom||map.scrollWheelZoom?._startTime){wheelTimer=setTimeout(settleWheel,45);return;}
+     const zoom=Math.max(map.getZoom(),minimum);
+     const center=bounded(map.getCenter(),zoom);
+     cancelWheel();
+     // Specify center AND zoom together; never zoom and then separately pan.
+     if(zoom!==map.getZoom()||map.project(center,zoom).distanceTo(map.project(map.getCenter(),zoom))>.5)
+       map.setView(center,zoom,{animate:true});
+   }
+   const wheel=map.scrollWheelZoom;
+   if(wheel){
+     const nativeWheel=wheel._performZoom;
+     wheel._performZoom=function(){
+       if(!coverage||!cameraBounds)return nativeWheel.call(this);
+       const d2=this._delta/(map.options.wheelPxPerZoomLevel*4);
+       const d3=4*Math.log(2/(1+Math.exp(-Math.abs(d2))))/Math.LN2;
+       const snap=map.options.zoomSnap||0,delta=snap?Math.ceil(d3/snap)*snap:d3;
+       const requested=map.getZoom()+(this._delta>0?delta:-delta);
+       if(!wheelElastic&&requested>=minimum)return nativeWheel.call(this);
+       if(!wheelElastic){wheelElastic=true;map.off('moveend',map._panInsideMaxBounds);}
+       // Only the wheel interaction gets a temporary, bounded elastic overshoot.
+       // Programmatic zoom and ordinary pan retain the normal coverage limit.
+       const oldMin=map.options.minZoom,oldBounds=map.options.maxBounds;
+       map.options.minZoom=Math.max(original.min??0,minimum-.65);map.options.maxBounds=null;
+       try{nativeWheel.call(this);}finally{map.options.minZoom=oldMin;map.options.maxBounds=oldBounds;}
+       clearTimeout(wheelTimer);wheelTimer=setTimeout(settleWheel,190);
+     };
+   }
+   const touch=map.touchZoom;
+   if(touch){
+     const nativeEnd=touch._onTouchEnd;
+     touch._onTouchEnd=function(){
+       // Leaflet normally snaps the zoom, then runs panInsideMaxBounds,
+       // producing two distinct movements. Set the destination beforehand.
+       if(coverage&&cameraBounds&&this._moved&&this._zooming&&this._center){
+         const zoom=map._limitZoom(this._zoom);
+         this._center=bounded(this._center,zoom);
+       }
+       return nativeEnd.call(this);
+     };
+   }
    function apply(){
      if(!coverage)return;
+     cancelWheel();
      const size=map.getSize();
      if(!size.x||!size.y)return;
      const nw=map.project(coverage.getNorthWest(),0),se=map.project(coverage.getSouthEast(),0);
      const extent=se.subtract(nw);
      // A two-pixel inset on each edge protects against Leaflet's pixel rounding.
      const fit=map.getScaleZoom(Math.max((size.x+4)/extent.x,(size.y+4)/extent.y),0);
-     const minimum=Math.min(map.getMaxZoom(),Math.max(original.min??0,fit));
+     minimum=Math.min(map.getMaxZoom(),Math.max(original.min??0,fit));
      const zoom=Math.max(map.getZoom(),minimum);
      // Leaflet rounds panning offsets to whole pixels. A one-and-a-half
      // pixel inner camera bound at the minimum zoom absorbs that rounding.
      // The actual selected point and its data use the unmodified coverage.
      const inset=L.point(1.5,1.5);
-     const cameraBounds=L.latLngBounds(map.unproject(map.project(coverage.getNorthWest(),minimum).add(inset),minimum),map.unproject(map.project(coverage.getSouthEast(),minimum).subtract(inset),minimum));
+     cameraBounds=L.latLngBounds(map.unproject(map.project(coverage.getNorthWest(),minimum).add(inset),minimum),map.unproject(map.project(coverage.getSouthEast(),minimum).subtract(inset),minimum));
      const tl=map.project(cameraBounds.getNorthWest(),zoom),br=map.project(cameraBounds.getSouthEast(),zoom);
      const half=size.divideBy(2),current=map.project(map.wrapLatLng(map.getCenter()),zoom);
      const clamp=(v,lo,hi)=>lo>hi?(lo+hi)/2:Math.min(hi,Math.max(lo,v));
@@ -1471,9 +1528,10 @@ function initialize(){
      const next=raw?L.latLngBounds(raw):null;
      const key=next?.isValid()?next.toBBoxString():'';
      if(key===signature)return;
+     cancelWheel();
      signature=key;coverage=key?next:null;
      if(!coverage){
-       map.setMaxBounds(original.bounds);
+       cameraBounds=null;map.setMaxBounds(original.bounds);
        map.setMinZoom(original.min);
        map.options.maxBoundsViscosity=original.viscosity;
        return;
