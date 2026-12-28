@@ -3195,6 +3195,42 @@ function createForecastPointMarker(){
 let pointQuerySequence=0;
 let pointForecastStamp=NaN;
 let pointVisibilityQuery=null;
+let pointThunderFrame=null;
+function forecastThunderFrame(pair,model,run,stamp){
+ // V26 is a single IFS/GFS/ICON cohort. Do not mix a different run,
+ // extrapolate beyond its validities or attribute it to AIFS.
+ const key=model?.toLowerCase();
+ if(!['ifs','gfs','icon'].includes(key)||!Number.isFinite(run)||!Number.isFinite(stamp)||
+    Date.parse(pair?.cohort?.runs?.[key])!==run)return null;
+ return pair.frames.find(f=>Date.parse(f.valid_utc)===stamp)||null;
+}
+function preparePointThunder(seq,model,run,stamp){
+ pointThunderFrame=forecastThunderFrame(pairData,model,run,stamp);
+ if(!['IFS','GFS','ICON'].includes(model)||!Number.isFinite(run)||!Number.isFinite(stamp))return;
+ // Reuse the published V26 pair and its shared request/cache. It must not
+ // block the popup, time slider or Play while the optional data is loading.
+ if(pairData&&Date.now()-pairChecked<=300000)return;
+ void convectionPair().then(pair=>{
+  if(seq!==pointQuerySequence||pointForecastStamp!==stamp||!forecastPoint||pointObservationActive())return;
+  pointThunderFrame=forecastThunderFrame(pair,model,run,stamp);
+  updateForecastPoint(true);
+ }).catch(()=>{});
+}
+function pointThunderReading(frame,point,english){
+ if(!frame||!point||!forecastCell(frame,point))return null;
+ const {x,y,tcucb}=frame;
+ const gx=(point.lng-x[0])/(x[1]-x[0]),gy=(point.lat-y[0])/(y[1]-y[0]);
+ const i=Math.min(x.length-2,Math.floor(gx)),j=Math.min(y.length-2,Math.floor(gy));
+ const s=gx-i,t=gy-j,a=tcucb?.[j]?.[i],b=tcucb?.[j]?.[i+1],d=tcucb?.[j+1]?.[i],e=tcucb?.[j+1]?.[i+1];
+ if(![a,b,d,e].every(v=>Number.isFinite(v)&&v>=0&&v<=100))return null;
+ const value=(a+(b-a)*s)*(1-t)+(d+(e-d)*s)*t;
+ let level=-1;
+ for(let k=0;k<convectionScale.levels.length;k++)if(value>=convectionScale.levels[k])level=k;
+ if(level<0)return null;
+ return [english?'Thunderstorm':'Trovoada',
+  english?['Moderate','High','Very high','Extreme'][level]:convectionScale.labels[level],
+  '',english?'Thunderstorm potential · IFS, GFS and ICON':'Potencial de trovoada · IFS, GFS e ICON'];
+}
 function pointObservationActive(){return !!(sat?.radarOn||sat?.liOn);}
 let pointObservationMode=pointObservationActive();
 let preferredTimeSource=pointObservationMode?'satellite':null;
@@ -3208,14 +3244,14 @@ window.wxRefreshPoint=(clearOnly=false)=>{
   return;
  }
  regionalPoint=null;pointForecastStamp=NaN;
- pointProductFrames.clear();pointVisibilityQuery=null;
+ pointProductFrames.clear();pointVisibilityQuery=null;pointThunderFrame=null;
  if(!forecastPoint||pointObservationActive())return;
  updateForecastPoint(true);
  if(!clearOnly)void refreshCurrentPointForecast()
 };
 function refreshCurrentPointForecast(){
  const wx=window.wxTime;
- if(grid?.frames?.[+time.value]?.missing){pointForecastStamp=window.wxNativeStamp();updateForecastPoint(true);return}
+ if(grid?.frames?.[+time.value]?.missing){pointForecastStamp=window.wxNativeStamp();pointThunderFrame=null;updateForecastPoint(true);return}
  if(wx?.active&&!wx.regional&&!grid)return refreshPointQuery(wx.times[wx.index],wx.run);
  const target=grid?.frames?.[+time.value];
  return refreshPointQuery(target?frameStamp(grid,target):NaN,grid?Date.parse(grid.run_utc):NaN);
@@ -3227,7 +3263,7 @@ if(sat)sat.onObservationChange=()=>{
  if(previous!==pointObservationMode)preferredTimeSource=pointObservationMode?'satellite':null;
  if(!forecastPoint)return;
  if(previous&&!pointObservationMode){
-  pointForecastStamp=NaN;pointProductFrames.clear();pointVisibilityQuery=null;
+  pointForecastStamp=NaN;pointProductFrames.clear();pointVisibilityQuery=null;pointThunderFrame=null;
   void refreshCurrentPointForecast();
  }
  updateForecastPoint(true);
@@ -3236,11 +3272,14 @@ async function refreshPointQuery(stamp,cycle){
  const seq=++pointQuerySequence;
  pointVisibilityQuery=null;
  if(window.wxTime?.regional){
+  const model=window.wxTime.model,run=window.wxTime.run;
   const next=await window.wxTime.point().catch(()=>null);
-  if(seq!==pointQuerySequence)return;
+  if(seq!==pointQuerySequence||model!==window.wxTime.model||run!==window.wxTime.run)return;
   regionalPoint=next;
-  regionalPointModel=window.wxTime.model;
+  regionalPointModel=model;
   pointForecastStamp=next?.time??window.wxTime.times[window.wxTime.index]??NaN;
+  pointThunderFrame=null;
+  if(next)preparePointThunder(seq,model,run,pointForecastStamp);
   updateForecastPoint(true);
   return
  }
@@ -3263,6 +3302,9 @@ async function refreshPointQuery(stamp,cycle){
  pointForecastStamp=stamp;
  pointProductFrames.clear();
  for(const item of results)if(item)pointProductFrames.set(...item);
+ // When the selected product is V26, its reference run may be later than IFS.
+ const thunderRun=grid?.cohort&&Date.parse(grid.run_utc)===run?Date.parse(grid.cohort.runs?.ifs):run;
+ preparePointThunder(seq,'IFS',thunderRun,stamp);
  if(Number.isFinite(run)&&Number.isFinite(stamp))void prepareForecastPointVisibility(run,stamp);
  updateForecastPoint();
 }
@@ -3310,10 +3352,12 @@ function pointForecastContent(english){
   const value=(n,unit,prefix='',direction)=>Number.isFinite(n)?formatPointValue({value:n,unit,prefix,direction}):'-';
   const cloudLabels=english?{lcc:'Low clouds',mcc:'Middle clouds',hcc:'High clouds',tcc:'Total cloud'}:
    {lcc:'Nuvens baixas',mcc:'Nuvens médias',hcc:'Nuvens altas',tcc:'Nebulosidade total'};
+  const thunder=pointThunderReading(pointThunderFrame,forecastPoint,english);
   return [
    [english?'Mean wind':'Vento médio',value(speed,'kt','',pointWindDirection(u,v))],
    [english?'Gust':'Rajada',value(knots,'kt','G'),knots>=25?'gust':''],
    [(english?'Rain':'Precipitação')+(wx.model==='AIFS'?' 6 h':' '+(regionalPoint?.hours||3)+' h'),value(rain,'mm'),rain>=10?'rain':''],
+   ...(thunder?[thunder]:[]),
    [cloudLabels[wx.cloudKey()],value(clouds,'%')],
    [english?'Visibility':'Visibilidade','-']
   ]
@@ -3345,6 +3389,8 @@ function pointForecastContent(english){
   const frame=pointProductFrames.get(product);
   if(frame)Object.assign(cloudSample,pointMeteogramSample(product,frame.f,frame.local,forecastPoint));
  }
+ const thunder=pointThunderReading(pointThunderFrame,forecastPoint,english);
+ if(thunder)content.push(thunder);
  const clouds=pointCloudReading(cloudSample,english);
  content.push([english?'Clouds':'Nuvens',clouds.text+clouds.unit,'',clouds.description]);
  content.push([english?'Visibility':'Visibilidade',forecastPointVisibility(forecastPoint)||'—']);
