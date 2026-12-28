@@ -216,6 +216,9 @@
   document.addEventListener('DOMContentLoaded', start, { once: true });
 
   const english = {
+  "Meteograma simplificado": "Simplified meteogram",
+  "Com perfil de nuvens": "With cloud profile",
+  "Horas de validade em UTC.": "Validity times in UTC.",
   "Legendas do meteograma": "Meteogram legends",
   "Perfil de nuvens": "Cloud profile",
   "Condições próximas da saturação em água": "Near water saturation",
@@ -1468,6 +1471,9 @@
 // The single cached UI bundle avoids loading a network translator or another script at startup.
 const translationCodes = ['es','fr','de','it','ru','uk','zh'];
 const additionalTranslations = {
+  "Meteograma simplificado": ["Meteograma simplificado","Météogramme simplifié","Vereinfachtes Meteogramm","Meteogramma semplificato","Упрощённая метеограмма","Спрощена метеограма","简化气象图"],
+  "Com perfil de nuvens": ["Con perfil de nubes","Avec profil nuageux","Mit Wolkenprofil","Con profilo delle nubi","С профилем облачности","З профілем хмарності","包含云层垂直剖面"],
+  "Horas de validade em UTC.": ["Horas de validez en UTC.","Heures de validité en UTC.","Gültigkeitszeiten in UTC.","Orari di validità in UTC.","Время действия в UTC.","Час дії в UTC.","有效时间采用 UTC。"],
   "Legendas do meteograma": ["Leyendas del meteograma","Légendes du météogramme","Meteogramm-Legenden","Legende del meteogramma","Условные обозначения метеограммы","Умовні позначення метеограми","气象图图例"],
   "Perfil de nuvens": ["Perfil de nubes","Profil nuageux","Wolkenprofil","Profilo delle nubi","Профиль облачности","Профіль хмарності","云层垂直剖面"],
   "Condições próximas da saturação em água": ["Condiciones próximas a la saturación respecto al agua","Conditions proches de la saturation par rapport à l’eau","Nahe der Sättigung über Wasser","Condizioni prossime alla saturazione rispetto all’acqua","Условия, близкие к насыщению над водой","Умови, близькі до насичення над водою","接近水面饱和的条件"],
