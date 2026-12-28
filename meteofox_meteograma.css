@@ -18,3 +18,11 @@
 .meteo-modal-foot input[type=range]{flex:1;min-width:120px;accent-color:#356c90}
 .meteo-details{font-size:12px;color:#43576c;flex-basis:100%;line-height:1.5}
 @media(max-width:650px){.meteo-preview{height:210px}.meteo-modal-head h2{font-size:17px}.meteo-modal-body svg{min-width:1050px}}
+
+/* Map point modal: same Síntese graph and controls, scrollable on narrow screens. */
+.meteo-dialog.is-point{box-sizing:border-box}
+.meteo-dialog.is-point .meteo-modal{max-width:100%;min-width:0;box-sizing:border-box}
+.meteo-dialog.is-point .meteo-modal-body svg{max-height:none}
+.meteo-dialog.is-point .meteo-modal-foot{flex:none}
+.meteo-dialog.is-point .meteo-modal-foot button:disabled,.meteo-dialog.is-point input:disabled{opacity:.5}
+@media (max-width:650px){.meteo-dialog.is-point .meteo-modal{max-height:calc(100dvh - 16px)}.meteo-dialog.is-point .meteo-modal-body{overscroll-behavior:contain}.meteo-dialog.is-point .meteo-modal-body svg{min-width:1050px}.meteo-dialog.is-point .meteo-modal-foot{padding:8px;gap:6px}.meteo-dialog.is-point .meteo-modal-foot input[type=range]{min-width:0}.meteo-dialog.is-point .meteo-modal-head{padding:8px;gap:5px}.meteo-dialog.is-point .meteo-modal-head h2{overflow-wrap:anywhere}}

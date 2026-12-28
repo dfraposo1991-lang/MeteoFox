@@ -450,7 +450,7 @@ if(/Android/i.test(navigator.userAgent)&&/\bwv\b/i.test(navigator.userAgent))doc
 .map-header .header-buttons #mfMapHelpButton{font-size:27px}
 </style>
 <script defer src="./meteofox_analytics_boot.js?v=2"></script>
-</head><body>
+<link rel="stylesheet" href="./meteofox_meteograma.css?v=shared-point-v1"></head><body>
 <header class="map-header"><a class="map-brand" href="./index.html" title="Abrir portal MeteoFox"><span class="map-brand-icon"><img class="map-brand-logo" src="./MeteoFox_icon_v1_solid.svg" onerror="this.onerror=null;this.src='./meteofox-logo.png'" width="44" height="44" alt=""></span><strong>MeteoFox</strong><span>Mapa meteorológico</span></a><nav class="header-buttons" aria-label="Regiões e ferramentas do mapa">
 <button id="allPortugal" type="button" title="Portugal e Ilhas" aria-label="Portugal e Ilhas">PT</button><button id="mainland" type="button" title="Portugal Continental" aria-label="Portugal Continental">ML PT</button><button id="islands" type="button" title="Açores" aria-label="Açores">AZ</button><button id="madeira" type="button" title="Madeira" aria-label="Madeira">MD</button><button id="showLegends" type="button" title="Legendas" aria-label="Legendas" aria-expanded="false" aria-controls="mapLegends"><svg width="25" height="25" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M8 5h13M8 12h13M8 19h13M3 5h.1M3 12h.1M3 19h.1"/></svg></button>
 </nav></header>
@@ -561,7 +561,14 @@ if(/Android/i.test(navigator.userAgent)&&/\bwv\b/i.test(navigator.userAgent))doc
 <section class="metar-table"><h3>FLIGHT CATEGORY</h3><table data-aviation-scale="flight"><thead><tr><th>Vis (SM)</th><th>Cor</th><th>Clg (ft)</th></tr></thead></table></section></div><p class="metar-caveat">Categoria determinada pela condição mais restritiva de visibilidade e teto. Classificação indicativa baseada no METAR disponível; não substitui informação aeronáutica oficial.</p>
 
 </aside>
-</main><script src="./meteofox_fir.js?v=20261222-fir"></script><script src="./meteofox_aviation_codes.js"></script><script src="./meteofox_aviation_snapshot.js?v=recent-observations-v1"></script><script src="./meteofox_world_aviation.js?v=1"></script>
+</main><div id="meteoDialog" class="meteo-dialog is-point" role="dialog" aria-modal="true" aria-labelledby="meteoModalTitle" hidden>
+ <div class="meteo-modal">
+  <div class="meteo-modal-head"><h2 id="meteoModalTitle">Meteograma simplificado</h2><button type="button" id="meteoClose" class="meteo-close" aria-label="Fechar meteograma ampliado">✕ Fechar</button></div>
+  <div class="meteo-modal-body"><svg id="meteoLargeSvg" role="img" aria-label="Meteograma simplificado com nebulosidade, precipitação, temperatura, direção do vento, vento médio e rajadas"></svg></div>
+  <div class="meteo-modal-foot"><button id="meteoPrevious" class="meteo-control" type="button" aria-label="Prazo anterior">◀</button><input id="meteoTimeSlider" type="range" min="0" max="29" value="0" step="1" aria-label="Selecionar prazo do meteograma"><button id="meteoNext" class="meteo-control" type="button" aria-label="Prazo seguinte">▶</button><div id="meteoDetails" class="meteo-details" aria-live="polite"></div></div>
+ </div>
+</div>
+<script src="./meteofox_location.js?v=1"></script><script src="./meteofox_meteograma.js?v=shared-point-v1"></script><script src="./meteofox_fir.js?v=20261222-fir"></script><script src="./meteofox_aviation_codes.js"></script><script src="./meteofox_aviation_snapshot.js?v=recent-observations-v1"></script><script src="./meteofox_world_aviation.js?v=1"></script>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script><script src="./meteofox_popup_layout.js?v=20261209-language"></script><script src="./meteofox_fog_mask.js"></script><script src="./meteofox_satelite.js?v=render-worker-v2&analytics=1"></script><script src="./meteofox_ru_aviation.js"></script><script src="./meteofox_warning_aviation.js?v=20261208"></script><script>
 const $=id=>document.getElementById(id);
 
@@ -4505,7 +4512,12 @@ function createPointMeteogramLegend(withProfile=true){
 }
 // END MF_POINT_LEGEND
 async function openForecastPointMeteogram(point,icao=null,mode='profile'){
- const withProfile=mode!=='simple';
+ if(mode==='simple'){
+  if(pointDialog?.open)pointDialog.close();
+  const name=icao||point.lat.toFixed(3)+'°, '+point.lng.toFixed(3)+'°';
+  return window.MeteoFoxMeteogram.openPoint(name,point.lat,point.lng);
+ }
+ const withProfile=true;
  const request=++pointDialogRequest;
  if(!pointDialog){
   pointDialog=document.createElement('dialog');
@@ -4581,7 +4593,7 @@ appMap.on('click',event=>{
  if(!pointObservationActive())void refreshCurrentPointForecast();
 });
 document.addEventListener('keydown',event=>{
- if(event.key!=='Escape'||event.defaultPrevented||pointDialog?.open)return;
+ if(event.key!=='Escape'||event.defaultPrevented||pointDialog?.open||window.MeteoFoxMeteogram?.isOpen())return;
  if(!pointMeteogramOptions.hidden){event.preventDefault();closePointMeteogramOptions(true);return;}
  if(pointMeteogramToggle.getAttribute('aria-pressed')==='true'){setPointMeteogramPick(false);return;}
  if(!forecastPoint)return;

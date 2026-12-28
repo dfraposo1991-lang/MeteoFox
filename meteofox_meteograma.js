@@ -3,6 +3,61 @@
 'use strict';
 var svgNS='http://www.w3.org/2000/svg', rows=[], region='', active=0, expanded=false, previousFocus=null;
 var $=function(id){return document.getElementById(id);};
+// The map and Síntese read the same already-published ECMWF grids.
+async function nativeOverview(lat,lon,continental,ru,{signal,onProgress}){
+ async function get(file){
+  const requestSignal=AbortSignal.any([signal,AbortSignal.timeout(6000)]);
+  const response=await fetch('./'+file,{cache:'no-store',signal:requestSignal});
+  if(!response.ok)throw Error(file);
+  return response.json();
+ }
+ const products=['rain','gust','temperature','cloud_rgb','snow'];
+ const indexes={};
+ await Promise.all(['A','B'].flatMap(region=>products.filter(p=>region==='A'||(continental&&p!=='snow')).map(async p=>{try{indexes[region+p]=await get('forecast_'+region+'_'+p+'_index.json')}catch{}})));
+ signal.throwIfAborted();
+ const available=Object.values(indexes).filter(i=>Array.isArray(i.frames)&&Number.isFinite(Date.parse(i.run_utc)));
+ const cycle=Math.max(...available.map(i=>Date.parse(i.run_utc)));if(!Number.isFinite(cycle))throw Error('Grelha ECMWF indisponível');
+ const base={run_utc:new Date(cycle).toISOString(),frames:Array.from({length:30},(_,i)=>({step:6+i*3,valid_utc:new Date(cycle+(6+i*3)*3600000).toISOString()}))};
+ async function sample(region,p,step){
+  const idx=indexes[region+p];if(!idx||Date.parse(idx.run_utc)!==cycle)return null;
+  const meta=idx.frames.find(f=>f.step===step);if(!meta)return null;
+  try{const d=await get(meta.file),f=d.frame;if(Date.parse(d.run_utc)!==cycle||f.step!==step||f.resolution!==(region==='A'?.25:.1))return null;
+   if(lon<f.x[0]||lon>f.x.at(-1)||lat<f.y[0]||lat>f.y.at(-1))return null;
+   const i=f.x.reduce((a,v,j)=>Math.abs(v-lon)<Math.abs(f.x[a]-lon)?j:a,0),j=f.y.reduce((a,v,k)=>Math.abs(v-lat)<Math.abs(f.y[a]-lat)?k:a,0);
+   const keys=p==='gust'?['gust','u','v']:p==='cloud_rgb'?['hcc','mcc','lcc']:[p];
+   const out=Object.fromEntries(keys.map(k=>[k,f[k]?.[j]?.[i]]));return Object.values(out).some(Number.isFinite)?out:null;
+  }catch{return null}
+ }
+ async function makeRow(meta){
+  const rainARequest=sample('A','rain',meta.step);
+  const vals=await Promise.all(products.map(async p=>(continental&&meta.step<=54&&p!=='snow'?await sample('B',p,meta.step):null)||
+   (p==='rain'?await rainARequest:await sample('A',p,meta.step))));
+  if(vals.every(value=>!value))return null;
+  const v=Object.assign({},...vals.filter(Boolean)),n=[v.lcc,v.mcc,v.hcc].every(Number.isFinite)?100*(1-(1-v.lcc/100)*(1-v.mcc/100)*(1-v.hcc/100)):null;
+  const rainA=await rainARequest;
+  const frac=Number.isFinite(v.snow)&&rainA?.rain>0?Math.max(0,Math.min(1,v.snow/rainA.rain)):v.snow===0&&rainA?.rain===0?0:null;
+  const snow=frac===null||!Number.isFinite(v.rain)?null:v.rain*frac;
+  const date=new Date(meta.valid_utc),rad=Math.PI/180,day=Math.floor((date-Date.UTC(date.getUTCFullYear(),0,1))/86400000)+1,decl=23.44*Math.sin(2*Math.PI*(284+day)/365)*rad,ha=(date.getUTCHours()+date.getUTCMinutes()/60+lon/15-12)*15*rad;
+  const night=Math.sin(lat*rad)*Math.sin(decl)+Math.cos(lat*rad)*Math.cos(decl)*Math.cos(ha)<0;
+  const icon=Number.isFinite(snow)&&snow>=.1?(frac>.9?'❄️':frac>=.1?'🌨️':n>=85?'🌧️':'🌦️'):v.rain>=.3?(n>=85?'🌧️':'🌦️'):v.hcc>=75&&v.mcc<=25&&v.lcc<=25?'🌤️':n>=85?'☁️':n>=55?'⛅':n>=25?'🌤️':'☀️';
+  const sky=n===null?null:n>=85?'overcast':v.hcc>=75&&v.mcc<=25&&v.lcc<=25?'high':n>=55?'partly':n>=25?'little':'clear';
+  const wind=Math.hypot(v.u,v.v)*1.9438444924406;
+  return {run_utc:base.run_utc,step_h:meta.step,valid_utc:meta.valid_utc,temp_c:v.temperature,cloud_percent:n,rain_3h_mm:v.rain,snow_3h_mm:snow,liquid_3h_mm:snow===null?null:Math.max(0,v.rain-snow),wind_kt:wind*(ru?1.852:1),gust_kt:v.gust*(ru?1.852:1),wind_dir_deg:(Math.atan2(-v.u,-v.v)*180/Math.PI+360)%360,icon,night,sky};
+ }
+ const now=Date.now();
+ const frames=base.frames.filter(frame=>Date.parse(frame.valid_utc)>now);
+ const rows=[];
+ const batchSize=4;
+ for(let offset=0;offset<frames.length;offset+=batchSize){
+  const batch=await Promise.all(frames.slice(offset,offset+batchSize).map(makeRow));
+  signal.throwIfAborted();
+  rows.push(...batch.filter(Boolean));
+  if(rows.length)onProgress(rows.slice(),offset+batchSize<frames.length);
+ }
+ if(!rows.length)throw Error('Sem prazos disponíveis');
+ return rows;
+}
+var pointRequest=null;
 function node(tag,attrs,value){var el=document.createElementNS(svgNS,tag);Object.keys(attrs||{}).forEach(function(k){el.setAttribute(k,attrs[k]);});if(value!==undefined)el.textContent=value;return el;}
 function add(parent,tag,attrs,value){var el=node(tag,attrs,value);parent.appendChild(el);return el;}
 function txt(svg,value,x,y,size,color,weight,anchor){return add(svg,'text',{x:x,y:y,'font-family':'Inter,system-ui,sans-serif','font-size':size||13,fill:color||'#26374b','font-weight':weight||500,'text-anchor':anchor||'start'},value);}
@@ -146,18 +201,26 @@ function draw(target,compact){
   txt(svg,Number.isFinite(r.wind_dir_deg)?'↑':'—',mid,340,25,'#1a567b',700,'middle').setAttribute('transform','rotate('+((degrees+180)%360)+' '+mid+' 333)');
   txt(svg,fmtValue(r.wind_kt,0),mid,373,15,'#26374b',600,'middle');
   txt(svg,fmtValue(r.gust_kt,0),mid,408,15,'#9b4e13',700,'middle');
-  if(!compact&&active===i)add(svg,'rect',{x:x+1,y:33,width:col-2,height:385,rx:3,fill:'#dbeafe','fill-opacity':0.45,stroke:'#356d9b','stroke-width':1.5,'pointer-events':'none'});
+  if(!compact&&active===i)add(svg,'rect',{'data-mf-selected':'1',x:x+1,y:33,width:col-2,height:385,rx:3,fill:'#dbeafe','fill-opacity':0.45,stroke:'#356d9b','stroke-width':1.5,'pointer-events':'none'});
   if(!compact){var hit=add(svg,'rect',{x:x,y:33,width:col,height:385,fill:'transparent',style:'cursor:pointer'});hit.addEventListener('click',function(){select(i);});}
  });
 }
-function select(i){active=Math.max(0,Math.min(rows.length-1,i));draw('meteoLargeSvg',false);if(!$('meteoDetails'))return;var r=rows[active],d=dateOf(r);
+function select(i){if(!rows.length)return;active=Math.max(0,Math.min(rows.length-1,i));draw('meteoLargeSvg',false);if(!$('meteoDetails'))return;var r=rows[active],d=dateOf(r);
  $('meteoDetails').textContent=isRussian()?
   region+' · '+dayName(d)+' '+hour(d)+' UTC · Осадки '+fmtValue(r.rain_3h_mm,2)+' мм/3 ч · Температура '+fmtValue(r.temp_c,1)+' °C · Ветер '+fmtValue(r.wind_kt,0)+' км/ч · Порывы '+fmtValue(r.gust_kt,0)+' км/ч · Облачность '+fmtValue(r.cloud_percent,0)+'%':
   region+' · '+dayName(d)+' '+hour(d)+' UTC · Precipitação total '+fmtValue(r.rain_3h_mm,2)+' mm/3h · Temperatura '+fmtValue(r.temp_c,1)+' °C · Vento '+fmtValue(r.wind_kt,0)+' kt · Rajadas '+fmtValue(r.gust_kt,0)+' kt · Nuvens '+fmtValue(r.cloud_percent,0)+'% · Neve '+fmtValue(r.snow_3h_mm,1)+' mm';
  $('meteoTimeSlider').value=String(active);
+ if($('meteoDialog')?.classList.contains('is-point')){
+  const body=$('meteoLargeSvg').parentElement, selected=$('meteoLargeSvg').querySelector('[data-mf-selected]');
+  if(selected&&body.scrollWidth>body.clientWidth){
+   const b=body.getBoundingClientRect(),r=selected.getBoundingClientRect();
+   if(r.left<b.left)body.scrollLeft+=r.left-b.left;
+   else if(r.right>b.right)body.scrollLeft+=r.right-b.right;
+  }
+ }
 }
 function open(){if(!rows.length)return;expanded=true;previousFocus=document.activeElement;$('meteoDialog').hidden=false;document.body.classList.add('meteo-dialog-open');select(active);$('meteoClose').focus();}
-function close(){if(!expanded)return;expanded=false;$('meteoDialog').hidden=true;document.body.classList.remove('meteo-dialog-open');if(previousFocus)previousFocus.focus();}
+function close(){if(!expanded)return;if(pointRequest){pointRequest.abort();pointRequest=null;}expanded=false;$('meteoDialog').hidden=true;document.body.classList.remove('meteo-dialog-open');if(previousFocus)previousFocus.focus();}
 function fromHourly(data){
  var h=data&&data.hourly;
  if(!h||!Array.isArray(h.time))throw Error('Previsão horária não disponível');
@@ -189,9 +252,9 @@ function fromHourly(data){
  }
  return output;
 }
-function reset(){forecastSerial++;thunderTimes=new Set();if($('meteoRunFooter'))$('meteoRunFooter').textContent='';rows=[];$('meteoPreview').disabled=true;$('meteoSmallSvg').replaceChildren();$('meteoLargeSvg').replaceChildren();}
-function loading(name){region=name;reset();$('meteoInfo').textContent=isRussian()?name+' · Загрузка прогноза ECMWF…':name+' · A consultar previsão ECMWF…';$('meteoModalTitle').textContent=(isRussian()?'Метеограмма · ':'Meteograma · ')+name;}
-function error(name,exception){if(name!==region)return;reset();$('meteoInfo').textContent=name+(isRussian()?' · Метеограмма недоступна: ':' · Meteograma indisponível: ')+exception.message;}
+function reset(){forecastSerial++;thunderTimes=new Set();if($('meteoRunFooter'))$('meteoRunFooter').textContent='';rows=[];if($('meteoPreview'))$('meteoPreview').disabled=true;$('meteoSmallSvg')?.replaceChildren();$('meteoLargeSvg')?.replaceChildren();}
+function loading(name){region=name;reset();const info=$('meteoInfo')||$('meteoDetails');info.textContent=isRussian()?name+' · Загрузка прогноза ECMWF…':name+' · A consultar previsão ECMWF…';$('meteoModalTitle').textContent=(isRussian()?'Метеограмма · ':'Meteograma · ')+name;}
+function error(name,exception){if(name!==region)return;reset();const info=$('meteoInfo')||$('meteoDetails');info.textContent=name+(isRussian()?' · Метеограмма недоступна: ':' · Meteograma indisponível: ')+exception.message;}
 function setForecast(name,data,{pending=false,point=null}={}){
  const serial=++forecastSerial;
  var selectedTime=region===name?rows[active]?.valid_utc:null;
@@ -204,11 +267,13 @@ function setForecast(name,data,{pending=false,point=null}={}){
  if(expanded||!$('meteoLargeSvg').childElementCount)select(active);
  var run=new Date(rows[0]?.run_utc),ref=Number.isFinite(run.getTime())?' · Run '+run.toISOString().slice(0,10).split('-').reverse().join('/')+' '+run.toISOString().slice(11,13)+'Z':' · Run indisponível';
  var status='ECMWF'+ref+(pending?(isRussian()?' · Загрузка остальных сроков…':' · A carregar os prazos seguintes…'):'');
- $('meteoInfo').textContent=status;
- $('meteoInfo').style.cssText='font-size:11px;color:#8794a3;text-align:right';
+ if($('meteoInfo')){
+  $('meteoInfo').textContent=status;
+  $('meteoInfo').style.cssText='font-size:11px;color:#8794a3;text-align:right';
+ }
  $('meteoModalTitle').textContent=(isRussian()?'Метеограмма · ':'Meteograma · ')+name;
  var footer=$('meteoRunFooter');if(!footer){footer=document.createElement('div');footer.id='meteoRunFooter';footer.style.cssText='font-size:11px;color:#8794a3;text-align:right;padding:3px 12px';$('meteoDetails').parentElement.after(footer);}footer.textContent=status;
- $('meteoPreview').disabled=false;
+ if($('meteoPreview'))$('meteoPreview').disabled=false;
  refreshSummaryThunder(serial,point);
 }
 function rename(name){
@@ -217,16 +282,42 @@ function rename(name){
  var info=$('meteoInfo');if(info&&info.textContent.startsWith(previous+' · '))info.textContent=name+info.textContent.slice(previous.length);
  if(expanded&&rows.length)select(active);
 }
-window.MeteoFoxMeteogram={loading:loading,error:error,setForecast:setForecast,rename:rename};
+// Map-only entry point: use the same graph, validity clock, icons, and controls.
+async function openPoint(name,lat,lon){
+ if(!$('meteoDialog')?.classList.contains('is-point'))return;
+ pointRequest?.abort();
+ const request=new AbortController();pointRequest=request;
+ loading(name);
+ expanded=true;previousFocus=document.activeElement;
+ $('meteoDialog').hidden=false;document.body.classList.add('meteo-dialog-open');
+ $('meteoLargeSvg').parentElement.scrollLeft=0;
+ $('meteoTimeSlider').disabled=true;$('meteoPrevious').disabled=true;$('meteoNext').disabled=true;
+ $('meteoClose').focus();
+ try{
+  const area=window.MeteoFoxLocation?.area(lat,lon);
+  if(!area)throw Error('Fora da cobertura das grelhas A/B');
+  await nativeOverview(lat,lon,area==='B',false,{
+   signal:request.signal,
+   onProgress(records,pending){
+    if(pointRequest!==request||request.signal.aborted)return;
+    setForecast(name,records,{pending,point:{lat,lon}});
+    $('meteoTimeSlider').disabled=false;$('meteoPrevious').disabled=false;$('meteoNext').disabled=false;
+   }
+  });
+ }catch(exception){
+  if(pointRequest===request&&!request.signal.aborted)error(name,exception);
+ }
+}
+window.MeteoFoxMeteogram={loading:loading,error:error,setForecast:setForecast,rename:rename,nativeOverview,openPoint,isOpen:()=>expanded};
 function init(){
- var preview=$('meteoPreview'),dialog=$('meteoDialog');if(!preview||!dialog)return;
- preview.addEventListener('click',open);$('meteoClose').addEventListener('click',close);
+ var preview=$('meteoPreview'),dialog=$('meteoDialog');if(!dialog)return;
+ preview?.addEventListener('click',open);$('meteoClose').addEventListener('click',close);
  dialog.addEventListener('click',function(e){if(e.target===dialog)close();});
  $('meteoPrevious').addEventListener('click',function(){select(active-1);});
  $('meteoNext').addEventListener('click',function(){select(active+1);});
  $('meteoTimeSlider').addEventListener('input',function(e){select(Number(e.target.value));});
  document.addEventListener('keydown',function(e){if(!expanded||e.altKey||e.ctrlKey||e.metaKey)return;if(e.key==='Escape'){e.preventDefault();close();}else if(e.key==='ArrowLeft'){e.preventDefault();select(active-1);}else if(e.key==='ArrowRight'){e.preventDefault();select(active+1);}});
- loading('Lisboa');
+ if(preview)loading('Lisboa');
 }
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init);else init();
 })();

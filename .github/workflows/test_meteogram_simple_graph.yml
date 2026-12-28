@@ -1,0 +1,27 @@
+name: MeteoFox | Validar meteograma gráfico do mapa
+on:
+  push:
+    branches:
+      - 'test/meteogram-graph-*'
+permissions:
+  contents: read
+jobs:
+  browser:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --test tests/test_meteogram_legend.mjs
+      - run: npm install --no-save playwright@1.58.2 chart.js@4.4.3 leaflet@1.9.4
+      - run: npx playwright install chromium
+      - run: node tests/test_meteogram_simple_graph.cjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: meteogram-simple-graph
+          path: 'meteogram-simple-*.png'
