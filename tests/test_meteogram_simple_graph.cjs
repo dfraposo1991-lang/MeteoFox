@@ -19,7 +19,7 @@ async function setup(browser,name){
  const context=await browser.newContext({locale:'pt-PT',timezoneId:'Europe/Lisbon',viewport:mobile?{width:390,height:844}:{width:1440,height:900},...(mobile?{isMobile:true,hasTouch:true,userAgent:'Mozilla/5.0 (Linux; Android 15; Pixel 8'+(name==='apk'?'; wv':'')+') AppleWebKit/537.36 (KHTML, like Gecko) Chrome/133.0.0.0 Mobile Safari/537.36'}:{})});
  const page=await context.newPage();
  await page.clock.install({time:now});
- await page.addInitScript(()=>{localStorage.setItem('meteofox_language','pt');});
+ await page.addInitScript(()=>{localStorage.setItem('meteofox_language','pt');localStorage.setItem('meteofox.analytics-consent.v1','denied');});
  const reads=[];
  await page.route('**/*',r=>{
   const u=new URL(r.request().url()),n=u.pathname;
