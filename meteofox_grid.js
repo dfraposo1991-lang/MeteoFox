@@ -112,7 +112,7 @@ function nearestPoints(node,x,y,indices,distances){
 function iconSampler(rows,values,{x,y,width,height},fast=false){
  // The dense worker reuses the exact validated rows object. For other
  // callers compare every coordinate without allocating a long decimal string.
- const projection=[width,height,x(-49),x(25),y(22.5),y(65)];
+ const projection=[width,height,x(-49),x(30),y(17),y(65)];
  const equalProjection=iconGrid?.projection.length===projection.length&&projection.every((v,i)=>Object.is(v,iconGrid.projection[i]));
  const sameRows=equalProjection&&iconGrid.rows===rows&&Object.isFrozen(rows);
  let same=!!sameRows;

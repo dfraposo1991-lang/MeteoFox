@@ -74,6 +74,7 @@ const THUNDER_GRID={lon0:-49,lat0:22.5,resolution:.25,nx:273,ny:113};
 function thunderGrid(bounds){
  if(bounds===undefined||JSON.stringify(bounds)===JSON.stringify([-49,19,22.5,50.5]))return THUNDER_GRID;
  if(JSON.stringify(bounds)===JSON.stringify([-49,25,22.5,65]))return {...THUNDER_GRID,nx:297,ny:171};
+ if(JSON.stringify(bounds)===JSON.stringify([-49,30,17,65]))return {...THUNDER_GRID,lat0:17,nx:317,ny:193};
  return null;
 }
 const THUNDER_HOUR=3600000,THUNDER_CACHE_MS=300000;
@@ -180,7 +181,7 @@ function loadSummaryThunder(){
  return thunderRequest;
 }
 function refreshSummaryThunder(serial,point){
- if(!thunderCoordinates(point,{...THUNDER_GRID,nx:297,ny:171}))return;
+ if(!thunderCoordinates(point,{...THUNDER_GRID,lat0:17,nx:317,ny:193}))return;
  loadSummaryThunder().then(data=>{
   if(serial!==forecastSerial||!rows.length)return;
   const next=localThunderTimes(data,point,rows);

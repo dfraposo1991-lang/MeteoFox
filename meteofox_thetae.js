@@ -58,7 +58,7 @@ window.MeteoFoxThetae=(()=>{
      Date.parse(m.cycle_utc)!==run||Date.parse(m.valid_utc)!==stamp||m.step_hours!==lead||
      !Array.isArray(geo.features))return null;
   const bounds=m.bounds||[-49,19,22.5,50.5];
-  if(![[-49,19,22.5,50.5],[-49,25,22.5,65]].some(b=>JSON.stringify(b)===JSON.stringify(bounds)))return null;
+  if(![[-49,19,22.5,50.5],[-49,25,22.5,65],[-49,30,17,65]].some(b=>JSON.stringify(b)===JSON.stringify(bounds)))return null;
   const lines=[];
   for(const f of geo.features){
    const p=f?.properties;if(p?.kind!=='isobar'||!finite(p.pressure_hpa))continue;
