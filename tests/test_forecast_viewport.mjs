@@ -22,12 +22,12 @@ try {
     await settle();
     const edge=()=>{const m=map.getBounds(),z=map.getZoom(),nw=map.project(m.getNorthWest(),z),se=map.project(m.getSouthEast(),z),a=map.project(b.getNorthWest(),z),c=map.project(b.getSouthEast(),z);return Math.max(0,a.x-nw.x,a.y-nw.y,se.x-c.x,se.y-c.y);};
     const inside=()=>edge()<=1.01;
-    const first=inside();
+    const first=inside(),firstEdge=edge();
     const zoom=map.getMinZoom();
-    map.setZoom(0,{animate:false});await settle();const constrained=map.getZoom()>=zoom-1e-8&&inside();
+    map.setZoom(0,{animate:false});await settle();const constrained=map.getZoom()>=zoom-1e-8&&inside(),zoomEdge=edge(),actualZoom=map.getZoom();
     map.setView([75,160],map.getZoom(),{animate:false});await settle();const pan=inside(),edgePixels=edge();
     let moves=0;map.on('move',()=>moves++);const before=map.getZoom();for(let i=0;i<60;i++)limiter.set(area);const stable=before===map.getZoom()&&moves===0;
-    return {area,zoom,first,constrained,pan,edgePixels,stable,allows:limiter.allows(b.getCenter()),rejects:!limiter.allows(L.latLng(80,100))};
+    return {area,zoom,actualZoom,first,firstEdge,constrained,zoomEdge,pan,edgePixels,stable,allows:limiter.allows(b.getCenter()),rejects:!limiter.allows(L.latLng(80,100))};
    },area);
    assert(result.first&&result.constrained&&result.pan&&result.stable&&result.allows&&result.rejects,JSON.stringify(result));metrics.push(result);
   }
