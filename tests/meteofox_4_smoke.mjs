@@ -4,7 +4,8 @@ import { gzipSync } from 'node:zlib';
 import { mkdir, readFile } from 'node:fs/promises';
 
 const browser=await chromium.launch({headless:true,args:['--no-sandbox']});
-const page=await browser.newPage({viewport:{width:1440,height:900},locale:'pt-PT',timezoneId:'Europe/Lisbon'});
+const meteogramMobile=process.argv[2]==='meteogram-mobile';
+const page=await browser.newPage({viewport:meteogramMobile?{width:390,height:844}:{width:1440,height:900},locale:'pt-PT',timezoneId:'Europe/Lisbon',...(meteogramMobile?{isMobile:true,hasTouch:true,deviceScaleFactor:2,userAgent:'Mozilla/5.0 (Linux; Android 15; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Mobile Safari/537.36'}:{})});
 // The first-visit tour is outside these interaction tests.
 await page.addInitScript(()=>localStorage.setItem('mf-map-tour-completed','1'));
 const errors=[];
@@ -1358,6 +1359,91 @@ try{
   await page.waitForFunction(()=>document.querySelector('.mf-thetae-synoptic')?.hidden===true&&!document.querySelector('[data-thetae-companions]'));
   console.log('Theta-E V2: exact pressure validity, native wind, 80% default opacity, zoom, Play, mobile viewport, gust coexistence PASSED',requests);
  }
+ if(moduleName==='meteogram-desktop'||moduleName==='meteogram-mobile'){
+  // Exercise the toolbar, geographic picker, shared loading/aggregation and
+  // both render modes against an identical deterministic forecast.
+  await page.route(/\/mapa\.html(?:\?.*)?$/,async route=>{
+   const response=await route.fetch();
+   const body=(await response.text()).replace("window.addEventListener('pagehide',stopWindCanvas);","window.addEventListener('pagehide',stopWindCanvas);window.__mfMeteogramQA=source=>eval(source);");
+   return route.fulfill({response,body});
+  });
+  await page.goto('http://127.0.0.1:8765/mapa.html',{waitUntil:'domcontentloaded'});
+  await page.waitForFunction(()=>typeof window.__mfMeteogramQA==='function');
+  await page.evaluate(()=>window.__mfMeteogramQA('('+(()=>{
+   window.__mfMeteogramCalls=[];
+   const run=Date.UTC(2026,11,28,0),stamps=Array.from({length:29},(_,i)=>run+(9+i*3)*3600000);
+   loadPointMeteogramProduct=async(product,point,request)=>{
+    window.__mfMeteogramCalls.push({product,lat:point.lat,lng:point.lng});
+    return stamps.map((stamp,i)=>{
+     const values={temperature:{temperature:12+i/2},gust:{gust:30,wind:12,direction:270},rain:{rain:2,rainA:2},snow:{snow:i===3?1:0},ceiling:{ceiling:1200},cloud_rgb:{lcc:60,mcc:20,hcc:10},cloud_profile:{profile:[{height:0,kind:1,strength:.8,t:12,rh:99},{height:5000,kind:2,strength:.5,t:-8,rh:90},{height:45000,kind:0,strength:0,t:-55,rh:25}]}}[product];
+     return {stamp,values,run,product};
+    });
+   };
+   convectionPair=async()=>null;
+   readPointVisibilityCodes=async(point,run,stamps)=>stamps.map(()=>4);
+  }).toString()+')()'));
+  const toggle=page.locator('#pointMeteogramToggle'),options=page.locator('#pointMeteogramOptions'),dialog=page.locator('.mf-point-forecast');
+  if(meteogramMobile&&await toggle.isHidden())await page.locator('#fcToggle').click();
+  const openMenu=async()=>{
+   await toggle.click();
+   await options.waitFor({state:'visible'});
+   const labels=await options.locator('button').allTextContents();
+   assert.deepEqual(labels,['Meteograma simplificado','Com perfil de nuvens']);
+   const bounds=await options.boundingBox(),viewport=page.viewportSize();
+   assert.ok(bounds&&bounds.x>=0&&bounds.y>=0&&bounds.x+bounds.width<=viewport.width&&bounds.y+bounds.height<=viewport.height,'Menu fits viewport');
+  };
+  await openMenu();
+  assert.equal(await page.evaluate(()=>window.__mfMeteogramCalls.length),0,'Opening menu does not request forecasts');
+  await page.keyboard.press('Escape');
+  assert.equal(await options.isHidden(),true);
+  const open=async mode=>{
+   await openMenu();
+   await options.locator('[data-meteogram-mode="'+mode+'"]').click();
+   assert.equal(await options.isHidden(),true);
+   assert.equal(await toggle.getAttribute('aria-pressed'),'true');
+   // Same point for both display choices.
+   await page.locator('#largeMap').click({position:{x:Math.floor(page.viewportSize().width*.5),y:Math.floor(page.viewportSize().height*.64)}});
+   await dialog.waitFor({state:'visible'});
+   await dialog.locator('.mf-point-chart table').waitFor();
+   await page.waitForFunction(()=>document.querySelector('.mf-point-visibility-row td')?.textContent!=='—');
+   assert.equal(await dialog.locator('.mf-point-cloud-cut').count(),mode==='profile'?1:0);
+   if(mode==='profile')assert.equal(await dialog.locator('.mf-point-cloud-cut canvas').count(),1);
+   const result=await dialog.locator('table').evaluate(t=>({
+    days:[...t.querySelectorAll('thead th[scope="colgroup"]')].map(e=>e.dataset.longDate),
+    hours:[...t.querySelectorAll('thead th[scope="col"]')].map(e=>e.textContent),
+    rows:[...t.tBodies[0].rows].map(r=>[...r.cells].map(c=>c.textContent))
+   }));
+   assert.equal(result.hours.length,29);
+   assert.equal(result.rows.length,7);
+   assert.ok(result.rows[4].join(' ').includes('❄'),'Snow retained');
+   assert.ok(result.rows[6].some(v=>v.includes('km')),'Visibility retained');
+   if(meteogramMobile){
+    const sc=dialog.locator('.mf-point-scrollbar');
+    await sc.waitFor({state:'visible'});
+    await sc.evaluate(e=>{e.value=e.max;e.dispatchEvent(new Event('input',{bubbles:true}));});
+    assert.ok(await dialog.locator('.mf-point-chart').evaluate(e=>e.scrollLeft>0),'Horizontal scrolling works');
+   }
+   await dialog.locator('.mf-point-legend-button').click();
+   const legend=dialog.locator('.mf-point-legend-dialog');
+   await legend.waitFor({state:'visible'});
+   assert.equal(await legend.locator('.mf-point-legend-section').count(),mode==='profile'?3:2);
+   await legend.locator('.mf-point-legend-dismiss').click();
+   await dialog.locator('.mf-point-close').click();
+   await dialog.waitFor({state:'hidden'});
+   return result;
+  };
+  const full=await open('profile'),simple=await open('simple');
+  assert.deepEqual(simple,full,'Simplified mode keeps all seven rows and times unchanged');
+  const calls=await page.evaluate(()=>window.__mfMeteogramCalls);
+  assert.equal(calls.length,14,'Each choice uses the same seven published product loaders, no extra products');
+  assert.deepEqual(calls.slice(0,7).map(c=>c.product),calls.slice(7).map(c=>c.product));
+  if(meteogramMobile){
+   await page.setViewportSize({width:320,height:680});
+   if(await toggle.isHidden())await page.locator('#fcToggle').click();
+   await openMenu();await page.keyboard.press('Escape');
+  }
+  console.log('METEOGRAM MODE AUDIT',meteogramMobile?'Android 390/320 px':'Desktop','two options, same 29 timestamps and 7 rows, cloud profile only in full, scroll, legend and same requests');
+ }
  if(moduleName==='wind'){
 
  await page.setViewportSize({width:1440,height:900});
@@ -1981,4 +2067,9 @@ if(enabled('mapa')){
  const wind=spawnSync(process.execPath,[process.argv[1],'wind'],{stdio:'inherit'});
  if(wind.error)throw wind.error;
  assert.equal(wind.status,0,'Wind Canvas regression suite');
+ for(const mode of ['meteogram-desktop','meteogram-mobile']){
+  const result=spawnSync(process.execPath,[process.argv[1],mode],{stdio:'inherit'});
+  if(result.error)throw result.error;
+  assert.equal(result.status,0,mode+' regression suite');
+ }
 }
