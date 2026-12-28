@@ -200,30 +200,48 @@ function resetLayer(keepImage=false){
  if(pendingImage){pendingImage.remove();pendingImage=null}
  if(!keepImage){clearImage();lines=[];render();wx.renderedTime=null;wx.renderedMissing=false;}
 }
-function gridImage(frame,rows,key,model){
+// The regional renderer uses one persistent georeferenced canvas. Unlike the
+// former PNG/data URL path, no encode/decode or layer recreation per validity.
+const RegionalRaster=L.Layer.extend({
+ initialize(options){L.setOptions(this,options);this.canvas=L.DomUtil.create('canvas','leaflet-zoom-animated mf-regional-raster');this.canvas.style.cssText='position:absolute;pointer-events:none';},
+ onAdd(map){this._map=map;map.getPane(this.options.pane).appendChild(this.canvas);map.on('zoom viewreset moveend',this.reset,this);map.on('zoomanim',this.animateZoom,this);this.reset();},
+ onRemove(map){map.off('zoom viewreset moveend',this.reset,this);map.off('zoomanim',this.animateZoom,this);this.canvas.remove();},
+ getBounds(){return this.bounds;},
+ getElement(){return this.canvas;},
+ setOpacity(v){this.canvas.style.opacity=String(v);return this;},
+ animateZoom(e){if(!this.bounds||!this._map)return;L.DomUtil.setTransform(this.canvas,this._map._latLngBoundsToNewLayerBounds(this.bounds,e.zoom,e.center).min,this._map.getZoomScale(e.zoom,this.canvasZoom));},
+ reset(){if(!this.bounds||!this._map)return;const map=this._map,a=map.latLngToLayerPoint(this.bounds.getNorthWest()),b=map.latLngToLayerPoint(this.bounds.getSouthEast());this.canvasZoom=map.getZoom();L.DomUtil.setPosition(this.canvas,a);this.canvas.style.width=Math.max(1,b.x-a.x)+'px';this.canvas.style.height=Math.max(1,b.y-a.y)+'px';if(map._animatingZoom)this.animateZoom({zoom:map._animateToZoom,center:map._animateToCenter});},
+ setRaster(r){const c=this.canvas;if(c.width!==r.image.width)c.width=r.image.width;if(c.height!==r.image.height)c.height=r.image.height;const ctx=c.getContext('2d');ctx.globalCompositeOperation='copy';ctx.drawImage(r.image,0,0);ctx.globalCompositeOperation='source-over';this.bounds=L.latLngBounds(r.bounds);this.reset();return this;}
+});
+async function gridImage(frame,rows,key,model,wanted=()=>true){
  const zone=frame||wideRain()?areaA:areaB;
  const [[south,west],[north,east]]=zone;
  const merc=lat=>Math.asinh(Math.tan(lat*Math.PI/180));
  const cloud=Object.hasOwn(names,key);
- const image=document.createElement('canvas'),width=image.width=zone===areaA?2040:(cloud?480:region.width);
- const height=image.height=Math.round(width*(merc(north)-merc(south))*180/Math.PI/(east-west));
+ const width=zone===areaA?2040:(cloud?480:region.width);
+ const height=Math.round(width*(merc(north)-merc(south))*180/Math.PI/(east-west));
  const x=lon=>(lon-west)*width/(east-west),y=lat=>(merc(north)-merc(lat))*height/(merc(north)-merc(south));
- const ctx=image.getContext('2d');
  const geometry={width,height,x,y};
  if(model==='i'&&key==='rain'&&zone===areaA)geometry.iconRainWidth=iconWidth;
  if(frame){
   const values=frame[key];
   if(!values)throw Error(key);
-  const nativeRows=[];
+  rows=[];
   for(let j=0;j<frame.y.length;j++)for(let i=0;i<frame.x.length;i++){
-   nativeRows.push({latitude:frame.y[j],longitude:frame.x[i],value:values[j][i]==null?NaN:values[j][i]});
+   rows.push({latitude:frame.y[j],longitude:frame.x[i],value:values[j][i]==null?NaN:values[j][i]});
   }
-  drawField(ctx,nativeRows,key==='rain'?'precipitation_total':key,'ifs',geometry);
- }else{
-  if(!rows.some(r=>Number.isFinite(r.value)))throw Error(key);
-  drawField(ctx,rows,key==='rain'?'precipitation_total':key,ids[model],geometry)
+ }else if(!rows.some(r=>Number.isFinite(r.value)))throw Error(key);
+ const field=key==='rain'?'precipitation_total':key,source=frame?'ifs':ids[model];
+ const values=rows.map(row=>valueOf(row,field)*(field===combinedWind?KNOTS_PER_MS:1));
+ const ready=window.MeteoFoxRender?await window.MeteoFoxRender.render('regional',{rows,values,model:source,bounds:zone,width,height,colors:productScale(field),iconRainWidth:geometry.iconRainWidth},wanted):null;
+ if(!wanted()){ready?.bitmap?.close();return null;}
+ if(ready===undefined)return null;
+ let image=ready?.bitmap;
+ if(!image){
+  image=document.createElement('canvas');image.width=width;image.height=height;
+  drawField(image.getContext('2d'),rows,field,source,geometry);
  }
- return L.imageOverlay(image.toDataURL(),zone,{pane:'modelCloud',opacity:modelOpacity(model,key),interactive:false,attribution:model==='g'?'NOAA GFS':model==='i'?'DWD ICON':'ECMWF · CC BY 4.0'})
+ return {image,bounds:zone,options:{pane:'modelCloud',opacity:modelOpacity(model,key),interactive:false,attribution:model==='g'?'NOAA GFS':model==='i'?'DWD ICON':'ECMWF · CC BY 4.0'}};
 }
 // Exactly one frame can be prepared by Play. It includes a decoded image
 // (or a wind-only field) and the precise chart validity; no layer is mounted.
@@ -255,28 +273,24 @@ async function prepareFrame(index,time=wx.times[index],stillWanted=()=>true){
     const data=await read('./'+step.file+'?run='+frame.run);
     if(!valid())return;
     if(Date.parse(data.run_utc)!==frame.run||Date.parse(data.frame.valid_utc)!==time)throw Error(key);
-    image=gridImage(data.frame,null,key,model);
+    image=await gridImage(data.frame,null,key,model,valid);
    }else{
     const {csvRows}=await import('./meteofox_model_sources.js');
     if(key==='gust'){
      const [gust,wind]=await Promise.all([step.url?csvRows(step.url).catch(()=>[]):[],step.windUrl?csvRows(step.windUrl).catch(()=>[]):[]]);
      if(!valid())return;
      frame.windRows=wind.filter(r=>Number.isFinite(r.u10_ms)&&Number.isFinite(r.v10_ms));
-     if(gust.some(r=>Number.isFinite(r.value)))image=gridImage(null,gust,key,model);
+     if(gust.some(r=>Number.isFinite(r.value)))image=await gridImage(null,gust,key,model,valid);
      if(!image&&!frame.windRows.length)throw Error(key);
     }else{
      const rows=step.rows||await csvRows(step.url);
      if(!valid())return;
-     image=gridImage(null,rows,key,model);
+     image=await gridImage(null,rows,key,model,valid);
     }
    }
-   if(image){
-    const decoded=new Image();decoded.src=image._url;
-    await decoded.decode();
-    if(!valid())return;
-    // Use the already decoded element, avoiding a second asynchronous image load.
-    frame.image=L.imageOverlay(decoded,image.getBounds(),image.options);
-   }
+   if(!valid()){image?.image?.close?.();return;}
+   if(image)frame.image=image;
+   else if(!frame.windRows.length)throw Error(key);
   }catch{frame.error=true;}
  };
  await Promise.all([chartTask(),imageTask()]);
@@ -294,8 +308,9 @@ function commitFrame(frame){
   clearImage();if(frame.error)unavailable(frame.key);return;
  }
  if(frame.image){
-  const next=frame.image;
-  next.setOpacity(modelOpacity());next.addTo(map);
+  const next=previous instanceof RegionalRaster&&previous.options.attribution===frame.image.options.attribution?previous:new RegionalRaster(frame.image.options);
+  next.setRaster(frame.image).setOpacity(modelOpacity());
+  if(next!==previous)next.addTo(map);
   layer=next;regionalWindRows=frame.windRows;refreshRegionalBarbs();
   if(previous&&previous!==next)previous.remove();
  }else{

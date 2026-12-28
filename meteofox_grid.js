@@ -295,6 +295,7 @@ function drawField(ctx,rows,model,geometry,colors,values,mapView,opacity=1){
   if(!Number.isFinite(value))continue;
   if(isCloud&&value<=0)continue;
   const bounded=isCloud?Math.min(100,Math.max(0,value)):value;
+  if(colors.continuousRain&&bounded<.1-1e-10)continue;
   const index=colors.limits.findLastIndex(limit=>bounded>=limit);
   let rgb=colors.continuousRain?rainRgb(bounded,colors.limits,palette,index):colors.continuousGust?gustRgb(bounded,colors.limits,palette,index):palette[index];
   if(isCloud&&index>=0&&index<palette.length-1){

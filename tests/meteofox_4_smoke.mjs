@@ -1705,7 +1705,7 @@ try{
  assert.equal(await page.evaluate(()=>window.__mfWindQA("multiLayers.get('rain').canvas.style.opacity")),'0.55');
  const checkModel=async(code,model,opacity)=>{
   await page.evaluate(code=>document.querySelector('#modelSet [data-m="'+code+'"]').click(),code);
-  try{await page.waitForFunction(({model,opacity})=>window.wxTime.model===model&&[...appMap.getPane('modelCloud').querySelectorAll('img')].some(e=>Number(e.style.opacity)===opacity),{model,opacity},{timeout:45000});}catch(error){console.log('MODEL OPACITY DIAGNOSTIC',model,await page.evaluate(()=>({model:window.wxTime.model,missing:window.wxTime.missing,target:window.wxTime.opacityTarget(),notice:document.getElementById('wxUnavailable').textContent,imgs:[...appMap.getPane('modelCloud').querySelectorAll('img')].map(e=>e.style.opacity),slider:document.getElementById('fcOpacity').value})),modelRequests);throw error;}
+  try{await page.waitForFunction(({model,opacity})=>window.wxTime.model===model&&[...appMap.getPane('modelCloud').querySelectorAll('canvas.mf-regional-raster')].some(e=>Number(e.style.opacity)===opacity),{model,opacity},{timeout:45000});}catch(error){console.log('MODEL OPACITY DIAGNOSTIC',model,await page.evaluate(()=>({model:window.wxTime.model,missing:window.wxTime.missing,target:window.wxTime.opacityTarget(),notice:document.getElementById('wxUnavailable').textContent,imgs:[...appMap.getPane('modelCloud').querySelectorAll('canvas.mf-regional-raster')].map(e=>e.style.opacity),slider:document.getElementById('fcOpacity').value})),modelRequests);throw error;}
   assert.equal(await page.locator('#fcOpacity').isDisabled(),false);
   assert.equal(await page.locator('#fcOpacity').inputValue(),String(Math.round(opacity*100)));
   console.log('PASS MODEL OPACITY',model,opacity);
@@ -1713,22 +1713,22 @@ try{
  const checkRegionOpacity=async(v)=>{
   const prior=modelRequests;
   await setOpacity(v);
-  await page.waitForFunction(value=>{const imgs=[...appMap.getPane('modelCloud').querySelectorAll('img')];return imgs.length>0&&imgs.every(e=>Math.abs(Number(e.style.opacity)-value/100)<.001);},v);
+  await page.waitForFunction(value=>{const imgs=[...appMap.getPane('modelCloud').querySelectorAll('canvas.mf-regional-raster')];return imgs.length>0&&imgs.every(e=>Math.abs(Number(e.style.opacity)-value/100)<.001);},v);
   assert.equal(modelRequests,prior,'Mudar a opacidade não recolhe dados');
  };
  const checkRegionalPlay=async model=>{
   const result=await page.evaluate(async()=>{
    const wx=window.wxTime,original=wx.index;
    await wx.set(0);
-   const img=appMap.getPane('modelCloud').querySelector('img');
+   const img=appMap.getPane('modelCloud').querySelector('canvas.mf-regional-raster');
    let last=0,commits=[],blank=0,inconsistent=0;
    const start=performance.now();
    document.getElementById('fcPlay').click();
    while(commits.length<2&&performance.now()-start<7000){
     await new Promise(r=>requestAnimationFrame(r));
-    const imgs=appMap.getPane('modelCloud').querySelectorAll('img');
-    if(imgs.length!==1||!imgs[0].complete||!imgs[0].naturalWidth)blank++;
-    if(wx.index!==last){commits.push({index:wx.index,expected:(last+1)%wx.times.length,time:wx.times[wx.index]});last=wx.index;if(imgs[0]===img||+document.getElementById('mfUnifiedSlider').value!==wx.index||document.getElementById('mfUnifiedStamp').textContent!==mfCompactUTC(wx.renderedTime,true))inconsistent++;}
+    const imgs=appMap.getPane('modelCloud').querySelectorAll('canvas.mf-regional-raster');
+    if(imgs.length!==1||!imgs[0].isConnected||!imgs[0].width||!imgs[0].height)blank++;
+    if(wx.index!==last){commits.push({index:wx.index,expected:(last+1)%wx.times.length,time:wx.times[wx.index]});last=wx.index;if(imgs[0]!==img||+document.getElementById('mfUnifiedSlider').value!==wx.index||document.getElementById('mfUnifiedStamp').textContent!==mfCompactUTC(wx.renderedTime,true))inconsistent++;}
    }
    window.wxStop();const stopped=wx.index;await new Promise(r=>setTimeout(r,450));
    return {commits,blank,inconsistent,stopped,after:wx.index,original};
@@ -1752,7 +1752,7 @@ try{
    let prev=started;
    while(commits.length<2&&performance.now()-started<5000){
     await new Promise(r=>requestAnimationFrame(r));
-    if(appMap.getPane('modelCloud').querySelectorAll('img').length!==1)blank++;
+    if(appMap.getPane('modelCloud').querySelectorAll('canvas.mf-regional-raster').length!==1)blank++;
     if(wx.index!==last){const now=performance.now();commits.push({index:wx.index,expected:last+1,ms:Math.round(now-prev)});prev=now;last=wx.index;}
    }
    window.wxStop();return {label:button.textContent,commits,blank,satellite:sat.speeds[sat.speedIndex]};
@@ -1772,8 +1772,8 @@ try{
  assert.ok(Math.max(...speedTiming.speeds[0].commits.map(f=>f.ms))<Math.min(...speedTiming.speeds[1].commits.map(f=>f.ms)),JSON.stringify(speedTiming));
  assert.ok(speedTiming.speeds[1].commits.every(f=>f.ms>=550),JSON.stringify(speedTiming));
 
- await page.evaluate(()=>{window.__mfPrevModelImage=appMap.getPane('modelCloud').querySelector('img');return window.wxTime.set(window.wxTime.index+1);});
- await page.waitForFunction(()=>[...appMap.getPane('modelCloud').querySelectorAll('img')].length===1&&appMap.getPane('modelCloud').querySelector('img')!==window.__mfPrevModelImage&&Number(appMap.getPane('modelCloud').querySelector('img').style.opacity)===.42);
+ await page.evaluate(()=>{window.__mfPrevModelImage=appMap.getPane('modelCloud').querySelector('canvas.mf-regional-raster');return window.wxTime.set(window.wxTime.index+1);});
+ await page.waitForFunction(()=>[...appMap.getPane('modelCloud').querySelectorAll('canvas.mf-regional-raster')].length===1&&appMap.getPane('modelCloud').querySelector('canvas.mf-regional-raster')===window.__mfPrevModelImage&&Number(appMap.getPane('modelCloud').querySelector('canvas.mf-regional-raster').style.opacity)===.42);
  assert.equal(await page.locator('#fcOpacity').inputValue(),'42');
  await checkModel('i','ICON',.8);await checkRegionOpacity(61);await checkRegionalPlay('ICON');
  // +15 is not a native AIFS validity. Restore the exact common +12, not an approximation.
@@ -1781,11 +1781,11 @@ try{
  await checkModel('a','AIFS',.8);await checkRegionOpacity(27);await checkRegionalPlay('AIFS');
  assert.ok(fixtureRefs>0&&fixtureEntries>0&&fixtureCsv>0,'AIFS uses deterministic fixtures, not a live upstream source');
  await page.evaluate(()=>{const box=document.querySelector('[data-cloud="tcc"]');box.checked=true;box.dispatchEvent(new Event('change',{bubbles:true}));});
- await page.waitForFunction(()=>window.wxTime.opacityTarget()==='a:tcc'&&Number(appMap.getPane('modelCloud').querySelector('img')?.style.opacity)===.8,{timeout:45000});
+ await page.waitForFunction(()=>window.wxTime.opacityTarget()==='a:tcc'&&Number(appMap.getPane('modelCloud').querySelector('canvas.mf-regional-raster')?.style.opacity)===.8,{timeout:45000});
  assert.equal(await page.locator('#fcOpacity').inputValue(),'80');
  await checkRegionOpacity(38);
  await page.evaluate(()=>window.wxNative('rain'));
- await page.waitForFunction(()=>window.wxTime.opacityTarget()==='a:rain'&&Number(appMap.getPane('modelCloud').querySelector('img')?.style.opacity)===.27);
+ await page.waitForFunction(()=>window.wxTime.opacityTarget()==='a:rain'&&Number(appMap.getPane('modelCloud').querySelector('canvas.mf-regional-raster')?.style.opacity)===.27);
  assert.equal(await page.locator('#fcOpacity').inputValue(),'27');
  await checkModel('g','GFS',.42);
  await checkModel('i','ICON',.61);

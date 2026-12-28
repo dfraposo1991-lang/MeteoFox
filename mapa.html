@@ -550,7 +550,7 @@ if(/Android/i.test(navigator.userAgent)&&/\bwv\b/i.test(navigator.userAgent))doc
 
 </aside>
 </main><script src="./meteofox_fir.js?v=20261222-fir"></script><script src="./meteofox_aviation_codes.js"></script><script src="./meteofox_aviation_snapshot.js?v=recent-observations-v1"></script><script src="./meteofox_world_aviation.js?v=1"></script>
-<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script><script src="./meteofox_popup_layout.js?v=20261209-language"></script><script src="./meteofox_fog_mask.js"></script><script src="./meteofox_satelite.js?v=20261221-observations-zoom1-play1-cursor1&analytics=1"></script><script src="./meteofox_ru_aviation.js"></script><script src="./meteofox_warning_aviation.js?v=20261208"></script><script>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script><script src="./meteofox_popup_layout.js?v=20261209-language"></script><script src="./meteofox_fog_mask.js"></script><script src="./meteofox_satelite.js?v=render-worker-v2&analytics=1"></script><script src="./meteofox_ru_aviation.js"></script><script src="./meteofox_warning_aviation.js?v=20261208"></script><script>
 const $=id=>document.getElementById(id);
 
 const VALENCIA_DATA_URL='https://raw.githubusercontent.com/dfraposo1991-lang/MeteoFox/main/data/aviation_valencia.json';
@@ -4717,6 +4717,18 @@ async function prepareRainRaster(d,f,local,wanted){
   return cacheRaster(key,{canvas:c,bounds:[[f.y[0],f.x[0]],[f.y.at(-1),f.x.at(-1)]]});
  }catch{return makeRaster(d,'rain',f,local,false);}
 }
+async function prepareGenericRaster(d,p,f,local,outline,wanted){
+ if(outline&&(p==='snow'||p==='tcucb'))return makeRaster(d,p,f,local,outline);
+ const mask=cloudMask.slice();
+ const key=d.run_utc+'|'+p+'|'+f.step+'|'+(local?'B':'A')+'|'+(f.resampled?'legacy':'native')+'|'+outline+(p==='cloud_rgb'?'|'+mask.join(','):'');
+ const cached=rasterCache.get(key);
+ if(cached)return cacheRaster(key,cached);
+ const ready=window.MeteoFoxRender?await window.MeteoFoxRender.render('native',{f,local,mode:p,outline,z:scales[p],cloudMask:mask},wanted):null;
+ if(!wanted()){ready?.bitmap?.close();return null;}
+ if(ready===undefined)return null;
+ if(!ready)return makeRaster(d,p,f,local,outline);
+ return cacheRaster(key,{canvas:ready.bitmap,bounds:ready.bounds,thetaContours:ready.thetaContours});
+}
 function frameStamp(d,f){return Date.parse(f.valid_utc)||Date.parse(d.run_utc)+f.step*3600000;}
 // Theta-E uses the published A/C grids and the existing Traçado cache.
 // Companions never constrain the scalar raster extent or pause the timeline
@@ -4771,8 +4783,8 @@ async function prepareNativeFrame(index,stagedWind=null,stillWanted=()=>true){
   if(!Array.isArray(f[p])&&!Array.isArray(local?.[p])&&p!=='gust')throw Error('campo ausente');
   if(!stillWanted()||selection!==selectionSequence||sourceGrid!==grid)return {p,error:true};
   const wanted=()=>stillWanted()&&selection===selectionSequence&&sourceGrid===grid;
-  const raster=(Array.isArray(f[p])||Array.isArray(local?.[p]))?p==='rain'?await prepareRainRaster(d,f,local,wanted):makeRaster(d,p,f,local,(p==='gust'?entries.length>1:entries.some(([k])=>k==='rain')&&(p==='tcucb'||p==='snow'))):null;
-  if(!wanted()||p==='rain'&&!raster)return {p,error:true};
+  const raster=(Array.isArray(f[p])||Array.isArray(local?.[p]))?p==='rain'?await prepareRainRaster(d,f,local,wanted):await prepareGenericRaster(d,p,f,local,(p==='gust'?entries.length>1:entries.some(([k])=>k==='rain')&&(p==='tcucb'||p==='snow')),wanted):null;
+  if(!wanted()||!raster&&(Array.isArray(f[p])||Array.isArray(local?.[p])))return {p,error:true};
   return {p,d,f,local,raster};
  }catch(e){return {p,error:true};}}));
  const [windNext,chartReady,thetaExtras]=await Promise.all([windPending,chartPending,thetaPending]);
@@ -4821,11 +4833,11 @@ async function draw(stagedWind=null,play=null,prepared=null,manualSeek=false){
   status.textContent='Animação em pausa · vento indisponível';return false;
  }
  time.value=String(index);el('wxUnavailable').hidden=true;
- // Reuse the precipitation/symbol canvases only when their renderer is unchanged.
+ // Reuse native canvases only when their renderer is unchanged.
  // Rendering and the validity label still commit together in this synchronous step.
  const keep=new Set(result.filter(item=>!item.error&&item.raster&&
-  (item.p==='rain'&&multiLayers.get(item.p) instanceof ForecastCanvas||
-   ['snow','tcucb'].includes(item.p)&&item.raster[item.p==='snow'?'snowField':'thunderField']&&multiLayers.get(item.p) instanceof WeatherSymbols)).map(item=>item.p));
+  ((item.raster.snowField||item.raster.thunderField)?multiLayers.get(item.p) instanceof WeatherSymbols:
+   multiLayers.get(item.p) instanceof ForecastCanvas&&!(multiLayers.get(item.p) instanceof WeatherSymbols))).map(item=>item.p));
  removeMulti(keep);const errors=[];for(const item of result){const {p,d,f,local,img,raster}=item;if(item.error){errors.push(productNames[p]);continue;}const name='forecastMulti_'+p,pane=appMap.getPane(name)||appMap.createPane(name);pane.style.zIndex=String(540+Math.max(0,stackOrder.indexOf(p))*10);pane.style.pointerEvents='none';try{let l;if(img)l=L.imageOverlay(img,p==='visibility_ecmwf'?d.bounds:[[25,-40],[50,0]],{pane:name,opacity:1,interactive:false,...(p==='visibility_ecmwf'?{attribution:'ECMWF OpenCharts · CC BY 4.0',className:'mf-visibility-classes'}:{})}).addTo(appMap);else if(Array.isArray(f[p])||Array.isArray(local?.[p])){l=multiLayers.get(p);if(!l){l=selectedProducts.has("rain")&&(p==="tcucb"||p==="snow")?new WeatherSymbols():new ForecastCanvas();l.paneName=name;l.addTo(appMap);}l.setRaster(raster||makeRaster(d,p,f,local,(p==='gust'?selectedProducts.size>1:selectedProducts.has('rain')&&(p==='tcucb'||p==='snow'))));}if(l){l.setOpacity(forecastOpacityValue(p));multiLayers.set(p,l);}if(p==='gust'){renderedLocal=local;gustFrame=f;gustLocal=local;refreshBarbs();} }catch(e){const previous=multiLayers.get(p);if(previous){appMap.removeLayer(previous);multiLayers.delete(p);}errors.push(productNames[p]);}}commitThetae(frame.thetaReady);const pointUpdate=forecastPoint&&!pointObservationActive()?refreshPointQuery(stamp,Date.parse(grid.run_utc)):null;if(errors.length&&window.mfAuto?.active)window.wxFail(result.find(item=>item.error).p);if(multiLayers.size)outlineForecastAreas();const legend=el('fcLegend');legend.querySelector('[data-gust-period]')?.remove();const gustResult=result.find(item=>item.p==='gust'&&!item.error);if(gustResult){const note=document.createElement('span');note.dataset.gustPeriod='';note.textContent=Number(gustResult.f.step)===93?'Rajada máxima: últimas 3 h':'Rajada máxima: última 1 h';legend.append(note);} renderedFrame={...target,valid_utc:new Date(stamp).toISOString()};valid.textContent=new Date(stamp).toISOString().slice(0,16)+' UTC';const modelStatus=entries.filter(([,d])=>d.runs?.length===3).map(([p,d])=>productNames[p]+' ('+(new Set(d.runs).size>1?d.runs.map((r,j)=>['IFS','GFS','ICON'][j]+' '+new Date(r).toISOString().slice(0,13)+'Z').join(' · '):d.run_utc.slice(0,16)+'Z')+')').join(' · ');status.textContent=[modelStatus,errors.length?'Indisponível: '+errors.join(', '):''].filter(Boolean).join(' | ');commitAnimatedWind(windNext);if(window.wxTime?.chart)window.wxTime.match(stamp,frame.chartReady);refreshWarnings();window.wxSync();await pointUpdate;return current();}
 let gustFrame=null,gustLocal=null,selectionSequence=0;
 const incompatibleForecasts={thetae:'vis_sim',vis_sim:'thetae'};
@@ -5333,9 +5345,10 @@ window.addEventListener('pagehide',()=>{
  });
 })();
 </script>
-<script src="./meteofox_grid.js?v=rain-v1b"></script>
+<script src="./meteofox_grid.js?v=render-worker-v2"></script>
+<script src="./meteofox_render_tasks.js?v=1"></script>
 <script src="./meteofox_thetae.js?v=theta-v2"></script>
-<script src="./meteofox_map_models.js?v=rain-v1b-opacity80-zoom1-play1-cursor1-theta-v2"></script>
+<script src="./meteofox_map_models.js?v=render-worker-v2"></script>
 <script src="./meteofox_map_help.js?v=20261225-1"></script>
 <script>(()=>{const b=document.getElementById("mfMapHelpButton");if(b){b.textContent="?";b.setAttribute("aria-label","Ajuda");b.title="Ajuda";}})();</script>
 <style id="mf-mobile-menu-cleanup">
