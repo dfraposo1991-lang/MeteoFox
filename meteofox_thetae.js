@@ -57,6 +57,8 @@ window.MeteoFoxThetae=(()=>{
   if(geo?.type!=='FeatureCollection'||m?.area!=='A'||m.version!==8||
      Date.parse(m.cycle_utc)!==run||Date.parse(m.valid_utc)!==stamp||m.step_hours!==lead||
      !Array.isArray(geo.features))return null;
+  const bounds=m.bounds||[-49,19,22.5,50.5];
+  if(![[-49,19,22.5,50.5],[-49,25,22.5,65]].some(b=>JSON.stringify(b)===JSON.stringify(bounds)))return null;
   const lines=[];
   for(const f of geo.features){
    const p=f?.properties;if(p?.kind!=='isobar'||!finite(p.pressure_hpa))continue;
@@ -64,7 +66,7 @@ window.MeteoFoxThetae=(()=>{
    const paths=g?.type==='LineString'?[g.coordinates]:g?.type==='MultiLineString'?g.coordinates:[];
    for(const points of paths){
     if(!Array.isArray(points)||points.length<2||!points.every(q=>Array.isArray(q)&&q.length>=2&&
-       finite(q[0])&&finite(q[1])&&q[0]>=-49&&q[0]<=19&&q[1]>=22.5&&q[1]<=50.5))continue;
+       finite(q[0])&&finite(q[1])&&q[0]>=bounds[0]&&q[0]<=bounds[1]&&q[1]>=bounds[2]&&q[1]<=bounds[3]))continue;
     lines.push({value:p.pressure_hpa,points});
    }
   }
