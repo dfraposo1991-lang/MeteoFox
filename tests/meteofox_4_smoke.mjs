@@ -1729,6 +1729,56 @@ try{
  await page.waitForFunction(()=>document.getElementById('fcStatus').textContent==='Indisponível: Neve');
  assert.ok(await page.locator('#fcStatus').textContent()==='Indisponível: Neve');
  console.log('PASS IFS STATUS: nomes/ciclos redundantes ocultos; escalas, RUN e erro preservados');
+ // The point popup uses the same published, decoded V26 cohort as the map.
+ // A slow optional pair must not delay the standard forecast rows.
+ let thunderRequests=0;
+ const thunderFixture={version:26,run_utc:nativeCycle,models:['ifs','gfs','icon'],
+  runs:{ifs:nativeCycle,gfs:nativeCycle,icon:nativeCycle},
+  frames:Array.from({length:16},(_,i)=>({step:9+i*3,k_index:Buffer.alloc(273*113,70).toString('base64'),
+   tcucb:Buffer.alloc(273*113,i===0?65:i===1?24:85).toString('base64')}))};
+ await page.route('**/convection-v26.json',async r=>{
+  thunderRequests++;await new Promise(resolve=>setTimeout(resolve,300));return mockJSON(thunderFixture)(r);
+ });
+ const queryThunder=step=>page.evaluate(({cycle,step})=>window.__mfWindQA('('+((cycle,step)=>{
+  forecastPoint=L.latLng(39.25,-9.75);
+  pointForecastStamp=Date.parse(cycle)+step*3600000;
+  // Real popup, the same native rain + snow row construction as normal query.
+  const f={x:[-10,-9.75,-9.5],y:[39,39.25,39.5],rain:[[2,2,2],[2,2,2],[2,2,2]]};
+  pointProductFrames.clear();pointProductFrames.set('rain',{f,local:null});
+  pointProductFrames.set('snow',{f:{...f,snow:[[1,1,1],[1,1,1],[1,1,1]]},local:null});
+  preparePointThunder(++pointQuerySequence,'IFS',Date.parse(cycle),pointForecastStamp);
+  updateForecastPoint();
+ }).toString()+')('+JSON.stringify(cycle)+','+step+')'),{cycle:nativeCycle,step});
+ await page.evaluate(()=>window.__mfWindQA('pairData=null;pairChecked=0;pointThunderFrame=null;'));
+ await queryThunder(9);
+ assert.equal(await page.locator('.mf-forecast-point-row').filter({hasText:'Precipitação'}).count(),1);
+ assert.equal(await page.locator('.mf-forecast-point-row').filter({hasText:'Trovoada'}).count(),0);
+ await page.waitForFunction(()=>window.__mfWindQA("pointThunderFrame?.step===9"));
+ const getPointRows=()=>page.locator('.mf-forecast-point-row').evaluateAll(rows=>rows.map(r=>[r.children[0].textContent,r.children[1].textContent]));
+ let thunderRows=await getPointRows();
+ assert.ok(thunderRows.some(([k,v])=>k==='Trovoada'&&v==='Muito elevado'),JSON.stringify(thunderRows));
+ const rainIndex=thunderRows.findIndex(([k])=>k==='Precipitação');
+ assert.deepEqual(thunderRows.slice(rainIndex,rainIndex+3).map(([k])=>k),['Precipitação','Neve','Trovoada']);
+ await queryThunder(12);
+ assert.equal((await getPointRows()).some(([k])=>k==='Trovoada'),false,'Submoderado não aparece');
+ await queryThunder(15);
+ assert.ok((await getPointRows()).some(([k,v])=>k==='Trovoada'&&v==='Extremo'));
+ const thunderAudit=await page.evaluate(cycle=>window.__mfWindQA('('+((cycle)=>{
+  const run=Date.parse(cycle),stamp=run+9*3600000,frame=forecastThunderFrame(pairData,'IFS',run,stamp);
+  const levels=[0,24,25,44,45,64,65,84,85,100,null,NaN].map(v=>pointThunderReading(
+   {x:[-10,-9.75],y:[39,39.25],tcucb:[[v,v],[v,v]]},L.latLng(39.1,-9.9),false)?.[1]??null);
+  return {levels,gfs:!!forecastThunderFrame(pairData,'GFS',run,stamp),
+   icon:!!forecastThunderFrame(pairData,'ICON',run,stamp),
+   aifs:!!forecastThunderFrame(pairData,'AIFS',run,stamp),
+   wrongCycle:!!forecastThunderFrame(pairData,'IFS',run-21600000,stamp),
+   missingTime:!!forecastThunderFrame(pairData,'IFS',run,stamp+3600000),
+   outside:pointThunderReading(frame,L.latLng(0,0),false),
+   english:pointThunderReading(frame,L.latLng(39.25,-9.75),true)?.slice(0,2)};
+ }).toString()+')('+JSON.stringify(cycle)+')'),nativeCycle);
+ assert.deepEqual(thunderAudit,{levels:[null,null,'Moderado','Moderado','Elevado','Elevado','Muito elevado','Muito elevado','Extremo','Extremo',null,null],gfs:true,icon:true,aifs:false,wrongCycle:false,missingTime:false,outside:null,english:['Thunderstorm','Very high']});
+ assert.equal(thunderRequests,1,'Próximos prazos reutilizam o único pedido V26');
+ await page.evaluate(()=>window.__mfWindQA('++pointQuerySequence;forecastPoint=null;pointThunderFrame=null;pointProductFrames.clear();pointForecastStamp=NaN;updateForecastPoint();'));
+ console.log('THUNDER POINT AUDIT',JSON.stringify({thunderAudit,thunderRequests,rows:thunderRows}));
  // IFS native + regional models: use real renderers, mocked data only.
  await page.evaluate(()=>window.wxNative('snow'));
  await page.waitForFunction(()=>window.__mfWindQA("mode==='rain'&&renderedFrame?.step===12&&multiLayers.has('rain')"));
