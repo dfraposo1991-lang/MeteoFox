@@ -71,6 +71,11 @@ function hour(d){return d.toLocaleTimeString((window.MeteoFoxLanguage?.locale??'
 // No regional-warning inference, no added model collections, no mismatched runs.
 var thunderData=null,thunderRequest=null,thunderChecked=0,forecastSerial=0,thunderTimes=new Map(),thunderSource=null;
 const THUNDER_GRID={lon0:-49,lat0:22.5,resolution:.25,nx:273,ny:113};
+function thunderGrid(bounds){
+ if(bounds===undefined||JSON.stringify(bounds)===JSON.stringify([-49,19,22.5,50.5]))return THUNDER_GRID;
+ if(JSON.stringify(bounds)===JSON.stringify([-49,25,22.5,65]))return {...THUNDER_GRID,nx:297,ny:171};
+ return null;
+}
 const THUNDER_HOUR=3600000,THUNDER_CACHE_MS=300000;
 // The exact four categories used by Potencial de Trovoada on the map.
 const THUNDER_LEVELS=[25,45,65,85];
@@ -95,10 +100,11 @@ function thunderCohort(payload){
  const runs=['ifs','gfs','icon'].map(m=>Date.parse(payload.runs?.[m]));
  const reference=Date.parse(payload.run_utc),spread=reference-Math.min(...runs);
  if(runs.some(t=>!Number.isFinite(t)||t%(6*THUNDER_HOUR))||reference!==Math.max(...runs)||spread>6*THUNDER_HOUR)return null;
- return {ifs:runs[0],reference,runs,count:spread?14:16};
+ const grid=thunderGrid(payload.bounds);
+ return grid?{ifs:runs[0],reference,runs,count:spread?14:16,grid}:null;
 }
 function decodeProductThunder(payload){
- const data=thunderCohort(payload),n=THUNDER_GRID.nx*THUNDER_GRID.ny;
+ const data=thunderCohort(payload),n=data?.grid.nx*data?.grid.ny;
  if(!data||!Array.isArray(payload.frames)||payload.frames.length!==data.count)return null;
  const frames=new Map();
  try{
@@ -109,7 +115,7 @@ function decodeProductThunder(payload){
    // grid as compact bytes so the Síntese does not allocate two decoded grids.
    const raw=atob(f.tcucb),other=atob(f.k_index);
    if(raw.length!==n||other.length!==n||/[^\x00-\x64]/.test(raw)||/[^\x00-\x64]/.test(other))return null;
-   frames.set(stamp,{tcucbRaw:raw});
+   frames.set(stamp,{tcucbRaw:raw,grid:data.grid});
   }
  }catch{return null;}
  return {...data,frames};
@@ -120,13 +126,13 @@ function thunderFromMapPair(pair){
  const frames=new Map();
  for(const [i,f] of pair.frames.entries()){
   const step=9+i*3,stamp=data.reference+step*THUNDER_HOUR;
-  if(f.step!==step||Date.parse(f.valid_utc)!==stamp||f.tcucb?.length!==THUNDER_GRID.ny)return null;
-  frames.set(stamp,f);
+  if(f.step!==step||Date.parse(f.valid_utc)!==stamp||f.tcucb?.length!==data.grid.ny||!f.tcucb.every(r=>r.length===data.grid.nx))return null;
+  frames.set(stamp,{...f,grid:data.grid});
  }
  return {...data,frames};
 }
-function thunderCoordinates(point){
- const g=THUNDER_GRID,lon=point?.lon??point?.lng,lat=point?.lat;
+function thunderCoordinates(point,g=THUNDER_GRID){
+ const lon=point?.lon??point?.lng,lat=point?.lat;
  if(!Number.isFinite(lat)||!Number.isFinite(lon))return null;
  const x=(lon-g.lon0)/g.resolution,y=(lat-g.lat0)/g.resolution;
  if(x<0||y<0||x>g.nx-1||y>g.ny-1)return null;
@@ -135,7 +141,7 @@ function thunderCoordinates(point){
 // One interpolation function for both the map popup and meteogram.
 // Bilinear, on the full native Area A cell, identical to the existing map.
 function thunderPotential(frame,point){
- const xy=thunderCoordinates(point),g=THUNDER_GRID;
+ const g=frame?.grid||THUNDER_GRID,xy=thunderCoordinates(point,g);
  if(!frame||!xy)return null;
  const {x,y}=xy,i=Math.min(g.nx-2,Math.floor(x)),j=Math.min(g.ny-2,Math.floor(y));
  const s=x-i,t=y-j,read=(a,b)=>typeof frame.tcucbRaw==='string'?frame.tcucbRaw.charCodeAt(b*g.nx+a):frame.tcucb?.[b]?.[a];
@@ -145,7 +151,7 @@ function thunderPotential(frame,point){
 }
 function localThunderTimes(data,point,records){
  const times=new Map();
- if(!data||!thunderCoordinates(point))return times;
+ if(!data||!thunderCoordinates(point,data.grid))return times;
  for(const row of records){
   const valid=Date.parse(row.valid_utc),run=Date.parse(row.run_utc),step=row.step_h;
   if(run!==data.ifs||!Number.isInteger(step)||step%3||step<9||step>54||valid!==run+step*THUNDER_HOUR)continue;
@@ -174,7 +180,7 @@ function loadSummaryThunder(){
  return thunderRequest;
 }
 function refreshSummaryThunder(serial,point){
- if(!thunderCoordinates(point))return;
+ if(!thunderCoordinates(point,{...THUNDER_GRID,nx:297,ny:171}))return;
  loadSummaryThunder().then(data=>{
   if(serial!==forecastSerial||!rows.length)return;
   const next=localThunderTimes(data,point,rows);

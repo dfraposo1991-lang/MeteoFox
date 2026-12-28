@@ -34,7 +34,7 @@ function gridAxis(positions, project, size, edgeCells){
  });
 }
 
-function regularSampler(rows,values,{x,y,width,height},edgeCells){
+function regularSampler(rows,values,{x,y,width,height},edgeCells,fast=false){
  const longitudes=[...new Set(rows.map(row=>row.longitude).filter(Number.isFinite))].sort((a,b)=>a-b);
  const latitudes=[...new Set(rows.map(row=>row.latitude).filter(Number.isFinite))].sort((a,b)=>a-b);
  if(longitudes.length<2||latitudes.length<2)return ()=>NaN;
@@ -48,6 +48,26 @@ function regularSampler(rows,values,{x,y,width,height},edgeCells){
  const across=gridAxis(longitudes,x,width,edgeCells);
  const down=gridAxis(latitudes,y,height,edgeCells);
  const mix=(a,b,fraction)=>fraction===0?a:fraction===1?b:a+(b-a)*fraction;
+ if(fast){
+  const cache=new Map();
+  const row=source=>{
+   if(cache.has(source))return cache.get(source);
+   const out=new Float64Array(width),base=source*stride;
+   for(let col=0;col<width;col++){
+    const h=across[col];
+    out[col]=h?mix(grid[base+h[0]],grid[base+h[1]],h[2]):NaN;
+   }
+   cache.set(source,out);while(cache.size>2)cache.delete(cache.keys().next().value);
+   return out;
+  };
+  let previous=-1,top,bottom,v,valid;
+  return (col,line)=>{
+   if(line!==previous){
+    previous=line;const h=down[line];valid=!!h;if(valid){top=row(h[0]);bottom=row(h[1]);v=h[2];}
+   }
+   return valid?mix(top[col],bottom[col],v):NaN;
+  };
+ }
  return (col,line)=>{
   const horizontal=across[col],vertical=down[line];
   if(!horizontal||!vertical)return NaN;
@@ -89,10 +109,19 @@ function nearestPoints(node,x,y,indices,distances){
   nearestPoints(delta<0?node.right:node.left,x,y,indices,distances);
  }
 }
-function iconSampler(rows,values,{x,y,width,height}){
- const key=width+"x"+height+"|"+rows.map(({latitude,longitude})=>latitude+"/"+longitude).join("|");
+function iconSampler(rows,values,{x,y,width,height},fast=false){
+ // The dense worker reuses the exact validated rows object. For other
+ // callers compare every coordinate without allocating a long decimal string.
+ const projection=[width,height,x(-49),x(25),y(22.5),y(65)];
+ const equalProjection=iconGrid?.projection.length===projection.length&&projection.every((v,i)=>Object.is(v,iconGrid.projection[i]));
+ const sameRows=equalProjection&&iconGrid.rows===rows&&Object.isFrozen(rows);
+ let same=!!sameRows;
+ if(!same&&equalProjection&&iconGrid.coords.length===rows.length*2){
+  same=true;
+  for(let i=0;i<rows.length;i++)if(!Object.is(rows[i].latitude,iconGrid.coords[2*i])||!Object.is(rows[i].longitude,iconGrid.coords[2*i+1])){same=false;break;}
+ }
  const count=ICON_NEIGHBORS-1;
- if(iconGrid?.key!==key){
+ if(!same){
   const points=rows.map((row,index)=>[x(row.longitude),y(row.latitude),index])
    .filter(([px,py])=>Number.isFinite(px)&&Number.isFinite(py));
   if(points.length<ICON_NEIGHBORS)return ()=>NaN;
@@ -112,10 +141,12 @@ function iconSampler(rows,values,{x,y,width,height}){
     weights[offset+j]=distances[0]===0?Number(j===0):1/distances[j]-1/radius;
    }
   }
-  iconGrid={key,indices,weights};
+  const coords=new Float64Array(rows.length*2);
+  for(let i=0;i<rows.length;i++){coords[2*i]=rows[i].latitude;coords[2*i+1]=rows[i].longitude;}
+  iconGrid={projection,coords,rows,indices,weights};
  }
  const {indices,weights}=iconGrid;
- return (col,line)=>{
+ const sample=(col,line)=>{
   const offset=(line*width+col)*count;
   let sum=0,total=0;
   for(let j=offset;j<offset+count;j++){
@@ -126,23 +157,65 @@ function iconSampler(rows,values,{x,y,width,height}){
   }
   return total?sum/total:NaN;
  };
+ if(fast){
+  // The fifth-neighbour radius, four original Float32 weights and order of
+  // summation do not change between forecast validities.
+  if(!iconGrid.totals){
+   const totals=new Float64Array(width*height);
+   for(let p=0,k=0;p<totals.length;p++,k+=count){
+    let total=0;
+    for(let i=0;i<count;i++){const w=weights[k+i];if(w<=0)continue;total+=w;}
+    totals[p]=total;
+   }
+   iconGrid.totals=totals;
+  }
+  const totals=iconGrid.totals;
+  sample.bulk=out=>{
+   for(let p=0,k=0;p<out.length;p++,k+=4){
+    let sum=0,w=weights[k];if(!(w<=0))sum+=w*values[indices[k]];
+    w=weights[k+1];if(!(w<=0))sum+=w*values[indices[k+1]];
+    w=weights[k+2];if(!(w<=0))sum+=w*values[indices[k+2]];
+    w=weights[k+3];if(!(w<=0))sum+=w*values[indices[k+3]];
+    out[p]=totals[p]?sum/totals[p]:NaN;
+   }
+  };
+ }
+ return sample;
 }
 
 // Resample the scalar field before applying the same discrete scale as GFS.
 // Reuse the point-query neighbour table instead of allocating four times as many weights.
+let iconRainScratch=null;
 function iconRainSampler(rows,values,{x,y,width,height},nx,fast=false){
  const ny=Math.round(height*nx/width);
- const native=iconSampler(rows,values,{width:nx,height:ny,x:v=>x(v)*nx/width,y:v=>y(v)*ny/height});
- const field=new Float64Array(nx*ny);
- for(let j=0;j<ny;j++)for(let i=0;i<nx;i++)field[j*nx+i]=native(i,j);
- // Suppress alternating dots from the triangular mesh at colour thresholds.
- // Symmetric 1-2-1 passes on the display buffer only, leaving point values intact.
- for(const stride of [1,nx]){
-  const original=field.slice();
-  for(let j=0;j<ny;j++)for(let i=0;i<nx;i++){
-   if(stride===1?(i===0||i===nx-1):(j===0||j===ny-1))continue;
-   const k=j*nx+i;
-   field[k]=(original[k-stride]+2*original[k]+original[k+stride])/4
+ const native=iconSampler(rows,values,{width:nx,height:ny,x:v=>x(v)*nx/width,y:v=>y(v)*ny/height},fast);
+ let field;
+ if(fast&&native.bulk){
+  // Reuse two worker-local Float64 buffers, exact same two 1-2-1 passes
+  // and unchanged edge handling. No approximation or changed resolution.
+  if(iconRainScratch?.field.length!==nx*ny)iconRainScratch={field:new Float64Array(nx*ny),scratch:new Float64Array(nx*ny)};
+  field=iconRainScratch.field;const scratch=iconRainScratch.scratch;
+  native.bulk(field);
+  for(let j=0;j<ny;j++){
+   const k=j*nx;scratch[k]=field[k];
+   for(let i=1;i<nx-1;i++){const q=k+i;scratch[q]=(field[q-1]+2*field[q]+field[q+1])/4;}
+   scratch[k+nx-1]=field[k+nx-1];
+  }
+  field.set(scratch.subarray(0,nx),0);
+  for(let j=1;j<ny-1;j++)for(let i=0;i<nx;i++){const k=j*nx+i;field[k]=(scratch[k-nx]+2*scratch[k]+scratch[k+nx])/4;}
+  field.set(scratch.subarray((ny-1)*nx), (ny-1)*nx);
+ }else{
+  field=new Float64Array(nx*ny);
+  for(let j=0;j<ny;j++)for(let i=0;i<nx;i++)field[j*nx+i]=native(i,j);
+  // Suppress alternating dots from the triangular mesh at colour thresholds.
+  // Symmetric 1-2-1 passes on the display buffer only, leaving point values intact.
+  for(const stride of [1,nx]){
+   const original=field.slice();
+   for(let j=0;j<ny;j++)for(let i=0;i<nx;i++){
+    if(stride===1?(i===0||i===nx-1):(j===0||j===ny-1))continue;
+    const k=j*nx+i;
+    field[k]=(original[k-stride]+2*original[k]+original[k+stride])/4
+   }
   }
  }
  const axis=(size,count)=>Array.from({length:size},(_,i)=>{
@@ -301,21 +374,49 @@ function drawGustContours(ctx,field,width,height,limits,colors){
  ctx.restore();return paths;
 }
 
+// Only cache bins whose endpoints produce identical packed RGBA.
+let cachedRainBins;
+function regionalRainBins(limits,palette){
+ const signature=JSON.stringify([limits,palette]);if(cachedRainBins?.signature===signature)return cachedRainBins;
+ const scale=8192,last=limits.at(-1),count=Math.ceil(last*scale),table=new Uint32Array(count);
+ const bytes=new Uint8ClampedArray(4),packed=new Uint32Array(bytes.buffer);
+ const rgba=v=>{
+  let lo=-1,hi=limits.length;while(hi-lo>1){const mid=(lo+hi)>>1;if(v>=limits[mid])lo=mid;else hi=mid;}
+  const rgb=rainRgb(v,limits,palette,lo);
+  if(rgb===undefined)return 0;
+  bytes[0]=rgb>>16&255;bytes[1]=rgb>>8&255;bytes[2]=rgb&255;bytes[3]=Math.round(255*rainOpacityFactor(v));return packed[0];
+ };
+ const skip=new Set([...RAIN_ALPHA_X,...limits].map(v=>Math.floor(v*scale)));
+ let lower=0;
+ for(let i=Math.ceil(.1*scale);i<count;i++){
+  const upper=rgba((i+1)/scale);
+  if(lower===upper&&!skip.has(i))table[i]=upper;
+  lower=upper;
+ }
+ return cachedRainBins={signature,scale,table,last,lastPacked:rgba(last)};
+}
 function drawField(ctx,rows,model,geometry,colors,values,mapView,opacity=1,fast=false){
  const {width,height}=geometry;
  const isCloud=colors.units==="%";
  // Coarse CSVs are cut at Area B. Hold the last row/column for up to one grid interval at the cut.
  const edgeCells=mapView&&(model==="aifs_single"||model==="gfs")?1:.5;
- const sample=model!=="icon_global"?regularSampler(rows,values,geometry,edgeCells):
+ const sample=model!=="icon_global"?regularSampler(rows,values,geometry,edgeCells,fast):
   geometry.iconRainWidth?iconRainSampler(rows,values,geometry,geometry.iconRainWidth,fast):iconSampler(rows,values,geometry);
  const pixels=ctx.getImageData(0,0,width,height);
  const palette=colors.colors.map(color=>parseInt(color.slice(1),16));
+ const bins=fast&&colors.continuousRain&&opacity===1?regionalRainBins(colors.limits,palette):null;
+ const out=bins?new Uint32Array(pixels.data.buffer,pixels.data.byteOffset,pixels.data.byteLength/4):null;
  for(let line=0;line<height;line++)for(let col=0;col<width;col++){
   const value=sample(col,line);
   if(!Number.isFinite(value))continue;
   if(isCloud&&value<=0)continue;
   const bounded=isCloud?Math.min(100,Math.max(0,value)):value;
   if(colors.continuousRain&&bounded<.1-1e-10)continue;
+  const pixel=(line*width+col)*4;
+  if(bins&&pixels.data[pixel+3]===0){
+   const rgba=bounded>=bins.last?bins.lastPacked:bins.table[Math.floor(bounded*bins.scale)];
+   if(rgba){out[pixel>>2]=rgba;continue;}
+  }
   let index;
   if(fast){let lo=-1,hi=colors.limits.length;while(hi-lo>1){const mid=(lo+hi)>>1;if(bounded>=colors.limits[mid])lo=mid;else hi=mid;}index=lo;}
   else index=colors.limits.findLastIndex(limit=>bounded>=limit);
@@ -327,7 +428,6 @@ function drawField(ctx,rows,model,geometry,colors,values,mapView,opacity=1,fast=
    rgb=(mix(16)<<16)|(mix(8)<<8)|mix(0);
   }
   if(rgb===undefined)continue;
-  const pixel=(line*width+col)*4;
   if(colors.continuousRain||colors.continuousGust){
    const alpha=colors.continuousRain?opacity*rainOpacityFactor(value):opacity;
    if(fast&&pixels.data[pixel+3]===0){
