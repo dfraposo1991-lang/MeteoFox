@@ -11,6 +11,7 @@ from dataclasses import dataclass
 from collections import defaultdict, deque
 from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 import tempfile
+import sys
 import threading
 import time
 import urllib.error
@@ -19,6 +20,8 @@ import zipfile
 import eccodes as ec
 import numpy as np
 from avisos_campos import AREAS, FIELDS, dwd, messages, select
+sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
+from meteofox_domains import AREA_A
 
 SCHEMA = 1
 UTC = dt.timezone.utc
@@ -44,11 +47,16 @@ ICON_REGIONS = ("B", "acores", "madeira")
 
 
 def icon_indices(x, y):
-    mask = (x >= -49.5) & (x <= 19.5) & (y >= 22) & (y <= 51)
+    w,e,s,n = AREA_A
+    mask = (x >= w-.5) & (x <= e+.5) & (y >= s-.5) & (y <= n+.5)
     for area in ICON_REGIONS:
         mask |= select("icon", area, x, y)
     return np.flatnonzero(mask)
 
+
+def icon_area_complete(x,y):
+    w,e,s,n = AREA_A
+    return np.histogram2d(y,x,bins=(round(n-s),round(e-w)),range=((s,n),(w,e)))[0].min() >= 10
 
 def icon_ready(root):
     # Old mainland-only coordinates cannot crop a new global message for AUTO.

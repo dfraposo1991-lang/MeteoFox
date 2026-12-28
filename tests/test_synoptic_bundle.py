@@ -28,7 +28,7 @@ def bundle(cycle):
 
 class SynopticTests(unittest.TestCase):
     def test_existing_real_charts(self):
-        cycle, files = syn.validate(syn.read_folder(ROOT / 'data/fronts'))
+        cycle, files = syn.validate(syn.read_folder(ROOT / 'data/fronts'),allow_legacy=True)
         self.assertIn(cycle.hour, (0, 12))
         self.assertEqual(len(files), 9)
 

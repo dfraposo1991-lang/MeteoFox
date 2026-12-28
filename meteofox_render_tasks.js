@@ -34,7 +34,7 @@ window.MeteoFoxRender=(()=>{
    active=job;
    try{
     if(!worker){
-     worker=new Worker('./meteofox_forecast_worker.js?v=5-c2');
+     worker=new Worker('./meteofox_forecast_worker.js?v=area-a2');
      worker.onerror=e=>{e.preventDefault();fail();};
      worker.onmessageerror=fail;
      worker.onmessage=({data})=>{

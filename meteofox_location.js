@@ -3,7 +3,7 @@
   const api=factory();if(typeof module==='object'&&module.exports)module.exports=api;else root.MeteoFoxLocation=api;
 })(typeof window==='undefined'?globalThis:window,function(){
   'use strict';
-  const A=[-49,19,22.5,50.5],B=[-10,-6,36.9,42.2];
+  const A=[-49,25,22.5,65],B=[-10,-6,36.9,42.2];
   function valid(lat,lon){return Number.isFinite(lat)&&Number.isFinite(lon)&&lat>=-90&&lat<=90&&lon>=-180&&lon<=180;}
   function within(lat,lon,b){return valid(lat,lon)&&lon>=b[0]&&lon<=b[1]&&lat>=b[2]&&lat<=b[3];}
   function area(lat,lon){return within(lat,lon,B)?'B':within(lat,lon,A)?'A':null;}

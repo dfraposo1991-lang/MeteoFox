@@ -568,7 +568,7 @@ if(/Android/i.test(navigator.userAgent)&&/\bwv\b/i.test(navigator.userAgent))doc
   <div class="meteo-modal-foot"><button id="meteoPrevious" class="meteo-control" type="button" aria-label="Prazo anterior">◀</button><input id="meteoTimeSlider" type="range" min="0" max="29" value="0" step="1" aria-label="Selecionar prazo do meteograma"><button id="meteoNext" class="meteo-control" type="button" aria-label="Prazo seguinte">▶</button><div id="meteoDetails" class="meteo-details" aria-live="polite"></div></div>
  </div>
 </div>
-<script src="./meteofox_location.js?v=1"></script><script src="./meteofox_meteograma.js?v=shared-point-v5"></script><script src="./meteofox_fir.js?v=20261222-fir"></script><script src="./meteofox_aviation_codes.js"></script><script src="./meteofox_aviation_snapshot.js?v=recent-observations-v1"></script><script src="./meteofox_world_aviation.js?v=1"></script>
+<script src="./meteofox_location.js?v=area-a2"></script><script src="./meteofox_meteograma.js?v=area-a2"></script><script src="./meteofox_fir.js?v=20261222-fir"></script><script src="./meteofox_aviation_codes.js"></script><script src="./meteofox_aviation_snapshot.js?v=recent-observations-v1"></script><script src="./meteofox_world_aviation.js?v=1"></script>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script><script src="./meteofox_popup_layout.js?v=20261209-language"></script><script src="./meteofox_fog_mask.js"></script><script src="./meteofox_satelite.js?v=render-worker-c2-contiguous-v1&analytics=1"></script><script src="./meteofox_ru_aviation.js"></script><script src="./meteofox_warning_aviation.js?v=20261208"></script><script>
 const $=id=>document.getElementById(id);
 
@@ -2718,20 +2718,24 @@ function pointDisplayWindDirection(value){
  return Math.round(value/10)*10||0;
 }
 
- // Exactly 273 × 113 native Area A cells. Never use a B/resampled pixel for the profile algorithm.
- const W=273,H=113,N=W*H,MASK_BYTES=Math.ceil(N/8);
+ // Native Area A only; dimensions and geometry must agree before matching point indices.
+ function dimensions(frame){
+  const W=frame?.x?.length,H=frame?.y?.length;
+  return !frame?.resampled&&frame?.resolution===.25&&((W===273&&H===113)||(W===297&&H===171))&&
+   frame.x.every((x,i)=>x===-49+i/4)&&frame.y.every((y,i)=>y===22.5+i/4)?{W,H}:null;
+ }
  function areaCell(frame,point){
-  if(!frame||frame.resampled||frame.resolution!==.25||frame.x?.length!==W||frame.y?.length!==H||
-     !frame.x.every((x,i)=>x===-49+i/4)||!frame.y.every((y,i)=>y===22.5+i/4)||
-     !Number.isFinite(point.lat)||!Number.isFinite(point.lng)||point.lng< -49||point.lng>19||point.lat<22.5||point.lat>50.5)return null;
+  const d=dimensions(frame);
+  if(!d||!Number.isFinite(point.lat)||!Number.isFinite(point.lng)||point.lng<frame.x[0]||point.lng>frame.x.at(-1)||point.lat<frame.y[0]||point.lat>frame.y.at(-1))return null;
   const i=Math.round((point.lng+49)*4),j=Math.round((point.lat-22.5)*4);
-  return {i,j,k:j*W+i};
+  return {i,j,k:j*d.W+i,W:d.W,H:d.H};
  }
- function decodeMask(value){
+ function decodeMask(value,W=273,H=113){
+  const N=W*H,MASK_BYTES=Math.ceil(N/8),padding=N%8?255^((1<<(N%8))-1):0;
   if(typeof value!=='string'||value.length!==Math.ceil(MASK_BYTES/3)*4)return null;
-  try{const b=atob(value);return b.length===MASK_BYTES&&(b.charCodeAt(MASK_BYTES-1)&254)===0?b:null;}catch{return null;}
+  try{const b=atob(value);return b.length===MASK_BYTES&&(b.charCodeAt(MASK_BYTES-1)&padding)===0?b:null;}catch{return null;}
  }
- function bit(mask,k){return typeof mask==='string'&&Number.isInteger(k)&&k>=0&&k<N&&!!(mask.charCodeAt(k>>3)&(1<<(k&7)));}
+ function bit(mask,k,N=273*113){return typeof mask==='string'&&Number.isInteger(k)&&k>=0&&k<N&&!!(mask.charCodeAt(k>>3)&(1<<(k&7)));}
  function buildProfile(words,t,rh){
   const result=[];
   for(let i=0;i<words.length;i++){
@@ -2744,14 +2748,15 @@ function pointDisplayWindDirection(value){
  function update(sample,pair,run){
   // The regional coverage and rain must match the native profile cell, run and validity.
   const p=sample.cloudV2Profile,c=sample.cloudV2Cover,r=sample.cloudV2Rain;
-  if(!p||!c||p.k!==c.k||p.run!==run||c.run!==run||p.stamp!==sample.stamp||c.stamp!==sample.stamp||
+  if(!p||!c||p.k!==c.k||(p.W||273)!==(c.W||273)||(p.H||113)!==(c.H||113)||p.run!==run||c.run!==run||p.stamp!==sample.stamp||c.stamp!==sample.stamp||
      !c.values.every(v=>Number.isFinite(v)&&v>=0&&v<=100))return sample;
   const step=(sample.stamp-run)/3600000,aligned=pair?.cohort&&v2c.alignV26Frame(pair.cohort,new Date(run).toISOString(),step);
-  const frame=aligned&&pair.frames.find(f=>f.step===aligned.v26_step&&Date.parse(f.valid_utc)===sample.stamp);
+  const W=p.W||273,H=p.H||113,N=W*H;
+  const frame=aligned&&pair.frames.find(f=>f.step===aligned.v26_step&&Date.parse(f.valid_utc)===sample.stamp&&f.x?.length===W&&f.y?.length===H);
   const risk=frame?{convection:frame.k_index?.[Math.floor(p.k/W)]?.[p.k%W],thunder:frame.tcucb?.[Math.floor(p.k/W)]?.[p.k%W]}:null;
-  const rain=r&&r.k===p.k&&r.run===run&&r.stamp===sample.stamp?r.value:null;
+  const rain=r&&r.k===p.k&&(r.W||273)===W&&(r.H||113)===H&&r.run===run&&r.stamp===sample.stamp?r.value:null;
   const b=v2b.reviseColumnV2b(p.words,p.t,p.rh,c.values,rain,risk);
-  const a=v2c.reviseConvectiveContinuity(p.words,b,p.t,p.rh,c.values,rain,risk,!!(frame&&bit(frame.cloudProfileMask,p.k)));
+  const a=v2c.reviseConvectiveContinuity(p.words,b,p.t,p.rh,c.values,rain,risk,!!(frame&&bit(frame.cloudProfileMask,p.k,N)));
   // The V2b profile is the actual drawing. V2c adds only the approved red dashed outline.
   const convectiveBands=outline.convectiveOutlineBands(b,a);
   return {...sample,profile:buildProfile(b,p.t,p.rh),convectiveBands,
@@ -2770,7 +2775,9 @@ function decodePair(payload){
  if(runs.some(t=>!Number.isFinite(t)||t%21600000)||Math.max(...runs)!==run||gap>21600000||
     payload.version!==26||!Number.isFinite(run)||run%21600000||
     payload.models?.join(',')!=='ifs,gfs,icon'||payload.frames?.length!==(gap?14:16))throw Error('Conjunto V26 inválido');
- const x=Array.from({length:273},(_,i)=>-49+i/4),y=Array.from({length:113},(_,j)=>22.5+j/4);
+ const b=payload.bounds||[-49,19,22.5,50.5];
+ if(![[-49,19,22.5,50.5],[-49,25,22.5,65]].some(a=>JSON.stringify(a)===JSON.stringify(b)))throw Error("Limites V26 inválidos");
+ const x=Array.from({length:Math.round((b[1]-b[0])*4)+1},(_,i)=>b[0]+i/4),y=Array.from({length:Math.round((b[3]-b[2])*4)+1},(_,j)=>b[2]+j/4);
  const frames=payload.frames.map((frame,i)=>{
   const step=9+i*3;
   if(frame.step!==step)throw Error('Prazo V26 inválido');
@@ -2780,11 +2787,11 @@ function decodePair(payload){
    if(raw.length!==x.length*y.length||/[^\x00-\x64]/.test(raw))throw Error('Grelha V26 inválida');
    f[key]=y.map((_,j)=>Array.from(raw.slice(j*x.length,(j+1)*x.length),c=>c.charCodeAt(0)));
   }
-  if(payload.cloud_profile_mask_version===1&&(frame.valid_utc===undefined||Date.parse(frame.valid_utc)===Date.parse(f.valid_utc)))f.cloudProfileMask=mfCloudProfileV2c.decodeMask(frame.cloud_profile_mask);
+  if(payload.cloud_profile_mask_version===1&&(frame.valid_utc===undefined||Date.parse(frame.valid_utc)===Date.parse(f.valid_utc)))f.cloudProfileMask=mfCloudProfileV2c.decodeMask(frame.cloud_profile_mask,x.length,y.length);
   return f;
  });
  if(!frames.every(f=>f.cloudProfileMask))for(const f of frames)delete f.cloudProfileMask;
- const cohort={version:payload.version,models:payload.models,run_utc:payload.run_utc,runs:payload.runs,frames:frames.map(({step,valid_utc})=>({step,valid_utc}))};
+ const cohort={bounds:b,version:payload.version,models:payload.models,run_utc:payload.run_utc,runs:payload.runs,frames:frames.map(({step,valid_utc})=>({step,valid_utc}))};
  return {run_utc:payload.run_utc,frames,runs,cohort};
 }
 async function convectionPair(){
@@ -2837,9 +2844,9 @@ async function load(product){
  if(!response.ok)throw Error('VIS indisponível');
  const d=await response.json();
  const visibility=product==='visibility_ecmwf';
- const expectedBounds=/-v[34567]$/.test(d.directory)?[[22.5,-49],[50.5,19]]:[[25,-40],[50,0]];
+ const expectedBounds=/-v8$/.test(d.directory)?[[22.5,-49],[65,25]]:/-v[34567]$/.test(d.directory)?[[22.5,-49],[50.5,19]]:[[25,-40],[50,0]];
  if(d.projection!=='EPSG:3857'||!Number.isFinite(Date.parse(d.run_utc))||d.frames?.length!==29||
-    !(visibility?/^\d{12}-v[234567]$/:/^\d{12}-v2$/).test(d.directory)||
+    !(visibility?/^\d{12}-v[2345678]$/:/^\d{12}-v2$/).test(d.directory)||
     (visibility&&(d.product!=='medium-visibility'||JSON.stringify(d.bounds)!==JSON.stringify(expectedBounds))))throw Error('Manifesto de cartas inválido');
  d.frames=d.frames.map((f,i)=>{const step=9+i*3;if(f.step!==step||Date.parse(f.valid_utc)!==Date.parse(d.run_utc)+step*3600000||!/^VIS_\d{3}\.png$/.test(f.file))throw Error('Prazo VIS inválido');return {...f,url:root+d.directory+'/'+f.file};});
  return d;
@@ -3613,7 +3620,7 @@ async function loadPointMeteogramProduct(product,point,request){
    if(['rain','cloud_rgb','cloud_profile','gust','ceiling'].includes(product)){
     const cell=mfCloudProfileV2c.areaCell(frame,point),run=Date.parse(data.run_utc);
     if(cell&&Date.parse(frame.valid_utc)===stamp&&stamp===run+meta.step*3600000){
-     const {i,j,k}=cell,common={k,run,stamp};
+     const {i,j,k,W,H}=cell,common={k,W,H,run,stamp};
      if(product==='rain')values.cloudV2Rain={...common,value:frame.rain?.[j]?.[i]};
      if(product==='gust'){
       const u=frame.u?.[j]?.[i],v=frame.v?.[j]?.[i];
@@ -3638,7 +3645,7 @@ function makeVisibilityV3d(){
  const pct=v=>finite(v,0,100);
  const validWord=w=>Number.isInteger(w)&&w>=0&&w<=65535&&(w&2047)>0;
  const z=w=>((w&2047)-1)*32;
- const aligned=(p,q,run,stamp)=>q&&p&&q.k===p.k&&q.run===run&&q.stamp===stamp;
+ const aligned=(p,q,run,stamp)=>q&&p&&q.k===p.k&&(q.W||273)===(p.W||273)&&(q.H||113)===(p.H||113)&&q.run===run&&q.stamp===stamp;
  function classify(code,e){
   if(!e||!pct(e.rh)||!finite(e.t,-100,65)||!finite(e.rain,0,1000))return null;
   const missing=code===0||code===null||code===undefined;
@@ -3661,7 +3668,7 @@ function makeVisibilityV3d(){
  function evidence(s,run,expectedK){
   const p=s?.cloudV2Profile,r=s?.cloudV2Rain,stamp=s?.stamp;
   if(!Number.isFinite(run)||!Number.isFinite(stamp)||!Number.isInteger(expectedK)||
-     expectedK<0||expectedK>=273*113||!p||p.k!==expectedK||p.run!==run||p.stamp!==stamp||
+     expectedK<0||expectedK>=(p?.W||273)*(p?.H||113)||!p||p.k!==expectedK||p.run!==run||p.stamp!==stamp||
      !aligned(p,r,run,stamp)||!finite(r.value,0,1000)||
      ![p.words,p.t,p.rh].every(a=>Array.isArray(a)&&a.length===13)||
      !validWord(p.words[0])||z(p.words[0])!==0||!pct(p.rh[0])||!finite(p.t[0],-100,65))return null;
@@ -3796,7 +3803,7 @@ async function fillPointMeteogramVisibility(chart,samples,point,run,request){
  const codes=await readPointVisibilityCodes(point,run,samples.map(sample=>sample.stamp));
  if(request!==pointDialogRequest)return;
  const cells=chart.querySelectorAll('.mf-point-visibility-row td');
- const native=mfCloudProfileV2c.areaCell({x:Array.from({length:273},(_,i)=>-49+i/4),y:Array.from({length:113},(_,i)=>22.5+i/4),resolution:.25},point);
+ 
  let details=null;
  samples.forEach((sample,i)=>{
   if(!cells[i])return;
@@ -3809,6 +3816,9 @@ async function fillPointMeteogramVisibility(chart,samples,point,run,request){
    if(code===2||code===3)cells[i].style.setProperty('--point-visibility-width',code===3?'6.5':'5.5');
    cells[i].title='Classe da carta ECMWF OpenCharts';
   }
+  const p=sample.cloudV2Profile;
+  const W=p?.W||273,H=p?.H||113;
+  const native=mfCloudProfileV2c.areaCell({x:Array.from({length:W},(_,i)=>-49+i/4),y:Array.from({length:H},(_,i)=>22.5+i/4),resolution:.25},point);
   if(!native)return;
   const ev=mfVisibilityV3d.evidence(sample,run,native.k);
   const detail=mfVisibilityV3d.diagnostic(code,ev);
@@ -4644,7 +4654,8 @@ const stackOrder=['thetae','k_index','vis_sim','rain','snow','tcucb','gust'];
 const productNames={snow:'Neve',cloud_rgb:'Nebulosidade RGB',thetae:'Theta-E',vis_sim:'Satélite simulado',rain:'Precipitação',tcucb:'Potencial de Trovoada',k_index:'Potencial de Convecção',gust:'Rajadas / vento',visibility_ecmwf:'Visibilidade',ceiling:'Ceiling'};
 const forecastAreas = [
  [[22.5,-49],[50.5,19]], // Área A
- [[25,-65],[65,25]] // Área C
+ [[25,-65],[65,25]], // legado C, enquanto o RUN anterior estiver disponível
+ [[22.5,-49],[65,25]] // nova Área A
 ];
 const forecastOutlines = [];
 let thetaeOverlay=null;
@@ -5541,10 +5552,10 @@ window.addEventListener('pagehide',()=>{
  });
 })();
 </script>
-<script src="./meteofox_grid.js?v=render-worker-v4"></script>
-<script src="./meteofox_render_tasks.js?v=5-c2"></script>
-<script src="./meteofox_thetae.js?v=theta-v2"></script>
-<script src="./meteofox_map_models.js?v=render-worker-c2"></script>
+<script src="./meteofox_grid.js?v=area-a2"></script>
+<script src="./meteofox_render_tasks.js?v=area-a2"></script>
+<script src="./meteofox_thetae.js?v=area-a2"></script>
+<script src="./meteofox_map_models.js?v=area-a2"></script>
 <script src="./meteofox_map_help.js?v=20261225-1"></script>
 <script>(()=>{const b=document.getElementById("mfMapHelpButton");if(b){b.textContent="?";b.setAttribute("aria-label","Ajuda");b.title="Ajuda";}})();</script>
 <style id="mf-mobile-menu-cleanup">

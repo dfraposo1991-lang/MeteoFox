@@ -4,7 +4,7 @@ import json
 from pathlib import Path
 import sys
 
-from meteofox_domains import AREA_A
+from meteofox_domains import AREA_A, LEGACY_AREA_A
 
 STEPS = list(range(0, 85, 12))
 PATTERN = 'natl_t{step:03d}.geojson'
@@ -14,14 +14,14 @@ def time(value):
     return datetime.fromisoformat(value.replace('Z', '+00:00'))
 
 
-def validate(reader, expected_cycle=None):
+def validate(reader, expected_cycle=None, *, allow_legacy=False):
     index = reader('index.json')
     cycle = time(index['cycle_utc'])
     if (cycle.utcoffset() != timedelta(0) or cycle.hour not in (0, 12)
             or cycle.minute or cycle.second or cycle.microsecond
             or (expected_cycle is not None and cycle != time(expected_cycle))
             or index.get('schema') != 1 or index.get('area') != 'A'
-            or index.get('bounds') != list(AREA_A) or index.get('resolution') != '0p25'
+            or index.get('bounds') not in ([list(AREA_A),list(LEGACY_AREA_A)] if allow_legacy else [list(AREA_A)]) or index.get('resolution') != '0p25'
             or index.get('steps') != STEPS or index.get('pattern') != PATTERN):
         raise ValueError('Manifesto sinótico inválido')
     files = {'index.json': index}
@@ -31,7 +31,7 @@ def validate(reader, expected_cycle=None):
         meta = chart['properties']
         if (chart.get('type') != 'FeatureCollection' or not chart.get('features')
                 or meta.get('version') != 8 or meta.get('area') != 'A'
-                or meta.get('bounds') != list(AREA_A) or time(meta['cycle_utc']) != cycle
+                or meta.get('bounds') != index['bounds'] or time(meta['cycle_utc']) != cycle
                 or meta.get('step_hours') != step or time(meta['valid_utc']) != cycle + timedelta(hours=step)):
             raise ValueError(f'Carta sinótica inválida: {name}')
         # Reject malformed non-finite JSON before anything is installed.

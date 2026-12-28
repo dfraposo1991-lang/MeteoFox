@@ -6,7 +6,8 @@ from PIL import Image
 from scipy.ndimage import map_coordinates
 
 LEGACY_BOUNDS = [[25, -40], [50, 0]]
-AREA_A_SIZE = (2040, 1064)
+AREA_A_SIZE = (2040, 1743)
+LEGACY_AREA_A_SIZE = (2040, 1064)
 
 # Scale and projection origin in source pixels, followed by the plot window.
 SATELLITE_CALIBRATION = (2171.70492, 804.919552, -48.1061513, (11, 248, 1989, 1237))

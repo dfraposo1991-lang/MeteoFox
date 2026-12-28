@@ -1,0 +1,47 @@
+name: Isolated Area A2 integration
+on:
+  push:
+    branches: ['test/area-a2-integration-20261228']
+permissions:
+  contents: read
+jobs:
+  contracts:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install numpy scipy pillow shapely pyproj eccodes ecmwf-opendata requests pytest pyyaml
+      - run: |
+          PYTHONPATH=.:scripts:tests python -m pytest -q tests/test_area_a2.py tests/test_ecmwf_packaging.py tests/test_ecmwf_reuse.py tests/test_ecmwf_publication.py tests/test_ecmwf_neve.py tests/test_ecmwf_temperatura.py tests/test_gfs_hourly.py tests/test_synoptic_bundle.py tests/test_cloud_profile_mask.py tests/test_avisos_convection26.py tests/test_avisos_trovoada.py tests/test_model_recovery.py tests/test_avisos_recovery.py tests/test_avisos_shared.py tests/test_vis_retry.py
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --test tests/test_cloud_profile_operational.mjs tests/test_cloud_profile_v3a.mjs tests/test_cloud_profile_v3b.mjs tests/test_cloud_profile_v3c.mjs tests/test_visibility_v3d.mjs tests/test_thetae_v2.mjs tests/test_cloud_grid.mjs tests/test_gust_styles.mjs tests/test_meteogram_legend.mjs tests/test_rain_v1b.mjs tests/test_location.mjs
+  browser:
+    strategy:
+      fail-fast: false
+      matrix:
+        profile: [desktop, pixel]
+        phase: [native1, native2, regional]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --no-save playwright@1.58.2 leaflet@1.9.4
+      - run: npx playwright install chromium
+      - run: |
+          python3 -m http.server 8765 --bind 127.0.0.1 >/tmp/area_a2.log 2>&1 &
+          sleep 2
+          node tests/meteofox_area_a2_browser.mjs ${{ matrix.phase }} ${{ matrix.profile }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: area-a2-integration-${{ matrix.phase }}-${{ matrix.profile }}
+          path: area-ab-results.jsonl
+          if-no-files-found: warn

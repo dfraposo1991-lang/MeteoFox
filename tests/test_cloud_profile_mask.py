@@ -40,7 +40,7 @@ class CloudMaskTests(unittest.TestCase):
                     v.save(root,ref,name,h,a*h)
                 for name in v.FIELDS['icon']:
                     v.save(root,ref,name,h,a.ravel()*h,digest)
-            folder=root/'fields'/ref.strftime('%Y%m%d%H')/'v26'
+            folder=root/'fields'/ref.strftime('%Y%m%d%H')/v.FIELD_DIR
             recovery=types.SimpleNamespace(atomic_npz=lambda path,**kw:np.savez(path,**kw))
             with patch.object(v,'remap',return_value=lambda z:z.reshape(v.SHAPE)),patch.dict(sys.modules,{'avisos_recovery':recovery}):
                 old=v.build(folder,runs=runs); target=root/v.FILE; target.write_text(json.dumps(old))

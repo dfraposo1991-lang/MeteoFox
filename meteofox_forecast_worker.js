@@ -1,7 +1,7 @@
 // One raster job at a time; the browser owns cadence, exact validity and display.
 // Native algorithm mirrors makeRaster in mapa.html, tested against it pixel-for-pixel.
 self.window=self;
-importScripts('./meteofox_grid.js?v=render-worker-v4','./meteofox_thetae.js?v=theta-v2');
+importScripts('./meteofox_grid.js?v=area-a2','./meteofox_thetae.js?v=area-a2');
 const cloudFields=['lcc','mcc','hcc'];
 const cloudColors=['','#FFD64E','#FFAEE6','#FF851D','#FFF8DF','#FFBA00','#AD5CFF','#646B73'];
 const cloudRgb=cloudColors.map(color=>parseInt(color.slice(1),16));
@@ -48,6 +48,26 @@ function clearedSurface(previous,width,height){
  const ctx=c.getContext('2d');ctx.setTransform(1,0,0,1,0,0);ctx.globalCompositeOperation='source-over';ctx.filter='none';ctx.clearRect(0,0,width,height);
  return c;
 }
+// Exact same native gust palette. Constant quantisation bins only, and
+// compute the original scalar RGB at thresholds or varying bins.
+let nativeGustBins;
+function gustBins(levels,palette,rgbAt){
+ const signature=JSON.stringify([levels,palette]);if(nativeGustBins?.signature===signature)return nativeGustBins;
+ const scale=2048,first=Math.floor(levels[0]*scale),last=levels.at(-1),end=Math.ceil(last*scale);
+ const table=new Uint32Array(end-first),skip=new Set(levels.map(v=>Math.floor(v*scale)));
+ const packedAt=v=>{
+  let lo=0,hi=levels.length;while(hi-lo>1){const mid=(lo+hi)>>1;if(levels[mid]<=v)lo=mid;else hi=mid;}
+  const rgb=rgbAt(v,lo);
+  return (0xff000000|((rgb&255)<<16)|(rgb&0xff00)|(rgb>>16&255))>>>0;
+ };
+ let low=packedAt(first/scale);
+ for(let i=first;i<end;i++){
+  const high=packedAt((i+1)/scale);
+  if(low===high&&!skip.has(i))table[i-first]=low;
+  low=high;
+ }
+ return nativeGustBins={signature,scale,first,last,lastPacked:packedAt(last),table};
+}
 function nativeRaster({f,local,mode,outline,z,cloudMask,reuse}){
  const raw=mode!=='cloud_rgb'&&!outline;
  const c=raw?{width:2400,height:1800}:(complexSurface=clearedSurface(complexSurface,2400,1800));
@@ -76,6 +96,7 @@ function paint(field){
   const h=1-t;
   return (Math.round(red[lo]*h+red[lo+1]*t)<<16)|(Math.round(green[lo]*h+green[lo+1]*t)<<8)|Math.round(blue[lo]*h+blue[lo+1]*t);
  }
+ const gustTable=packed&&mode==='gust'?gustBins(levels,palette,rgbAt):null;
  function axisLookup(axis,count,coordinate){
    const indices=new Int32Array(count),weights=new Float64Array(count);
    for(let p=0;p<count;p++){
@@ -142,6 +163,10 @@ function paint(field){
      }
      if(gustValues){gustValues[(top+q)*c.width+left+p]=v;continue;}
      if(rain?v<.1-1e-10:mode!=='thetae'&&v<levels[0])continue;
+     if(gustTable){
+      const color=v>=gustTable.last?gustTable.lastPacked:gustTable.table[Math.floor(v*gustTable.scale)-gustTable.first];
+      if(color){packed[(offset>>2)+p]=color;continue;}
+     }
      let lo=0,hi=levels.length;while(hi-lo>1){const mid=(lo+hi)>>1;if(levels[mid]<=v)lo=mid;else hi=mid;}
      const rgb=rain?window.MeteoFoxGrid.rainRgb(v,levels,palette,lo):continuous?rgbAt(v,lo):palette[Math.min(lo,lastLevel)],k=offset+p*4;
      if(packed&&!rain)packed[k>>2]=0xff000000|((rgb&255)<<16)|(rgb&0xff00)|(rgb>>16&255);
