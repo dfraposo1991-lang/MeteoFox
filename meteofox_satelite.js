@@ -258,6 +258,9 @@ class MeteoFoxSatellite{
  constructor(map,host){this.map=map;this.host=host;this.satOn=false;this.radarOn=false;this.satTimes=[];this.radarFrames=[];this.operaFrames=[];this.timeline=[];this.index=0;this.interval=null;this.satLayer=null;this.radarLayer=null;this.pending=0;this.satKnown=false;this.ready=false;this.radarLayers=new Set();this.radarEpoch=0;this.satRequestSeq=0;this.satRenderedTime=null;this.renderedTimelineTime=null;this.satPendingTime=null;this.satPendingLayer=null;this.transition=null;this.transitionSeq=0;this.frameTimeout=null;this.playing=false;this.fadeTimer=null;this.fadeOutLayers=[];this.prefetchSat=null;this.prefetchTimer=null;this.speedIndex=1;this.speeds=[.5,1,1.5,2,3];this.satOpacity=1;this.radarOpacity=.66;this.satMode='geo';this.satRenderedMode=null;this.fogLayer=null;this.fogRenderedTime=null;this.fogStatus=null;
   // Fronteiras discretas sobre a nebulosidade: só com satélite ativo.
   this.tileCache=new Map();this.tileWarmEpoch=0;this.tileCacheLimit=256;
+  // Only transient staging canvases belong to this pool, never visible tiles
+  // or cached decoded images. At most four 512px canvases (~4 MiB).
+  this.stagingTilePool=[];this.stagingTileLeases=new WeakSet();
   this.bordersLayer=null;this.bordersRequest=null;
   this.bordersPane=map.getPane('meteofoxCountryBorders')||map.createPane('meteofoxCountryBorders');
   this.bordersPane.style.zIndex='650';
@@ -483,8 +486,19 @@ class MeteoFoxSatellite{
   if(!frames.size)throw Error('Sem passagens OCA disponíveis');
   return {frames,bounds,root};
  }
+ takeStagingTile(size){
+  const i=this.stagingTilePool.findIndex(c=>c.width===size&&c.height===size);
+  const c=i<0?document.createElement('canvas'):this.stagingTilePool.splice(i,1)[0];
+  if(c.width!==size)c.width=size;if(c.height!==size)c.height=size;
+  const ctx=c.getContext('2d');ctx.setTransform(1,0,0,1,0,0);ctx.globalCompositeOperation='source-over';ctx.clearRect(0,0,size,size);
+  this.stagingTileLeases.add(c);return c;
+ }
+ releaseStagingTile(c){
+  if(!c||!this.stagingTileLeases.has(c))return;
+  this.stagingTileLeases.delete(c);
+  if(this.stagingTilePool.length<4)this.stagingTilePool.push(c);
+ }
  async ocaTile(layer,coords,time){
-  const tile=document.createElement('canvas');tile.width=tile.height=512;
   const size=layer.getTileSize(),z=coords.z;
   const [[south,west],[north,east]]=this.ocaBounds;
   const nw=this.map.project([north,west],z);
@@ -492,13 +506,13 @@ class MeteoFoxSatellite{
   const x=coords.x*size.x,y=coords.y*size.y;
   const left=Math.max(x,nw.x),top=Math.max(y,nw.y);
   const right=Math.min(x+size.x,se.x),bottom=Math.min(y+size.y,se.y);
-  if(right<=left||bottom<=top)return tile;
+  if(right<=left||bottom<=top)return this.takeStagingTile(512);
   const url=this.ocaFrames?.get(time);
   if(!url)throw Error('Passagem OCA indisponível');
   const img=await this.cachedTile(url).promise;
-  const sx=img.width/(se.x-nw.x),sy=img.height/(se.y-nw.y);
-  tile.getContext('2d').drawImage(img,(left-nw.x)*sx,(top-nw.y)*sy,(right-left)*sx,(bottom-top)*sy,
-   (left-x)*512/size.x,(top-y)*512/size.y,(right-left)*512/size.x,(bottom-top)*512/size.y);
+  const sx=img.width/(se.x-nw.x),sy=img.height/(se.y-nw.y),tile=this.takeStagingTile(512);
+  try{tile.getContext('2d').drawImage(img,(left-nw.x)*sx,(top-nw.y)*sy,(right-left)*sx,(bottom-top)*sy,
+   (left-x)*512/size.x,(top-y)*512/size.y,(right-left)*512/size.x,(bottom-top)*512/size.y);}catch(e){this.releaseStagingTile(tile);throw e;}
   return tile;
  }
  async satelliteTile(layer,coords,time){
@@ -511,8 +525,8 @@ class MeteoFoxSatellite{
   }catch(e){
    if(!archive)throw e;
    const img=await Promise.race([this.cachedTile(archive).promise,new Promise((_,reject)=>setTimeout(()=>reject(Error('archive timeout')),10000))]);
-   const canvas=document.createElement('canvas');canvas.width=canvas.height=512;
-   const ctx=canvas.getContext('2d'),size=layer.getTileSize(),z=coords.z;
+   const canvas=this.takeStagingTile(512);
+   try{const ctx=canvas.getContext('2d'),size=layer.getTileSize(),z=coords.z;
    const west=this.map.unproject(L.point(coords.x*size.x,coords.y*size.y),z).lng;
    const east=this.map.unproject(L.point((coords.x+1)*size.x,coords.y*size.y),z).lng;
    const a=Math.max(-82,west),b=Math.min(82,east);
@@ -525,7 +539,7 @@ class MeteoFoxSatellite{
     ctx.drawImage(img,(a+82)/164*img.width,(82-top)/164*img.height,(b-a)/164*img.width,Math.max(.01,(top-bottom)/164*img.height),(a-west)/(east-west)*512,y,(b-a)/(east-west)*512,1);
    }
    layer.meteofoxArchiveUsed=true;
-   return canvas;
+   return canvas;}catch(error){this.releaseStagingTile(canvas);throw error;}
   }finally{clearTimeout(timer);}
  }
  canRefreshSatellite(){
@@ -748,9 +762,8 @@ class MeteoFoxSatellite{
   if(typeof img.decode==='function'){
    try{await img.decode();return img;}catch{/* Keep the original staging path. */}
   }
-  const canvas=document.createElement('canvas');canvas.width=canvas.height=size;
-  canvas.getContext('2d').drawImage(img,0,0,size,size);
-  return canvas;
+  const canvas=this.takeStagingTile(size);
+  try{canvas.getContext('2d').drawImage(img,0,0,size,size);return canvas;}catch(e){this.releaseStagingTile(canvas);throw e;}
  }
  radarTile(layer,coords,url){
   // Use the identical RainViewer URL and ordinary HTTP cache, not another
@@ -770,7 +783,7 @@ class MeteoFoxSatellite{
    const tile=document.createElement('canvas');tile.width=tile.height=256;
    tile.setAttribute('aria-hidden','true');tile.style.setProperty('transition','none','important');tile.style.setProperty('opacity','1','important');
    this.radarTile(layer,coords,layer.meteofoxUrl).then(img=>this.preparedTile(img,256)).then(img=>{
-    tile.getContext('2d').drawImage(img,0,0,256,256);done(null,tile);
+    try{tile.getContext('2d').drawImage(img,0,0,256,256);}finally{this.releaseStagingTile(img);}done(null,tile);
    }).catch(error=>done(error,tile));
    return tile;
   };
@@ -802,7 +815,7 @@ class MeteoFoxSatellite{
    tile.width=512;tile.height=512;
    tile.setAttribute('aria-hidden','true');tile.style.setProperty('transition','none','important');tile.style.setProperty('opacity','1','important');
    this.satelliteTile(layer,coords,layer.meteofoxTime??time).then(img=>{
-    tile.getContext('2d').drawImage(img,0,0,512,512);done(null,tile);
+    try{tile.getContext('2d').drawImage(img,0,0,512,512);}finally{this.releaseStagingTile(img);}done(null,tile);
    }).catch(error=>done(error,tile));
    return tile;
   };
@@ -966,14 +979,15 @@ class MeteoFoxSatellite{
    layer.addTo(this.map);
   });
   if(satLayer)satLayer.meteofoxArchiveUsed=false;
+  const stagedTiles=new Set();
   const prepare=async(layer,enabled,load,size)=>{
    if(!enabled)return [];
    const tiles=Object.values(layer._tiles||{}).filter(t=>t.current&&t.coords&&t.el);
    if(!tiles.length)throw Error('No visible tiles');
    return Promise.all(tiles.map(async t=>{
     const img=await this.preparedTile(await load(t.coords),size);
-    if(!valid())throw Error('cancelled');
-    return {tile:t,img};
+    if(!valid()){this.releaseStagingTile(img);throw Error('cancelled');}
+    stagedTiles.add(img);return {tile:t,img};
    }));
   };
   const sameViewport=(layer,prepared)=>{
@@ -1035,7 +1049,7 @@ class MeteoFoxSatellite{
    this.transition=null;
    if(e.message==='Viewport changed'&&(play?playValid():this.timeline[this.index]===time))return this.stageFrame(time,play);
    this.state('Imagem anterior mantida · '+e.message);return false;
-  }
+  }finally{for(const image of stagedTiles)this.releaseStagingTile(image);}
  }
  select(i){
   if(this.playing)this.stop();

@@ -3,8 +3,25 @@
 window.MeteoFoxRender=(()=>{
  let worker=null,disabled=false,active=null,id=0;
  const queue=[];
+ // Bounded free buffers, never retain a visible or in-flight frame here.
+ const free=new Map(),maxFreeBytes=2*2400*1800*4;
+ let freeBytes=0;
+ function recycle(buffer){
+  if(!(buffer instanceof ArrayBuffer)||!buffer.byteLength||buffer.byteLength>maxFreeBytes)return;
+  const size=buffer.byteLength;
+  if(free.has(size))return;
+  while(freeBytes+size>maxFreeBytes&&free.size){const key=free.keys().next().value;free.delete(key);freeBytes-=key;}
+  free.set(size,buffer);freeBytes+=size;
+ }
+ function take(job){
+  const a=job.args,bytes=job.kind==='regional'?a.width*a.height*4:
+   job.kind==='native'&&a.mode!=='cloud_rgb'&&!a.outline?2400*1800*4:0;
+  const buffer=free.get(bytes);
+  if(buffer){free.delete(bytes);freeBytes-=bytes;}
+  return buffer;
+ }
  function fail(){
-  worker?.terminate();worker=null;disabled=true;
+  worker?.terminate();worker=null;disabled=true;free.clear();freeBytes=0;
   const jobs=[active,...queue].filter(Boolean);active=null;queue.length=0;
   for(const job of jobs){clearTimeout(job.timeout);job.resolve(job.wanted()?null:undefined);}
  }
@@ -17,7 +34,7 @@ window.MeteoFoxRender=(()=>{
    active=job;
    try{
     if(!worker){
-     worker=new Worker('./meteofox_forecast_worker.js?v=4');
+     worker=new Worker('./meteofox_forecast_worker.js?v=5-c2');
      worker.onerror=e=>{e.preventDefault();fail();};
      worker.onmessageerror=fail;
      worker.onmessage=({data})=>{
@@ -26,12 +43,12 @@ window.MeteoFoxRender=(()=>{
       if(data.error||!data.bounds||!data.bitmap&&(!(data.pixels instanceof ArrayBuffer)||!Number.isInteger(data.width)||!Number.isInteger(data.height)||data.width<1||data.height<1||data.width*data.height>4320000||data.pixels.byteLength!==data.width*data.height*4)){data.bitmap?.close();fail();return;}
       clearTimeout(job.timeout);active=null;
       if(job.wanted())job.resolve(data);
-      else{data.bitmap?.close();job.resolve(undefined);}
+      else{data.bitmap?.close();recycle(data.pixels);job.resolve(undefined);}
       next();
      };
     }
     job.timeout=setTimeout(fail,30000);
-    worker.postMessage({id:job.id,kind:job.kind,args:job.args});
+    const reuse=take(job);worker.postMessage({id:job.id,kind:job.kind,args:job.args,reuse},reuse?[reuse]:[]);
    }catch{fail();}
    return;
   }
@@ -46,5 +63,5 @@ window.MeteoFoxRender=(()=>{
    queue.push({id:++id,kind,args,wanted,resolve});next();
   });
  }
- return {render};
+ return {render,recycle};
 })();

@@ -35,10 +35,23 @@ function horizontalRows(values,xx){
   return out;
  };
 }
-function nativeRaster({f,local,mode,outline,z,cloudMask}){
+// Single-use RGBA buffers transferred back after a successful visible commit.
+function rgbaBuffer(width,height,reuse){
+ const size=width*height*4;
+ return reuse instanceof ArrayBuffer&&reuse.byteLength===size?new Uint8ClampedArray(reuse).fill(0):new Uint8ClampedArray(size);
+}
+// Complex products retain their existing bitmap path; recycle only the
+// worker-local drawing surface, not an ImageBitmap still held by the page.
+let complexSurface=null,softenSurface=null;
+function clearedSurface(previous,width,height){
+ const c=previous?.width===width&&previous.height===height?previous:new OffscreenCanvas(width,height);
+ const ctx=c.getContext('2d');ctx.setTransform(1,0,0,1,0,0);ctx.globalCompositeOperation='source-over';ctx.filter='none';ctx.clearRect(0,0,width,height);
+ return c;
+}
+function nativeRaster({f,local,mode,outline,z,cloudMask,reuse}){
  const raw=mode!=='cloud_rgb'&&!outline;
- const c=raw?{width:2400,height:1800}:new OffscreenCanvas(2400,1800);
- const ctx=raw?null:c.getContext('2d'),pixels=raw?new Uint8ClampedArray(c.width*c.height*4):null;
+ const c=raw?{width:2400,height:1800}:(complexSurface=clearedSurface(complexSurface,2400,1800));
+ const ctx=raw?null:c.getContext('2d'),pixels=raw?rgbaBuffer(c.width,c.height,reuse):null;
  // Opaque RGBA in native little-endian buffers; retain the byte path on atypical hosts.
  const packed=pixels&&new Uint8Array(new Uint32Array([0x01000000]).buffer)[3]===1?new Uint32Array(pixels.buffer):null;
  const x=f.x,y=f.y,west=x[0],east=x.at(-1),south=y[0],north=y.at(-1);const merc=v=>Math.log(Math.tan(Math.PI/4+v*Math.PI/360));const sy=merc(south),ny=merc(north);const px=v=>(v-west)/(east-west)*c.width,py=v=>(ny-merc(v))/(ny-sy)*c.height;
@@ -140,7 +153,7 @@ function paint(field){
 }
 paint(f);
 if(mode==='cloud_rgb'){
- const softened=new OffscreenCanvas(c.width,c.height);
+ const softened=softenSurface=clearedSurface(softenSurface,c.width,c.height);
  const edgeContext=softened.getContext('2d');
  if('filter' in edgeContext){
    edgeContext.filter='blur(6px)';
@@ -154,20 +167,20 @@ else if(outline){const im=ctx.getImageData(0,0,c.width,c.height),a=im.data,copy=
 
  return {...(raw?{pixels:pixels.buffer,width:c.width,height:c.height}:{bitmap:c.transferToImageBitmap()}),bounds:[[south,west],[north,east]],...(mode==='thetae'?{thetaContours:window.MeteoFoxThetae.contours(f)}:{})};
 }
-function regionalRaster({rows,values,model,bounds,width,height,colors,iconRainWidth}){
+function regionalRaster({rows,values,model,bounds,width,height,colors,iconRainWidth,reuse}){
  const [[south,west],[north,east]]=bounds;
  const merc=lat=>Math.asinh(Math.tan(lat*Math.PI/180));
  const x=lon=>(lon-west)*width/(east-west),y=lat=>(merc(north)-merc(lat))*height/(merc(north)-merc(south));
  // drawField only reads/writes an image buffer for a regional raster. It is
  // initially transparent, so no OffscreenCanvas upload/readback or PNG is needed.
- const pixels=new Uint8ClampedArray(width*height*4);
+ const pixels=rgbaBuffer(width,height,reuse);
  const ctx={getImageData:()=>({data:pixels}),putImageData:()=>{}};
  MeteoFoxGrid.drawField(ctx,rows,model,{width,height,x,y,iconRainWidth},colors,values,true,1,true);
  return {pixels:pixels.buffer,width,height,bounds};
 }
-self.onmessage=({data:{id,kind,args}})=>{
+self.onmessage=({data:{id,kind,args,reuse}})=>{
  try{
-  const result=kind==='native'?nativeRaster(args):kind==='regional'?regionalRaster(args):null;
+  const result=kind==='native'?nativeRaster({...args,reuse}):kind==='regional'?regionalRaster({...args,reuse}):null;
   if(!result)throw Error('Unsupported render task');
   self.postMessage({id,...result},[result.bitmap||result.pixels]);
  }catch{self.postMessage({id,error:true});}

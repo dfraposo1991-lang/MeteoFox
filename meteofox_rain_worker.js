@@ -2,14 +2,43 @@
 // No fetching, preloading or meteorological processing beyond the requested raster.
 self.window=self;
 importScripts('./meteofox_grid.js?v=rain-v1b');
-function nativeRainPixels({field,local,levels,colors,width=2400,height=1800}){
+// Cache only intervals with one exact RGBA result. Fallback at each
+// quantisation boundary and outside the table. Palette channels and
+// opacity are monotone between adjacent knots.
+let rainTable;
+function paletteTable(levels,palette){
+ const signature=JSON.stringify([levels,palette]);
+ if(rainTable?.signature===signature)return rainTable;
+ const bytes=new Uint8ClampedArray(4),packed=new Uint32Array(bytes.buffer);
+ const scale=8192,table=new Uint32Array(2*scale);
+ function rgba(v){
+  let lo=0;while(lo+1<levels.length&&levels[lo+1]<=v)lo++;
+  const rgb=MeteoFoxGrid.rainRgb(v,levels,palette,lo);
+  bytes[0]=rgb>>16&255;bytes[1]=rgb>>8&255;bytes[2]=rgb&255;
+  bytes[3]=Math.round(255*MeteoFoxGrid.rainOpacityFactor(v));
+  return packed[0];
+ }
+ const knots=[.1,.2,.3,.35,.4,.5,...levels];
+ const skip=new Set(knots.map(v=>Math.floor(v*scale)));
+ let last=0;
+ for(let i=Math.ceil(.1*scale);i<table.length;i++){
+  const end=rgba((i+1)/scale);
+  if(last===end&&!skip.has(i))table[i]=end;
+  last=end;
+ }
+ return rainTable={signature,scale,table};
+}
+function nativeRainPixels({field,local,levels,colors,reuse,width=2400,height=1800}){
  const x=field.x,y=field.y,west=x[0],east=x.at(-1),south=y[0],north=y.at(-1);
  const merc=v=>Math.log(Math.tan(Math.PI/4+v*Math.PI/360));
  const sy=merc(south),ny=merc(north);
  const px=v=>(v-west)/(east-west)*width,py=v=>(ny-merc(v))/(ny-sy)*height;
  const palette=colors.map(hex=>parseInt(hex.slice(1),16));
  const {rainRgb,rainOpacityFactor}=MeteoFoxGrid;
- const data=new Uint8ClampedArray(width*height*4);
+ const data=reuse?.byteLength===width*height*4
+   ?new Uint8ClampedArray(reuse).fill(0)
+   :new Uint8ClampedArray(width*height*4);
+ const {table,scale}=paletteTable(levels,palette),out=new Uint32Array(data.buffer);
  function axisLookup(axis,count,coordinate){
   const indices=new Int32Array(count),weights=new Float64Array(count);
   for(let p=0;p<count;p++){
@@ -47,6 +76,10 @@ function nativeRainPixels({field,local,levels,colors,width=2400,height=1800}){
     for(let p=start;p<end;p++){
      const s=xx.weights[p],v=(a+(b-a)*s)*(1-t)+(d+(e-d)*s)*t;
      if(v<.1-1e-10)continue;
+     if(v<2){
+      const packed=table[Math.floor(v*scale)];
+      if(packed){out[(offset>>2)+p]=packed;continue;}
+     }
      let lo=0,hi=levels.length;while(hi-lo>1){const mid=(lo+hi)>>1;if(levels[mid]<=v)lo=mid;else hi=mid;}
      const rgb=rainRgb(v,levels,palette,lo),k=offset+p*4;
      data[k]=rgb>>16&255;data[k+1]=rgb>>8&255;data[k+2]=rgb&255;data[k+3]=Math.round(255*rainOpacityFactor(v));
@@ -58,9 +91,9 @@ function nativeRainPixels({field,local,levels,colors,width=2400,height=1800}){
  if(local?.rain)paint(local,true);
  return data;
 }
-self.onmessage=({data:{id,field,local,levels,colors}})=>{
+self.onmessage=({data:{id,field,local,levels,colors,reuse}})=>{
  try{
-  const pixels=nativeRainPixels({field,local,levels,colors});
+  const pixels=nativeRainPixels({field,local,levels,colors,reuse});
   self.postMessage({id,pixels:pixels.buffer},[pixels.buffer]);
  }catch{self.postMessage({id,error:true});}
 };
