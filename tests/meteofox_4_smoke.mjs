@@ -1671,6 +1671,39 @@ try{
  await page.waitForFunction(()=>window.__mfWindQA("renderedFrame?.step===9&&multiLayers.has('rain')"));
  await page.evaluate(()=>window.wxNative('snow'));
  await page.waitForFunction(()=>window.__mfWindQA("renderedFrame?.step===9&&multiLayers.has('rain')&&multiLayers.has('snow')"));
+ // Measure real snow sprites against the previous size at the current zoom/DPR.
+ // The layer must remain animated and anchored to the same forecast field.
+ const snowGlyphs=await page.evaluate(()=>window.__mfWindQA('('+(() => {
+  const layer=multiLayers.get('snow'),zoom=appMap.getZoom(),ratio=Math.min(2,window.devicePixelRatio||1);
+  const key=[true,zoom<6,ratio,Math.min(8,Math.max(6,zoom))].join('|');
+  const sprites=symbolTiles.get(key);
+  const arm=new Path2D('M0 0 V-6 M-1.6 -4.8 L0 -3.2 L1.6 -4.8'),flake=new Path2D();
+  for(let n=0;n<6;n++)flake.addPath(arm,new DOMMatrix().rotate(n*60));
+  const extent=tile=>{
+   const {width:w,height:h}=tile,rgba=tile.getContext('2d').getImageData(0,0,w,h).data;
+   let left=w,right=-1,top=h,bottom=-1;
+   for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+    if(rgba[(y*w+x)*4+3]<128)continue;
+    left=Math.min(left,x);right=Math.max(right,x);top=Math.min(top,y);bottom=Math.max(bottom,y);
+   }
+   return Math.max(right-left+1,bottom-top+1,0);
+  };
+  const sizes=sprites.map((sprite,k)=>{
+   const previous=document.createElement('canvas');previous.width=sprite.width;previous.height=sprite.height;
+   const pen=previous.getContext('2d'),boost=Math.max(0,Math.min(1,(8-zoom)/2));
+   const width=1.55+.10*k,scale=(zoom<6?11+.4*k-width:14+1.15*k+boost-width)/12;
+   pen.setTransform(scale*ratio,0,0,scale*ratio,previous.width/2,previous.height/2);
+   pen.lineJoin=pen.lineCap='round';pen.lineWidth=width/scale;
+   pen.shadowBlur=2.5*ratio;pen.shadowOffsetY=1.2*ratio;pen.shadowColor='rgba(5,16,35,.95)';
+   pen.strokeStyle=scales.snow.colors[k];pen.stroke(flake);
+   return {before:extent(previous),after:extent(sprite)};
+  });
+  return {sizes,layer:layer instanceof WeatherSymbols,snow:layer.snow,field:layer.field===renderedFrame||!!layer.field?.snow,positions:symbolPositions.get(layer.field)?.particles?.length??0};
+ }).toString()+')()'));
+ console.log('SNOW GLYPH SIZE AUDIT',JSON.stringify(snowGlyphs));
+ assert.ok(snowGlyphs.layer&&snowGlyphs.snow&&snowGlyphs.field);
+ assert.equal(snowGlyphs.sizes.length,7);
+ assert.ok(snowGlyphs.sizes.every(({before,after})=>after>0&&after<before),JSON.stringify(snowGlyphs));
  assert.equal(await page.locator('#fcStatus').textContent(),'');
  assert.deepEqual(await page.evaluate(()=>window.__mfWindQA("['rain','snow'].map(p=>multiLayers.get(p).canvas.style.opacity)")),['0.8','0.8']);
  assert.equal(await page.locator('#fcOpacity').inputValue(),'80');
