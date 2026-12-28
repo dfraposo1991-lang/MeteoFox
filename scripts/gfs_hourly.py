@@ -215,10 +215,28 @@ def regional_fields(cycle, pending, entry):
     entry["rain_source"] = "gfs_hourly_A"
 
 
+def update(cycle, root, horizon):
+    stamp=cycle.strftime('%Y%m%d%H')
+    marker=root/('cycle54' if horizon==54 else 'cycle')
+    complete=marker.is_file() and marker.read_text().strip()==stamp
+    if not complete:
+        export(cycle, collect(cycle, root/"pending", horizon), root)
+    else:
+        if not (root/f"B-{stamp}.json").is_file():raise ValueError('GFS published receipt without regional data')
+    # The same Python process shares the already cached GRIB indices with APCP.
+    # VIS is a supplementary field of the *same* GFS RUN; its absence must not
+    # prevent the +54 handoff, forecasts or warnings from publication.
+    try:
+        from gfs_visibility import publish
+        publish(cycle,root/'visibility',horizon,root/'pending'/'visibility')
+    except Exception as exc:
+        print(f'GFS VIS +{horizon} pending: {exc}',flush=True)
+
+
 if __name__ == "__main__":
     cycle = dt.datetime.strptime(sys.argv[1], "%Y%m%d%H").replace(tzinfo=dt.timezone.utc)
     root = Path(sys.argv[2])
     horizon = int(sys.argv[3]) if len(sys.argv)>3 else 120
     if horizon not in (54,120):
         raise ValueError("Invalid horizon")
-    export(cycle, collect(cycle, root/"pending", horizon), root)
+    update(cycle, root, horizon)

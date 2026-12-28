@@ -22,24 +22,17 @@ fi
 base=$(cat "$state")
 parents=()
 if [[ -n "$base" ]]; then parents=(-p "$base"); fi
-if [[ -f "$root/cycle" && $(cat "$root/cycle") -ge "$cycle" ]]; then
-  test -s "$root/B-$cycle.json"
-  exit 0
-fi
-if [[ -f "$root/cycle54" ]]; then
-  short=$(cat "$root/cycle54")
-  [[ "$short" -le "$cycle" ]] || exit 1
-  if [[ "$short" == "$cycle" && "$horizon" == 54 ]]; then
-    test -s "$root/B-$cycle.json"
-    exit 0
-  fi
-fi
+if [[ -f "$root/cycle" && $(cat "$root/cycle") > "$cycle" ]]; then exit 0; fi
 mkdir -p "$root/pending"
-find "$root/pending" -name '*.npy' ! -name "$cycle-*.npy" -delete
+# Keep both the current native rain cache and the shared-run VIS staging.
+find "$root/pending" -maxdepth 1 -name '*.npy' ! -name "*-$cycle-*.npy" ! -name "$cycle-*.npy" -delete
+if [[ -d "$root/pending/visibility" ]]; then
+  find "$root/pending/visibility" -mindepth 1 -maxdepth 1 -type d ! -name "$cycle" -exec rm -rf {} +
+fi
 status=0
 python scripts/gfs_hourly.py "$cycle" "$root" "$horizon" || status=$?
 if (( status == 0 && horizon == 120 )); then
-  find "$root/pending" -name '*.npy' -delete
+  find "$root/pending" -maxdepth 1 -name '*.npy' -delete
 fi
 export GIT_INDEX_FILE="$RUNNER_TEMP/gfs-index-$horizon"
 if [[ -n "$base" ]]; then git read-tree "$base"; fi

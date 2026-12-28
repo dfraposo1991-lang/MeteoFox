@@ -12,6 +12,7 @@ on:
       - 'scripts/recover_model_series.py'
       - 'scripts/icon_area_a.py'
       - 'scripts/gfs_hourly.py'
+      - 'scripts/gfs_visibility.py'
       - 'scripts/publish_hourly.sh'
       - '.github/workflows/avisos_precipitacao.yml'
       - 'scripts/atualizar_precipitacao.py'
@@ -83,6 +84,14 @@ jobs:
                 "repos/$GITHUB_REPOSITORY/contents/cycle?ref=meteofox-gfs-hourly") || full=''
               target=$(date -u -d "${CYCLE%Z}:00Z" +%Y%m%d%H)
               if [[ "$full" < "$target" ]]; then long_pending=true; fi
+              # VIS belongs to the same GFS recovery. Only retry when the 120 h
+              # fields are eligible, preserving the existing short handoff.
+              start=$(date -u -d "${CYCLE%Z}:00Z" +%s)
+              if (( $(date -u +%s) >= start + 14400 )); then
+                vis=$(gh api -H 'Accept: application/vnd.github.raw+json' \
+                  "repos/$GITHUB_REPOSITORY/contents/visibility/manifest.json?ref=meteofox-gfs-hourly" | jq -r '.runs[0].directory // empty') || vis=''
+                if [[ "${vis%-gfs1}" < "$target" ]]; then long_pending=true; fi
+              fi
             fi
             # A missing receipt is not a reason to block unrelated models.
             valid=$(gh api -H 'Accept: application/vnd.github.raw+json' \
@@ -213,7 +222,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - run: python -m pip install numpy eccodes ecmwf-opendata requests
+      - run: python -m pip install numpy eccodes ecmwf-opendata requests pillow
       - name: Validar regras de recuperação
         run: python -m unittest discover -s tests -p test_model_recovery.py
       - name: Publicar GFS +54 h para acumulados, AUTO e V26
@@ -278,39 +287,6 @@ jobs:
             bash scripts/publish_hourly.sh 120
           fi
 
-  visibility:
-    name: GFS · visibilidade nativa Área A
-    needs: plan
-    if: github.ref == 'refs/heads/main' && needs.plan.outputs.cycle != ''
-    runs-on: ubuntu-24.04
-    timeout-minutes: 20
-    concurrency:
-      group: meteofox-gfs-visibility
-      cancel-in-progress: false
-    permissions:
-      contents: write
-    env:
-      CYCLE: ${{ needs.plan.outputs.cycle }}
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
-      - name: Verificar se a visibilidade já está completa
-        id: receipt
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          start=$(date -u -d "${CYCLE%Z}:00Z" +%s)
-          if (( $(date -u +%s) < start + 14400 )); then exit 0; fi
-          stamp=$(date -u -d "${CYCLE%Z}:00Z" +%Y%m%d%H)
-          published=$(gh api -H 'Accept: application/vnd.github.raw+json' "repos/$GITHUB_REPOSITORY/contents/manifest.json?ref=meteofox-gfs-visibility" | jq -r '.runs[0].directory // empty') || published=''
-          if [[ "${published%-gfs1}" < "$stamp" ]]; then echo 'pending=true' >> "$GITHUB_OUTPUT"; fi
-      - if: steps.receipt.outputs.pending == 'true'
-        run: python -m pip install numpy eccodes pillow
-      - if: steps.receipt.outputs.pending == 'true'
-        run: bash scripts/publish_gfs_visibility.sh
-
   bundle:
     permissions:
       contents: write
@@ -324,7 +300,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - run: python -m pip install numpy eccodes ecmwf-opendata requests
+      - run: python -m pip install numpy eccodes ecmwf-opendata requests pillow
       - name: Repor os ciclos válidos de todos os modelos
         shell: bash
         run: |
