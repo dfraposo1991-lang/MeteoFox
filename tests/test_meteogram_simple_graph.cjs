@@ -16,15 +16,17 @@ const fixture=(region,product,step)=>{
 };
 function thunderFixture(mismatch=false){
  const modelRun=mismatch?'2026-12-28T06:00:00Z':run;
- const grid={lon0:-49,lat0:22.5,resolution:.25,nx:273,ny:113};
- const cell=Math.ceil((point.lat-grid.lat0)/.25-.5)*grid.nx+Math.ceil((point.lon-grid.lon0)/.25-.5);
- const frames=Array.from({length:16},(_,i)=>{
-  const step=9+i*3,mask=Buffer.alloc(Math.ceil(grid.nx*grid.ny/8));
-  if(step===(mismatch?12:18))mask[cell>>3]|=1<<(cell&7);
-  if(step===21){const other=cell+1;mask[other>>3]|=1<<(other&7);}
-  return {step,mask:mask.toString('base64')};
+ const gx=(point.lon+49)*4,gy=(point.lat-22.5)*4,i=Math.floor(gx),j=Math.floor(gy),k=j*273+i;
+ const empty=Buffer.alloc(273*113).toString('base64');
+ const frames=Array.from({length:16},(_,n)=>{
+  const step=9+n*3,grid=Buffer.alloc(273*113);
+  // Four surrounding values at the positive hour; at 21Z nearest-neighbour
+  // would incorrectly report 40, but bilinear interpolation is below 25.
+  if(step===(mismatch?12:18)){grid[k]=37;grid[k+1]=38;grid[k+273]=35;grid[k+274]=38;}
+  if(step===21)grid[k+274]=40;
+  return {step,k_index:empty,tcucb:grid.toString('base64')};
  });
- return {thunder:{version:27,run:modelRun,runs:{IFS:modelRun,GFS:modelRun,ICON:modelRun},point_thunder:{version:1,grid,frames}}};
+ return {version:26,run_utc:modelRun,models:['ifs','gfs','icon'],runs:{ifs:modelRun,gfs:modelRun,icon:modelRun},frames};
 }
 async function setup(browser,name){
  const mobile=name!=='desktop',landscape=name.includes('landscape'),mismatch=name.includes('mismatch');
@@ -36,7 +38,7 @@ async function setup(browser,name){
  const reads=[];
  await page.route('**/*',r=>{
   const u=new URL(r.request().url()),n=u.pathname;
-  if(u.hostname==='raw.githubusercontent.com'&&n.endsWith('/avisos_precipitacao.json')){
+  if(u.hostname==='raw.githubusercontent.com'&&n.endsWith('/convection-v26.json')){
    reads.push('thunder');return r.fulfill({json:thunderFixture(mismatch),headers:{'Access-Control-Allow-Origin':'*'}});
   }
   if(u.hostname==='meteofox.pt'){
@@ -56,7 +58,6 @@ loadPointMeteogramProduct=async product=>Array.from({length:24},(_,i)=>({
  values:product==='rain'?{rain:i%3,rainA:i%3}:product==='gust'?{gust:13,wind:5,direction:270}:product==='temperature'?{temperature:17}:{}
 }));
 fillPointMeteogramVisibility=async()=>{};
-convectionPair=async()=>null;
 window.__mfTestOpenPoint=openForecastPointMeteogram;
 `)});
    }
@@ -80,6 +81,15 @@ async function graph(page){return page.locator('#meteoLargeSvg').evaluate(svg=>(
    await page.goto(base+'/mapa.html',{waitUntil:'domcontentloaded'});
    await page.waitForFunction(()=>typeof appMap!=='undefined'&&appMap&&typeof window.__mfTestOpenPoint==='function');
    await page.evaluate(({lat,lon})=>appMap.setView([lat,lon],8,{animate:false}),point);
+   if(name==='desktop'){
+    const parity=await page.evaluate(async p=>{
+     const pair=await convectionPair(),frame=pair.frames.find(f=>f.step===18),below=pair.frames.find(f=>f.step===21);
+     const pt=L.latLng(p.lat,p.lon);
+     return {value:window.MeteoFoxMeteogram.thunderPotential(frame,p),map:pointThunderReading(frame,pt,false),
+      belowValue:window.MeteoFoxMeteogram.thunderPotential(below,p),belowMap:pointThunderReading(below,pt,false)};
+    },point);
+    assert.ok(parity.value>=25&&parity.map[1]==='Moderado'&&parity.belowValue<25&&parity.belowMap===null,JSON.stringify(parity));
+   }
    if(!await page.locator('#pointMeteogramToggle').isVisible())await page.locator('#fcToggle').click();
    await page.locator('#pointMeteogramToggle').click();
    await page.locator('[data-meteogram-mode=simple]').click();
@@ -94,8 +104,8 @@ async function graph(page){return page.locator('#meteoLargeSvg').evaluate(svg=>(
    if(!mismatch)await page.waitForFunction(()=>document.querySelectorAll('#meteoLargeSvg [data-mf-thunder]').length===1);
    else await page.clock.runFor(250);
    const g=await graph(page);
-   assert.ok(reads.includes('thunder'),name+' reads published AUTO mask');
-   assert.equal(await page.locator('#meteoLargeSvg [data-mf-thunder]').count(),mismatch?0:1,name+' exact cycle and point only');
+   assert.equal(reads.filter(r=>r==='thunder').length,1,name+' reuses one published V26 product request');
+   assert.equal(await page.locator('#meteoLargeSvg [data-mf-thunder]').count(),mismatch?0:1,name+' exact cycle, time and interpolated point only');
    if(!mismatch){
     assert.equal(await page.locator('#meteoLargeSvg [data-mf-thunder] path[fill="#ffc83d"]').count(),1,name+' visible SVG lightning bolt');
     await page.locator('#meteoNext').click();

@@ -67,66 +67,93 @@ function isRussian(){return region==='Валенсия';}
 function windUnit(){return isRussian()?'км/ч':'kt';}
 function dayName(d){return d.toLocaleDateString(isRussian()?'ru-RU':(window.MeteoFoxLanguage?.locale??'pt-PT'),{timeZone:'UTC',weekday:'short',day:'numeric',month:'short'});}
 function hour(d){return d.toLocaleTimeString((window.MeteoFoxLanguage?.locale??'pt-PT'),{timeZone:'UTC',hour:'2-digit',hourCycle:'h23'}).slice(0,2)+'h';}
-// V1: point signal published by AUTO before territorial aggregation. Never infer
-// a storm from a regional warning, precipitation alone, or mismatched cycles.
-var thunderData=null,thunderRequest=null,thunderChecked=0,forecastSerial=0,thunderTimes=new Set();
+// Use the same V26 Potential de Trovoada product as the interactive map.
+// No regional-warning inference, no added model collections, no mismatched runs.
+var thunderData=null,thunderRequest=null,thunderChecked=0,forecastSerial=0,thunderTimes=new Set(),thunderSource=null;
 const THUNDER_GRID={lon0:-49,lat0:22.5,resolution:.25,nx:273,ny:113};
-const THUNDER_HOUR=3600000,THUNDER_CACHE_MS=300000;
-function decodeSummaryThunder(payload){
- const storm=payload?.thunder,field=storm?.point_thunder;
- if(storm?.version!==27||field?.version!==1||!Object.keys(THUNDER_GRID).every(k=>field.grid?.[k]===THUNDER_GRID[k]))return null;
- const runs=['IFS','GFS','ICON'].map(m=>Date.parse(storm.runs?.[m]));
- const reference=Date.parse(storm.run),spread=reference-Math.min(...runs);
+const THUNDER_HOUR=3600000,THUNDER_CACHE_MS=300000,THUNDER_THRESHOLD=25;
+function thunderCohort(payload){
+ if(payload?.version!==26||payload.models?.join(',')!=='ifs,gfs,icon')return null;
+ const runs=['ifs','gfs','icon'].map(m=>Date.parse(payload.runs?.[m]));
+ const reference=Date.parse(payload.run_utc),spread=reference-Math.min(...runs);
  if(runs.some(t=>!Number.isFinite(t)||t%(6*THUNDER_HOUR))||reference!==Math.max(...runs)||spread>6*THUNDER_HOUR)return null;
- const expected=spread?14:16,n=THUNDER_GRID.nx*THUNDER_GRID.ny;
- if(!Array.isArray(field.frames)||field.frames.length!==expected)return null;
- const masks=new Map();
+ return {ifs:runs[0],reference,runs,count:spread?14:16};
+}
+function decodeProductThunder(payload){
+ const data=thunderCohort(payload),n=THUNDER_GRID.nx*THUNDER_GRID.ny;
+ if(!data||!Array.isArray(payload.frames)||payload.frames.length!==data.count)return null;
+ const frames=new Map();
  try{
-  for(const [i,f] of field.frames.entries()){
-   if(f.step!==9+3*i||typeof f.mask!=='string')return null;
-   const raw=atob(f.mask);
-   if(raw.length!==Math.ceil(n/8)||raw.charCodeAt(raw.length-1)>>(n%8||8))return null;
-   masks.set(reference+f.step*THUNDER_HOUR,raw);
+  for(const [i,f] of payload.frames.entries()){
+   const step=9+i*3,stamp=data.reference+step*THUNDER_HOUR;
+   if(f.step!==step||f.valid_utc!==undefined&&Date.parse(f.valid_utc)!==stamp)return null;
+   // Validate the same product envelope as the map; retain only the thunder
+   // grid as compact bytes so the Síntese does not allocate two decoded grids.
+   const raw=atob(f.tcucb),other=atob(f.k_index);
+   if(raw.length!==n||other.length!==n||/[^\x00-\x64]/.test(raw)||/[^\x00-\x64]/.test(other))return null;
+   frames.set(stamp,{tcucbRaw:raw});
   }
  }catch{return null;}
- return {ifs:runs[0],reference,runs,masks};
+ return {...data,frames};
 }
-function thunderCell(point){
- if(!Number.isFinite(point?.lat)||!Number.isFinite(point?.lon))return null;
- const g=THUNDER_GRID,x=(point.lon-g.lon0)/g.resolution,y=(point.lat-g.lat0)/g.resolution;
+function thunderFromMapPair(pair){
+ const data=thunderCohort(pair?.cohort);
+ if(!data||!Array.isArray(pair.frames)||pair.frames.length!==data.count)return null;
+ const frames=new Map();
+ for(const [i,f] of pair.frames.entries()){
+  const step=9+i*3,stamp=data.reference+step*THUNDER_HOUR;
+  if(f.step!==step||Date.parse(f.valid_utc)!==stamp||f.tcucb?.length!==THUNDER_GRID.ny)return null;
+  frames.set(stamp,f);
+ }
+ return {...data,frames};
+}
+function thunderCoordinates(point){
+ const g=THUNDER_GRID,lon=point?.lon??point?.lng,lat=point?.lat;
+ if(!Number.isFinite(lat)||!Number.isFinite(lon))return null;
+ const x=(lon-g.lon0)/g.resolution,y=(lat-g.lat0)/g.resolution;
  if(x<0||y<0||x>g.nx-1||y>g.ny-1)return null;
- // Nearest native grid point; ties choose the lower coordinate, like nativeOverview.
- return Math.ceil(y-.5)*g.nx+Math.ceil(x-.5);
+ return {x,y};
+}
+// One interpolation function for both the map popup and meteogram.
+// Bilinear, on the full native Area A cell, identical to the existing map.
+function thunderPotential(frame,point){
+ const xy=thunderCoordinates(point),g=THUNDER_GRID;
+ if(!frame||!xy)return null;
+ const {x,y}=xy,i=Math.min(g.nx-2,Math.floor(x)),j=Math.min(g.ny-2,Math.floor(y));
+ const s=x-i,t=y-j,read=(a,b)=>typeof frame.tcucbRaw==='string'?frame.tcucbRaw.charCodeAt(b*g.nx+a):frame.tcucb?.[b]?.[a];
+ const a=read(i,j),b=read(i+1,j),d=read(i,j+1),e=read(i+1,j+1);
+ if(![a,b,d,e].every(v=>Number.isFinite(v)&&v>=0&&v<=100))return null;
+ return (a+(b-a)*s)*(1-t)+(d+(e-d)*s)*t;
 }
 function localThunderTimes(data,point,records){
- const times=new Set(),cell=thunderCell(point);
- if(!data||cell===null)return times;
+ const times=new Set();
+ if(!data||!thunderCoordinates(point))return times;
  for(const row of records){
   const valid=Date.parse(row.valid_utc),run=Date.parse(row.run_utc),step=row.step_h;
   if(run!==data.ifs||!Number.isInteger(step)||step%3||step<9||step>54||valid!==run+step*THUNDER_HOUR)continue;
-  const raw=data.masks.get(valid);
-  if(raw&&(raw.charCodeAt(cell>>3)&(1<<(cell&7))))times.add(valid);
+  const value=thunderPotential(data.frames.get(valid),point);
+  if(value!==null&&value>=THUNDER_THRESHOLD)times.add(valid);
  }
  return times;
 }
 function loadSummaryThunder(){
  if(thunderRequest)return thunderRequest;
- if(Date.now()-thunderChecked<THUNDER_CACHE_MS)return Promise.resolve(thunderData);
+ if(!thunderSource&&Date.now()-thunderChecked<THUNDER_CACHE_MS)return Promise.resolve(thunderData);
  thunderChecked=Date.now();
- // One already-published AUTO file; no request to meteorological producers.
- thunderRequest=fetch('https://raw.githubusercontent.com/dfraposo1991-lang/MeteoFox/main/avisos_precipitacao.json',{
-  cache:'no-cache',signal:AbortSignal.timeout(6000)
- }).then(async r=>{
-  if(!r.ok)throw Error('AUTO');
-  const next=decodeSummaryThunder(await r.json());
-  // Retain a same/newer validated cohort only. No fallback from regional warnings.
+ // On the map, reuse convectionPair() and its existing request/cache. On the
+ // Síntese, retrieve that exact same already-published product once, not per hour.
+ const requested=thunderSource?Promise.resolve().then(thunderSource).then(thunderFromMapPair):
+  fetch('https://raw.githubusercontent.com/dfraposo1991-lang/MeteoFox/meteofox-auto-v16d-data/convection-v26.json',{
+   cache:'no-cache',signal:AbortSignal.timeout(20000)
+  }).then(async r=>{if(!r.ok)throw Error('V26');return decodeProductThunder(await r.json());});
+ thunderRequest=requested.then(next=>{
   if(next&&(!thunderData||next.runs.every((t,i)=>t>=thunderData.runs[i])))thunderData=next;
   return thunderData;
  }).catch(()=>thunderData).finally(()=>{thunderRequest=null;});
  return thunderRequest;
 }
 function refreshSummaryThunder(serial,point){
- if(thunderCell(point)===null)return;
+ if(!thunderCoordinates(point))return;
  loadSummaryThunder().then(data=>{
   if(serial!==forecastSerial||!rows.length)return;
   const next=localThunderTimes(data,point,rows);
@@ -288,9 +315,10 @@ function rename(name){
  if(expanded&&rows.length)select(active);
 }
 // Map-only entry point: use the same graph, validity clock, icons, and controls.
-async function openPoint(name,lat,lon){
+async function openPoint(name,lat,lon,source=null){
  if(!$('meteoDialog')?.classList.contains('is-point'))return;
  pointRequest?.abort();
+ thunderSource=typeof source==='function'?source:null;
  const request=new AbortController();pointRequest=request;
  loading(name);
  expanded=true;previousFocus=document.activeElement;
@@ -313,7 +341,7 @@ async function openPoint(name,lat,lon){
   if(pointRequest===request&&!request.signal.aborted)error(name,exception);
  }
 }
-window.MeteoFoxMeteogram={loading:loading,error:error,setForecast:setForecast,rename:rename,nativeOverview,openPoint,isOpen:()=>expanded};
+window.MeteoFoxMeteogram={loading:loading,error:error,setForecast:setForecast,rename:rename,nativeOverview,openPoint,thunderPotential,isOpen:()=>expanded};
 function init(){
  var preview=$('meteoPreview'),dialog=$('meteoDialog');if(!dialog)return;
  preview?.addEventListener('click',open);$('meteoClose').addEventListener('click',close);
