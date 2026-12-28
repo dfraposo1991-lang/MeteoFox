@@ -44,6 +44,15 @@ class PublicationTests(unittest.TestCase):
         rain["region_b_cycle_utc"] = NEW
         check(self.package, self.live)
 
+    def test_area_transition_is_monotonic(self):
+        a,b=self.live["products"]["rain"],self.package["products"]["rain"]
+        a["area_geometry"]="a2"; b["area_geometry"]="a3"
+        check(self.package,self.live)
+        a["area_geometry"]="a3"; b["area_geometry"]="a2"
+        with self.assertRaises(ValueError): check(self.package,self.live)
+        a["area_geometry"]="a2"; b["area_geometry"]="legacy"
+        with self.assertRaises(ValueError): check(self.package,self.live)
+
     def test_new_a_bypasses_only_an_older_b(self):
         b = dict(head_branch="main", status="in_progress",
                  display_title="MeteoFox | Completar Área B · " + OLD)

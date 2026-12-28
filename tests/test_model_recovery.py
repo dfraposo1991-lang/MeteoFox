@@ -145,7 +145,7 @@ class ModelRecoveryTests(unittest.TestCase):
         series = recovery.series
         folder = self.root / "pending"
         folder.mkdir()
-        x, y = np.meshgrid(np.arange(-49, 25.01, .125), np.arange(22.5, 65.01, .125))
+        x, y = np.meshgrid(np.arange(-49, 30.01, .125), np.arange(17, 65.01, .125))
         lat, lon = y.ravel(), x.ravel()
         lead = 0
 
@@ -172,13 +172,13 @@ class ModelRecoveryTests(unittest.TestCase):
         path = self.root / wide.OUTPUT
         original = path.read_bytes()
         raw = gzip.decompress(original)
-        self.assertEqual(struct.unpack_from("<4sII", raw), (b"IC04", int(self.cycle.timestamp()), len(lat)))
+        self.assertEqual(struct.unpack_from("<4sII", raw), (b"IC05", int(self.cycle.timestamp()), len(lat)))
         data = np.frombuffer(raw, "<f4", offset=12).reshape(18, -1)
         np.testing.assert_array_equal(data[0],lat)
         np.testing.assert_array_equal(data[1],lon)
         for rain in data[2:]:
             np.testing.assert_array_equal(rain, (lon+50)*3)
-        (folder / "rainA-a2-2026121612-006.npz").unlink()
+        (folder / "rainA-a3-2026121612-006.npz").unlink()
         with self.assertRaises(FileNotFoundError):
             wide.publish(folder, self.cycle)
         self.assertEqual(path.read_bytes(),original)

@@ -8,18 +8,19 @@ from PIL import Image, PngImagePlugin
 from scipy.ndimage import correlate1d
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 import gerar_visivel_swe_48h as v
-from scripts.georeference_vis_europe import AREA_A_SIZE, LEGACY_AREA_A_SIZE, LEGACY_BOUNDS, VISIBILITY_CALIBRATION, reproject
-from meteofox_domains import AREA_A, LEGACY_AREA_A
+from scripts.georeference_vis_europe import AREA_A_SIZE, PREVIOUS_AREA_A_SIZE, LEGACY_AREA_A_SIZE, LEGACY_BOUNDS, VISIBILITY_CALIBRATION, reproject
+from meteofox_domains import AREA_A, LEGACY_AREA_A, PREVIOUS_AREA_A
 
 STEPS=list(range(9,94,3))
 BASE='https://dfraposo1991-lang.github.io/MeteoFox/data/satellite_vis_europe/'
 def validate(m, folder, steps=STEPS):
     assert m['projection']=='EPSG:3857'
     wide=m.get('product')=='medium-visibility' and m.get('bounds')==BOUNDS
+    previous_wide=m.get('product')=='medium-visibility' and m.get('bounds')==PREVIOUS_BOUNDS
     old_wide=m.get('product')=='medium-visibility' and m.get('bounds')==OLD_BOUNDS
-    assert re.fullmatch(r'\d{12}-v8' if wide else r'\d{12}-v[34567]' if old_wide else r'\d{12}-v2',m['directory'])
+    assert re.fullmatch(r'\d{12}-v9' if wide else r'\d{12}-v8' if previous_wide else r'\d{12}-v[34567]' if old_wide else r'\d{12}-v2',m['directory'])
     if m.get('product')=='medium-visibility':
-        assert m['bounds'] in (LEGACY_BOUNDS, OLD_BOUNDS, BOUNDS)
+        assert m['bounds'] in (LEGACY_BOUNDS, OLD_BOUNDS, PREVIOUS_BOUNDS, BOUNDS)
     run=datetime.fromisoformat(m['run_utc'].replace('Z','+00:00'))
     assert [f['step'] for f in m['frames']]==steps
     for f in m['frames']:
@@ -28,13 +29,14 @@ def validate(m, folder, steps=STEPS):
         p=folder/m['directory']/f['file']
         assert hashlib.sha256(p.read_bytes()).hexdigest()==f['sha256']
         with Image.open(p) as im:
-            assert im.size==(AREA_A_SIZE if wide else LEGACY_AREA_A_SIZE if old_wide else (1200,962)) and im.mode=='RGBA'
+            assert im.size==(AREA_A_SIZE if wide else PREVIOUS_AREA_A_SIZE if previous_wide else LEGACY_AREA_A_SIZE if old_wide else (1200,962)) and im.mode=='RGBA'
             im.load()
     return run
 VISIBILITY_BASE=BASE.replace('satellite_vis_europe', 'visibility_ecmwf_europe')
 VISIBILITY_API=v.API.replace('medium-simulated-vis', 'medium-visibility')
 WEST, EAST, SOUTH, NORTH = AREA_A
 BOUNDS = [[SOUTH, WEST], [NORTH, EAST]]
+PREVIOUS_BOUNDS = [[PREVIOUS_AREA_A[2],PREVIOUS_AREA_A[0]],[PREVIOUS_AREA_A[3],PREVIOUS_AREA_A[1]]]
 OLD_BOUNDS = [[LEGACY_AREA_A[2],LEGACY_AREA_A[0]],[LEGACY_AREA_A[3],LEGACY_AREA_A[1]]]
 
 POINT_TILE_SIZE = 128
@@ -104,7 +106,7 @@ def publish_point_tiles(directory, frames):
 
 def previous(folder, endpoint=BASE):
     with urlopen(endpoint+'manifest.json',timeout=30) as r: m=json.load(r)
-    assert re.fullmatch(r'\d{12}-v[2345678]',m['directory'])
+    assert re.fullmatch(r'\d{12}-v[23456789]',m['directory'])
     d=folder/m['directory'];d.mkdir(parents=True)
     for step in STEPS:
         name=f'VIS_{step:03d}.png'
@@ -121,7 +123,7 @@ def render_visibility(source, target, base, valid):
 
 def generate(folder,base,visibility=False,steps=STEPS):
     v.PROJECTION='opencharts_europe'
-    directory=base.strftime('%Y%m%d%H%M')+('-v8' if visibility else '-v2')
+    directory=base.strftime('%Y%m%d%H%M')+('-v9' if visibility else '-v2')
     d=folder/directory;d.mkdir(parents=True)
     frames=[];seen=set()
     for step in steps:
@@ -178,7 +180,7 @@ def publish_series(target, folder, manifest):
     temporary.write_text(json.dumps(manifest))
     temporary.replace(active)
     # Pages publishes the complete package together. Retire only the replaced series.
-    if previous_directory and previous_directory != directory and re.fullmatch(r'\d{12}-v[2345678]',previous_directory):
+    if previous_directory and previous_directory != directory and re.fullmatch(r'\d{12}-v[23456789]',previous_directory):
         shutil.rmtree(target/previous_directory)
 
 def package_visibility(public, base, root, manifest):

@@ -5,7 +5,7 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from meteofox_domains import AREA_A, AREA_B, LEGACY_AREA_A, LEGACY_AREA_C
+from meteofox_domains import AREA_A, AREA_B, LEGACY_AREA_A, PREVIOUS_AREA_A, LEGACY_AREA_C
 REQUIRED = (
     "meteofox_aviation_codes.js", "meteofox_product_maps.js", "index.html", "mapa.html", "meteofox_map_help.js", "space-weather.html", "laboratorio.html",
     "meteofox-logo.png", "MeteoFox_icon_v1_solid.svg",
@@ -86,7 +86,7 @@ def collect(region, product, reader, *, allow_legacy=False, expected_cycle=None)
         actual = (x[0],x[-1],y[0],y[-1])
         supported = (bounds,)
         if region == "A" and allow_legacy:
-            supported += (LEGACY_AREA_C,) if product == "thetae" else (LEGACY_AREA_A, legacy)
+            supported += (PREVIOUS_AREA_A,) + ((LEGACY_AREA_C,) if product == "thetae" else (LEGACY_AREA_A, legacy))
         if not any(all(abs(a-b)<1e-5 for a,b in zip(actual, candidate)) for candidate in supported):
             raise ValueError("Invalid grid bounds")
         if product == "temperature" and (f.get("parameter") != "2t" or f.get("unit") != "°C"):
@@ -120,7 +120,8 @@ def collect(region, product, reader, *, allow_legacy=False, expected_cycle=None)
         raise ValueError("Mixed forecast bounds")
     files[prefix+"_index.json"] = index
     missing = sum(data['frame'].get(product) is None for name,data in files.items() if name != prefix+'_index.json')
-    return cycle, files, missing, geometries.pop() == bounds_target
+    geometry = geometries.pop()
+    return cycle, files, missing, 2 if geometry == bounds_target else 1 if geometry == PREVIOUS_AREA_A else 0
 
 
 def preserve_forecasts(public):
@@ -173,7 +174,7 @@ def preserve_forecasts(public):
                 if aggregate.exists():
                     aggregate.write_text(json.dumps({"run_utc":files[prefix+"_index.json"]["run_utc"],"frames":[files[m["file"]]["frame"] for m in files[prefix+"_index.json"]["frames"]]},separators=(",",":")))
         cycle,origin,_,missing,wide = chosen["A"]
-        report[product] = {"cycle_utc":cycle.isoformat(),"status":"partial" if missing else ("retained" if origin=="previous" else "new"),"missing_frames":missing,"region_b_cycle_utc":chosen["B"][0].isoformat() if "B" in chosen else None,"area_geometry":"a2" if wide else "legacy"}
+        report[product] = {"cycle_utc":cycle.isoformat(),"status":"partial" if missing else ("retained" if origin=="previous" else "new"),"missing_frames":missing,"region_b_cycle_utc":chosen["B"][0].isoformat() if "B" in chosen else None,"area_geometry":{2:"a3",1:"a2",0:"legacy"}[wide]}
         print(product,report[product])
     (public/"forecast_products_status.json").write_text(json.dumps(report,indent=2))
 
@@ -235,8 +236,9 @@ def preserve_area_b_cards(public):
         legacy = vis_dir == cycle.strftime("%Y%m%d%H%M") + "-v2"
         current = vis_dir in {cycle.strftime("%Y%m%d%H%M") + version for version in ("-v3", "-v4", "-v5", "-v6", "-v7")}
         expanded = vis_dir == cycle.strftime("%Y%m%d%H%M") + "-v8"
-        bounds = [[25,-40],[50,0]] if legacy else [[22.5,-49],[65,25]] if expanded else [[22.5,-49],[50.5,19]]
-        if (dt(visibility["run_utc"]) != cycle or not (legacy or current or expanded)
+        widest = vis_dir == cycle.strftime("%Y%m%d%H%M") + "-v9"
+        bounds = [[17,-49],[65,30]] if widest else [[25,-40],[50,0]] if legacy else [[22.5,-49],[65,25]] if expanded else [[22.5,-49],[50.5,19]]
+        if (dt(visibility["run_utc"]) != cycle or not (legacy or current or expanded or widest)
                 or visibility["product"] != "medium-visibility"
                 or visibility["projection"] != "EPSG:3857"
                 or visibility["bounds"] != bounds):

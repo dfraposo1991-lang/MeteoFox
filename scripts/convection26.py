@@ -405,7 +405,7 @@ def publish(root):
                 if legacy != previous_legacy:
                     raise ValueError("V26 existing fields changed during mask upgrade")
             from avisos_recovery import atomic_npz
-            atomic_npz(folder.parent / "storm-rain.npz", rain=np.asarray(rain),
+            atomic_npz(folder.parent / ("storm-rain-"+AREA_A_REVISION+".npz"), rain=np.asarray(rain),
                        runs=json.dumps(pair["runs"], sort_keys=True))
         except Exception as exc:
             print("V29 rejected", stamp, exc)

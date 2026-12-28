@@ -6,7 +6,8 @@ from PIL import Image
 from scipy.ndimage import map_coordinates
 
 LEGACY_BOUNDS = [[25, -40], [50, 0]]
-AREA_A_SIZE = (2040, 1743)
+AREA_A_SIZE = (2178, 1904)
+PREVIOUS_AREA_A_SIZE = (2040, 1743)
 LEGACY_AREA_A_SIZE = (2040, 1064)
 
 # Scale and projection origin in source pixels, followed by the plot window.

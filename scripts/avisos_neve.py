@@ -3,7 +3,7 @@ from datetime import timedelta
 import numpy as np
 from avisos_geo import is_district
 from avisos_rajadas import read, utc
-from meteofox_domains import AREA_A, LEGACY_AREA_A, axes
+from meteofox_domains import AREA_A, LEGACY_AREA_A, PREVIOUS_AREA_A, axes
 
 
 def classify(windows, district):
@@ -34,8 +34,8 @@ def build_snow(folder, grids, offset):
     listed = {item["step"]: item for item in index["frames"]}
     cells = {}
     for region, (x, y, _, _) in grids.items():
-        ix = np.rint((x + 49) * 4).astype(int)
-        iy = np.rint((y - 22.5) * 4).astype(int)
+        ix = np.rint((x - AREA_A[0]) * 4).astype(int)
+        iy = np.rint((y - AREA_A[2]) * 4).astype(int)
         cells[region] = np.unique(iy * len(axes()[0]) + ix, return_inverse=True)
     series = {r: np.full((len(steps), len(c[0])), np.nan) for r, c in cells.items()}
     for i, h in enumerate(steps):
@@ -50,11 +50,16 @@ def build_snow(folder, grids, offset):
                     or utc(item["valid_utc"]) != valid(h)
                     or utc(frame["valid_utc"]) != valid(h)
                     or frame["resolution"] != .25 or a.shape != (len(frame["y"]),len(frame["x"]))
-                    or not any(np.array_equal(frame["x"],axes(b)[0]) and np.array_equal(frame["y"],axes(b)[1]) for b in (AREA_A,LEGACY_AREA_A))
+                    or not any(np.array_equal(frame["x"],axes(b)[0]) and np.array_equal(frame["y"],axes(b)[1]) for b in (AREA_A,PREVIOUS_AREA_A,LEGACY_AREA_A))
                     or not np.isfinite(a).all() or a.min() < 0):
                 raise ValueError("Invalid snowfall frame")
             for r, (ids, _) in cells.items():
                 j,i2 = np.divmod(ids,len(axes()[0]))
+                # Translate canonical geographic cells to the actual frame origin.
+                j += round((AREA_A[2]-frame["y"][0])*4)
+                i2 += round((AREA_A[0]-frame["x"][0])*4)
+                if (j<0).any() or (j>=a.shape[0]).any() or (i2<0).any() or (i2>=a.shape[1]).any():
+                    raise ValueError("Snow cells outside frame")
                 series[r][i] = a[j,i2]
         except (OSError, KeyError, ValueError, TypeError, AttributeError) as exc:
             print("AUTO snow unavailable", h, exc)

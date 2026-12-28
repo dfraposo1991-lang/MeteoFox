@@ -35,7 +35,7 @@ def restore(out, run, reader=remote):
             result = None
             for source in sources:
                 try:
-                    result = collect(region, product, source, expected_cycle=run)
+                    result = collect(region, product, source, allow_legacy=region == "A", expected_cycle=run)
                 except (OSError, KeyError, TypeError, ValueError, AttributeError) as error:
                     print(f"{region}/{product}: {error}", flush=True)
                     continue

@@ -10,7 +10,7 @@ import avisos_recovery as recovery
 from avisos_temperatura import land_grids
 from convection26 import (FILE, SHAPE, STORM_MASK, X, Y, build, alignment, cycles,
                           has_point_thunder3h, pack_point_thunder, thunder_gate, FIELD_DIR)
-from meteofox_domains import AREA_A
+from meteofox_domains import AREA_A, AREA_A_REVISION
 
 
 def cells(x, y):
@@ -63,7 +63,7 @@ def aggregate(levels, weights, district):
 
 def generate(root, pair):
     if pair.get("bounds") != list(AREA_A):
-        raise ValueError("A aguardar conjunto A2 completo; manter avisos existentes")
+        raise ValueError("A aguardar conjunto A3 completo; manter avisos existentes")
     stamp = pair["run_utc"]
     runs = cycles(pair)
     cycle, offsets, steps = alignment(runs)
@@ -77,7 +77,7 @@ def generate(root, pair):
         return np.stack([np.frombuffer(b64decode(f[key], validate=True), dtype="u1")
                          for f in pair["frames"]]).reshape(count, np.prod(SHAPE))
     pc, pt = scores("k_index"), scores("tcucb")
-    cache = folder / "storm-rain.npz"
+    cache = folder / ("storm-rain-"+AREA_A_REVISION+".npz")
     if not cache.exists():
         # One-time upgrade for a pair produced before V27.
         rain = []
