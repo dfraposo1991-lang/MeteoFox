@@ -59,7 +59,12 @@ let airportPlaceRequests=0;
 await page.route('**/meteofox_airport_places.json*',r=>{airportPlaceRequests++;return mockJSON(airportPlaces)(r);});
 
 await page.route('**/observations-data/observations.json*',mockJSON({version:1,radar:{frames:opera,grid:{bounds:[[-82,-82],[82,82]]}}}));
-await page.route('**/data/satellite_archive_disk/manifest.json*',mockJSON({bbox:[-82,-82,82,82],layers:{geo:[],fog:[]}}));
+// An old archive separated by nine hours must not enter the recent VIS/Fog timeline.
+const staleSatelliteArchive=mode=>[-590,-580].map(minutes=>{
+ const time=new Date(current+minutes*60000).toISOString();
+ return {time,path:'data/satellite_archive_disk/'+mode+'/'+time.slice(0,16).replace(/:/g,'-')+'Z.jpg'};
+});
+await page.route('**/data/satellite_archive_disk/manifest.json*',mockJSON({bbox:[-82,-82,82,82],layers:{geo:staleSatelliteArchive('geo'),fog:staleSatelliteArchive('fog')}}));
 await page.route('**/api.rainviewer.com/**',r=>r.fulfill({status:200,contentType:'application/json',headers:{'access-control-allow-origin':'*'},body:JSON.stringify({host:'https://tilecache.rainviewer.com',radar:{past:frames.map((t,i)=>({time:Math.floor(t/1000),path:'/mock'+i}))}})}));
 await page.route('**/raw.githubusercontent.com/**/data/satellite_fog_status.json*',r=>r.fulfill({status:200,contentType:'application/json',headers:{'access-control-allow-origin':'*'},body:JSON.stringify({ready:true,checked_utc:new Date().toISOString(),geo_layer:'mtg_fd:rgb_geocolour',fog_layer:'mtg_fd:rgb_fog',matching_time_utc:new Date().toISOString()})}));
 await page.route('**/raw.githubusercontent.com/**/data/satellite_times.json*',r=>r.fulfill({status:200,contentType:'application/json',headers:{'access-control-allow-origin':'*'},body:JSON.stringify({layer:'mtg_fd:rgb_geocolour',checked_utc:new Date().toISOString(),times_utc:frames.map(t=>new Date(t).toISOString()),fog_times_utc:frames.map(t=>new Date(t).toISOString())})}));
@@ -1017,6 +1022,9 @@ try{
   const results=[];
   for(const mode of ['geo','fog']){
    await sat.setSatellite(true,mode);
+   if(sat.archiveFrames?.size!==2)throw Error('O ensaio deve ter dois fotogramas antigos válidos');
+   if(sat.satTimes.length!==5||sat.satTimes.some((t,i)=>i>0&&t-sat.satTimes[i-1]!==600000))
+    throw Error('A sequência recente não pode incluir arquivo antigo: '+mode+' '+JSON.stringify(sat.satTimes));
    sat.satOpacitySlider.value='100';
    sat.satOpacitySlider.dispatchEvent(new Event('input',{bubbles:true}));
    // setSatellite resolves after scheduling refreshTimeline, not after tile commit.
