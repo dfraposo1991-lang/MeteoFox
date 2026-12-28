@@ -278,6 +278,39 @@ jobs:
             bash scripts/publish_hourly.sh 120
           fi
 
+  visibility:
+    name: GFS · visibilidade nativa Área A
+    needs: plan
+    if: github.ref == 'refs/heads/main' && needs.plan.outputs.cycle != ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    concurrency:
+      group: meteofox-gfs-visibility
+      cancel-in-progress: false
+    permissions:
+      contents: write
+    env:
+      CYCLE: ${{ needs.plan.outputs.cycle }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Verificar se a visibilidade já está completa
+        id: receipt
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          start=$(date -u -d "${CYCLE%Z}:00Z" +%s)
+          if (( $(date -u +%s) < start + 14400 )); then exit 0; fi
+          stamp=$(date -u -d "${CYCLE%Z}:00Z" +%Y%m%d%H)
+          published=$(gh api -H 'Accept: application/vnd.github.raw+json' "repos/$GITHUB_REPOSITORY/contents/manifest.json?ref=meteofox-gfs-visibility" | jq -r '.runs[0].directory // empty') || published=''
+          if [[ "${published%-gfs1}" < "$stamp" ]]; then echo 'pending=true' >> "$GITHUB_OUTPUT"; fi
+      - if: steps.receipt.outputs.pending == 'true'
+        run: python -m pip install numpy eccodes pillow
+      - if: steps.receipt.outputs.pending == 'true'
+        run: bash scripts/publish_gfs_visibility.sh
+
   bundle:
     permissions:
       contents: write
