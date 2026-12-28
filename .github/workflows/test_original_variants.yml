@@ -1,0 +1,29 @@
+name: Isolated original Codex variants benchmark
+on:
+  push:
+    branches:
+      - 'test/original-variants-20261228'
+permissions:
+  contents: read
+jobs:
+  bench:
+    strategy:
+      fail-fast: false
+      matrix:
+        profile: [desktop, pixel, iphone]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 34
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --no-save playwright@1.58.2 leaflet@1.9.4
+      - run: npx playwright install chromium
+      - run: node tests/test_original_variants.cjs ${{ matrix.profile }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: original-variants-${{ matrix.profile }}
+          path: original-variants-*.json*
+          if-no-files-found: warn

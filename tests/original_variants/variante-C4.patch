@@ -1,0 +1,156 @@
+--- a/mapa.html
++++ b/mapa.html
+@@ -2883,7 +2883,20 @@
+  const bounds=L.latLngBounds(r.bounds);
+  // Do not change the projection of a live zoom when only the pixels change.
+  const sameZoom=this._map?._animatingZoom&&this.bounds?.equals(bounds);
+- this.bounds=bounds;const ctx=this.canvas.getContext('2d');if(r.imageData){ctx.putImageData(r.imageData,0,0);}else{ctx.clearRect(0,0,this.canvas.width,this.canvas.height);ctx.drawImage(r.canvas,0,0,this.canvas.width,this.canvas.height);}if(!sameZoom)this.reset();},
++ this.bounds=bounds;const ctx=this.canvas.getContext('2d');if(r.imageData){
++  // Commit once to the same canvas. A raw frame already in flight can finish after zoomend.
++  const useBitmap=r.bitmap&&!this._map?._animatingZoom;
++  try{
++   if(useBitmap){
++    ctx.save();
++    try{ctx.globalCompositeOperation='copy';ctx.drawImage(r.bitmap,0,0);}
++    finally{ctx.restore();}
++   }else ctx.putImageData(r.imageData,0,0);
++  }finally{
++   r.bitmap?.close();
++   if(r.recycleRain)freeRainBuffer=r.imageData.data.buffer;
++  }
++ }else{ctx.clearRect(0,0,this.canvas.width,this.canvas.height);ctx.drawImage(r.canvas,0,0,this.canvas.width,this.canvas.height);}if(!sameZoom)this.reset();},
+  setOpacity(v){this.canvas.style.opacity=String(v);}
+ });
+ // Particle overlays for precipitation with snow or thunder.
+@@ -4799,6 +4812,7 @@
+ return raster;}
+ // The Play scheduler still prepares only one exact next validity. Rapid manual
+ // seeks may replace the waiting request, never create a queue of future images.
++let freeRainBuffer=null;
+ let rainWorker=null,rainWorkerDisabled=false,rainWorkerActive=null,rainWorkerWaiting=null,rainWorkerId=0;
+ function failRainWorker(){
+  rainWorker?.terminate();rainWorker=null;rainWorkerDisabled=true;
+@@ -4815,17 +4829,20 @@
+    rainWorker.onmessageerror=failRainWorker;
+    rainWorker.onmessage=({data})=>{
+     const current=rainWorkerActive;
+-    if(!current||data.id!==current.id)return;
++    if(!current||data.id!==current.id){data.bitmap?.close();return;}
+     if(data.error||!(data.pixels instanceof ArrayBuffer)||data.pixels.byteLength!==2400*1800*4){failRainWorker();return;}
+     clearTimeout(current.timeout);rainWorkerActive=null;
+-    current.resolve(current.wanted()?data.pixels:undefined);
++    if(!current.wanted()){
++     data.bitmap?.close();freeRainBuffer=data.pixels;current.resolve(undefined);
++    }else current.resolve(data);
+     const next=rainWorkerWaiting;rainWorkerWaiting=null;
+     if(next)startRainWorkerJob(next);
+    };
+   }
+   rainWorkerActive=job;
+   job.timeout=setTimeout(failRainWorker,10000);
+-  rainWorker.postMessage({id:job.id,field:job.field,local:job.local,levels:scales.rain.levels,colors:scales.rain.colors});
++  const reuse=freeRainBuffer;freeRainBuffer=null;
++  rainWorker.postMessage({reuse,zooming:!!appMap._animatingZoom,id:job.id,field:job.field,local:job.local,levels:scales.rain.levels,colors:scales.rain.colors},reuse?[reuse]:[]);
+  }catch{failRainWorker();job.resolve(null);}
+ }
+ function requestRainPixels(f,local,wanted){
+@@ -4844,13 +4861,14 @@
+  const key=d.run_utc+'|rain|'+f.step+'|'+(local?'B':'A')+'|'+(f.resampled?'legacy':'native')+'|false';
+  const cached=rasterCache.get(key);
+  if(cached)return cacheRaster(key,cached);
+- const pixels=await requestRainPixels(f,local,wanted);
+- if(!wanted()||pixels===undefined)return null;
++ const reply=await requestRainPixels(f,local,wanted);
++ const pixels=reply?.pixels??reply;
++ if(!wanted()||pixels===undefined){reply?.bitmap?.close();return null;}
+  if(!pixels)return makeRaster(d,'rain',f,local,false);
+  try{
+-  const c=document.createElement('canvas');c.width=2400;c.height=1800;
+-  c.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(pixels),c.width,c.height),0,0);
+-  return cacheRaster(key,{canvas:c,bounds:[[f.y[0],f.x[0]],[f.y.at(-1),f.x.at(-1)]]});
++  // Keep the pixels until commit in case a zoom starts while preparing the bitmap.
++  const imageData=new ImageData(new Uint8ClampedArray(pixels),2400,1800);
++  return {imageData,bitmap:reply.bitmap,recycleRain:true,bounds:[[f.y[0],f.x[0]],[f.y.at(-1),f.x.at(-1)]]};
+  }catch{return makeRaster(d,'rain',f,local,false);}
+ }
+ async function prepareGenericRaster(d,p,f,local,outline,wanted){
+--- a/meteofox_rain_worker.js
++++ b/meteofox_rain_worker.js
+@@ -2,14 +2,43 @@
+ // No fetching, preloading or meteorological processing beyond the requested raster.
+ self.window=self;
+ importScripts('./meteofox_grid.js?v=rain-v1b');
+-function nativeRainPixels({field,local,levels,colors,width=2400,height=1800}){
++// Cache only intervals with one exact RGBA result. Fallback at each
++// quantisation boundary and outside the table. Palette channels and
++// opacity are monotone between adjacent knots.
++let rainTable;
++function paletteTable(levels,palette){
++ const signature=JSON.stringify([levels,palette]);
++ if(rainTable?.signature===signature)return rainTable;
++ const bytes=new Uint8ClampedArray(4),packed=new Uint32Array(bytes.buffer);
++ const scale=8192,table=new Uint32Array(2*scale);
++ function rgba(v){
++  let lo=0;while(lo+1<levels.length&&levels[lo+1]<=v)lo++;
++  const rgb=MeteoFoxGrid.rainRgb(v,levels,palette,lo);
++  bytes[0]=rgb>>16&255;bytes[1]=rgb>>8&255;bytes[2]=rgb&255;
++  bytes[3]=Math.round(255*MeteoFoxGrid.rainOpacityFactor(v));
++  return packed[0];
++ }
++ const knots=[.1,.2,.3,.35,.4,.5,...levels];
++ const skip=new Set(knots.map(v=>Math.floor(v*scale)));
++ let last=0;
++ for(let i=Math.ceil(.1*scale);i<table.length;i++){
++  const end=rgba((i+1)/scale);
++  if(last===end&&!skip.has(i))table[i]=end;
++  last=end;
++ }
++ return rainTable={signature,scale,table};
++}
++function nativeRainPixels({field,local,levels,colors,reuse,width=2400,height=1800}){
+  const x=field.x,y=field.y,west=x[0],east=x.at(-1),south=y[0],north=y.at(-1);
+  const merc=v=>Math.log(Math.tan(Math.PI/4+v*Math.PI/360));
+  const sy=merc(south),ny=merc(north);
+  const px=v=>(v-west)/(east-west)*width,py=v=>(ny-merc(v))/(ny-sy)*height;
+  const palette=colors.map(hex=>parseInt(hex.slice(1),16));
+  const {rainRgb,rainOpacityFactor}=MeteoFoxGrid;
+- const data=new Uint8ClampedArray(width*height*4);
++ const data=reuse?.byteLength===width*height*4
++   ?new Uint8ClampedArray(reuse).fill(0)
++   :new Uint8ClampedArray(width*height*4);
++ const {table,scale}=paletteTable(levels,palette),out=new Uint32Array(data.buffer);
+  function axisLookup(axis,count,coordinate){
+   const indices=new Int32Array(count),weights=new Float64Array(count);
+   for(let p=0;p<count;p++){
+@@ -47,6 +76,10 @@
+     for(let p=start;p<end;p++){
+      const s=xx.weights[p],v=(a+(b-a)*s)*(1-t)+(d+(e-d)*s)*t;
+      if(v<.1-1e-10)continue;
++     if(v<2){
++      const packed=table[Math.floor(v*scale)];
++      if(packed){out[(offset>>2)+p]=packed;continue;}
++     }
+      let lo=0,hi=levels.length;while(hi-lo>1){const mid=(lo+hi)>>1;if(levels[mid]<=v)lo=mid;else hi=mid;}
+      const rgb=rainRgb(v,levels,palette,lo),k=offset+p*4;
+      data[k]=rgb>>16&255;data[k+1]=rgb>>8&255;data[k+2]=rgb&255;data[k+3]=Math.round(255*rainOpacityFactor(v));
+@@ -58,9 +91,18 @@
+  if(local?.rain)paint(local,true);
+  return data;
+ }
+-self.onmessage=({data:{id,field,local,levels,colors}})=>{
++self.onmessage=async ({data:{id,field,local,levels,colors,reuse,zooming}})=>{
+  try{
+-  const pixels=nativeRainPixels({field,local,levels,colors});
++  const pixels=nativeRainPixels({field,local,levels,colors,reuse});
++  // Finish converting the raster before the visible canvas is updated.
++  if(!zooming&&typeof createImageBitmap==='function'){
++   let bitmap;
++   try{
++    bitmap=await createImageBitmap(new ImageData(pixels,2400,1800));
++    self.postMessage({id,pixels:pixels.buffer,bitmap},[pixels.buffer,bitmap]);
++    return;
++   }catch{bitmap?.close();}
++  }
+   self.postMessage({id,pixels:pixels.buffer},[pixels.buffer]);
+  }catch{self.postMessage({id,error:true});}
+ };
