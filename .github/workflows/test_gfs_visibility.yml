@@ -2,7 +2,7 @@ name: GFS VIS consumer integration (isolated)
 on:
   push:
     branches: ['test/smoke-locale-gfs-vis-*']
-    paths: ['.github/workflows/test_gfs_visibility.yml']
+    paths: ['.github/workflows/test_gfs_visibility.yml','tests/test_gfs_visibility_browser.mjs']
 permissions:
   contents: read
 jobs:
@@ -47,3 +47,5 @@ jobs:
           python3 -m http.server 8765 --bind 127.0.0.1 >/tmp/meteofox_http.log 2>&1 &
           sleep 2
           node tests/test_gfs_visibility_browser.mjs
+
+# Correct isolated closure harness
