@@ -1,8 +1,9 @@
 """Geographic bounds (west, east, south, north) for MeteoFox forecast grids."""
 
 LEGACY_AREA_A = (-49, 19, 22.5, 50.5)
-AREA_A = (-49, 25, 22.5, 65)
-AREA_A_REVISION = "a2"
+PREVIOUS_AREA_A = (-49, 25, 22.5, 65)
+AREA_A = (-49, 30, 17, 65)
+AREA_A_REVISION = "a3"
 AREA_B = (-10, -6, 36.9, 42.2)
 LEGACY_AREA_C = (-65, 25, 25, 65)
 

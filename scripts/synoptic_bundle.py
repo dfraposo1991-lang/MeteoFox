@@ -4,7 +4,7 @@ import json
 from pathlib import Path
 import sys
 
-from meteofox_domains import AREA_A, LEGACY_AREA_A
+from meteofox_domains import AREA_A, LEGACY_AREA_A, PREVIOUS_AREA_A
 
 STEPS = list(range(0, 85, 12))
 PATTERN = 'natl_t{step:03d}.geojson'
@@ -21,7 +21,7 @@ def validate(reader, expected_cycle=None, *, allow_legacy=False):
             or cycle.minute or cycle.second or cycle.microsecond
             or (expected_cycle is not None and cycle != time(expected_cycle))
             or index.get('schema') != 1 or index.get('area') != 'A'
-            or index.get('bounds') not in ([list(AREA_A),list(LEGACY_AREA_A)] if allow_legacy else [list(AREA_A)]) or index.get('resolution') != '0p25'
+            or index.get('bounds') not in ([list(AREA_A),list(PREVIOUS_AREA_A),list(LEGACY_AREA_A)] if allow_legacy else [list(AREA_A)]) or index.get('resolution') != '0p25'
             or index.get('steps') != STEPS or index.get('pattern') != PATTERN):
         raise ValueError('Manifesto sinótico inválido')
     files = {'index.json': index}
