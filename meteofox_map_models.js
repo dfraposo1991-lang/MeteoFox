@@ -219,7 +219,7 @@ const RegionalRaster=L.Layer.extend({
  else{ctx.globalCompositeOperation='copy';try{ctx.drawImage(image,0,0);}finally{ctx.globalCompositeOperation='source-over';image.close?.();}}
  this.bounds=bounds;if(!sameZoom)this.reset();return this;}
 });
-async function gridImage(frame,rows,key,model,wanted=()=>true,wideBounds=null){
+async function gridImage(frame,rows,key,model,wanted=()=>true,wideBounds=null,packedStep=null){
  const zone=frame?[[frame.y[0],frame.x[0]],[frame.y.at(-1),frame.x.at(-1)]]:wideBounds||areaB;
  const wide=!!frame||!!wideBounds;
  const [[south,west],[north,east]]=zone;
@@ -237,15 +237,25 @@ async function gridImage(frame,rows,key,model,wanted=()=>true,wideBounds=null){
   for(let j=0;j<frame.y.length;j++)for(let i=0;i<frame.x.length;i++){
    rows.push({latitude:frame.y[j],longitude:frame.x[i],value:values[j][i]==null?NaN:values[j][i]});
   }
- }else if(!rows.some(r=>Number.isFinite(r.value)))throw Error(key);
+ }else if(!packedStep&&!rows?.some(r=>Number.isFinite(r.value)))throw Error(key);
  const field=key==='rain'?'precipitation_total':key,source=frame?'ifs':ids[model];
- const values=rows.map(row=>valueOf(row,field)*(field===combinedWind?KNOTS_PER_MS:1));
- const ready=window.MeteoFoxRender?await window.MeteoFoxRender.render('regional',{rows,values,model:source,bounds:zone,width,height,colors:productScale(field),iconRainWidth:geometry.iconRainWidth},wanted):null;
+ let values=rows?.map(row=>valueOf(row,field)*(field===combinedWind?KNOTS_PER_MS:1));
+ // Dense native ICON transfers compact doubles rather than cloning >160k objects.
+ const args={rows,values,model:source,bounds:zone,width,height,colors:productScale(field),iconRainWidth:geometry.iconRainWidth};
+ if(packedStep&&window.MeteoFoxRender){
+  const compact=packedStep.iconRaster();args.iconCoordinates=compact.coords;args.values=compact.values;delete args.rows;
+ }else if(source==='icon_global'&&geometry.iconRainWidth&&window.MeteoFoxRender){
+  const coords=new Float64Array(rows.length*2);
+  for(let i=0;i<rows.length;i++){coords[2*i]=rows[i].latitude;coords[2*i+1]=rows[i].longitude;}
+  args.iconCoordinates=coords;args.values=Float64Array.from(values);delete args.rows;
+ }
+ const ready=window.MeteoFoxRender?await window.MeteoFoxRender.render('regional',args,wanted):null;
  if(!wanted()){ready?.bitmap?.close();window.MeteoFoxRender?.recycle(ready?.pixels);return null;}
  if(ready===undefined)return null;
  let image=ready?.bitmap,imageData=null;
  if(ready?.pixels){try{imageData=new ImageData(new Uint8ClampedArray(ready.pixels),ready.width,ready.height);}catch{}}
  if(!image&&!imageData){
+  if(packedStep)rows=packedStep.rows;
   image=document.createElement('canvas');image.width=width;image.height=height;
   drawField(image.getContext('2d'),rows,field,source,geometry);
  }
@@ -291,9 +301,10 @@ async function prepareFrame(index,time=wx.times[index],stillWanted=()=>true){
      if(gust.some(r=>Number.isFinite(r.value)))image=await gridImage(null,gust,key,model,valid);
      if(!image&&!frame.windRows.length)throw Error(key);
     }else{
-     const rows=step.rows||await csvRows(step.url);
+     const packedStep=key==='rain'&&model==='i'&&typeof step.iconRaster==='function'?step:null;
+     const rows=packedStep?null:step.rows||await csvRows(step.url);
      if(!valid())return;
-     image=await gridImage(null,rows,key,model,valid,step.bounds);
+     image=await gridImage(null,rows,key,model,valid,step.bounds,packedStep);
     }
    }
    if(!valid()){image?.image?.close?.();if(image?.recycleRender)window.MeteoFoxRender?.recycle(image.imageData.data.buffer);return;}
@@ -354,8 +365,13 @@ function decodeIcon(buffer){
  for(let i=0;i<count;i++){const y=fields[i],x=fields[count+i];if(y<s-.5||y>n+.5||x<w-.5||x>e+.5)throw Error("ICON bounds");
  if(y>=s&&y<=n&&x>=w&&x<=e)coverage[Math.min(ny-1,Math.floor(y-s))*nx+Math.min(nx-1,Math.floor(x-w))]++;}
  if(coverage.some(v=>v<10))throw Error("ICON incomplete");
+ const coords=new Float64Array(count*2);
+ for(let i=0;i<count;i++){coords[2*i]=fields[i];coords[2*i+1]=fields[count+i];}
  const steps=Array.from({length:16},(_,j)=>({bounds,
   time:run+(9+3*j)*3600000,
+  // Copies belong to the render request; the immutable decoded series stays
+  // intact for point queries, subsequent seeks and a synchronous fallback.
+  iconRaster(){return {coords:coords.slice(),values:Float64Array.from(fields.subarray((j+2)*count,(j+3)*count))};},
   get rows(){
    const offset=(j+2)*count;
    return Array.from({length:count},(_,i)=>({

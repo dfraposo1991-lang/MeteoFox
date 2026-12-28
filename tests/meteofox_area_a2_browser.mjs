@@ -170,7 +170,18 @@ async function regionalPlay(page,variant){
      for(let longitude=-49.5+(j%2)*delta*.5;longitude<=east+.5;longitude+=delta)coords.push({latitude,longitude});
     }
    }
-   const frames=Array.from({length:9},(_,n)=>{
+   let frames;
+   if(code==='i'){
+    const count=coords.length,buffer=new ArrayBuffer(12+18*count*4),d=new DataView(buffer);
+    d.setUint32(0,variant==='new'?0x49433034:0x49433033);d.setUint32(4,run/1000,true);d.setUint32(8,count,true);
+    const v=new Float32Array(buffer,12);
+    for(let i=0;i<count;i++){v[i]=coords[i].latitude;v[count+i]=coords[i].longitude;}
+    for(let n=0;n<16;n++)for(let i=0;i<count;i++){
+     const {latitude,longitude}=coords[i],band=Math.sin(longitude*.27+n*.22)+Math.cos(latitude*.43-n*.1);
+     v[(n+2)*count+i]=band>.1?+Math.max(.1,band**2*4).toFixed(2):0;
+    }
+    frames=decodeIcon(buffer).steps.slice(0,9);
+   }else frames=Array.from({length:9},(_,n)=>{
     const rows=coords.map(({latitude,longitude})=>{
      const band=Math.sin(longitude*.27+n*.22)+Math.cos(latitude*.43-n*.1);
      return {latitude,longitude,value:band>.1?+Math.max(.1,band**2*4).toFixed(2):0};

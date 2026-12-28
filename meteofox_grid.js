@@ -110,9 +110,18 @@ function nearestPoints(node,x,y,indices,distances){
  }
 }
 function iconSampler(rows,values,{x,y,width,height},fast=false){
- const key=width+"x"+height+"|"+rows.map(({latitude,longitude})=>latitude+"/"+longitude).join("|");
+ // The dense worker reuses the exact validated rows object. For other
+ // callers compare every coordinate without allocating a long decimal string.
+ const projection=[width,height,x(-49),x(25),y(22.5),y(65)];
+ const equalProjection=iconGrid?.projection.length===projection.length&&projection.every((v,i)=>Object.is(v,iconGrid.projection[i]));
+ const sameRows=equalProjection&&iconGrid.rows===rows&&Object.isFrozen(rows);
+ let same=!!sameRows;
+ if(!same&&equalProjection&&iconGrid.coords.length===rows.length*2){
+  same=true;
+  for(let i=0;i<rows.length;i++)if(!Object.is(rows[i].latitude,iconGrid.coords[2*i])||!Object.is(rows[i].longitude,iconGrid.coords[2*i+1])){same=false;break;}
+ }
  const count=ICON_NEIGHBORS-1;
- if(iconGrid?.key!==key){
+ if(!same){
   const points=rows.map((row,index)=>[x(row.longitude),y(row.latitude),index])
    .filter(([px,py])=>Number.isFinite(px)&&Number.isFinite(py));
   if(points.length<ICON_NEIGHBORS)return ()=>NaN;
@@ -132,7 +141,9 @@ function iconSampler(rows,values,{x,y,width,height},fast=false){
     weights[offset+j]=distances[0]===0?Number(j===0):1/distances[j]-1/radius;
    }
   }
-  iconGrid={key,indices,weights};
+  const coords=new Float64Array(rows.length*2);
+  for(let i=0;i<rows.length;i++){coords[2*i]=rows[i].latitude;coords[2*i+1]=rows[i].longitude;}
+  iconGrid={projection,coords,rows,indices,weights};
  }
  const {indices,weights}=iconGrid;
  const sample=(col,line)=>{

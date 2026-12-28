@@ -30,3 +30,16 @@ jobs:
           name: area-a2-integration-${{ matrix.phase }}-${{ matrix.profile }}
           path: area-ab-results.jsonl
           if-no-files-found: warn
+  dense-pixels:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          ref: 9119a5136adac6f5a0158ef2d7ac7b059e520787
+          path: before
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node tests/test_area_a2_dense.cjs before

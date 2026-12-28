@@ -34,7 +34,7 @@ window.MeteoFoxRender=(()=>{
    active=job;
    try{
     if(!worker){
-     worker=new Worker('./meteofox_forecast_worker.js?v=area-a2');
+     worker=new Worker('./meteofox_forecast_worker.js?v=area-a2-dense');
      worker.onerror=e=>{e.preventDefault();fail();};
      worker.onmessageerror=fail;
      worker.onmessage=({data})=>{
@@ -48,7 +48,11 @@ window.MeteoFoxRender=(()=>{
      };
     }
     job.timeout=setTimeout(fail,30000);
-    const reuse=take(job);worker.postMessage({id:job.id,kind:job.kind,args:job.args,reuse},reuse?[reuse]:[]);
+    const reuse=take(job),transfer=reuse?[reuse]:[];
+    // Only dedicated per-render input buffers may be detached. The caller
+    // retains its original rows and values for the synchronous fallback.
+    if(job.args.iconCoordinates){transfer.push(job.args.iconCoordinates.buffer,job.args.values.buffer);}
+    worker.postMessage({id:job.id,kind:job.kind,args:job.args,reuse},transfer);
    }catch{fail();}
    return;
   }

@@ -1,7 +1,7 @@
 // One raster job at a time; the browser owns cadence, exact validity and display.
 // Native algorithm mirrors makeRaster in mapa.html, tested against it pixel-for-pixel.
 self.window=self;
-importScripts('./meteofox_grid.js?v=area-a2','./meteofox_thetae.js?v=area-a2');
+importScripts('./meteofox_grid.js?v=area-a2-dense','./meteofox_thetae.js?v=area-a2');
 const cloudFields=['lcc','mcc','hcc'];
 const cloudColors=['','#FFD64E','#FFAEE6','#FF851D','#FFF8DF','#FFBA00','#AD5CFF','#646B73'];
 const cloudRgb=cloudColors.map(color=>parseInt(color.slice(1),16));
@@ -192,7 +192,25 @@ else if(outline){const im=ctx.getImageData(0,0,c.width,c.height),a=im.data,copy=
 
  return {...(raw?{pixels:pixels.buffer,width:c.width,height:c.height}:{bitmap:c.transferToImageBitmap()}),bounds:[[south,west],[north,east]],...(mode==='thetae'?{thetaContours:window.MeteoFoxThetae.contours(f)}:{})};
 }
-function regionalRaster({rows,values,model,bounds,width,height,colors,iconRainWidth,reuse}){
+// One mesh retained per worker. Every coordinate is compared, not a
+// sampled hash; changing order, grid, cycle or coverage cannot reuse wrong cells.
+let denseIconMesh=null;
+function denseIconRows(coords,values){
+ if(!(coords instanceof Float64Array)||!(values instanceof Float64Array)||coords.length!==2*values.length||!coords.length)throw Error('ICON mesh');
+ if(denseIconMesh?.coords.length===coords.length){
+  let same=true;
+  for(let i=0;i<coords.length;i++)if(!Object.is(coords[i],denseIconMesh.coords[i])){same=false;break;}
+  if(same)return denseIconMesh.rows;
+ }
+ const rows=Array.from({length:values.length},(_,i)=>({latitude:coords[i*2],longitude:coords[2*i+1]}));
+ Object.freeze(rows);denseIconMesh={coords,rows};
+ return rows;
+}
+function regionalRaster({rows,values,model,bounds,width,height,colors,iconRainWidth,reuse,iconCoordinates}){
+ if(iconCoordinates){
+  if(model!=='icon_global'||!iconRainWidth)throw Error('ICON mesh context');
+  rows=denseIconRows(iconCoordinates,values);
+ }
  const [[south,west],[north,east]]=bounds;
  const merc=lat=>Math.asinh(Math.tan(lat*Math.PI/180));
  const x=lon=>(lon-west)*width/(east-west),y=lat=>(merc(north)-merc(lat))*height/(merc(north)-merc(south));
