@@ -1,0 +1,137 @@
+import {chromium,devices} from 'playwright';
+import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
+import {deflateSync} from 'node:zlib';
+import {execFileSync} from 'node:child_process';
+const root='http://127.0.0.1:8765';
+const html=await readFile('mapa.html','utf8'),satJs=await readFile('meteofox_satelite.js','utf8');
+const modelJs=await readFile('meteofox_map_models.js','utf8');
+const hook="window.addEventListener('pagehide',stopWindCanvas);";
+assert.ok(html.includes(hook));
+const times=Array.from({length:10},(_,i)=>Math.floor(Date.now()/600000)*600000-(9-i)*600000);
+const stamp=t=>new Date(t).toISOString();
+const cors={'access-control-allow-origin':'*'};
+function crc32(buf){let c=-1;for(const byte of buf){c^=byte;for(let i=0;i<8;i++)c=(c>>>1)^((c&1)?0xedb88320:0);}return (c^-1)>>>0;}
+function pngChunk(type,bytes){const name=Buffer.from(type),len=Buffer.alloc(4),crc=Buffer.alloc(4);len.writeUInt32BE(bytes.length);crc.writeUInt32BE(crc32(Buffer.concat([name,bytes])));return Buffer.concat([len,name,bytes,crc]);}
+function tilePNG(size,id,transparent=false){
+ const h=Buffer.alloc(13);h.writeUInt32BE(size,0);h.writeUInt32BE(size,4);h[8]=8;h[9]=6;
+ const bytes=Buffer.alloc((size*4+1)*size);
+ for(let y=0;y<size;y++)for(let x=0;x<size;x++){
+  const p=y*(size*4+1)+1+x*4;
+  bytes[p]=id*20+15;bytes[p+1]=80+(x%90);bytes[p+2]=120+(y%100);bytes[p+3]=transparent?180:255;
+ }
+ return Buffer.concat([Buffer.from([137,80,78,71,13,10,26,10]),pngChunk('IHDR',h),pngChunk('IDAT',deflateSync(bytes)),pngChunk('IEND',Buffer.alloc(0))]);
+}
+const radarTiles=times.map((_,i)=>tilePNG(256,i,true)),satTiles=times.map((_,i)=>tilePNG(512,i));
+const baseTile=tilePNG(256,0);
+const profiles=[['desktop',{viewport:{width:1440,height:900}}],['Pixel 7',devices['Pixel 7']],['iPhone 13',devices['iPhone 13']]];
+const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_PATH||undefined,args:['--no-sandbox']});
+async function setup(profile,variant){
+ const context=await browser.newContext({...profile,locale:'pt-PT',timezoneId:'Europe/Lisbon'});
+ await context.addInitScript(()=>{
+  localStorage.setItem('mf-map-tour-completed','1');
+  window.__reuses=[];const post=Worker.prototype.postMessage;
+  Worker.prototype.postMessage=function(data,transfer){
+   if(data?.kind||data?.field)window.__reuses.push({kind:data.kind||'rain',reused:data.reuse?.byteLength||0});
+   return post.call(this,data,transfer);
+  };
+ });
+ const page=await context.newPage();const requestCounts={sat:0,radar:0,oca:0};
+ await context.route('**/*',async r=>{
+  const u=new URL(r.request().url()),p=u.pathname;
+  if(u.hostname==='unpkg.com'&&p.startsWith('/leaflet@1.9.4/dist/')){
+   const name=p.split('/').at(-1);if(name==='leaflet.js'||name==='leaflet.css')return r.fulfill({path:'node_modules/leaflet/dist/'+name,contentType:name.endsWith('.js')?'application/javascript':'text/css'});
+   return r.fulfill({contentType:'image/png',body:baseTile});
+  }
+  if(p.endsWith('/mapa.html'))return r.fulfill({contentType:'text/html',body:html.replace(hook,hook+'window.__renderQA=source=>eval(source);')});
+  if(p.endsWith('/meteofox_map_models.js')){
+   let code=modelJs;
+   const end=code.lastIndexOf('})();');
+   return r.fulfill({contentType:'application/javascript',body:code.slice(0,end)+'window.__regionalQA=source=>eval(source);\n'+code.slice(end)});
+  }
+  if(p.endsWith('/meteofox_satelite.js')){
+   let code=satJs.replace('https://view.eumetsat.int/geoserver/wms',root+'/fixture-wms')
+    .replace('https://raw.githubusercontent.com/dfraposo1991-lang/MeteoFox/oca-global-data/',root+'/fixture-oca/');
+   return r.fulfill({contentType:'application/javascript',body:code});
+  }
+  if(p.endsWith('/data/satellite_times.json'))return r.fulfill({json:{layer:'mtg_fd:rgb_geocolour',checked_utc:new Date().toISOString(),times_utc:times.map(stamp),fog_times_utc:times.map(stamp)},headers:cors});
+  if(p.endsWith('/data/satellite_fog_status.json'))return r.fulfill({json:{ready:true,checked_utc:new Date().toISOString(),geo_layer:'mtg_fd:rgb_geocolour',fog_layer:'mtg_fd:rgb_fog',matching_time_utc:stamp(times.at(-1))},headers:cors});
+  if(p.endsWith('/data/satellite_archive_disk/manifest.json'))return r.fulfill({json:{bbox:[-82,-82,82,82],layers:{geo:[],fog:[]}},headers:cors});
+  if(p.endsWith('/fixture-oca/manifest.json'))return r.fulfill({json:{bounds:[[-82,-82],[82,82]],frames:times.map(t=>({start:stamp(t),end:stamp(t+600000),file:stamp(t).replace(/[-:]|\.000/g,'')+'.webp'}))}});
+  if(p.startsWith('/fixture-oca/')&&p.endsWith('.webp')){
+   requestCounts.oca++;
+   const i=times.findIndex(t=>p.endsWith(stamp(t).replace(/[-:]|\.000/g,'')+'.webp'));
+   return r.fulfill({body:satTiles[Math.max(0,i)],contentType:'image/png'});
+  }
+  if(p==='/fixture-wms'){
+   requestCounts.sat++;const i=times.indexOf(Date.parse(u.searchParams.get('time')||''));
+   return r.fulfill({body:satTiles[Math.max(0,i)],contentType:'image/png'});
+  }
+  if(p.endsWith('/public/weather-maps.json'))return r.fulfill({json:{host:root,radar:{past:times.map((t,i)=>({time:t/1000,path:'/fixture-radar/'+i}))}},headers:cors});
+  if(p.startsWith('/fixture-radar/')){
+   requestCounts.radar++;const i=Number(p.split('/')[2]);
+   return r.fulfill({body:radarTiles[i],contentType:'image/png'});
+  }
+  if(p.endsWith('/observations.json'))return r.fulfill({json:{version:1,radar:{frames:times.map(t=>({time:stamp(t),rate_start:stamp(t),rate_end:stamp(t),rate:'radar-'+stamp(t).slice(0,16).replace(/[-:]/g,'')+'Z-rate.bin.gz'})),grid:{bounds:[[-82,-82],[82,82]]}}},headers:cors});
+  if(u.origin===root){
+   if(/\.(json|gz|bin)$/.test(p))return r.fulfill({status:404,body:''});
+   return r.continue();
+  }
+  if(r.request().resourceType()==='image')return r.fulfill({contentType:'image/png',body:baseTile});
+  return r.fulfill({status:404,headers:cors,body:''});
+ });
+ await page.goto(root+'/mapa.html',{waitUntil:'domcontentloaded',timeout:45000});
+ await page.waitForFunction(()=>typeof window.__renderQA==='function'&&typeof window.MeteoFoxRender==='object'&&typeof appMap?.getZoom==='function');
+ await page.evaluate(()=>appMap.setView([39,-11],6,{animate:false}));
+ return {page,context,requestCounts};
+}
+
+async function integration(page,variant){
+ return page.evaluate(async variant=>window.__renderQA('('+ (async variant=>{
+   const n=variant==='new'?65:50.5,e=variant==='new'?25:19;
+   const bounds=L.latLngBounds([[22.5,-49],[n,e]]);
+   const wait=ms=>new Promise(r=>setTimeout(r,ms));
+   const inside=()=>{const v=appMap.getBounds();return bounds.contains(v.getNorthWest())&&bounds.contains(v.getSouthEast());};
+   window.wxReset();appMap.setView([0,140],2,{animate:false});
+   const run_utc=new Date(Math.floor(Date.now()/21600000)*21600000).toISOString();
+   const x=Array.from({length:Math.round((e+49)*4)+1},(_,i)=>-49+i/4);
+   const y=Array.from({length:Math.round((n-22.5)*4)+1},(_,i)=>22.5+i/4);
+   const frames=Array.from({length:4},(_,i)=>({x,y,step:9+i*3,resolution:.25,
+     valid_utc:new Date(Date.parse(run_utc)+(9+i*3)*3600000).toISOString(),rain:y.map(lat=>x.map(lon=>1+Math.sin(lat*.2+lon*.15+i*.3)**2*4))}));
+   const d={run_utc,frames};
+   selectedProducts.set('rain',d);grid=d;mode='rain';time.max=frames.length-1;time.value='0';
+   // Old point outside the geographic coverage must not be silently moved.
+   forecastPoint=L.latLng(0,140);
+   await draw();await wait(400);
+   const first=inside(),pointCleared=forecastPoint===null,exact=window.mfForecastViewport.bounds?.equals(bounds);
+   const initial=multiLayers.get('rain').canvas;
+   let scenes=0,blank=0,misaligned=0,moved=0;
+   const oldZoom=appMap.getZoom();
+   document.getElementById('fcPlay').click();
+   let lastIndex=+time.value;
+   for(let i=0;i<180;i++){
+     await new Promise(r=>requestAnimationFrame(r));
+     const idx=+time.value;
+     if(!multiLayers.get('rain')?.canvas.isConnected)blank++;
+     if(multiLayers.get('rain')?.canvas!==initial)misaligned++;
+     if(idx!==lastIndex){scenes++;lastIndex=idx;}
+     if(appMap.getZoom()!==oldZoom)moved++;
+     if(scenes>=3)break;
+   }
+   stop();appMap.setZoom(0,{animate:false});await wait(200);
+   const floor=inside();
+   appMap.setView([84,120],appMap.getZoom(),{animate:false});await wait(200);
+   const pan=inside();window.wxReset();appMap.setView([0,140],2,{animate:false});await wait(100);
+   const released=window.mfForecastViewport.bounds===null&&appMap.getZoom()===2&&appMap.getCenter().lng===140;
+   return {variant,first,pointCleared,exact,scenes,blank,misaligned,moved,floor,pan,released};
+ }).toString()+')('+JSON.stringify(variant)+')'),variant);
+}
+try{
+ for(const [name,profile] of profiles)for(const variant of ['old','new']){
+  const {page,context}=await setup(profile,variant);
+  try{
+   const r=await integration(page,variant);console.log('INTEGRATION',JSON.stringify({name,...r}));
+   assert(r.first&&r.pointCleared&&r.exact&&r.scenes>=2&&!r.blank&&!r.misaligned&&!r.moved&&r.floor&&r.pan&&r.released,JSON.stringify(r));
+  }finally{await context.close();}
+ }
+}finally{await browser.close();}

@@ -1428,6 +1428,54 @@ function initialize(){
  appMap=L.map('largeMap',{preferCanvas:true,scrollWheelZoom:true,zoomControl:false,zoomSnap:0}).setView(validCamera?camera.center:[37.6,-14.9],validCamera?camera.zoom:5);
  const saveCamera=()=>{try{const c=appMap.getCenter();localStorage.setItem(cameraKey,JSON.stringify({center:[c.lat,c.lng],zoom:appMap.getZoom()}));}catch{}};
  appMap.on('moveend zoomend',saveCamera);
+ // Limit only the active forecast viewport, not worldwide observations.
+ // The zoom floor is derived from the projected coverage and container size;
+ // unlike fitBounds(), it never needs empty margins outside the domain.
+ function installForecastViewport(map){
+   const original={min:map.options.minZoom,bounds:map.options.maxBounds,viscosity:map.options.maxBoundsViscosity};
+   let coverage=null,signature='',resizing=false;
+   function apply(){
+     if(!coverage)return;
+     const size=map.getSize();
+     if(!size.x||!size.y)return;
+     const nw=map.project(coverage.getNorthWest(),0),se=map.project(coverage.getSouthEast(),0);
+     const extent=se.subtract(nw);
+     // A two-pixel margin protects against Leaflet's pixel rounding.
+     const fit=map.getScaleZoom(Math.max((size.x+2)/extent.x,(size.y+2)/extent.y),0);
+     const minimum=Math.min(map.getMaxZoom(),Math.max(original.min??0,fit));
+     const zoom=Math.max(map.getZoom(),minimum);
+     const tl=map.project(coverage.getNorthWest(),zoom),br=map.project(coverage.getSouthEast(),zoom);
+     const half=size.divideBy(2),current=map.project(map.wrapLatLng(map.getCenter()),zoom);
+     const clamp=(v,lo,hi)=>lo>hi?(lo+hi)/2:Math.min(hi,Math.max(lo,v));
+     const next=L.point(clamp(current.x,tl.x+half.x,br.x-half.x),clamp(current.y,tl.y+half.y,br.y-half.y));
+     map.options.maxBoundsViscosity=1;
+     // Install the bound before the single atomic camera adjustment.
+     map.options.maxBounds=coverage;
+     if(zoom!==map.getZoom()||current.distanceTo(next)>.5||!coverage.contains(map.getCenter())){
+       map.stop();
+       map.setView(map.unproject(next,zoom),zoom,{animate:false});
+     }
+     map.setMinZoom(minimum);
+     map.setMaxBounds(coverage);
+   }
+   function set(raw){
+     const next=raw?L.latLngBounds(raw):null;
+     const key=next?.isValid()?next.toBBoxString():'';
+     if(key===signature)return;
+     signature=key;coverage=key?next:null;
+     if(!coverage){
+       map.setMaxBounds(original.bounds);
+       map.setMinZoom(original.min);
+       map.options.maxBoundsViscosity=original.viscosity;
+       return;
+     }
+     apply();
+   }
+   map.on('resize',()=>{if(!coverage||resizing)return;resizing=true;requestAnimationFrame(()=>{resizing=false;apply()});});
+   return {set,allows:point=>!coverage||coverage.contains(point),get bounds(){return coverage}};
+ }
+ window.mfForecastViewport=installForecastViewport(appMap);
+
  window.addEventListener('pagehide',saveCamera);
  installRouteSearch(appMap);
  // One-finger double-tap drag zoom; ordinary taps and pinch remain native Leaflet.
@@ -3222,6 +3270,9 @@ function createForecastPointMarker(){
   cancelDragRedraw();
   pointDragging=false;
   forecastPoint=marker.getLatLng();
+  if(!pointObservationActive()&&window.mfForecastViewport&&!window.mfForecastViewport.allows(forecastPoint)){
+   ++pointQuerySequence;forecastPoint=null;
+  }
   updateForecastPoint(true);
  });
  marker.on('remove',()=>{
@@ -4601,6 +4652,7 @@ async function openForecastPointMeteogram(point,icao=null,mode='profile'){
 }
 appMap.on('click',event=>{
  if(event.sourceTarget!==appMap||event.originalEvent?._stopped)return;
+ if(!pointObservationActive()&&window.mfForecastViewport&&!window.mfForecastViewport.allows(event.latlng))return;
  forecastPoint=event.latlng;
  updateForecastPoint();
  if(!pointObservationActive())void refreshCurrentPointForecast();
@@ -5071,6 +5123,7 @@ window.wxReset=()=>{
  valid.textContent=status.textContent='';forecastOpacityFocus=null;syncForecastOpacity();
  if(windAnimationActive)windAnimationButton.click();refreshBarbs();
  if(sat){sat.forecastBordersOn=false;sat.syncSatelliteBorders()}
+ activeForecastViewport();
 };
 async function select(m,validTime=null){if(window.wxHandle?.(m,validTime))return;if(!scales[m])return;const seq=++selectionSequence;++drawSequence;stop();const oldStamp=validTime??window.wxNativeStamp();if(selectedProducts.has(m))selectedProducts.delete(m);else{
  const incompatible=incompatibleForecasts[m];
@@ -5087,7 +5140,7 @@ async function select(m,validTime=null){if(window.wxHandle?.(m,validTime))return
  if(symbols)a.textContent='❄ '+a.textContent;
  else a.style.background='linear-gradient(to right,'+z.colors[i]+','+(z.colors[i+1]||z.colors[i])+')';
  if(i>=3)a.style.color='white';
-}if(z.labels){a.dataset.v26='';if(i>=2)a.style.color='white';}el('fcLegend').append(a);}}if(sat){sat.forecastBordersOn=!!mode&&!selectedProducts.has('vis_sim');sat.syncSatelliteBorders();}if(!grid){if(window.wxTime)window.wxTime.pendingTime=null;if(forecastPoint&&!pointObservationActive())refreshPointQuery(oldStamp??NaN,NaN);valid.textContent='';status.textContent='';if(warningsOn)setupWarningTime();updateAnimatedWind();return;}
+}if(z.labels){a.dataset.v26='';if(i>=2)a.style.color='white';}el('fcLegend').append(a);}}if(sat){sat.forecastBordersOn=!!mode&&!selectedProducts.has('vis_sim');sat.syncSatelliteBorders();}if(!grid){activeForecastViewport();if(window.wxTime)window.wxTime.pendingTime=null;if(forecastPoint&&!pointObservationActive())refreshPointQuery(oldStamp??NaN,NaN);valid.textContent='';status.textContent='';if(warningsOn)setupWarningTime();updateAnimatedWind();return;}
  if(Number.isFinite(validTime)&&!grid.frames.some(f=>frameStamp(grid,f)===validTime)){
   const placeholder={valid_utc:new Date(validTime).toISOString(),missing:true};
   grid={...grid,frames:[...grid.frames,placeholder].sort((a,b)=>frameStamp(grid,a)-frameStamp(grid,b))};
@@ -5256,7 +5309,43 @@ if(mobilePlatform){
 }
 window.wxSync=syncUnified;
 window.wxStop=stop;
+function activeForecastViewport(){
+ const ctl=window.mfForecastViewport;if(!ctl)return;
+ const wx=window.wxTime;
+ const active=!!(selectedProducts.size&&grid||wx?.active);
+ if(!active){ctl.set(null);return;}
+ const bounds=[];
+ const add=raw=>{
+  if(!raw)return;
+  const b=L.latLngBounds(raw);
+  if(!b.isValid())return;
+  // Do not turn malformed/incomplete grid fragments into a camera boundary.
+  const domains=[[[22.5,-49],[50.5,19]],[[22.5,-49],[65,25]],[[25,-65],[65,25]],[[25,-40],[50,0]],[[36.9,-10],[42.2,-6]]];
+  if(!domains.some(d=>b.equals(L.latLngBounds(d),1e-5)))return;
+  bounds.push(b);
+ };
+ for(const [product,layer] of multiLayers){
+  if(!selectedProducts.has(product))continue;
+  const f=layer instanceof WeatherSymbols?layer.field:null;
+  add(f?.x&&f?.y?[[f.y[0],f.x[0]],[f.y.at(-1),f.x.at(-1)]]:layer.bounds||layer.getBounds?.());
+ }
+ for(const b of wx?.coverage?.()||[])add(b);
+ if(!bounds.length)return; // keep the previous domain during frame preparation or a gap
+ // The union keeps the context when stacking products; the Area A ceiling
+ // prohibits zooming beyond the planned domain even on a retained legacy-C chart.
+ const combined=L.latLngBounds(bounds.flatMap(b=>[b.getSouthWest(),b.getNorthEast()]));
+ const maximum=L.latLngBounds([[22.5,-49],[65,25]]);
+ const sw=L.latLng(Math.max(combined.getSouth(),maximum.getSouth()),Math.max(combined.getWest(),maximum.getWest()));
+ const ne=L.latLng(Math.min(combined.getNorth(),maximum.getNorth()),Math.min(combined.getEast(),maximum.getEast()));
+ if(sw.lat>=ne.lat||sw.lng>=ne.lng)return;
+ ctl.set([sw,ne]);
+ if(forecastPoint&&!pointObservationActive()&&!ctl.allows(forecastPoint)){
+   // Clear an outside point, rather than silently assigning weather at another location.
+   ++pointQuerySequence;forecastPoint=null;updateForecastPoint();
+ }
+}
 function syncUnified(){
+ activeForecastViewport();
  const auto=window.mfAuto;
  if(auto?.active){
   el('mfUnifiedTime').hidden=false;source.value='forecast';source.options[1].disabled=false;
@@ -5555,7 +5644,7 @@ window.addEventListener('pagehide',()=>{
 <script src="./meteofox_grid.js?v=area-a2-dense"></script>
 <script src="./meteofox_render_tasks.js?v=area-a2-dense"></script>
 <script src="./meteofox_thetae.js?v=area-a2"></script>
-<script src="./meteofox_map_models.js?v=area-a2-dense"></script>
+<script src="./meteofox_map_models.js?v=area-a2-dense-viewport1"></script>
 <script src="./meteofox_map_help.js?v=20261225-1"></script>
 <script>(()=>{const b=document.getElementById("mfMapHelpButton");if(b){b.textContent="?";b.setAttribute("aria-label","Ajuda");b.title="Ajuda";}})();</script>
 <style id="mf-mobile-menu-cleanup">
