@@ -176,7 +176,11 @@ function draw(target,compact){
    const label=window.MeteoFoxLanguage?.translate('Potencial de Trovoada')??'Potencial de Trovoada';
    const symbol=add(svg,'g',{'data-mf-thunder':'1','aria-label':label,role:'img'});
    add(symbol,'title',{},label);
-   txt(symbol,'⛈️',mid,107,23,'#d3eaf4',500,'middle');
+   // Match the native SVG weather icons rather than relying on an emoji font.
+   const storm=add(symbol,'g',{transform:'translate('+(mid-17)+' 78) scale(.43)'});
+   add(storm,'path',{d:'M11 55 C-1 55 -1 36 15 34 C18 16 42 13 51 31 C72 24 83 54 65 55 Z',fill:'#71879d',stroke:'#60788e','stroke-width':2});
+   add(storm,'path',{d:'M40 43 L29 62 H41 L35 83 L58 55 H44 L52 43 Z',fill:'#ffc83d',stroke:'#b87a0a','stroke-width':2,'stroke-linejoin':'round'});
+   add(storm,'path',{d:'M15 61 l-5 12 M67 61 l-5 12',stroke:'#3889cf','stroke-width':4,'stroke-linecap':'round'});
   }else if(r.sky){
    var group=add(svg,'g',{transform:'translate('+(mid-17)+' 78) scale(.43)'});
    if(r.sky!=='overcast'){

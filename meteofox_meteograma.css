@@ -26,3 +26,37 @@
 .meteo-dialog.is-point .meteo-modal-foot{flex:none}
 .meteo-dialog.is-point .meteo-modal-foot button:disabled,.meteo-dialog.is-point input:disabled{opacity:.5}
 @media (max-width:650px){.meteo-dialog.is-point .meteo-modal{max-height:calc(100dvh - 16px)}.meteo-dialog.is-point .meteo-modal-body{overscroll-behavior:contain}.meteo-dialog.is-point .meteo-modal-body svg{min-width:1050px}.meteo-dialog.is-point .meteo-modal-foot{padding:8px;gap:6px}.meteo-dialog.is-point .meteo-modal-foot input[type=range]{min-width:0}.meteo-dialog.is-point .meteo-modal-head{padding:8px;gap:5px}.meteo-dialog.is-point .meteo-modal-head h2{overflow-wrap:anywhere}}
+
+/* Smaller map popup on large screens. Keep the existing chart proportions. */
+.meteo-dialog.is-point .meteo-modal{width:min(1180px,100%);max-height:calc(100dvh - 16px)}
+.meteo-dialog.is-point .meteo-close{white-space:nowrap;flex:none}
+.meteo-dialog.is-point .meteo-modal-head{padding:9px 14px}
+.meteo-dialog.is-point .meteo-modal-head h2{font-size:clamp(16px,1.8vw,20px)}
+.meteo-dialog.is-point .meteo-modal-foot{padding:8px 12px;gap:6px 9px}
+
+/* Landscape phones: allocate the remaining height to the *whole* SVG.
+   Only the time axis may scroll. Keep the header, all seven rows and controls
+   visible simultaneously, including with browser chrome or an inset notch. */
+@media (orientation:landscape) and (max-height:520px){
+ .meteo-dialog{box-sizing:border-box;padding:max(4px,env(safe-area-inset-top)) max(4px,env(safe-area-inset-right)) max(4px,env(safe-area-inset-bottom)) max(4px,env(safe-area-inset-left))}
+ .meteo-dialog .meteo-modal,.meteo-dialog.is-point .meteo-modal{
+  box-sizing:border-box;height:calc(100dvh - max(4px,env(safe-area-inset-top)) - max(4px,env(safe-area-inset-bottom)));
+  max-height:100%;width:min(1180px,100%);min-width:0;overflow:hidden;border-radius:8px
+ }
+ .meteo-dialog .meteo-modal-head,.meteo-dialog.is-point .meteo-modal-head{padding:4px 8px;gap:6px;flex:none;min-height:0}
+ .meteo-dialog .meteo-modal-head h2,.meteo-dialog.is-point .meteo-modal-head h2{font-size:14px;line-height:1.15}
+ .meteo-dialog .meteo-close,.meteo-dialog .meteo-control{padding:4px 9px;min-height:0;font-size:12px;line-height:1.15;white-space:nowrap;flex:none}
+ .meteo-dialog .meteo-modal-body,.meteo-dialog.is-point .meteo-modal-body{
+  flex:1 1 0;min-height:0;min-width:0;padding:2px 4px;overflow-x:auto;overflow-y:hidden;overscroll-behavior:contain
+ }
+ .meteo-dialog .meteo-modal-body svg,.meteo-dialog.is-point .meteo-modal-body svg{
+  display:block;height:100%;width:auto;min-width:0;max-width:none;max-height:none
+ }
+ .meteo-dialog .meteo-modal-foot,.meteo-dialog.is-point .meteo-modal-foot{
+  display:grid;grid-template-columns:max-content minmax(0,1fr) max-content;align-items:center;
+  gap:2px 6px;padding:3px 8px;flex:none
+ }
+ .meteo-dialog .meteo-modal-foot input[type=range]{width:100%;min-width:0;margin:0}
+ .meteo-dialog .meteo-details{grid-column:1/-1;font-size:10px;line-height:1.2}
+ .meteo-dialog #meteoRunFooter{font-size:9px!important;padding:1px 8px!important;flex:none;line-height:1.15}
+}
