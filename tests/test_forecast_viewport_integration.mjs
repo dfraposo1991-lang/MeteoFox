@@ -106,7 +106,7 @@ async function integration(page,variant){
    const first=inside(),pointCleared=forecastPoint===null,exact=window.mfForecastViewport.bounds?.equals(bounds);
    const edgeBoxes=[];const v=appMap.getSize();
    for(const loc of [[4,4],[v.x-4,4],[4,v.y-4],[v.x-4,v.y-4],[v.x/2,v.y/2]]){
-    forecastPoint=appMap.containerPointToLatLng(loc);updateForecastPoint();
+    forecastPoint=appMap.containerPointToLatLng(loc);pointMarker?.mfResetBoxSide?.();updateForecastPoint();
     await wait(100);
     const el=pointMarker.getElement(),box=el.getBoundingClientRect(),mapRect=appMap.getContainer().getBoundingClientRect();
     const expected=appMap.latLngToContainerPoint(forecastPoint),style=getComputedStyle(el);
@@ -149,9 +149,49 @@ async function regionalB(page){
   return result;
  }).toString()+')()'));
 }
+async function dragToEdges(page,mobile){
+ const session=mobile?await page.context().newCDPSession(page):null;
+ const snapshot=()=>page.evaluate(()=>window.__renderQA('('+ (()=>{
+   const el=pointMarker?.getElement(),m=appMap.getContainer().getBoundingClientRect(),r=el?.getBoundingClientRect(),p=forecastPoint?appMap.latLngToContainerPoint(forecastPoint):null;
+   const c=el?getComputedStyle(el):null;
+   return {visible:!!el&&c.visibility!=='hidden',side:el?.dataset.forecastSide,box:r?{x:r.x,y:r.y,w:r.width,h:r.height}:null,map:{x:m.x,y:m.y,w:m.width,h:m.height},anchor:p?{x:p.x,y:p.y}:null,
+    error:p&&el?Math.hypot((r.left-m.left+el.clientLeft+parseFloat(c.getPropertyValue('--mf-leader-x')))-p.x,(r.top-m.top+el.clientTop+parseFloat(c.getPropertyValue('--mf-leader-y')))-p.y):null};
+ }).toString()+')()'));
+ const results=[];
+ for(const test of [{x:.16,y:.5,edge:'right'},{x:.85,y:.5,edge:'right'},{x:.15,y:.5,edge:'left'},{x:.5,y:.12,edge:'top'},{x:.5,y:.88,edge:'bottom'}]){
+  await page.evaluate(t=>window.__renderQA('('+ (t=>{
+   const v=appMap.getSize();forecastPoint=appMap.containerPointToLatLng([v.x*t.x,v.y*t.y]);pointMarker?.mfResetBoxSide?.();updateForecastPoint();
+  }).toString()+')('+JSON.stringify(t)+')'),test);
+  await page.waitForTimeout(100);
+  const initial=await snapshot(),m=initial.map,r=initial.box;
+  assert(initial.visible&&r,JSON.stringify(initial));
+  const start=[r.x+r.w/2,r.y+r.h/2];
+  const end=[test.edge==='right'?m.x+m.w-2:test.edge==='left'?m.x+2:start[0],test.edge==='top'?m.y+2:test.edge==='bottom'?m.y+m.h-2:start[1]];
+  if(session)await session.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:start[0],y:start[1]}]});
+  else{await page.mouse.move(...start);await page.mouse.down();}
+  let prev=initial,maxJump=0,maxAnchorError=0,allVisible=true,stable=true,within=true;
+  for(let n=1;n<=20;n++){
+   const x=start[0]+(end[0]-start[0])*n/20,y=start[1]+(end[1]-start[1])*n/20;
+   if(session)await session.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x,y}]});
+   else await page.mouse.move(x,y);
+   await page.waitForTimeout(40);
+   const v=await snapshot();allVisible&&=v.visible;stable&&=v.side===initial.side;
+   if(v.box&&prev.box){maxJump=Math.max(maxJump,Math.hypot(v.box.x-prev.box.x,v.box.y-prev.box.y));within&&=v.box.x>=m.x-.5&&v.box.x+v.box.w<=m.x+m.w+.5&&v.box.y>=m.y-.5&&v.box.y+v.box.h<=m.y+m.h+.5;}
+   if(v.error!==null)maxAnchorError=Math.max(maxAnchorError,v.error);
+   prev=v;
+  }
+  if(session)await session.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+  else await page.mouse.up();
+  await page.waitForTimeout(100);const final=await snapshot();
+  const maxFingerStep=Math.hypot(end[0]-start[0],end[1]-start[1])/20;
+  const last={test,side:initial.side,maxJump,maxFingerStep,maxAnchorError,allVisible,stable,within,final};
+  assert(allVisible&&stable&&within&&final.visible&&final.anchor&&maxJump<=maxFingerStep+8&&maxAnchorError<=1.5,JSON.stringify(last));results.push(last);
+ }
+ await session?.detach();return results;
+}
 async function edgeTouchAndRelease(page,mobile){
   const before=await page.evaluate(()=>window.__renderQA('('+ (()=>{
-   const v=appMap.getSize();forecastPoint=appMap.containerPointToLatLng([v.x-1,v.y-1]);updateForecastPoint();
+   const v=appMap.getSize();forecastPoint=appMap.containerPointToLatLng([v.x-1,v.y-1]);pointMarker?.mfResetBoxSide?.();updateForecastPoint();
    return [forecastPoint.lat,forecastPoint.lng];
   }).toString()+')()'));
   const box=page.locator('.mf-forecast-point');
@@ -174,7 +214,7 @@ try{
   try{
    const r=await integration(page,variant);console.log('INTEGRATION',JSON.stringify({name,...r}));
    assert(r.first&&r.pointCleared&&r.exact&&r.edgeBoxes.every(b=>b.inside&&b.anchorError<=1.5)&&r.scenes>=2&&!r.blank&&!r.misaligned&&!r.moved&&r.floor&&r.pan&&r.released,JSON.stringify(r));
-   if(variant==='new'){const b=await regionalB(page),t=await edgeTouchAndRelease(page,name!=='desktop');console.log('REGIONAL B',JSON.stringify({name,...b,t}));assert(b.bound&&b.image&&t.release&&t.after.visible&&t.after.edge==='true'&&JSON.stringify(t.after.point)===JSON.stringify(t.before),JSON.stringify({b,t}));}
+   if(variant==='new'){const b=await regionalB(page),drags=await dragToEdges(page,name!=='desktop'),t=await edgeTouchAndRelease(page,name!=='desktop');console.log('DRAG',JSON.stringify({name,drags}));console.log('REGIONAL B',JSON.stringify({name,...b,t}));assert(b.bound&&b.image&&t.release&&t.after.visible&&t.after.edge==='true'&&JSON.stringify(t.after.point)===JSON.stringify(t.before),JSON.stringify({b,t}));}
   }finally{await context.close();}
  }
 }finally{await browser.close();}

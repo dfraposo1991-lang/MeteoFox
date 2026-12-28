@@ -290,7 +290,7 @@ body.mf-map-menus-hidden :is(.map-header,#toggleMapControls,#mapControlsPanel,#f
 .mf-forecast-point-value[data-highlight="gust"]{color:#ff9f9f}
 .mf-forecast-point-value[data-highlight="rain"]{color:#ffe363}
 /* Leader remains anchored to the marker's exact geographic position. */
-.mf-forecast-point::before,.mf-forecast-point::after{content:'';position:absolute;pointer-events:none;background:#16466f}
+.mf-forecast-point::before,.mf-forecast-point::after{content:'';position:absolute;pointer-events:none;background:#16466f}.mf-forecast-point::before{z-index:2}.mf-forecast-point::after{z-index:3}
 .mf-forecast-point::before{width:var(--mf-leader-length,22px);height:2px;left:var(--mf-leader-x,-23px);top:calc(var(--mf-leader-y,11px) - 1px);transform-origin:0 50%;transform:rotate(var(--mf-leader-angle,0deg));box-shadow:0 0 0 1px #fff}
 .mf-forecast-point::after{width:6px;height:6px;left:calc(var(--mf-leader-x,-23px) - 3px);top:calc(var(--mf-leader-y,11px) - 3px);border-radius:50%;box-shadow:0 0 0 1px #fff}
 .mf-forecast-point{will-change:transform}
@@ -3209,7 +3209,7 @@ function cancelPointPress(){
  clearTimeout(pointPressTimer);
  pointPressTimer=null;
 }
-function mfForecastBoxLayout(point,size,box,margin=8,gap=22,insets={}){
+function mfForecastBoxLayout(point,size,box,margin=8,gap=22,insets={},preferredSide=null){
  // The anchor is always the selected geographic point (0,0 relative to the icon).
  // Prefer the existing right-hand box; mirror it only when space requires it.
  const x=point.x,y=point.y,w=box.x,h=box.y,W=size.x,H=size.y;
@@ -3217,24 +3217,33 @@ function mfForecastBoxLayout(point,size,box,margin=8,gap=22,insets={}){
  let minY=Math.max(margin,insets.top||0),maxY=Math.min(H-margin,H-(insets.bottom||0));
  if(maxY-minY<h){minY=margin;maxY=H-margin;}
  let left,top,side;
- if(x+gap+w<=W-margin){left=x+gap;top=clamp(y-12,minY,maxY-h);side='right';}
- else if(x-gap-w>=margin){left=x-gap-w;top=clamp(y-12,minY,maxY-h);side='left';}
+ // After a side is chosen, keep it while the point moves. The box stops at
+ // the margin rather than teleporting to the opposite side.
+ if(preferredSide==='right'||(!preferredSide&&x+gap+w<=W-margin)){left=clamp(x+gap,margin,W-margin-w);top=clamp(y-12,minY,maxY-h);side='right';}
+ else if(preferredSide==='left'||(!preferredSide&&x-gap-w>=margin)){left=clamp(x-gap-w,margin,W-margin-w);top=clamp(y-12,minY,maxY-h);side='left';}
  else{
   // On narrow screens the box may not fit horizontally on either side.
   left=clamp(x-w/2,margin,W-margin-w);
   const below=y+gap+h<=maxY,above=y-gap-h>=minY;
-  const preferBelow=below||(!above&&H-y>=y);
+  const preferBelow=preferredSide==='below'||(preferredSide!=='above'&&(below||(!above&&H-y>=y)));
   top=clamp(preferBelow?y+gap:y-gap-h,minY,maxY-h);
   side=preferBelow?'below':'above';
  }
- const edgeX=side==='right'?left:side==='left'?left+w:clamp(x,left+4,left+w-4);
- const edgeY=side==='below'?top:side==='above'?top+h:clamp(y,top+4,top+h-4);
+ // Connect to the closest face of the clamped box. If the anchor traverses
+ // the box during an extreme drag, the dot remains visibly on top at its
+ // exact coordinate; the box itself does not jump.
+ let edgeX=clamp(x,left,left+w),edgeY=clamp(y,top,top+h);
+ if(x>=left&&x<=left+w&&y>=top&&y<=top+h){
+   const nearest=[{d:x-left,x:left,y},{d:left+w-x,x:left+w,y},{d:y-top,x,y:top},{d:top+h-y,x,y:top+h}].reduce((a,b)=>a.d<=b.d?a:b);
+   edgeX=nearest.x;edgeY=nearest.y;
+ }
+
  const vx=edgeX-x,vy=edgeY-y;
- return {dx:left-x,dy:top-y,len:Math.hypot(vx,vy),angle:Math.atan2(vy,vx)*180/Math.PI,side};
+ return {dx:left-x,dy:top-y,len:Math.hypot(vx,vy),angle:Math.atan2(vy,vx)*180/Math.PI,side,clamped:Math.abs(left-(side==='right'?x+gap:side==='left'?x-gap-w:x-w/2))>.5||Math.abs(top-(side==='below'?y+gap:side==='above'?y-gap-h:y-12))>.5};
 }
 function installForecastBoxPosition(marker,map){
  const el=marker.getElement();
- let size=null,last='',raf=0,observer;
+ let size=null,last='',raf=0,observer,preferredSide=null;
  const refresh=()=>{
   raf=0;if(!marker.getElement()||!map.hasLayer(marker))return;
   const p=map.latLngToContainerPoint(marker.getLatLng()),v=map.getSize();
@@ -3249,9 +3258,12 @@ function installForecastBoxPosition(marker,map){
   const header=chrome('.map-header'),models=chrome('#mfModelBar'),timeline=chrome('#mfUnifiedTime');
   const top=Math.max(0,...[header,models].filter(Boolean).map(r=>r.bottom-view.top+5));
   const bottom=timeline?Math.max(0,view.bottom-timeline.top+5):0;
-  const layout=mfForecastBoxLayout(p,v,size,8,22,{top,bottom});
+  const layout=mfForecastBoxLayout(p,v,size,8,22,{top,bottom},preferredSide);
+  preferredSide=layout.side;
   const key=[layout.dx,layout.dy,layout.len,layout.angle].map(v=>Math.round(v*10)/10).join('|');
   el.style.visibility='visible';
+  el.dataset.forecastSide=layout.side;
+  el.dataset.forecastEdge=String(layout.clamped||layout.side!=='right'||Math.abs(layout.dy+12)>.5);
   if(key===last)return;last=key;
   el.style.marginLeft=layout.dx+'px';
   el.style.marginTop=layout.dy+'px';
@@ -3260,8 +3272,6 @@ function installForecastBoxPosition(marker,map){
   el.style.setProperty('--mf-leader-y',(-layout.dy-el.clientTop)+'px');
   el.style.setProperty('--mf-leader-length',layout.len+'px');
   el.style.setProperty('--mf-leader-angle',layout.angle+'deg');
-  el.dataset.forecastSide=layout.side;
-  el.dataset.forecastEdge=String(layout.side!=='right'||Math.abs(layout.dy+12)>.5);
  };
  const schedule=()=>{if(!raf)raf=requestAnimationFrame(refresh);};
  const remeasure=()=>{size=null;schedule();};
@@ -3269,6 +3279,7 @@ function installForecastBoxPosition(marker,map){
  map.on('move zoom resize zoomend moveend',schedule);
  marker.on('drag move',schedule);
  marker.on('remove',()=>{map.off('move zoom resize zoomend moveend',schedule);observer?.disconnect();if(raf)cancelAnimationFrame(raf);raf=0;});
+ marker.mfResetBoxSide=()=>{preferredSide=null;last='';schedule();};
  schedule();return observer?schedule:remeasure;
 }
 
@@ -3285,7 +3296,19 @@ function createForecastPointMarker(){
  element.append(header);
  element.style.visibility='hidden';
  marker.mfRepositionBox=installForecastBoxPosition(marker,appMap);
- let origin=null, dismissOnClick=false, touchPress=false;
+ const draggable=marker.dragging?._draggable;
+ const clampDragAnchor=()=>{
+  if(pointObservationActive()||!window.mfForecastViewport?.bounds||!draggable?._newPos)return;
+  const size=appMap.getSize(),coverage=window.mfForecastViewport.bounds;
+  const a=appMap.containerPointToLayerPoint([0,0]),b=appMap.containerPointToLayerPoint([size.x-1,size.y-1]);
+  const nw=appMap.latLngToLayerPoint(coverage.getNorthWest()),se=appMap.latLngToLayerPoint(coverage.getSouthEast());
+  const clamp=(n,min,max)=>Math.max(min,Math.min(max,n));
+  draggable._newPos.x=clamp(draggable._newPos.x,Math.max(a.x,nw.x),Math.min(b.x,se.x));
+  draggable._newPos.y=clamp(draggable._newPos.y,Math.max(a.y,nw.y),Math.min(b.y,se.y));
+ };
+ draggable?.on('predrag',clampDragAnchor);
+ marker.on('remove',()=>draggable?.off('predrag',clampDragAnchor));
+ let origin=null, dismissOnClick=false, touchPress=false,lastDragEnd=-Infinity;
  element.addEventListener('pointerdown',event=>{
   if(event.button!==0||!event.isPrimary)return;
   origin=L.point(event.clientX,event.clientY);
@@ -3308,7 +3331,7 @@ function createForecastPointMarker(){
   element.addEventListener(type,cancelPointPress);
  }
  marker.on('click',()=>{
-  if(!dismissOnClick)return;
+  if(!dismissOnClick||performance.now()-lastDragEnd<400)return;
   dismissOnClick=false;
   if(window.mfForecastViewport?.bounds&&!pointObservationActive()&&element.dataset.forecastEdge==='true')return;
   forecastPoint=null;
@@ -3346,6 +3369,7 @@ function createForecastPointMarker(){
   if(!redraw)redraw=requestAnimationFrame(sampleDrag);
  });
  marker.on('dragend',()=>{
+  lastDragEnd=performance.now();dismissOnClick=false;
   cancelDragRedraw();
   pointDragging=false;
   forecastPoint=marker.getLatLng();
@@ -4734,6 +4758,7 @@ appMap.on('click',event=>{
  if(event.sourceTarget!==appMap||event.originalEvent?._stopped)return;
  if(!pointObservationActive()&&window.mfForecastViewport&&!window.mfForecastViewport.allows(event.latlng))return;
  forecastPoint=event.latlng;
+ pointMarker?.mfResetBoxSide?.();
  updateForecastPoint();
  if(!pointObservationActive())void refreshCurrentPointForecast();
 });

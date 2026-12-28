@@ -10,3 +10,17 @@ for(const [W,H] of [[1440,840],[393,852],[852,393],[320,640]])for(const [w,h] of
  tested++;
 }
 console.log('Point box layouts:',tested,'all inside viewport, leader exact');
+let moved=0;
+for(const [W,H] of [[1440,840],[393,852],[852,393],[320,640]])for(const [startX,startY] of [[.12,.5],[.85,.5],[.5,.1],[.5,.9]])for(const [endX,endY] of [[0,.5],[1,.5],[.5,0],[.5,1]]){
+ let p={x:startX*W,y:startY*H},q=layout(p,{x:W,y:H},{x:185,y:130},8,22,{top:60,bottom:55});
+ const side=q.side;let old={x:p.x+q.dx,y:p.y+q.dy};
+ for(let i=1;i<=100;i++){
+   const next={x:(startX+(endX-startX)*i/100)*W,y:(startY+(endY-startY)*i/100)*H};
+   q=layout(next,{x:W,y:H},{x:185,y:130},8,22,{top:60,bottom:55},side);
+   const a={x:next.x+q.dx,y:next.y+q.dy};
+   assert.equal(q.side,side);assert(a.x>=7.99&&a.x+185<=W-7.99&&a.y>=7.99&&a.y+130<=H-7.99);
+   assert(Math.hypot(a.x-old.x,a.y-old.y)<=Math.hypot(next.x-p.x,next.y-p.y)+.001);
+   old=a;p=next;moved++;
+ }
+}
+console.log('Continuous locked-side drag samples:',moved,'no jumps or clipped boxes');
