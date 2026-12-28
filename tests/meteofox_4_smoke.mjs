@@ -1360,8 +1360,9 @@ try{
   console.log('Theta-E V2: exact pressure validity, native wind, 80% default opacity, zoom, Play, mobile viewport, gust coexistence PASSED',requests);
  }
  if(moduleName==='meteogram-desktop'||moduleName==='meteogram-mobile'){
-  // Exercise the toolbar, geographic picker, shared loading/aggregation and
-  // both render modes against an identical deterministic forecast.
+  // Exercise the toolbar and the full cloud-profile dialog with deterministic
+  // data. The separate graphical mode (Síntese SVG) is tested by
+  // test_meteogram_simple_graph.cjs, including the real V26 source contract.
   await page.route(/\/mapa\.html(?:\?.*)?$/,async route=>{
    const response=await route.fetch();
    const body=(await response.text()).replace("window.addEventListener('pagehide',stopWindCanvas);","window.addEventListener('pagehide',stopWindCanvas);window.__mfMeteogramQA=source=>eval(source);");
@@ -1396,18 +1397,18 @@ try{
   assert.equal(await page.evaluate(()=>window.__mfMeteogramCalls.length),0,'Opening menu does not request forecasts');
   await page.keyboard.press('Escape');
   assert.equal(await options.isHidden(),true);
-  const open=async mode=>{
+  const openProfile=async()=>{
    await openMenu();
-   await options.locator('[data-meteogram-mode="'+mode+'"]').click();
+   await options.locator('[data-meteogram-mode="profile"]').click();
    assert.equal(await options.isHidden(),true);
    assert.equal(await toggle.getAttribute('aria-pressed'),'true');
-   // Same point for both display choices.
+   // Select the forecast point in the full profile mode.
    await page.locator('#largeMap').click({position:{x:Math.floor(page.viewportSize().width*.5),y:Math.floor(page.viewportSize().height*.64)}});
    await dialog.waitFor({state:'visible'});
    await dialog.locator('.mf-point-chart table').waitFor();
    await page.waitForFunction(()=>document.querySelector('.mf-point-visibility-row td')?.textContent!=='—');
-   assert.equal(await dialog.locator('.mf-point-cloud-cut').count(),mode==='profile'?1:0);
-   if(mode==='profile')assert.equal(await dialog.locator('.mf-point-cloud-cut canvas').count(),1);
+   assert.equal(await dialog.locator('.mf-point-cloud-cut').count(),1);
+   assert.equal(await dialog.locator('.mf-point-cloud-cut canvas').count(),1);
    const result=await dialog.locator('table').evaluate(t=>({
     days:[...t.querySelectorAll('thead th[scope="colgroup"]')].map(e=>e.dataset.longDate),
     hours:[...t.querySelectorAll('thead th[scope="col"]')].map(e=>e.textContent),
@@ -1426,23 +1427,22 @@ try{
    await dialog.locator('.mf-point-legend-button').click();
    const legend=dialog.locator('.mf-point-legend-dialog');
    await legend.waitFor({state:'visible'});
-   assert.equal(await legend.locator('.mf-point-legend-section').count(),mode==='profile'?3:2);
+   assert.equal(await legend.locator('.mf-point-legend-section').count(),3);
    await legend.locator('.mf-point-legend-dismiss').click();
    await dialog.locator('.mf-point-close').click();
    await dialog.waitFor({state:'hidden'});
    return result;
   };
-  const full=await open('profile'),simple=await open('simple');
-  assert.deepEqual(simple,full,'Simplified mode keeps all seven rows and times unchanged');
+  await openProfile();
   const calls=await page.evaluate(()=>window.__mfMeteogramCalls);
-  assert.equal(calls.length,14,'Each choice uses the same seven published product loaders, no extra products');
-  assert.deepEqual(calls.slice(0,7).map(c=>c.product),calls.slice(7).map(c=>c.product));
+  assert.equal(calls.length,7,'Full profile uses the seven published product loaders');
+  assert.deepEqual(calls.map(c=>c.product),['temperature','gust','rain','snow','ceiling','cloud_rgb','cloud_profile']);
   if(meteogramMobile){
    await page.setViewportSize({width:320,height:680});
    if(await toggle.isHidden())await page.locator('#fcToggle').click();
    await openMenu();await page.keyboard.press('Escape');
   }
-  console.log('METEOGRAM MODE AUDIT',meteogramMobile?'Android 390/320 px':'Desktop','two options, same 29 timestamps and 7 rows, cloud profile only in full, scroll, legend and same requests');
+  console.log('METEOGRAM MODE AUDIT',meteogramMobile?'Android 390/320 px':'Desktop','two menu options, full profile 29 timestamps and 7 rows, cloud profile, scroll, legend and seven product loads; simplified SVG has dedicated test');
  }
  if(moduleName==='wind'){
 

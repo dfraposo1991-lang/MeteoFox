@@ -2,7 +2,7 @@ name: MeteoFox 4.0 | Testes de navegador (desenvolvimento)
 
 on:
   push:
-    branches: [main, meteofox-4-dev, meteofox-map-fullscreen, meteofox-header-controls-v2, meteofox-meteograma-skewt-dev, meteofox-skewt-produtos-timeline, meteofox-region-meteograms-keyboard-fix, meteofox-white-charts-global-keys, meteofox-skewt-portal-consistency, meteofox-skewt-white-entire-page, 'test/smoke-locale-*']
+    branches: [main, meteofox-4-dev, meteofox-map-fullscreen, meteofox-header-controls-v2, meteofox-meteograma-skewt-dev, meteofox-skewt-produtos-timeline, meteofox-region-meteograms-keyboard-fix, meteofox-white-charts-global-keys, meteofox-skewt-portal-consistency, meteofox-skewt-white-entire-page, 'test/smoke-locale-*', 'test/smoke-meteogram-*']
     paths:
       - 'index.html'
       - 'server.py'
@@ -33,6 +33,7 @@ on:
       - '.github/workflows/meteofox_site.yml'
       - '.github/workflows/meteofox_ecmwf.yml'
       - 'tests/meteofox_4_smoke.mjs'
+      - 'tests/test_meteogram_simple_graph.cjs'
       - 'tests/meteofox_skewt_responsive.mjs'
       - 'tests/meteofox_performance.mjs'
       - '.github/workflows/meteofox_4_smoke.yml'
@@ -113,7 +114,11 @@ jobs:
           node tests/test_world_aviation.cjs
       - name: Instalar Playwright e Chromium
         run: |
-          npm install --no-save playwright@1.58.2
+          if [ '${{ matrix.module }}' = mapa ]; then
+            npm install --no-save playwright@1.58.2 chart.js@4.4.3 leaflet@1.9.4
+          else
+            npm install --no-save playwright@1.58.2
+          fi
           npx playwright install chromium
       - name: Iniciar servidor de testes e executar testes do navegador
         run: |
@@ -124,6 +129,9 @@ jobs:
           else
             node tests/meteofox_4_smoke.mjs '${{ matrix.module }}'
           fi
+      - name: Validar meteograma gráfico e Potencial de Trovoada
+        if: matrix.module == 'mapa'
+        run: node tests/test_meteogram_simple_graph.cjs
       - name: Guardar exemplo da aviação mundial
         if: always() && matrix.module == 'aerodromos'
         uses: actions/upload-artifact@v4
