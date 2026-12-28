@@ -2872,7 +2872,11 @@ const ForecastCanvas=L.Layer.extend({
  onRemove(map){map.off('zoom viewreset moveend',this.reset,this);map.off('zoomanim',this.animateZoom,this);this.canvas.remove();},
  animateZoom(e){if(!this.bounds||!this._map)return;L.DomUtil.setTransform(this.canvas,this._map._latLngBoundsToNewLayerBounds(this.bounds,e.zoom,e.center).min,this._map.getZoomScale(e.zoom,this.canvasZoom));},
  reset(){if(!this.bounds||!this._map)return;const map=this._map,a=map.latLngToLayerPoint(this.bounds.getNorthWest()),b=map.latLngToLayerPoint(this.bounds.getSouthEast());this.canvasZoom=map.getZoom();L.DomUtil.setPosition(this.canvas,a);this.canvas.style.width=Math.max(1,b.x-a.x)+'px';this.canvas.style.height=Math.max(1,b.y-a.y)+'px';if(map._animatingZoom)this.animateZoom({zoom:map._animateToZoom,center:map._animateToCenter});},
- setRaster(r){this.bounds=L.latLngBounds(r.bounds);const ctx=this.canvas.getContext('2d');if(r.imageData){ctx.putImageData(r.imageData,0,0);}else{ctx.clearRect(0,0,this.canvas.width,this.canvas.height);ctx.drawImage(r.canvas,0,0,this.canvas.width,this.canvas.height);}this.reset();},
+ setRaster(r){
+ const bounds=L.latLngBounds(r.bounds);
+ // Do not change the projection of a live zoom when only the pixels change.
+ const sameZoom=this._map?._animatingZoom&&this.bounds?.equals(bounds);
+ this.bounds=bounds;const ctx=this.canvas.getContext('2d');if(r.imageData){ctx.putImageData(r.imageData,0,0);}else{ctx.clearRect(0,0,this.canvas.width,this.canvas.height);ctx.drawImage(r.canvas,0,0,this.canvas.width,this.canvas.height);}if(!sameZoom)this.reset();},
  setOpacity(v){this.canvas.style.opacity=String(v);}
 });
 // Particle overlays for precipitation with snow or thunder.
@@ -2900,14 +2904,19 @@ const WeatherSymbols=ForecastCanvas.extend({
  reset(){
   const map=this._map,f=this.field;
   if(!map||!f)return;
-  const zoom=map.getZoom(),gap=Math.max(21,Math.min(42,56-4*zoom));
-  const pad=64,size=map.getSize().add([2*pad,2*pad]);
-  const origin=map.containerPointToLayerPoint([-pad,-pad]);
-  this.anchor=origin.add([pad,pad]);
-  const world=origin.add(map.getPixelOrigin()),canvas=this.canvas;
-  this.canvasZoom=zoom;
-  this.bounds=L.latLngBounds(map.layerPointToLatLng(origin),map.layerPointToLatLng(origin.add(size)));
-  L.DomUtil.setPosition(canvas,origin);
+  // Continue painting new forecasts in the original coordinate system until
+  // Leaflet completes its transform and emits the final zoom/moveend.
+  const canvas=this.canvas;
+  if(!map._animatingZoom||!this.symbolView){
+   const pad=64,size=map.getSize().add([2*pad,2*pad]);
+   const origin=map.containerPointToLayerPoint([-pad,-pad]);
+   this.anchor=origin.add([pad,pad]);
+   this.symbolView={world:origin.add(map.getPixelOrigin()),size,zoom:map.getZoom()};
+   this.canvasZoom=this.symbolView.zoom;
+   this.bounds=L.latLngBounds(map.layerPointToLatLng(origin),map.layerPointToLatLng(origin.add(size)));
+   L.DomUtil.setPosition(canvas,origin);
+  }
+  const {world,size,zoom}=this.symbolView,gap=Math.max(21,Math.min(42,56-4*zoom));
   const ratio=Math.min(2,window.devicePixelRatio||1);
   // Leaflet may emit zoom, viewreset and moveend for the same view.
   const layout=[zoom,world.x,world.y,size.x,size.y,ratio].join('|');
