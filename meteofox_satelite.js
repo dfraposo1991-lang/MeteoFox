@@ -19,6 +19,15 @@ const RADAR_API='https://api.rainviewer.com/public/weather-maps.json';
 const OBSERVATION_ROOT='https://raw.githubusercontent.com/dfraposo1991-lang/MeteoFox/observations-data/';
 const LI_SLOT=5*60000,LI_WINDOW=2*LI_SLOT,LI_RADIUS=20;
 const SAT_MAX_DIFF=8*60*1000;
+const SAT_FRAME_INTERVAL=10*60*1000;
+// Meteosat has a ten-minute cadence. Keep the latest uninterrupted sequence:
+// a stale archive must not create a jump into the current live animation.
+function recentSatelliteSequence(live,archive,now=Date.now()){
+ const times=[...new Set([...live,...archive])].filter(t=>Number.isFinite(t)&&t<=now).sort((a,b)=>a-b);
+ let first=Math.max(0,times.length-1);
+ while(first>0&&times[first]-times[first-1]<=SAT_FRAME_INTERVAL)first--;
+ return times.slice(first);
+}
 const DATE=s=>{const n=Date.parse(s);return Number.isFinite(n)?n:null;};
 const fmt=ms=>new Date(ms).toLocaleString((window.MeteoFoxLanguage?.locale??'pt-PT'),{timeZone:'UTC',day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})+' UTC';
 const short=ms=>new Date(ms).toLocaleTimeString((window.MeteoFoxLanguage?.locale??'pt-PT'),{timeZone:'UTC',hour:'2-digit',minute:'2-digit'}).replace(':00','')+'Z';
@@ -655,7 +664,7 @@ class MeteoFoxSatellite{
     this.archiveTimes(mode).catch(()=>new Map()),radarUpdate
    ]);
    if(!isCurrent())return;
-   const times=[...new Set([...live,...archive.keys()])].filter(t=>Number.isFinite(t)&&t<=Date.now()).sort((a,b)=>a-b);
+   const times=recentSatelliteSequence(live,archive.keys());
    if(automatic&&this.satKnown&&(!times.length||times.at(-1)<this.satTimes.at(-1))){
     this.state('Imagem anterior mantida · sem horários mais recentes confirmados');
     return;
