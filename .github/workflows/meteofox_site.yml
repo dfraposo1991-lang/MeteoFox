@@ -67,6 +67,28 @@ on:
       - 'produtos_experimentais/previsao_ecmwf.json'
       - '.github/workflows/meteofox_site.yml'
       - 'scripts/validate_pages_assets.py'
+      - 'meteofox_forecast_worker.js'
+      - 'meteofox_render_tasks.js'
+      - 'meteofox_rain_worker.js'
+      - 'meteofox_ui_freshness.js'
+      - 'meteofox_pwa.js'
+      - 'app/web/index.html'
+      - 'meteofox.webmanifest'
+      - 'meteofox-pwa-512.png'
+      - 'meteofox_language.js'
+      - 'meteofox_language.css'
+      - 'meteofox_map_models.js'
+      - 'meteofox_thetae.js'
+      - 'meteofox_product_maps.js'
+      - 'meteofox_analysis.js'
+      - 'meteofox_taf_colours.js'
+      - 'meteofox_world_aviation.js'
+      - 'meteofox_airport_places.json'
+      - 'meteofox_analytics_boot.js'
+      - 'meteofox_analytics_policy.js'
+      - 'meteofox_analytics.js'
+      - 'scripts/pages_ui_guard.py'
+      - '.github/actions/pages-current-ui/action.yml'
       - 'meteofox_domains.py'
       - 'scripts/georeference_vis_europe.py'
       - 'scripts/publish_vis_europe.py'
@@ -85,6 +107,8 @@ jobs:
   preparar:
     outputs:
       ifs_package: ${{ steps.ifs_snapshot.outputs.package }}
+      ui_digest: ${{ steps.ui_snapshot.outputs.digest }}
+      pages_artifact: ${{ steps.ui_name.outputs.name }}
     if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
     name: Preparar site e conservar mapas existentes
     permissions:
@@ -269,6 +293,12 @@ jobs:
         run: python3 scripts/validate_pages_assets.py public
       - name: Gerar avisos AUTO de temperatura com as grelhas locais validadas
         run: python3 scripts/avisos_temperatura.py public
+      - name: Verificar os bytes da interface preparada
+        id: ui_snapshot
+        run: python3 scripts/pages_ui_guard.py refresh --public public
+      - name: Identificar o artefacto desta tentativa de preparação
+        id: ui_name
+        run: echo "name=github-pages-${{ github.run_attempt }}-prepared" >> "$GITHUB_OUTPUT"
       - name: Registar ciclos e cobertura do pacote validado
         id: ifs_snapshot
         run: python3 scripts/ifs_publish_guard.py public
@@ -279,6 +309,7 @@ jobs:
       - name: Preparar artefacto do site
         uses: actions/upload-pages-artifact@v4
         with:
+          name: ${{ steps.ui_name.outputs.name }}
           path: public
           retention-days: 1
 
@@ -294,6 +325,7 @@ jobs:
     runs-on: ubuntu-24.04
     permissions:
       contents: read
+      actions: read
       pages: write
       id-token: write
     environment:
@@ -305,10 +337,19 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - name: Proteger a interface antes da publicação
+        id: protected_ui
+        uses: ./.github/actions/pages-current-ui
+        with:
+          original-artifact: ${{ needs.preparar.outputs.pages_artifact }}
+          original-ui: ${{ needs.preparar.outputs.ui_digest }}
+          attempt: first
       - name: Bloquear regressões e perdas de produtos antes da publicação
         run: python3 scripts/ifs_publish_guard.py
       - name: Atualizar o site
         id: deploy
         uses: actions/deploy-pages@v4
+        with:
+          artifact_name: ${{ steps.protected_ui.outputs.artifact }}
       - name: Confirmar recursos publicados no site público
         run: python3 scripts/check_published_assets.py

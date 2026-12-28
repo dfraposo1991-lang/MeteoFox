@@ -1,0 +1,104 @@
+name: MeteoFox | Ensaio isolado proteção Pages
+on:
+  push:
+    branches:
+      - 'test/pages-ui-*'
+    paths:
+      - 'scripts/pages_ui_guard.py'
+      - 'tests/test_pages_ui_guard.py'
+      - '.github/actions/pages-current-ui/**'
+      - '.github/workflows/test_pages_ui_guard.yml'
+      - '.github/workflows/meteofox_ecmwf.yml'
+      - '.github/workflows/meteofox_site.yml'
+      - '.github/workflows/meteofox_recover_pages.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  prepare:
+    runs-on: ubuntu-24.04
+    outputs:
+      clean: ${{ steps.clean.outputs.digest }}
+      old: ${{ steps.old.outputs.digest }}
+      clean_artifact: ${{ steps.names.outputs.clean }}
+      old_artifact: ${{ steps.names.outputs.old }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 tests/test_pages_ui_guard.py
+      - name: Criar pacote de teste a partir da interface real (sem dados externos)
+        run: |
+          mkdir -p clean/data old/data
+          printf 'weather bytes unchanged\n' > clean/forecast_A_rain_009.json
+          printf 'observation bytes unchanged\n' > clean/data/synop.json
+          cp clean/forecast_A_rain_009.json old/
+          cp clean/data/synop.json old/data/
+      - name: Interface atual
+        id: clean
+        run: python3 scripts/pages_ui_guard.py refresh --public clean
+      - name: Interface anterior simulada
+        id: old
+        run: |
+          printf '\n// simulate previous worker\n' >> meteofox_forecast_worker.js
+          python3 scripts/pages_ui_guard.py refresh --public old
+          git restore meteofox_forecast_worker.js
+      - id: names
+        run: |
+          echo "clean=fixture-clean-${{ github.run_attempt }}" >> "$GITHUB_OUTPUT"
+          echo "old=fixture-old-${{ github.run_attempt }}" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          name: ${{ steps.names.outputs.clean }}
+          path: clean
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          name: ${{ steps.names.outputs.old }}
+          path: old
+  validate:
+    runs-on: ubuntu-24.04
+    needs: prepare
+    steps:
+      - uses: actions/checkout@v4
+      - name: Reusar diretamente um artefacto atual
+        id: clean
+        uses: ./.github/actions/pages-current-ui
+        with:
+          original-artifact: ${{ needs.prepare.outputs.clean_artifact }}
+          original-ui: ${{ needs.prepare.outputs.clean }}
+          attempt: clean
+          source-ref: ${{ github.sha }}
+      - name: Renovar um artefacto anterior
+        id: old
+        uses: ./.github/actions/pages-current-ui
+        with:
+          original-artifact: ${{ needs.prepare.outputs.old_artifact }}
+          original-ui: ${{ needs.prepare.outputs.old }}
+          attempt: old
+          source-ref: ${{ github.sha }}
+      - name: Confirmar os nomes exatos
+        env:
+          CLEAN: ${{ steps.clean.outputs.artifact }}
+          ORIGINAL_CLEAN: ${{ needs.prepare.outputs.clean_artifact }}
+          OLD: ${{ steps.old.outputs.artifact }}
+          ORIGINAL_OLD: ${{ needs.prepare.outputs.old_artifact }}
+        run: |
+          [[ "$CLEAN" == "$ORIGINAL_CLEAN" ]]
+          [[ "$OLD" == "$ORIGINAL_OLD-ui-${{ github.run_attempt }}-old" ]]
+      - uses: actions/download-artifact@v4
+        with:
+          name: ${{ steps.old.outputs.artifact }}
+          path: fixture-result
+      - name: Confirmar a interface real e os mesmos bytes meteorológicos
+        run: |
+          mkdir result
+          tar -xf fixture-result/artifact.tar -C result
+          PYTHONPATH=scripts python3 - <<'PY'
+          import pages_ui_guard as guard
+          from pathlib import Path
+          root = Path.cwd()
+          present, _ = guard.inventory(root)
+          assert guard.fingerprint(root / "result", present + [guard.REVISION]) == guard.prepare(root)
+          assert (root / "result/forecast_A_rain_009.json").read_bytes() == b"weather bytes unchanged\n"
+          assert (root / "result/data/synop.json").read_bytes() == b"observation bytes unchanged\n"
+          print("PASS exact refreshed artifact, weather bytes unchanged")
+          PY

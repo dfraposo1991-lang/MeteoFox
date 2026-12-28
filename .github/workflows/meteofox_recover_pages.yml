@@ -17,6 +17,8 @@ jobs:
   preparar:
     outputs:
       ifs_package: ${{ steps.ifs_snapshot.outputs.package }}
+      ui_digest: ${{ steps.ui_snapshot.outputs.digest }}
+      pages_artifact: ${{ steps.ui_name.outputs.name }}
     name: Construir interface e preparar publicação
     runs-on: ubuntu-24.04
     timeout-minutes: 20
@@ -134,6 +136,12 @@ jobs:
 
       - name: Validar e completar recursos obrigatórios do site
         run: python3 scripts/validate_pages_assets.py public
+      - name: Verificar os bytes da interface preparada
+        id: ui_snapshot
+        run: python3 scripts/pages_ui_guard.py refresh --public public
+      - name: Identificar o artefacto desta tentativa de preparação
+        id: ui_name
+        run: echo "name=github-pages-${{ github.run_attempt }}-prepared" >> "$GITHUB_OUTPUT"
       - name: Registar ciclos e cobertura do pacote validado
         id: ifs_snapshot
         run: python3 scripts/ifs_publish_guard.py public
@@ -144,6 +152,7 @@ jobs:
       - name: Publicar pacote para o GitHub Pages
         uses: actions/upload-pages-artifact@v4
         with:
+          name: ${{ steps.ui_name.outputs.name }}
           path: public
           retention-days: 1
 
@@ -156,6 +165,7 @@ jobs:
     runs-on: ubuntu-24.04
     permissions:
       contents: read
+      actions: read
       pages: write
       id-token: write
     environment:
@@ -167,30 +177,63 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - name: Proteger a interface antes da publicação
+        id: protected_ui
+        uses: ./.github/actions/pages-current-ui
+        with:
+          original-artifact: ${{ needs.preparar.outputs.pages_artifact }}
+          original-ui: ${{ needs.preparar.outputs.ui_digest }}
+          attempt: first
       - name: Bloquear regressões e perdas de produtos antes da publicação
         run: python3 scripts/ifs_publish_guard.py
       - name: Publicar site completo com novos mapas
         id: deploy
         continue-on-error: true
         uses: actions/deploy-pages@v4
+        with:
+          artifact_name: ${{ steps.protected_ui.outputs.artifact }}
       - name: Aguardar antes de repetir publicação
         if: steps.deploy.outcome == 'failure'
         run: |
           sleep 60
-          python3 scripts/ifs_publish_guard.py
+      - name: Proteger a interface antes da publicação
+        id: retry_ui
+        if: steps.deploy.outcome == 'failure'
+        uses: ./.github/actions/pages-current-ui
+        with:
+          original-artifact: ${{ needs.preparar.outputs.pages_artifact }}
+          original-ui: ${{ needs.preparar.outputs.ui_digest }}
+          attempt: retry
+      - name: Revalidar os produtos antes de repetir
+        if: steps.deploy.outcome == 'failure'
+        run: python3 scripts/ifs_publish_guard.py
       - name: Segunda tentativa
         id: retry
         if: steps.deploy.outcome == 'failure'
         continue-on-error: true
         uses: actions/deploy-pages@v4
+        with:
+          artifact_name: ${{ steps.retry_ui.outputs.artifact }}
       - name: Aguardar segunda recuperação
         if: steps.retry.outcome == 'failure'
         run: |
           sleep 120
-          python3 scripts/ifs_publish_guard.py
+      - name: Proteger a interface antes da publicação
+        id: final_ui
+        if: steps.retry.outcome == 'failure'
+        uses: ./.github/actions/pages-current-ui
+        with:
+          original-artifact: ${{ needs.preparar.outputs.pages_artifact }}
+          original-ui: ${{ needs.preparar.outputs.ui_digest }}
+          attempt: retry_final
+      - name: Revalidar os produtos antes de repetir
+        if: steps.retry.outcome == 'failure'
+        run: python3 scripts/ifs_publish_guard.py
       - name: Terceira tentativa
         id: retry_final
         if: steps.retry.outcome == 'failure'
         uses: actions/deploy-pages@v4
+        with:
+          artifact_name: ${{ steps.final_ui.outputs.artifact }}
       - name: Confirmar recursos publicados no site público
         run: python3 scripts/check_published_assets.py
