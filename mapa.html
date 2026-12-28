@@ -2926,11 +2926,13 @@ const WeatherSymbols=ForecastCanvas.extend({
    const boost=Math.max(0,Math.min(1,(8-zoom)/2));
    const width=snow?1.55+.10*k:zoom<6?2.3:2.6+.5*boost;
    const scale=snow?(zoom<6?11+.4*k-width:14+1.15*k+boost-width)/12:(zoom<6?11+k-width:14+2*k+boost*(3-k)-width)/12;
-   pen.setTransform(scale*ratio,0,0,scale*ratio,tile.width/2,tile.height/2);
+   // Diminuir apenas o desenho do floco, conservando a sua posição, cor e pulsação.
+   const glyphSize=snow?.75:1;
+   pen.setTransform(scale*ratio*glyphSize,0,0,scale*ratio*glyphSize,tile.width/2,tile.height/2);
    pen.lineJoin=pen.lineCap='round';
    pen.lineWidth=width/scale;
-   pen.shadowBlur=2.5*ratio;
-   pen.shadowOffsetY=1.2*ratio;
+   pen.shadowBlur=2.5*ratio*glyphSize;
+   pen.shadowOffsetY=1.2*ratio*glyphSize;
    pen.shadowColor='rgba(5,16,35,.95)';
    pen.strokeStyle=color;
    pen.stroke(bolt);
