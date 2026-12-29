@@ -1,0 +1,37 @@
+name: MeteoFox | Comparador nativo (fixtures)
+on:
+  push:
+    branches: [main, 'test/smoke-locale-native-comparator-*']
+    paths:
+      - 'index.html'
+      - 'meteofox_model_sources.js'
+      - 'meteofox_language.js'
+      - 'tests/test_native_comparator*.mjs'
+      - '.github/workflows/test_native_comparator.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  native-comparator:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Validar fontes publicadas simuladas, validades e cobertura
+        run: node tests/test_native_comparator.mjs
+      - name: Testar comparador desktop e Android (sem recolhas externas)
+        run: |
+          npm install --no-save playwright@1.58.2 chart.js@4.4.3 leaflet@1.9.4
+          npx playwright install chromium
+          python3 -m http.server 8765 --bind 127.0.0.1 >/tmp/meteofox-comparator.log 2>&1 &
+          sleep 2
+          node tests/test_native_comparator_browser.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: comparador-nativo
+          path: capturas/comparador-*.png
+          if-no-files-found: ignore
