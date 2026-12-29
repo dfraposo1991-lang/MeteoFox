@@ -216,6 +216,11 @@
   document.addEventListener('DOMContentLoaded', start, { once: true });
 
   const english = {
+  "Precipitação · mm/6 h": "Precipitation · mm/6 h",
+  "Nebulosidade total · %": "Total cloud cover · %",
+  "Área B · prazos de 6 h · estatísticas dos quatro prazos do dia": "Area B · 6 h steps · statistics of four daily samples",
+  "Área A · precipitação comparável IFS/GFS/ICON; restantes campos quando disponíveis": "Area A · IFS/GFS/ICON precipitation comparison; other fields when available",
+
   "Meteograma simplificado": "Simplified meteogram",
   "Com perfil de nuvens": "With cloud profile",
   "Horas de validade em UTC.": "Validity times in UTC.",
@@ -1475,6 +1480,11 @@
 // The single cached UI bundle avoids loading a network translator or another script at startup.
 const translationCodes = ['es','fr','de','it','ru','uk','zh'];
 const additionalTranslations = {
+ "Precipitação · mm/6 h": ["Precipitación · mm/6 h", "Précipitations · mm/6 h", "Niederschlag · mm/6 h", "Precipitazioni · mm/6 h", "Осадки · мм/6 ч", "Опади · мм/6 год", "降水量 · 毫米/6小时"],
+ "Nebulosidade total · %": ["Nubosidad total · %", "Nébulosité totale · %", "Gesamtbewölkung · %", "Nuvolosità totale · %", "Общая облачность · %", "Загальна хмарність · %", "总云量 · %"],
+ "Área B · prazos de 6 h · estatísticas dos quatro prazos do dia": ["Área B · plazos de 6 h · estadísticas de cuatro muestras diarias", "Zone B · échéances de 6 h · statistiques sur quatre valeurs quotidiennes", "Gebiet B · 6 h Schritte · Statistik aus vier Tageswerten", "Area B · scadenze di 6 h · statistiche di quattro valori giornalieri", "Зона B · шаг 6 ч · статистика четырёх суточных сроков", "Зона B · крок 6 год · статистика чотирьох добових строків", "B区 · 6小时时效 · 每日四个时次统计"],
+ "Área A · precipitação comparável IFS/GFS/ICON; restantes campos quando disponíveis": ["Área A · comparación de precipitación IFS/GFS/ICON; otros campos cuando estén disponibles", "Zone A · comparaison des précipitations IFS/GFS/ICON ; autres champs selon disponibilité", "Gebiet A · Niederschlagsvergleich IFS/GFS/ICON; andere Felder nach Verfügbarkeit", "Area A · confronto precipitazioni IFS/GFS/ICON; altri campi se disponibili", "Зона A · сравнение осадков IFS/GFS/ICON; остальные поля при наличии", "Зона A · порівняння опадів IFS/GFS/ICON; інші поля за наявності", "A区 · IFS/GFS/ICON降水对比；其他要素视可用性而定"],
+
   "Meteograma simplificado": ["Meteograma simplificado","Météogramme simplifié","Vereinfachtes Meteogramm","Meteogramma semplificato","Упрощённая метеограмма","Спрощена метеограма","简化气象图"],
   "Com perfil de nuvens": ["Con perfil de nubes","Avec profil nuageux","Mit Wolkenprofil","Con profilo delle nubi","С профилем облачности","З профілем хмарності","包含云层垂直剖面"],
   "Horas de validade em UTC.": ["Horas de validez en UTC.","Heures de validité en UTC.","Gültigkeitszeiten in UTC.","Orari di validità in UTC.","Время действия в UTC.","Час дії в UTC.","有效时间采用 UTC。"],

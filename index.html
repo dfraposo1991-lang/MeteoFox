@@ -11,7 +11,7 @@ if (location.hash === "#visual-dados") {
   document.documentElement.classList.add("visual-summary-entry");
 }
 </script>
-<meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="./meteofox_language.css?v=lang-9-v1"><script src="./meteofox_language.js?v=lang-9-v4"></script>
+<meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="./meteofox_language.css?v=lang-9-v1"><script src="./meteofox_language.js?v=lang-9-v4-comparador"></script>
 <meta name="theme-color" content="#07111f">
 <link rel="icon" type="image/png" sizes="192x192" href="./meteofox-favicon-192.png"><link rel="icon" type="image/png" sizes="32x32" href="./meteofox-favicon-32.png"><link rel="apple-touch-icon" sizes="192x192" href="./meteofox-favicon-192.png"><link rel="manifest" href="./meteofox.webmanifest"><meta name="apple-mobile-web-app-capable" content="yes"><script defer src="./meteofox_pwa.js?v=1"></script>
 
@@ -442,16 +442,17 @@ th{color:#536f84}th,td{border-bottom-color:#e2ebf2}
  </div>
 </section>
 <section id="models" class="section">
- <div class="heading"><h2>Comparação de modelos numéricos</h2><span id="modelStatus" hidden></span></div>
+ <div class="heading"><h2>Comparação de modelos numéricos</h2><span id="modelStatus" class="note" role="status" style="min-width:0;max-width:100%;overflow-wrap:anywhere;white-space:normal"></span></div>
  <div class="maptools visual-comparator-tools">
   <div id="foxVerifiedActions"></div>
   <a class="action" href="./laboratorio.html?embedded=1&v=20261121-thermo-audit11" id="openSkewT" role="button" aria-haspopup="dialog" style="text-decoration:none;display:inline-flex;align-items:center;justify-content:center" title="Ampliar sondagens previstas ECMWF e hodógrafo para Porto, Lisboa e Beja">Skew-T + Hodógrafo</a>
   <a class="action fox-trigger" href="./fox-verified-skewt.html" id="openSkewVerified" role="button" aria-haspopup="dialog" title="Comparar Skew-T ECMWF das 12Z com radiossondagem real de Lisboa às mesmas 12Z">✓ Verificar Skew-T</a>
  </div>
- <div class="grid two" style="margin-top:13px"><div class="card"><h3>Temperatura a 2 m · °C</h3><div class="chartbox tall"><canvas id="modelTemp"></canvas></div></div><div class="card"><h3>Precipitação horária · mm</h3><div class="chartbox tall"><canvas id="modelRain"></canvas></div></div></div>
- <div class="grid two" style="margin-top:13px"><div class="card"><h3>Vento a 10 m · kt</h3><div class="chartbox"><canvas id="modelWind"></canvas></div></div><div class="card"><h3>Pressão MSL · hPa</h3><div class="chartbox"><canvas id="modelPressure"></canvas></div></div></div>
- <div class="card" style="margin-top:13px"><h3>Comparação diária por variável · próximos 3 dias</h3><div class="tablewrap"><table><thead><tr><th>Variável</th><th>Dia</th><th>ECMWF IFS</th><th>NOAA GFS</th><th>DWD ICON</th><th>ECMWF AIFS</th></tr></thead><tbody id="modelTable"></tbody></table></div></div>
+ <div class="grid two" style="margin-top:13px"><div class="card"><h3>Precipitação · mm/6 h</h3><div class="chartbox tall"><canvas id="modelRain"></canvas></div></div><div class="card"><h3>Vento a 10 m · kt</h3><div class="chartbox tall"><canvas id="modelWind"></canvas></div></div></div>
+ <div class="grid two" style="margin-top:13px"><div class="card"><h3>Rajadas (kt)</h3><div class="chartbox"><canvas id="modelGust"></canvas></div></div><div class="card"><h3>Nebulosidade total · %</h3><div class="chartbox"><canvas id="modelCloud"></canvas></div></div></div>
+ <div class="card" style="margin-top:13px"><h3>Comparação diária por variável</h3><div class="tablewrap"><table><thead><tr><th>Variável</th><th>Dia</th><th>ECMWF IFS</th><th>NOAA GFS</th><th>DWD ICON</th><th>ECMWF AIFS</th></tr></thead><tbody id="modelTable"></tbody></table></div></div>
  <p class="note">As curvas são alinhadas pela hora válida da previsão (UTC), não pelo índice da série.</p>
+ <p id="modelCoverage" class="note"></p>
 </section>
 <section id="aerodromes" class="section">
  <div class="heading"><div><h2>Boletins aeronáuticos originais</h2><div class="sub">Portugal continental, Madeira e Açores</div></div><div class="taf-heading-actions"><button type="button" class="action" id="tafColoursOpen" aria-controls="tafColoursPanel" aria-expanded="false" hidden>Tabela de cores</button><button type="button" class="action" id="aviHistoryOpen">Histórico</button></div><span id="aviationStatus" hidden></span></div>
@@ -744,20 +745,38 @@ async function loadOverview(){
   $('updated').textContent=ru?'Ошибка обновления':'Falha na atualização';
  }
 }
-const MODELS=[{key:'ecmwf_ifs025',name:'ECMWF IFS',color:'#51d6e7'},{key:'gfs_seamless',name:'NOAA GFS',color:'#ffca72'},{key:'icon_seamless',name:'DWD ICON',color:'#65d6a4'},{key:'ecmwf_aifs025',name:'ECMWF AIFS',color:'#ba9cff'}];
-async function loadModels(){const [lat,lon]=current,token=lat+','+lon;$('modelStatus').textContent='A consultar quatro modelos…';
- const results=await Promise.all(MODELS.map(async m=>{try{const d=await getForecast(lat,lon,m.key);return {...m,d}}catch(e){return {...m,error:e.message}}}));if(token!==current.join(','))return;modelData={loaded:true};
- const ok=results.filter(m=>m.d),bad=results.filter(m=>!m.d);
- if(!ok.length){$('modelStatus').textContent='Nenhum modelo disponível';return}
- const start=new Date();start.setUTCMinutes(0,0,0);const valid=Array.from({length:48},(_,i)=>new Date(start.getTime()+i*3600000).toISOString().slice(0,16));
- const series=(m,key)=>{const h=m.d.hourly,lookup=new Map(h.time.map((t,i)=>[t,i]));return valid.map(t=>{const idx=lookup.get(t);return idx===undefined?null:h[key]?.[idx]??null})};
- const lab=valid.map(t=>t.slice(5,10)+' '+t.slice(11)+'Z');
- for(const [id,key] of [['modelTemp','temperature_2m'],['modelRain','precipitation'],['modelWind','wind_speed_10m'],['modelPressure','pressure_msl']])chart(id,lab,ok.map(m=>({label:m.name,data:series(m,key),borderColor:m.color,backgroundColor:m.color+'44',pointRadius:0,tension:.2,spanGaps:false})), 'line');
- const dailyFields=[['Precipitação (mm)','precipitation_sum'],['Temperatura máxima (°C)','temperature_2m_max'],['Temperatura mínima (°C)','temperature_2m_min']];
- const modelOrder=['ECMWF IFS','NOAA GFS','DWD ICON','ECMWF AIFS'];
- const dailyDates=[...new Set(ok.flatMap(m=>(m.d.daily?.time||[]).slice(0,3)))].sort().slice(0,3);
- $('modelTable').innerHTML=dailyFields.map(([label,key])=>dailyDates.map((date,i)=>`<tr><th scope="row">${i===0?label:''}</th><td>${date}</td>${modelOrder.map(name=>{const m=ok.find(item=>item.name===name);const idx=m?.d.daily?.time?.indexOf(date)??-1;return `<td>${idx<0?'—':fmt(m.d.daily[key]?.[idx],1)}</td>`}).join('')}</tr>`).join('')).join('');
- $('modelStatus').textContent=`${ok.length}/4 modelos disponíveis${bad.length?' · '+bad.map(m=>m.name).join(', ')+' sem dados':''}`;
+const MODELS=[{key:'ifs',name:'ECMWF IFS',color:'#51d6e7'},{key:'gfs',name:'NOAA GFS',color:'#ffca72'},{key:'icon_global',name:'DWD ICON',color:'#65d6a4'},{key:'aifs_single',name:'ECMWF AIFS',color:'#ba9cff'}];
+let modelRequest=0;
+const modelTr=s=>window.MeteoFoxLanguage?.translate(s)??s;
+async function loadModels(){
+ const [lat,lon]=current,token=++modelRequest;
+ $('modelStatus').textContent=modelTr('A consultar quatro modelos…');$('modelTable').replaceChildren();$('modelCoverage').textContent='';
+ for(const id of ['modelRain','modelWind','modelGust','modelCloud']){charts[id]?.destroy();delete charts[id]}
+ try{
+  const api=await import('./meteofox_model_sources.js?v=point-comparator1');const data=await api.loadPointComparison(lat,lon);
+  if(token!==modelRequest||lat!==current[0]||lon!==current[1])return;
+  const {times,models,inside,regional}=data;
+  const available=MODELS.filter(m=>Object.values(models[m.key]?.values??{}).some(r=>['rain','wind','gust','cloud'].some(k=>Number.isFinite(r[k]))));
+  modelData={loaded:available.length>0};
+  const labels=times.map(t=>new Date(t).toISOString().slice(5,16).replace('T',' ')+'Z');
+  for(const [id,key] of [['modelRain','rain'],['modelWind','wind'],['modelGust','gust'],['modelCloud','cloud']]){
+   const datasets=MODELS.map(m=>({label:m.name,data:times.map(t=>models[m.key]?.values?.[t]?.[key]??null),borderColor:m.color,backgroundColor:m.color+'44',pointRadius:2,tension:0,spanGaps:false})).filter(m=>m.data.some(Number.isFinite));
+   chart(id,labels,datasets,'line',{options:{plugins:{legend:{labels:{color:'#a9bdce',boxWidth:10,font:{size:10}}},tooltip:{callbacks:{afterLabel(ctx){if(key!=='wind')return '';const m=MODELS.find(m=>m.name===ctx.dataset.label),d=models[m?.key]?.values?.[times[ctx.dataIndex]]?.direction;return Number.isFinite(d)?Math.round(d)+'°':'';}}}}}});
+  }
+  // Daily rain only if four consecutive 6 h accumulations exist; wind/cloud
+  // averages and gust maxima are explicitly statistics of available samples.
+  const dates=[...new Set(times.map(t=>new Date(t-1).toISOString().slice(0,10)))];
+  const fields=[['Precipitação (mm)','rain',v=>v.reduce((a,b)=>a+b,0)],['Vento médio (kt)','wind',v=>v.reduce((a,b)=>a+b,0)/4],['Rajadas máximas · kt','gust',v=>Math.max(...v)],['Nebulosidade total · %','cloud',v=>v.reduce((a,b)=>a+b,0)/4]];
+  const table=$('modelTable');
+  for(const [label,key,calc] of fields)for(const [i,date] of dates.entries()){
+   const start=Date.parse(date+'T00:00:00Z'),ends=[6,12,18,24].map(h=>start+h*3600000),tr=document.createElement('tr');
+   for(const [j,value] of [i===0?modelTr(label):'',date,...MODELS.map(m=>{const values=ends.map(t=>models[m.key]?.values?.[t]?.[key]);return values.every(Number.isFinite)?fmt(calc(values),1):'—'})].entries()){
+    const cell=document.createElement(j===0?'th':'td');if(j===0)cell.scope='row';cell.textContent=value;tr.append(cell);
+   }table.append(tr);
+  }
+  $('modelStatus').textContent=available.length?`${available.length}/4 · `+available.map(m=>m.name+' '+new Date(models[m.key].run).toISOString().slice(0,13).replace('T',' ')+'Z').join(' · '):modelTr('Nenhum modelo disponível');
+  $('modelCoverage').textContent=modelTr(!inside?'Fora da Área A':regional?'Área B · prazos de 6 h · estatísticas dos quatro prazos do dia':'Área A · precipitação comparável IFS/GFS/ICON; restantes campos quando disponíveis');
+ }catch(e){if(token===modelRequest){modelData={};$('modelStatus').textContent=modelTr('Nenhum modelo disponível')}}
 }
 const AIRPORTS={Madeira:ISLAND_AIRPORTS.Madeira,'Açores':ISLAND_AIRPORTS['Açores'],Lisboa:['LPPT','LPAR','LPST','LPCS'],Setúbal:['LPMT'],Évora:['LPBJ'],Porto:['LPPR','LPOV'],Coimbra:['LPMR'],Faro:['LPFR'],'Valência':['LEVC']};
 function formatTAF(raw){
