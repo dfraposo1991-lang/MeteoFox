@@ -204,3 +204,5 @@ jobs:
           python3 -m http.server 8765 --bind 127.0.0.1 >/tmp/meteofox_all_renderers.log 2>&1 &
           sleep 2
           node tests/meteofox_render_worker.mjs "${{ matrix.phase }}"
+
+# QA isolado do comparador: localização e precipitação de 3 ou 6 horas.
