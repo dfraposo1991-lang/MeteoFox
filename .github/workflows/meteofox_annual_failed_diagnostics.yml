@@ -1,0 +1,31 @@
+name: MeteoFox | diagnóstico de três células insulares em falta
+on:
+  push:
+    branches: [test/annual-agera5-20261229]
+    paths:
+      - '.github/workflows/meteofox_annual_failed_diagnostics.yml'
+      - 'tests/agera5_failed_diagnostics.py'
+permissions:
+  contents: read
+jobs:
+  diagnostics:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: tests
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install 'cdsapi>=0.7.7,<1' xarray netCDF4 numpy
+      - name: Diagnose only three previously failed cells
+        env:
+          CDS_API_KEY: ${{ secrets.CDS_API_KEY }}
+        run: python tests/agera5_failed_diagnostics.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: annual-islands-failed-diagnostics
+          path: agera5-failed-output/
+          retention-days: 7
