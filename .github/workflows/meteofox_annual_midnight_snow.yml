@@ -21,6 +21,7 @@ jobs:
       - name: Test 30 midnight accumulations for four known cells
         env:
           CDS_API_KEY: ${{ secrets.CDS_API_KEY }}
+          PYTHONPATH: tests/annual-climate:tests
         run: python tests/annual-climate/era5_land_midnight_probe.py
       - uses: actions/upload-artifact@v4
         if: always()
