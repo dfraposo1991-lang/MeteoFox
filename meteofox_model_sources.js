@@ -255,17 +255,19 @@ async function cmpIFS(lat,lon,times,regional,hours=6,rainOnly=false){
   if(cmpTime(i?.run_utc)!==run||item?.file!==`forecast_A_${p}_${String(lead).padStart(3,'0')}.json`)return null;
   try{const d=await cmpCached(`${run}/${item.file}`,()=>read('./'+item.file));return cmpTime(d.run_utc)===run&&cmpTime(d.frame?.valid_utc)===time&&d.frame?.step===lead&&d.frame.resolution===.25?d.frame:null}catch{return null}
  }
- const values={};
+ const values={},rain3={};
  // At most a few frames at once, not every complete forecast product.
  async function sample(time){
   const r=cmpEmpty();const [rain,prev,wind,cloud]=await Promise.all([frame('rain',time,true),hours===6?frame('rain',time-3*CMP_HOUR,true):null,rainOnly?null:frame('gust',time,true),rainOnly?null:frame('cloud_rgb',time,false)]);
+  // Reuse each already-read native 3h point if the user later changes period.
+  if(hours===6){for(const [t,f] of [[time,rain],[time-3*CMP_HOUR,prev]]){const r=cmpGrid(f,lat,lon,'rain');rain3[t]={...cmpEmpty(),rain:cmpFinite(r)&&r>=0?r:null}}}
   // Accumulation must come from the same resolution for both three-hour periods.
   let a=rain,b=prev;if(a&&b&&a.resolution!==b.resolution)[a,b]=await Promise.all([frame('rain',time,false),frame('rain',time-3*CMP_HOUR,false)]);
   const x=cmpGrid(a,lat,lon,'rain'),y=hours===3?0:cmpGrid(b,lat,lon,'rain');if(cmpFinite(x)&&cmpFinite(y)&&x>=0&&y>=0)r.rain=x+y;
   Object.assign(r,cmpVector(cmpGrid(wind,lat,lon,'u'),cmpGrid(wind,lat,lon,'v')));r.gust=cmpGrid(wind,lat,lon,'gust');r.cloud=cmpGrid(cloud,lat,lon,'tcc');values[time]=r;
  }
  for(let i=0;i<times.length;i+=3)await Promise.all(times.slice(i,i+3).map(sample));
- return {run,values};
+ return {run,values,...(hours===6?{rain3}: {})};
 }
 async function cmpRegional(entry,model,lat,lon,times,hours=6,rainOnly=false){
  const run=cmpTime(entry?.cycle);if(!Number.isFinite(run))return null;
@@ -290,7 +292,7 @@ async function cmpGfsWide(lat,lon,times,hours=6){
  if(!Number.isFinite(run)||!cmpInside(bounds,lat,lon)||d.frames?.length!==120||d.frames.some(x=>x.length!==d.grid.length))return null;
  const nx=Math.round((bounds[1]-bounds[0])*4)+1,i=Math.round((bounds[3]-lat)*4)*nx+Math.round((lon-bounds[0])*4);
  if(!d.grid.every(([y,x],j)=>y===bounds[3]-Math.floor(j/nx)/4&&x===bounds[0]+(j%nx)/4))return null;
- const values={};for(const t of times){const r=cmpEmpty(),h=(t-run)/CMP_HOUR;values[t]=r;if(Number.isInteger(h)&&h>=hours&&h<=120){const a=d.frames.slice(h-hours,h).map(x=>x[i]);if(a.every(v=>cmpFinite(v)&&v>=0))r.rain=a.reduce((s,v)=>s+v,0)}}return {run,values};
+ const values={},rain3={};const sample=(t,period)=>{const r=cmpEmpty(),h=(t-run)/CMP_HOUR;if(Number.isInteger(h)&&h>=period&&h<=120){const a=d.frames.slice(h-period,h).map(x=>x[i]);if(a.every(v=>cmpFinite(v)&&v>=0))r.rain=a.reduce((s,v)=>s+v,0)}return r};for(const t of times){values[t]=sample(t,hours);if(hours===6){rain3[t]=sample(t,3);rain3[t-3*CMP_HOUR]=sample(t-3*CMP_HOUR,3)}}return {run,values,...(hours===6?{rain3}:{})};
 }
 async function cmpIconWide(lat,lon,times,hours=6){
  const buf=await cmpGzip(CMP_RAW+'meteofox-model-data-icon_global/icon-rain-3h.bin.gz',false);
@@ -304,9 +306,10 @@ async function cmpIconWide(lat,lon,times,hours=6){
   if(y>=s&&y<=n&&x>=w&&x<=e)coverage[Math.min(ny-1,Math.floor(y-s))*nx+Math.min(nx-1,Math.floor(x-w))]++;
   const d=(y-lat)**2+((x-lon)*factor)**2;if(d<dist){dist=d;i=j}
  }
- if(i<0||dist>.25**2||coverage.some(n=>n<10))return null;const values={};
- for(const t of times){const r=cmpEmpty(),j=(t-run-9*CMP_HOUR)/(3*CMP_HOUR);values[t]=r;if(Number.isInteger(j)&&j>=(hours===3?0:1)&&j<16){const a=f[(j+2)*count+i],b=hours===3?0:f[(j+1)*count+i];if(cmpFinite(a)&&cmpFinite(b)&&a>=0&&b>=0)r.rain=a+b}}
- return {run,values};
+ if(i<0||dist>.25**2||coverage.some(n=>n<10))return null;const values={},rain3={};
+ const sample=(t,period)=>{const r=cmpEmpty(),j=(t-run-9*CMP_HOUR)/(3*CMP_HOUR);if(Number.isInteger(j)&&j>=(period===3?0:1)&&j<16){const a=f[(j+2)*count+i],b=period===3?0:f[(j+1)*count+i];if(cmpFinite(a)&&cmpFinite(b)&&a>=0&&b>=0)r.rain=a+b}return r};
+ for(const t of times){values[t]=sample(t,hours);if(hours===6){rain3[t]=sample(t,3);rain3[t-3*CMP_HOUR]=sample(t-3*CMP_HOUR,3)}}
+ return {run,values,...(hours===6?{rain3}:{})};
 }
 async function computePointComparison(lat,lon,now){
  const regional=cmpInside(CMP_B,lat,lon),inside=cmpInside(CMP_A.at(-1),lat,lon),first=Math.ceil(now/(6*CMP_HOUR))*6*CMP_HOUR;
@@ -317,7 +320,7 @@ async function computePointComparison(lat,lon,now){
  const tasks={ifs:cmpIFS(lat,lon,times,regional)};
  if(regional)for(const model of PUBLIC_MODELS)tasks[model]=snap.then(refs=>loadSnapshot(model,refs)).then(entry=>cmpRegional(entry,model,lat,lon,times));
  else {tasks.gfs=cmpGfsWide(lat,lon,times);tasks.icon_global=cmpIconWide(lat,lon,times)}
- const models=Object.fromEntries(await Promise.all(Object.entries(tasks).map(async([key,p])=>[key,await p.catch(()=>null)])));
+ const models=Object.fromEntries(await Promise.all(Object.entries(tasks).map(async([key,p])=>[key,await Promise.resolve(p).catch(()=>null)])));
  return {times,regional,inside,models};
 }
 
@@ -337,10 +340,13 @@ async function computePointRain3h(lat,lon,now){
  const times=Array.from({length:17},(_,i)=>first+i*3*CMP_HOUR);
  if(!inside)return {times,regional,inside,models:{}};
  const snap=regional?cmpCached('cmp-refs',()=>read(REFS_URL).then(items=>new Map(items.map(item=>[item.ref,item.object.sha])))):null;
- const tasks={ifs:cmpIFS(lat,lon,times,regional,3,true)};
+ const cached=pointComparisonCache.get([lat,lon,Math.ceil(now/(6*CMP_HOUR))].join('/'));
+ const base=cached&&Date.now()-cached.at<300000?await cached.promise.catch(()=>null):null;
+ const reuse=model=>{const x=base?.models?.[model];return x?.rain3&&times.every(t=>Object.hasOwn(x.rain3,t))?{run:x.run,values:Object.fromEntries(times.map(t=>[t,x.rain3[t]]))}:null};
+ const tasks={ifs:reuse('ifs')||cmpIFS(lat,lon,times,regional,3,true)};
  if(regional)for(const model of ['gfs','icon_global'])tasks[model]=snap.then(refs=>loadSnapshot(model,refs)).then(entry=>cmpRegional(entry,model,lat,lon,times,3,true));
- else {tasks.gfs=cmpGfsWide(lat,lon,times,3);tasks.icon_global=cmpIconWide(lat,lon,times,3)}
- const models=Object.fromEntries(await Promise.all(Object.entries(tasks).map(async([key,p])=>[key,await p.catch(()=>null)])));
+ else {tasks.gfs=reuse('gfs')||cmpGfsWide(lat,lon,times,3);tasks.icon_global=reuse('icon_global')||cmpIconWide(lat,lon,times,3)}
+ const models=Object.fromEntries(await Promise.all(Object.entries(tasks).map(async([key,p])=>[key,await Promise.resolve(p).catch(()=>null)])));
  return {times,regional,inside,models};
 }
 const pointRain3Cache=new Map();
