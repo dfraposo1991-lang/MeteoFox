@@ -19,7 +19,7 @@ from meteofox_domains import AREA_A, axes
 
 STEPS = tuple(range(0, 121, 3))
 BOUNDS = [[AREA_A[2], AREA_A[0]], [AREA_A[3], AREA_A[1]]]
-SIZE = (951, 832)
+from gfs_diagnostic_raster import SIZE, render as render_interpolated
 TILE = 64
 LIMITS = np.array([200, 500, 1000, 1500, 3000, 5000])
 CLEAR = np.uint32(0xfffffe)
@@ -125,21 +125,8 @@ def rgb_values(values):
     return np.stack((values>>16,(values>>8)&255,values&255),axis=-1).astype('uint8')
 
 
-def raster_indices():
-    w,e,s,n=AREA_A; W,H=SIZE
-    x=w+(np.arange(W)+.5)*(e-w)/W
-    merc=lambda latitude:np.arcsinh(np.tan(np.deg2rad(latitude)))
-    y=np.rad2deg(np.arctan(np.sinh(merc(n)-(np.arange(H)+.5)*(merc(n)-merc(s))/H)))
-    return np.clip(np.floor((n-y)*4+.5).astype(int),0,round((n-s)*4)),np.clip(np.floor((x-w)*4+.5).astype(int),0,round((e-w)*4))
-
-
 def render(values,path):
-    iy,ix=raster_indices()
-    classes=np.searchsorted(LIMITS,values[np.ix_(iy,ix)],side='right')
-    rgba=PALETTE[classes]
-    rgba[values[np.ix_(iy,ix)]>=CLEAR,3]=0
-    Image.fromarray(rgba).save(path,optimize=True)
-
+    render_interpolated(values,path,LIMITS,PALETTE,clear=CLEAR,missing=MISSING)
 
 def collect(cycle,root,horizon=120,pending_root=None):
     directory=stamp(cycle)
@@ -183,7 +170,7 @@ def build(cycle,root,values):
             hashes[name]=digest(tiles/name)
     return dict(product='gfs-ceiling',diagnostic_version=2,source='NOAA GFS',parameter='HGT:cloud ceiling',unit='ft AGL',clear_code=int(CLEAR),missing_code=int(MISSING),resolution=.25,
                 projection='EPSG:3857',bounds=BOUNDS,run_utc=iso(cycle),directory=directory,frames=frames,
-                size=list(SIZE),point_tiles=dict(version=1,width=len(x),height=len(y),tile_size=TILE,hashes=hashes))
+                rendering='bilinear-classes-v1',size=list(SIZE),point_tiles=dict(version=1,width=len(x),height=len(y),tile_size=TILE,hashes=hashes))
 
 
 def publish(cycle,root,horizon=120,pending_root=None):

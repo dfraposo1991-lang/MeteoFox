@@ -23,9 +23,13 @@ class VisibilityTests(unittest.TestCase):
             d=root/r['directory'];tile=np.asarray(Image.open(d/'points/0_0.png')).astype(np.uint32)
             decoded=tile[:,:,0]*65536+tile[:,:,1]*256+tile[:,:,2]
             np.testing.assert_array_equal(decoded[:64],values[0,:64,:64])
-            im=np.asarray(Image.open(d/'VIS_000.png'));iy,ix=g.raster_indices()
-            expected=g.PALETTE[np.searchsorted(g.LIMITS,values[0][np.ix_(iy,ix)],side='right')]
+            im=np.asarray(Image.open(d/'VIS_000.png').convert('RGBA'))
+            from scripts.gfs_diagnostic_raster import colour_indices
+            expected=g.PALETTE[colour_indices(values[0],g.LIMITS,len(g.PALETTE)-1)]
+            expected[expected[:,:,3]==0,:3]=im[expected[:,:,3]==0,:3]
             np.testing.assert_array_equal(im,expected)
+            self.assertEqual(r['size'],[2400,1800])
+            self.assertEqual(r['rendering'],'bilinear-classes-v1')
             self.assertEqual(g.digest(d/r['frames'][0]['file']),r['frames'][0]['sha256'])
     def test_no_requests_when_published(self):
         with tempfile.TemporaryDirectory() as temp:

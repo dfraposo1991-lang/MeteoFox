@@ -33,11 +33,13 @@ class CeilingTests(unittest.TestCase):
             d=root/r['directory'];tile=np.asarray(Image.open(d/'points/0_0.png')).astype(np.uint32)
             decoded=tile[:,:,0]*65536+tile[:,:,1]*256+tile[:,:,2]
             np.testing.assert_array_equal(decoded[:64],values[0,:64,:64])
-            im=np.asarray(Image.open(d/'CEIL_000.png'));iy,ix=g.raster_indices()
-            raw=values[0][np.ix_(iy,ix)]
-            expected=g.PALETTE[np.searchsorted(g.LIMITS,raw,side='right')]
-            expected[raw>=g.CLEAR,3]=0
+            im=np.asarray(Image.open(d/'CEIL_000.png').convert('RGBA'))
+            from scripts.gfs_diagnostic_raster import colour_indices
+            palette=np.vstack((g.PALETTE,[0,0,0,0])).astype('uint8')
+            expected=palette[colour_indices(values[0],g.LIMITS,len(g.PALETTE),clear=g.CLEAR,missing=g.MISSING)]
             np.testing.assert_array_equal(im,expected)
+            self.assertEqual(r['size'],[2400,1800])
+            self.assertEqual(r['rendering'],'bilinear-classes-v1')
     def test_short_long_resume_and_no_duplicate_terrain(self):
         x,y=g.axes();v=np.zeros((len(y),len(x)),dtype=np.uint32)
         with tempfile.TemporaryDirectory() as temp:
