@@ -1,0 +1,65 @@
+name: MeteoFox | ensaio privado de proteção anual
+on:
+  push:
+    branches: [test/annual-agera5-20261229]
+    paths:
+      - '.github/workflows/meteofox_annual_guard_replay.yml'
+      - 'tests/annual-climate/replay_annual_guard.py'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  replay:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: tests
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          path: main-source
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v4
+        with:
+          name: annual-base-complete-preview
+          github-token: ${{ github.token }}
+          run-id: 52582487812
+          path: base-data
+      - name: Choose existing successful normal forecast Pages package
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh run list --branch main --status success --limit 100 --json databaseId,workflowName > runs.json
+          python - <<'PY'
+          import json,subprocess,re
+          from pathlib import Path
+          runs=json.loads(Path('runs.json').read_text())
+          for path in Path('main-source/.github/workflows').glob('*.yml'):
+            head=path.read_text().splitlines()[:8]
+            if any(re.search(r'^name:.*(?:ECMWF|IFS|[Pp]revisão)',l) and not re.search(r'Labs|Fox Verified|site sem gerar|teste',l) for l in head):
+              try:runs.extend(json.loads(subprocess.check_output(['gh','run','list','--workflow',path.name,'--branch','main','--status','success','--limit','4','--json','databaseId,workflowName'])))
+              except subprocess.CalledProcessError:continue
+          for run in sorted({r['databaseId']:r for r in runs}.values(),key=lambda r:r['databaseId'],reverse=True):
+            name=run['workflowName']
+            if not re.search(r'ECMWF|IFS|[Pp]revisão',name) or re.search(r'Labs|Fox Verified|site sem gerar|teste',name):continue
+            rid=run['databaseId']
+            result=json.loads(subprocess.check_output(['gh','api',f'repos/{__import__("os").environ["GITHUB_REPOSITORY"]}/actions/runs/{rid}/artifacts']))
+            for artifact in result['artifacts']:
+              if not artifact['expired'] and re.fullmatch(r'github-pages.*prepared',artifact['name']):
+                Path('normal-run.txt').write_text(f"{rid}\n{artifact['name']}\n")
+                print(f"Normal forecast source: {name}, {rid}, {artifact['name']}")
+                raise SystemExit(0)
+          raise SystemExit('No existing normal forecast artifact identified')
+          PY
+          mapfile -t ref < normal-run.txt
+          gh run download "${ref[0]}" --name "${ref[1]}" --dir prior-pages
+      - name: Replay UI guard, prove every non-UI file unchanged
+        run: |
+          set -euo pipefail
+          for f in annual_assets.py pages_ui_guard.py validate_pages_assets.py; do cp "tests/annual-climate/guard/$f" "main-source/scripts/$f"; done
+          python tests/annual-climate/replay_annual_guard.py main-source base-data prior-pages tests/annual-climate/qa-overlay.tar.gz isolated-pages
