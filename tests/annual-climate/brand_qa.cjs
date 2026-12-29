@@ -32,7 +32,7 @@ console.log('Node tests: land including islands and coast; valid 365 days; compl
    assert((await p.locator('.mf-annual-day .mf-annual-thunder').count())>0);
    const style=await p.locator('#mfAnnualDialog').evaluate(e=>{const s=getComputedStyle(e);return {background:s.backgroundColor,font:s.fontFamily}});assert.equal(style.background,'rgb(255, 255, 255)');assert(style.font.includes('Inter'));
    let widths=await p.locator('#mfAnnualDialog').evaluate(e=>[e.scrollWidth,e.clientWidth]);assert(widths[0]<=widths[1]+1,'dialog overflow '+name+':'+widths);
-   let cellsOverflow=await p.locator('.mf-annual-day').evaluateAll(es=>es.some(e=>e.scrollWidth>e.clientWidth+1));assert(!cellsOverflow,'day overflow '+name);
+   let cellsOverflow=await p.locator('.mf-annual-day').evaluateAll(es=>es.filter(e=>e.scrollWidth>e.clientWidth+1).slice(0,4).map(e=>({text:e.textContent,scroll:e.scrollWidth,width:e.clientWidth,children:[...e.children].map(c=>({text:c.textContent,width:c.getBoundingClientRect().width,scroll:c.scrollWidth}))})));assert.equal(cellsOverflow.length,0,'day overflow '+name+' '+JSON.stringify(cellsOverflow));
    await p.screenshot({path:path.join(__dirname,'annual-'+name+'.png')});
    await p.locator('.mf-annual-close').click();assert.equal(await p.locator('#mfAnnualDialog').evaluate(e=>e.open),false);
    // Test sync with manual selection and an unsupported location (never aliases another station).

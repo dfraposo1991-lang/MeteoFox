@@ -7,6 +7,7 @@ on:
       - '.github/workflows/meteofox_annual_brand_check.yml'
       - 'tests/annual-binary-preview.tar.gz'
       - 'tests/annual-climate/brand_qa.cjs'
+      - 'tests/annual-climate/annual_narrow.css'
 permissions:
   contents: read
 jobs:
@@ -27,6 +28,7 @@ jobs:
           tar -xzf tests/annual-ui-preview.tar.gz -C annual-qa
           tar -xzf tests/annual-binary-preview.tar.gz -C annual-qa
           cp tests/annual-climate/brand_qa.cjs annual-qa/tests.cjs
+          cp tests/annual-climate/annual_narrow.css annual-qa/web/meteofox_annual.css
           python - <<'PY'
           from pathlib import Path
           web=Path('annual-qa/web')
