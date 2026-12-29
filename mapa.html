@@ -456,7 +456,7 @@ if(/Android/i.test(navigator.userAgent)&&/\bwv\b/i.test(navigator.userAgent))doc
 .map-header .header-buttons #mfMapHelpButton{font-size:27px}
 </style>
 <script defer src="./meteofox_analytics_boot.js?v=2"></script>
-<link rel="stylesheet" href="./meteofox_meteograma.css?v=shared-point-v2-compact-header1"><style id="mf-iphone-map-safe-clearance">
+<link rel="stylesheet" href="./meteofox_meteograma.css?v=shared-point-v2-compact-header1"><link rel="stylesheet" href="./meteofox_annual.css?v=annual-v1"><script src="./meteofox_annual_data.js?v=annual-v1"></script><script src="./meteofox_annual.js?v=annual-v1"></script><style id="mf-iphone-map-safe-clearance">
 /* iPhone: keep controls below the system's translucent top-edge/status-bar
    effect. Preserve the edge-to-edge map and all Android/desktop coordinates.
    Do not assume a fixed notch height: the browser's safe inset may already
@@ -581,12 +581,12 @@ html.mf-iphone #routeBox{max-height:calc(100dvh - 118px - var(--mf-ios-safe-top)
 </aside>
 </main><div id="meteoDialog" class="meteo-dialog is-point" role="dialog" aria-modal="true" aria-labelledby="meteoModalTitle" hidden>
  <div class="meteo-modal">
-  <div class="meteo-modal-head"><h2 id="meteoModalTitle">Meteograma simplificado</h2><button type="button" id="meteoClose" class="meteo-close" aria-label="Fechar meteograma ampliado">✕</button></div>
+  <div class="meteo-modal-head"><h2 id="meteoModalTitle">Meteograma simplificado</h2><button type="button" class="meteo-close mf-annual-trigger" id="mfPointAnnual" hidden>Ano</button><button type="button" id="meteoClose" class="meteo-close" aria-label="Fechar meteograma ampliado">✕</button></div>
   <div class="meteo-modal-body"><svg id="meteoLargeSvg" role="img" aria-label="Meteograma simplificado com nebulosidade, precipitação, temperatura, direção do vento, vento médio e rajadas"></svg></div>
   <div class="meteo-modal-foot"><button id="meteoPrevious" class="meteo-control" type="button" aria-label="Prazo anterior">◀</button><input id="meteoTimeSlider" type="range" min="0" max="29" value="0" step="1" aria-label="Selecionar prazo do meteograma"><button id="meteoNext" class="meteo-control" type="button" aria-label="Prazo seguinte">▶</button><div id="meteoDetails" class="meteo-details" aria-live="polite"></div></div>
  </div>
 </div>
-<script src="./meteofox_location.js?v=area-a3"></script><script src="./meteofox_meteograma.js?v=area-a3-thunder-validity2-compact-header1-gust-g1"></script><script src="./meteofox_fir.js?v=20261222-fir"></script><script src="./meteofox_aviation_codes.js"></script><script src="./meteofox_aviation_snapshot.js?v=recent-observations-v1"></script><script src="./meteofox_world_aviation.js?v=1"></script>
+<script src="./meteofox_location.js?v=area-a3"></script><script src="./meteofox_meteograma.js?v=annual-v1"></script><script src="./meteofox_fir.js?v=20261222-fir"></script><script src="./meteofox_aviation_codes.js"></script><script src="./meteofox_aviation_snapshot.js?v=recent-observations-v1"></script><script src="./meteofox_world_aviation.js?v=1"></script>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script><script src="./meteofox_popup_layout.js?v=20261209-language"></script><script src="./meteofox_fog_mask.js"></script><script src="./meteofox_satelite.js?v=render-worker-c2-contiguous-v1&analytics=1"></script><script src="./meteofox_warning_aviation.js?v=20261208"></script><script>
 const $=id=>document.getElementById(id);
 
