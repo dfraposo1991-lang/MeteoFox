@@ -4,7 +4,7 @@ const vm=require('node:vm');
 const html=fs.readFileSync('mapa.html','utf8');
 const gridSource=fs.readFileSync('meteofox_grid.js','utf8');
 const workerSource=fs.readFileSync('meteofox_rain_worker.js','utf8');
-const scale={levels:[.2,.5,1,2,3,4,5,7,10,15,20,50],colors:['#48D0EF','#17BCCC','#19AA80','#21A54A','#57B913','#9AD90B','#DBF000','#FFE324','#FF9D1C','#EF482C','#C8131C','#710A0C']};
+const scale={levels:[0.2,0.5,1,2,2.5,3,4,5,7,10,15,20,50],colors:['#48D0EF','#25B5EA','#168DD3','#19AAAA','#21A54A','#57B913','#9AD90B','#DBF000','#FFE324','#FF9D1C','#EF482C','#C8131C','#710A0C']};
 function fakeCanvas(){
  const c={width:0,height:0};
  c.getContext=()=>({
@@ -27,13 +27,14 @@ function field(x,y,fn){return {x,y,rain:y.map((lat,j)=>x.map((lon,i)=>fn(i,j,lat
 const axis=(start,n,step)=>Array.from({length:n},(_,i)=>start+i*step);
 const ax=axis(-49,273,.25),ay=axis(22.5,113,.25),bx=axis(-10,41,.1),by=axis(36.9,54,.1);
 const patch=(i,j)=>((Math.sin(i*.08)+Math.cos(j*.12))>1.3?.5+20*Math.abs(Math.sin(i*.041)*Math.cos(j*.06)):.01);
+const transition=field(ax,ay,(i,j)=>.1+3*(i+j)/(ax.length+ay.length));
 const wet=field(ax,ay,(i,j)=>.1+50*(i+j)/(ax.length+ay.length));
 const sparse=field(ax,ay,patch);
 const dry=field(bx,by,()=>0);
 const missing=field(bx,by,(i,j)=>((i+j)%3===0?null:.1+Math.sin(i*j)*.05));
 const wide=field(axis(-49,317,.25),axis(17,193,.25),patch);
 const boundary=field(ax,ay,(i,j)=>[.1-1.1e-10,.1-1e-10,.1,.2,.3,.35,.4,.5][(i+j)%8]);
-for(const [name,f,b] of [['sparse',sparse,null],['wet',wet,null],['wet+dry B',wet,dry],['sparse+missing B',sparse,missing],['threshold edges',boundary,null],['A3 sparse + B',wide,missing]]){
+for(const [name,f,b] of [['transition 0.1–3',transition,null],['sparse',sparse,null],['wet',wet,null],['wet+dry B',wet,dry],['sparse+missing B',sparse,missing],['threshold edges',boundary,null],['A3 sparse + B',wide,missing]]){
  const start=performance.now();
  const old=reference.makeRaster({run_utc:name},'rain',f,b,false).canvas.pixels;
  const legacyTime=performance.now()-start,begin=performance.now();

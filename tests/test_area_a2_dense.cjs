@@ -3,7 +3,7 @@ const before=process.argv[2]||'/tmp/mf-area-integrate/dense-before';
 const grid=file=>{const w={};new Function('window',fs.readFileSync(file,'utf8'))(w);return w.MeteoFoxGrid;};
 function worker(dir){const g=grid(dir+'/meteofox_grid.js'),self={MeteoFoxGrid:g};return new Function('self','window','MeteoFoxGrid','importScripts',fs.readFileSync(dir+'/meteofox_forecast_worker.js','utf8')+'\nreturn regionalRaster;')(self,self,g,()=>{})}
 const original=worker(before),packed=worker('.');
-const limits=[.2,.5,1,2,3,4,5,7,10,15,20,50],colors=['#48D0EF','#17BCCC','#19AA80','#21A54A','#57B913','#9AD90B','#DBF000','#FFE324','#FF9D1C','#EF482C','#C8131C','#710A0C'];
+const limits=[0.2,0.5,1,2,2.5,3,4,5,7,10,15,20,50],colors=['#48D0EF','#25B5EA','#168DD3','#19AAAA','#21A54A','#57B913','#9AD90B','#DBF000','#FFE324','#FF9D1C','#EF482C','#C8131C','#710A0C'];
 const palette={limits,colors,units:'mm',continuousRain:true},merc=lat=>Math.asinh(Math.tan(lat*Math.PI/180));
 let n=0;
 for(const [north,east] of [[50.5,19],[65,25]]){
