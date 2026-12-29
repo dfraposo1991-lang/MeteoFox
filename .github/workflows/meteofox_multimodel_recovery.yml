@@ -92,7 +92,7 @@ jobs:
                 for product in visibility ceiling; do
                   vis=$(gh api -H 'Accept: application/vnd.github.raw+json' \
                   "repos/$GITHUB_REPOSITORY/contents/$product/manifest.json?ref=meteofox-gfs-hourly" | jq -r '.runs[0].directory // empty') || vis=''
-                  if [[ "${vis%-gfs1}" < "$target" ]]; then long_pending=true; fi
+                  if [[ "${vis%-gfs*}" < "$target" ]]; then long_pending=true; fi
                 done
               fi
             fi
