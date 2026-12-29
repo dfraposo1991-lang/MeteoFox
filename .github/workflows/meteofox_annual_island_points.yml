@@ -1,0 +1,31 @@
+name: MeteoFox | validar pontos costeiros das ilhas
+on:
+  push:
+    branches:
+      - test/annual-agera5-20261229
+    paths:
+      - '.github/workflows/meteofox_annual_island_points.yml'
+      - 'tests/agera5_island_reference_probe.py'
+permissions:
+  contents: read
+jobs:
+  island-reference-check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install 'cdsapi>=0.7.7,<1' xarray netCDF4 numpy
+      - name: Validate small-island locations with native AgERA5 time series
+        env:
+          CDS_API_KEY: ${{ secrets.CDS_API_KEY }}
+        run: python tests/agera5_island_reference_probe.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: agera5-island-reference-validation
+          path: agera5-island-reference-output/
+          retention-days: 7
+          if-no-files-found: warn
