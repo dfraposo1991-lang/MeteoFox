@@ -23,7 +23,7 @@ const mk=tag=>({tag,children:[],textContent:'',style:{},listeners:{},attributes:
  showModal(){this.open=true},close(){this.open=false;this.fire('close')},focus(){doc.activeElement=this},getBoundingClientRect(){return {left:20,top:20,right:300,bottom:400}},
  classList:{toggle(){},contains(){return false}},querySelector(){return null}});
 doc.createElement=mk;doc.getElementById=id=>{assert.equal(id,'showLegends');return {innerHTML:icon}};doc.documentElement=mk('html');doc.body=mk('body');
-const ctx=vm.createContext({document:doc});
+const ctx=vm.createContext({document:doc,window:{}});
 vm.runInContext(cloud+'\n'+code+'\n'+open,ctx);
 const make=vm.runInContext('createPointMeteogramLegend',ctx);
 const flatten=n=>[n,...n.children.flatMap(flatten)];
