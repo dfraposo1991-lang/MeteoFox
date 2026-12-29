@@ -266,7 +266,7 @@ function draw(target,compact){
   // Seta orientada para onde o vento sopra (180° oposto à direção meteorológica de origem).
   txt(svg,Number.isFinite(r.wind_dir_deg)?'↑':'—',mid,340,25,'#1a567b',700,'middle').setAttribute('transform','rotate('+((degrees+180)%360)+' '+mid+' 333)');
   txt(svg,fmtValue(r.wind_kt,0),mid,373,15,'#26374b',600,'middle');
-  txt(svg,fmtValue(r.gust_kt,0),mid,408,15,'#9b4e13',700,'middle');
+  txt(svg,Number.isFinite(r.gust_kt)?'G'+fmtValue(r.gust_kt,0):'—',mid,408,15,'#9b4e13',700,'middle');
   if(!compact&&active===i)add(svg,'rect',{'data-mf-selected':'1',x:x+1,y:33,width:col-2,height:385,rx:3,fill:'#dbeafe','fill-opacity':0.45,stroke:'#356d9b','stroke-width':1.5,'pointer-events':'none'});
   if(!compact){var hit=add(svg,'rect',{x:x,y:33,width:col,height:385,fill:'transparent',style:'cursor:pointer'});hit.addEventListener('click',function(){select(i);});}
  });
