@@ -259,10 +259,11 @@ async function cmpIFS(lat,lon,times,regional,hours=6,rainOnly=false){
  // At most a few frames at once, not every complete forecast product.
  async function sample(time){
   const r=cmpEmpty();const [rain,prev,wind,cloud]=await Promise.all([frame('rain',time,true),hours===6?frame('rain',time-3*CMP_HOUR,true):null,rainOnly?null:frame('gust',time,true),rainOnly?null:frame('cloud_rgb',time,false)]);
-  // Reuse each already-read native 3h point if the user later changes period.
-  if(hours===6){for(const [t,f] of [[time,rain],[time-3*CMP_HOUR,prev]]){const r=cmpGrid(f,lat,lon,'rain');rain3[t]={...cmpEmpty(),rain:cmpFinite(r)&&r>=0?r:null}}}
   // Accumulation must come from the same resolution for both three-hour periods.
   let a=rain,b=prev;if(a&&b&&a.resolution!==b.resolution)[a,b]=await Promise.all([frame('rain',time,false),frame('rain',time-3*CMP_HOUR,false)]);
+  // The 3h selector must show the exact same pair used in the 6h total,
+  // including a joint fallback to Area A when a regional frame is missing.
+  if(hours===6){for(const [t,f] of [[time,a],[time-3*CMP_HOUR,b]]){const v=cmpGrid(f,lat,lon,'rain');rain3[t]={...cmpEmpty(),rain:cmpFinite(v)&&v>=0?v:null}}}
   const x=cmpGrid(a,lat,lon,'rain'),y=hours===3?0:cmpGrid(b,lat,lon,'rain');if(cmpFinite(x)&&cmpFinite(y)&&x>=0&&y>=0)r.rain=x+y;
   Object.assign(r,cmpVector(cmpGrid(wind,lat,lon,'u'),cmpGrid(wind,lat,lon,'v')));r.gust=cmpGrid(wind,lat,lon,'gust');r.cloud=cmpGrid(cloud,lat,lon,'tcc');values[time]=r;
  }
