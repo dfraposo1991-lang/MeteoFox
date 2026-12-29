@@ -69,7 +69,7 @@ def main():
     for region,h,res,bounds,last in [("A",.25,"0p25",AREA_A,93),("B",.1,"0p1",AREA_B,54)]:
         if region == "B" and os.environ.get("ECMWF_ONLY_025") == "true":
             continue
-        required = {"ceiling": ("2t", "2d", "lcc"), "cloud_rgb": ("lcc", "mcc", "hcc"), "temperature": ("2t",)}
+        required = {"cloud_rgb": ("lcc", "mcc", "hcc"), "temperature": ("2t",)}
         indexes = {product: [] for product in required if not restored(f"{region}_{product}")}
         if not indexes:
             continue
@@ -83,7 +83,7 @@ def main():
                     print(f"B +{step}: índice ECMWF 0,1° indisponível (404)", flush=True)
                     continue
                 fields={}
-                for params in [("2t","2d"),("lcc",),("mcc","hcc"),("tcc",)]:
+                for params in [("2t",),("lcc",),("mcc","hcc"),("tcc",)]:
                     params = tuple(p for p in params if p in needed)
                     if not params:
                         continue
@@ -123,27 +123,6 @@ def main():
                                temperature=np.round(t-273.15,1).tolist())
                     (out/name).write_text(json.dumps(dict(run_utc=run.isoformat(),frame=frame),separators=(",",":"),allow_nan=False))
                     indexes["temperature"].append(dict(step=step,valid_utc=valid,file=name))
-                if "ceiling" not in indexes or not all(p in fields for p in ("2t","2d")): continue
-                x,y,t,_=fields["2t"]
-                xd,yd,td,_=fields["2d"]
-                if not (np.array_equal(x,xd) and np.array_equal(y,yd)): continue
-                good=td<=t+0.5
-                delta=np.maximum(t-td,0)
-                products={}
-                if "lcc" in fields:
-                    xl,yl,lcc,_=fields["lcc"]
-                    if np.array_equal(x,xl) and np.array_equal(y,yl):
-                        # Surface parcel LCL, conditional on extensive low cloud.
-                        # Not a direct BKN/OVC base; no estimate elsewhere.
-                        products["ceiling"]=(125*delta*3.280839895,good&(lcc>=62.5),"conditional_surface_lcl_proxy")
-                valid=(run+timedelta(hours=step)).isoformat()
-                for product,(a,mask,method) in products.items():
-                    # An empty mask is a valid forecast when the input fields exist.
-                    name=f"forecast_{region}_{product}_{step:03d}.json"
-                    frame=dict(step=step,resolution=h,valid_utc=valid,x=x.tolist(),y=y.tolist(),experimental=True,method=method)
-                    frame[product]=np.where(mask,np.round(a,1),None).tolist()
-                    (out/name).write_text(json.dumps(dict(run_utc=run.isoformat(),frame=frame),separators=(",",":"),allow_nan=False))
-                    indexes[product].append(dict(step=step,valid_utc=valid,file=name))
         for product,frames in indexes.items():
-            (out/f"forecast_{region}_{product}_index.json").write_text(json.dumps(dict(run_utc=run.isoformat(),frames=frames,experimental=product=="ceiling")))
+            (out/f"forecast_{region}_{product}_index.json").write_text(json.dumps(dict(run_utc=run.isoformat(),frames=frames,experimental=False)))
 if __name__=="__main__": main()

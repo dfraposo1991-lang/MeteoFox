@@ -29,7 +29,7 @@ PAGES = "https://dfraposo1991-lang.github.io/MeteoFox/"
 STEPS = range(6, 94, 3)
 AREA_B_STEPS = range(9, 55, 3)
 WIND_RAIN = {"tp", "10fg", "10u", "10v"}
-CEILING = {"2t", "2d", "lcc"}
+REGIONAL_OPTIONAL = {"2t", "lcc"}
 AREA_B_IMAGES = {f"{kind}_{step:03d}.png"
                  for kind in ("chuva", "rajadas") for step in AREA_B_STEPS}
 EPOCH = datetime(1970, 1, 1, tzinfo=UTC)
@@ -76,7 +76,7 @@ def complete(cycle, resolution, read_index=index_fields):
     def has_fields(step):
         required = WIND_RAIN if step <= 90 else (WIND_RAIN - {"10fg"}) | {"10fg3"}
         if resolution == "0p1" and step in AREA_B_STEPS:
-            required = required | CEILING
+            required = required | REGIONAL_OPTIONAL
         return required <= read_index(cycle, step, resolution)
 
     # Bound requests for cycles that have not yet produced their final step.
@@ -136,7 +136,7 @@ def published_cycles(manifest, report, cards):
     # Check the embedded grids independently of the archived Products panel.
     # Older reports lack region_b_cycle_utc; preserve their original contract.
     if valid_cards and regional == main_cycle:
-        for name in ("rain", "gust", "ceiling", "cloud_rgb", "temperature"):
+        for name in ("rain", "gust", "cloud_rgb", "temperature"):
             product = report.get(name, {})
             if "region_b_cycle_utc" in product and cycle_time(product["region_b_cycle_utc"]) != regional:
                 valid_cards = False

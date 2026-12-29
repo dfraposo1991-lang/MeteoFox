@@ -7,7 +7,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from meteofox_domains import AREA_A, AREA_B, LEGACY_AREA_A, PREVIOUS_AREA_A, LEGACY_AREA_C
 REQUIRED = (
-    "meteofox_aviation_codes.js", "meteofox_product_maps.js", "meteofox_visibility.js", "index.html", "mapa.html", "meteofox_map_help.js", "space-weather.html", "laboratorio.html",
+    "meteofox_aviation_codes.js", "meteofox_product_maps.js", "meteofox_visibility.js", "meteofox_ceiling.js", "index.html", "mapa.html", "meteofox_map_help.js", "space-weather.html", "laboratorio.html",
     "meteofox-logo.png", "MeteoFox_icon_v1_solid.svg",
     "meteofox-favicon-32.png", "meteofox-favicon-192.png", "meteofox_satelite.js",
     "meteofox_language.js", "meteofox_language.css",
@@ -110,7 +110,7 @@ def collect(region, product, reader, *, allow_legacy=False, expected_cycle=None)
                 raise ValueError(f"{field}: invalid cloud coverage")
             if product == "temperature" and any(v is None or not -123.2 <= v <= 76.9 for row in values for v in row):
                 raise ValueError("Invalid 2 m temperature in Celsius")
-            if product != "ceiling" and not any(v is not None for row in values for v in row):
+            if not any(v is not None for row in values for v in row):
                 raise ValueError("Empty field")
         return name,data
     with ThreadPoolExecutor(max_workers=6) as pool:
@@ -130,12 +130,14 @@ def preserve_forecasts(public):
         p = public / name
         return json.loads(p.read_text()) if p.is_file() else None
     for region in ("A","B"):
-        for path in public.glob(f"forecast_{region}_visibility*.json"):
-            path.unlink()
+        for product in ("visibility","ceiling"):
+            for path in public.glob(f"forecast_{region}_{product}*.json"):
+                path.unlink()
     # These two keys now share an independently versioned atomic snapshot.
     report = {name: {"status": "external-v26"} for name in ("k_index", "tcucb")}
-    for product in ("rain","gust","thetae","ceiling","cloud_rgb","temperature","snow"):
-        regions = ("A","B") if product in ("rain","gust","ceiling","cloud_rgb","temperature") else ("A",)
+    report["ceiling"]={"status":"external-gfs"}
+    for product in ("rain","gust","thetae","cloud_rgb","temperature","snow"):
+        regions = ("A","B") if product in ("rain","gust","cloud_rgb","temperature") else ("A",)
         chosen = {}
         for region in regions:
             prefix = f"forecast_{region}_{product}"
@@ -190,13 +192,15 @@ def preserve_area_b_cards(public):
     shutil.rmtree(public / 'data/visibility_ecmwf_europe', ignore_errors=True)
     for folder in root.glob('*/visibility'):
         shutil.rmtree(folder, ignore_errors=True)
+    for path in root.glob('*/forecast_B_ceiling*.json'):
+        path.unlink()
 
     def read_json(path):
         return json.loads(path.read_bytes()) if path.is_file() else None
 
     def load_bundle(cycle, read_grid):
         files = {}
-        for product in ("rain", "gust", "ceiling"):
+        for product in ("rain", "gust"):
             grids = collect("B", product, read_grid, expected_cycle=cycle)
             if grids is None:
                 raise ValueError(f"Grelha {product} indisponível para o ciclo")

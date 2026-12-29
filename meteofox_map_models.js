@@ -25,7 +25,7 @@ const productOpacityKey=(model=m,key=product)=>key?model+':'+key:null;
 function modelOpacity(model=m,key=product){return window.wxOpacity?.get(productOpacityKey(model,key))??.8;}
 const wx=window.wxTime={
  times:[],index:0,run:0,renderedTime:null,renderedMissing:false,
- get regional(){return m!=='f'&&window.wxCurrent()?.toString()!=='visibility_gfs'},
+ get regional(){return m!=='f'&&!['visibility_gfs','ceiling'].includes(window.wxCurrent()?.toString())},
  get missing(){return !!series[this.index]?.missing},
  get model(){return models[m]},
  get active(){return this.times.length>0},
@@ -522,7 +522,7 @@ async function choose(switchTime,loadingNative=false){
  const countries=(m==='g'||m==='i')&&!!product;
  if(m==='f'||countries)border.remove();
  else if(!map.hasLayer(border))border.addTo(map);
- if(m==='f'||requested==='visibility_gfs')areaOutline.remove();
+ if(m==='f'||['visibility_gfs','ceiling'].includes(requested))areaOutline.remove();
  else if(wideRain())areaOutline.remove();
  else areaOutline.setBounds(areaB).addTo(map);
  btn.disabled=m!=='f';btn.textContent='Traçado';btn.setAttribute('aria-pressed',String(chart));
@@ -595,7 +595,7 @@ async function choose(switchTime,loadingNative=false){
  }catch(e){if(token===selection){wx.pendingTime=null;unavailable(product||'chart');window.wxRefreshPoint()}}
 }
 window.wxHandle=(k,valid)=>{
- if(k==='visibility_gfs'){
+ if(['visibility_gfs','ceiling'].includes(k)){
   if(m!=='f'&&m!=='g'){m='g';chart=false;}
   requested=window.wxCurrent()===k?'':k;product='';choose(valid,true);return false
  }
@@ -603,7 +603,7 @@ window.wxHandle=(k,valid)=>{
   requested=window.wxCurrent()===k?'':k;
   product='';choose(valid,true);return false
  }
- if(window.wxCurrent()==='visibility_gfs')window.wxReset();
+ if(['visibility_gfs','ceiling'].includes(window.wxCurrent()))window.wxReset();
  product=product===k?'':k;window.wxOpacity?.focus(productOpacityKey());choose();return true
 };
 btn.onclick=()=>{chart=!chart;window.wxOpacity?.focus(chart?'f:chart':null);choose()};
@@ -612,7 +612,7 @@ for(const b of by('modelSet').children)b.onclick=()=>{
  const valid=window.wxNativeStamp()??wx.times[wx.index]??retainedTime;
  product=product||window.wxCurrent()||requested;
  window.wxReset();requested='';m=b.dataset.m;chart=false;window.wxOpacity?.focus(productOpacityKey());
- if((m==='f'||m==='g'&&product==='visibility_gfs')&&window.wxNames[product]){window.wxNative(product,valid);return}
+ if((m==='f'||m==='g'&&['visibility_gfs','ceiling'].includes(product))&&window.wxNames[product]){window.wxNative(product,valid);return}
  choose(product?valid:null)
 };
 for(const b of document.querySelectorAll('[data-cloud]'))b.onchange=()=>{

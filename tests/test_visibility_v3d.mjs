@@ -14,7 +14,7 @@ const heights=[0,320,2560,4800,9600,14080,18560,24000,30080,35008,40000,46080,54
 const t=[4,3,1,-1,-5,-12,-20,-28,-35,-42,-48,-55,-60],rh=[98,95,90,90,85,80,74,60,55,50,45,40,30];
 const words=heights.map(h=>(h/32+1));
 const s={stamp,cloudV2Profile:{...meta,words,t,rh},cloudV2Rain:{...meta,value:0},cloudV2Cover:{...meta,values:[80,20,5]}};
-const sample={...s,fogV3dWind:{...meta,value:4},fogV3dCeiling:{...meta,value:50}};
+const sample={...s,fogV3dWind:{...meta,value:4},gfsCeiling:{feet:50,run:run+21600000,clear:false}};
 test('fog-compatible restricted classes and mist-compatible 1–5 km; no hard wind exclusion',()=>{
  for(const c of [1,2,3])assert.equal(classify(c,{...dry,wind:22}),'fog-compatible');
  assert.equal(classify(4,dry),'mist-compatible');
@@ -46,7 +46,7 @@ test('exact native cell, run, stamp and valid surface values required',()=>{
  for(const v of [{...p,words:[0,...p.words.slice(1)]},{...p,rh:[null,...p.rh.slice(1)]},{...p,t:[NaN,...p.t.slice(1)]},{...p,words:p.words.slice(1)}])assert.equal(evidence({...sample,cloudV2Profile:v},run,k),null);
 });
 test('mismatched optional data ignored',()=>{
- const e=evidence({...sample,fogV3dWind:{...meta,k:k+1,value:3},fogV3dCeiling:{...meta,run:run-21600000,value:100},cloudV2Cover:{...sample.cloudV2Cover,stamp:stamp+10800000}},run,k);
+ const e=evidence({...sample,fogV3dWind:{...meta,k:k+1,value:3},gfsCeiling:{clear:true,run:run-21600000},cloudV2Cover:{...sample.cloudV2Cover,stamp:stamp+10800000}},run,k);
  assert.ok(e);assert.equal(e.wind,undefined);assert.equal(e.ceiling,undefined);assert.equal(e.lowCover,undefined);
 });
 function mk(){
@@ -64,7 +64,7 @@ function runtime(src,codes,request){
 test('operational fill preserves established cell content, severity and widths; new detail opens only on interaction',async()=>{
  const codes=[1,2,3,4,5,6,7,0,null],point={lng:-9.25,lat:38.75};
  const kk=Math.round((point.lat-22.5)*4)*273+Math.round((point.lng+49)*4);
- const samples=codes.map((_,i)=>{const stamp=run+(9+3*i)*3600000,meta={run,stamp,k:kk};return {stamp,cloudV2Profile:{...s.cloudV2Profile,...meta,rh:[98,...s.cloudV2Profile.rh.slice(1)],t:[4,...s.cloudV2Profile.t.slice(1)]},cloudV2Rain:{...meta,value:0},fogV3dWind:{...meta,value:4},fogV3dCeiling:{...meta,value:50}};});
+ const samples=codes.map((_,i)=>{const stamp=run+(9+3*i)*3600000,meta={run,stamp,k:kk};return {stamp,cloudV2Profile:{...s.cloudV2Profile,...meta,rh:[98,...s.cloudV2Profile.rh.slice(1)],t:[4,...s.cloudV2Profile.t.slice(1)]},cloudV2Rain:{...meta,value:0},fogV3dWind:{...meta,value:4},gfsCeiling:{feet:50,run:run+21600000,clear:false}};});
  const chart=()=>{const c=mk();c.cells=codes.map(mk);c.querySelectorAll=()=>c.cells;return c;};
  const b=chart();
  await runtime(next,codes,1)(b,samples,point,run,1);

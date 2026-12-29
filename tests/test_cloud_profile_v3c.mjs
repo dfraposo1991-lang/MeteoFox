@@ -5,7 +5,7 @@ import vm from 'node:vm';
 // Synthetic inputs only. Exercise the exact operational map code.
 const source=fs.readFileSync(new URL('../mapa.html',import.meta.url),'utf8');
 const part=(a,b)=>source.slice(source.indexOf(a),source.indexOf(b));
-const ctx=vm.createContext({atob});
+const ctx=vm.createContext({atob,MeteoFoxCeiling:{runLabel:()=>'GFS · RUN'}});
 vm.runInContext(part('// BEGIN MF_CLOUD_PROFILE_V2C','async function convectionPair()'),ctx);
 vm.runInContext(part('const middleCloudLabel=','function createCloudBaseDetails('),ctx);
 const mf=vm.runInContext('mfCloudProfileV2c',ctx),read=vm.runInContext('pointCloudReading',ctx);
@@ -23,10 +23,10 @@ test('native dry to humid supported level produces a bounded low base, never a c
  assert.equal(s.temperature,12.8);assert.equal(s.rain,5);assert.equal(s.direction,157);
  assert.deepEqual(plain(s.profile.map(l=>l.height)),heights);
 });
-test('existing low ceiling, including zero feet, and middle ceiling always take precedence over both base estimates',()=>{
+test('GFS ceiling includes zero, clear remains distinct; IFS bases never become ceiling',()=>{
  const s={...result(),lowCloudBase:450,middleCloudBase:[7000,8000]};
  for(const [input,expected] of [
-  [{...s,ceiling:704},'T704'],[{...s,ceiling:0},'T0'],[{...s,ceiling:null},'T7000–8000'],
+  [{...s,gfsCeiling:{feet:704,run}},'T704'],[{...s,gfsCeiling:{feet:0,run}},'T0'],[{...s,gfsCeiling:{clear:true,run}},'ST'],[{...s,ceiling:100},'BN7000–8000'],
   [{...s,ceiling:null,middleCloudBase:null},'BN450'],
   [{...s,ceiling:null,middleCloudBase:null,lowCloudBase:null},'BN300–2600'],
  ])for(const english of [false,true])assert.equal(read(input,english).text,expected);

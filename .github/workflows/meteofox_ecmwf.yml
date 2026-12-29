@@ -320,7 +320,7 @@ jobs:
         timeout-minutes: 20
         run: .venv/bin/python gerar_thetae.py
 
-      - name: Gerar ceiling, nebulosidade RGB e temperatura a 2 m (opcional)
+      - name: Gerar nebulosidade RGB e temperatura a 2 m (opcional)
         if: steps.horizon.outputs.charts == 'true'
         continue-on-error: true
         timeout-minutes: 20
@@ -396,7 +396,7 @@ jobs:
                   shutil.copy2(frame_file, out / frame_file.name)
           for frame_file in folder.glob("forecast_A_thetae_*.json"):
               shutil.copy2(frame_file, out / frame_file.name)
-          for product in ("ceiling", "cloud_rgb", "temperature", "snow", "cloud_profile"):
+          for product in ("cloud_rgb", "temperature", "snow", "cloud_profile"):
               for frame_file in folder.glob(f"forecast_A_{product}_*.json"):
                   shutil.copy2(frame_file, out / frame_file.name)
           for frame_file in folder.glob("forecast_B_*.json"):
@@ -472,7 +472,7 @@ jobs:
                   shutil.copy2(frame_file, out / frame_file.name)
           for frame_file in source.glob("forecast_A_thetae_*.json"):
               shutil.copy2(frame_file, out / frame_file.name)
-          for product in ("ceiling", "cloud_rgb", "temperature", "snow", "cloud_profile"):
+          for product in ("cloud_rgb", "temperature", "snow", "cloud_profile"):
               for frame_file in source.glob(f"forecast_A_{product}_*.json"):
                   shutil.copy2(frame_file, out / frame_file.name)
           for frame_file in source.glob("forecast_B_*.json"):

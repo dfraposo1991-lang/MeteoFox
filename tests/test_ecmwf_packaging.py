@@ -60,7 +60,7 @@ class PackagingTests(unittest.TestCase):
         self.assertTrue(manifest["complete_products"])
         run = self.bundle / manifest["directory"]
         self.assertEqual({p.name for p in run.glob("*.json")},
-                         {f"forecast_B_{product}_index.json" for product in ("rain", "gust", "ceiling", "cloud_rgb", "temperature")})
+                         {f"forecast_B_{product}_index.json" for product in ("rain", "gust", "cloud_rgb", "temperature")})
         self.assertFalse(list(run.glob("*.png")))
         self.assertFalse((run / "visibility").exists())
         self.assertFalse((self.public / "data/visibility_ecmwf_europe").exists())
