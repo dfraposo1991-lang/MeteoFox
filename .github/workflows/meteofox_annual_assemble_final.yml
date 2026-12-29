@@ -101,8 +101,9 @@ jobs:
         run: |
           set -euo pipefail
           for f in annual_assets.py pages_ui_guard.py validate_pages_assets.py; do cp "tests/annual-climate/guard/$f" "main-source/scripts/$f"; done
-          echo 'c4e25f03af223c80ed1d2a0f1db2ed49d5696b93355b3ed30974fb77bf9096e4  tests/annual-climate/qa-overlay-release.tar.gz' | sha256sum -c
+          echo '383cb0275acd309110600dcf08f6867d3c139efe9a966f3ac19a779b79379715  tests/annual-climate/qa-overlay-release.tar.gz' | sha256sum -c
           python tests/annual-climate/replay_final_annual_guard.py main-source final-data prior-pages tests/annual-climate/qa-overlay-release.tar.gz web
+          node tests/annual-climate/test_annual_geography.cjs web tests/annual-climate/geo_reference_checks.json
           cp tests/annual-climate/tests_final_base.cjs tests_full_base.cjs
           npm install --no-save playwright leaflet
           npx playwright install --with-deps chromium
