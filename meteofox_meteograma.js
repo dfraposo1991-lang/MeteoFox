@@ -68,7 +68,7 @@ function windUnit(){return isRussian()?'км/ч':'kt';}
 function dayName(d){return d.toLocaleDateString(isRussian()?'ru-RU':(window.MeteoFoxLanguage?.locale??'pt-PT'),{timeZone:'UTC',weekday:'short',day:'numeric',month:'short'});}
 function hour(d){return d.toLocaleTimeString((window.MeteoFoxLanguage?.locale??'pt-PT'),{timeZone:'UTC',hour:'2-digit',hourCycle:'h23'}).slice(0,2)+'h';}
 // Use the same V26 Potential de Trovoada product as the interactive map.
-// No regional-warning inference, no added model collections, no mismatched runs.
+// No regional-warning inference, no added model collections, exact validity.
 var thunderData=null,thunderRequest=null,thunderChecked=0,forecastSerial=0,thunderTimes=new Map(),thunderSource=null;
 const THUNDER_GRID={lon0:-49,lat0:22.5,resolution:.25,nx:273,ny:113};
 function thunderGrid(bounds){
@@ -150,12 +150,19 @@ function thunderPotential(frame,point){
  if(![a,b,d,e].every(v=>Number.isFinite(v)&&v>=0&&v<=100))return null;
  return (a+(b-a)*s)*(1-t)+(d+(e-d)*s)*t;
 }
+// During a normal transition, the latest complete V26 cohort can have a
+// reference cycle matching IFS while one contributor is still six hours older.
+// Sample only exact published validities of that same cohort; never extrapolate.
+function thunderRunMatches(contributor,reference,run){
+ return [contributor,reference,run].every(Number.isFinite)&&
+  (run===contributor||(reference===run&&run-contributor===6*THUNDER_HOUR));
+}
 function localThunderTimes(data,point,records){
  const times=new Map();
  if(!data||!thunderCoordinates(point,data.grid))return times;
  for(const row of records){
   const valid=Date.parse(row.valid_utc),run=Date.parse(row.run_utc),step=row.step_h;
-  if(run!==data.ifs||!Number.isInteger(step)||step%3||step<9||step>54||valid!==run+step*THUNDER_HOUR)continue;
+  if(!thunderRunMatches(data.ifs,data.reference,run)||!Number.isInteger(step)||step%3||step<9||step>54||valid!==run+step*THUNDER_HOUR)continue;
   const value=thunderPotential(data.frames.get(valid),point);
   if(value===null)continue;
   let level=-1;
@@ -372,7 +379,7 @@ async function openPoint(name,lat,lon,source=null){
   if(pointRequest===request&&!request.signal.aborted)error(name,exception);
  }
 }
-window.MeteoFoxMeteogram={loading:loading,error:error,setForecast:setForecast,rename:rename,nativeOverview,openPoint,thunderPotential,isOpen:()=>expanded};
+window.MeteoFoxMeteogram={loading:loading,error:error,setForecast:setForecast,rename:rename,nativeOverview,openPoint,thunderPotential,thunderRunMatches,isOpen:()=>expanded};
 function init(){
  var preview=$('meteoPreview'),dialog=$('meteoDialog');if(!dialog)return;
  preview?.addEventListener('click',open);$('meteoClose').addEventListener('click',close);
