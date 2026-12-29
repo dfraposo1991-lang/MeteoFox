@@ -49,8 +49,11 @@ console.log('Node tests: land including islands and coast; valid 365 days; compl
    await p.waitForFunction(()=>typeof appMap!=='undefined'&&appMap&&document.querySelector('[data-meteogram-mode="simple"]'),null,{timeout:20000});
    async function selectPoint(lat,lon){
     await p.evaluate(([lat,lon])=>appMap.setView([lat,lon],8,{animate:false}),[lat,lon]);
+    const collapsed=await p.locator('#fcBody').evaluate(e=>e.hidden);
+    if(!await p.locator('#pointMeteogramToggle').isVisible())await p.locator('#fcToggle').click();
     await p.locator('#pointMeteogramToggle').click();
     await p.locator('[data-meteogram-mode="simple"]').click();
+    if(collapsed&&!await p.locator('#fcBody').evaluate(e=>e.hidden))await p.locator('#fcToggle').click();
     const pos=await p.evaluate(([lat,lon])=>{const c=appMap.latLngToContainerPoint([lat,lon]),r=appMap.getContainer().getBoundingClientRect();return {x:r.left+c.x,y:r.top+c.y}},[lat,lon]);
     await p.mouse.click(pos.x,pos.y);
     await p.locator('#meteoDialog').waitFor({state:'visible',timeout:10000});
@@ -59,6 +62,7 @@ console.log('Node tests: land including islands and coast; valid 365 days; compl
    await p.locator('#mfPointAnnual').waitFor({state:'visible',timeout:10000});
    await p.locator('#mfPointAnnual').click();await p.locator('.mf-annual-day').first().waitFor();
    assert.equal(await p.locator('.mf-annual-day').count(),365);
+   await p.screenshot({path:path.join(__dirname,'annual-map-'+name+'.png')});
    await p.locator('.mf-annual-close').click();
    assert.equal(await p.locator('#meteoDialog').evaluate(e=>e.hidden),false);
    await p.locator('#meteoClose').click();
