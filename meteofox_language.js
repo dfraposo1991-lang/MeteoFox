@@ -216,6 +216,10 @@
   document.addEventListener('DOMContentLoaded', start, { once: true });
 
   const english = {
+  "Precipitação · mm/3 h": "Precipitation · mm/3 h",
+  "Período de precipitação": "Precipitation period",
+  "A consultar precipitação de 3 h…": "Loading 3 h precipitation…",
+
   "Precipitação · mm/6 h": "Precipitation · mm/6 h",
   "Nebulosidade total · %": "Total cloud cover · %",
   "Área B · prazos de 6 h · estatísticas dos quatro prazos do dia": "Area B · 6 h steps · statistics of four daily samples",
@@ -1480,6 +1484,10 @@
 // The single cached UI bundle avoids loading a network translator or another script at startup.
 const translationCodes = ['es','fr','de','it','ru','uk','zh'];
 const additionalTranslations = {
+ "Precipitação · mm/3 h": ["Precipitación · mm/3 h", "Précipitations · mm/3 h", "Niederschlag · mm/3 h", "Precipitazioni · mm/3 h", "Осадки · мм/3 ч", "Опади · мм/3 год", "降水量 · 毫米/3小时"],
+ "Período de precipitação": ["Periodo de precipitación", "Période de précipitations", "Niederschlagszeitraum", "Periodo di precipitazione", "Период осадков", "Період опадів", "降水时段"],
+ "A consultar precipitação de 3 h…": ["Consultando la precipitación de 3 h…", "Chargement des précipitations sur 3 h…", "3-h-Niederschlag wird geladen…", "Caricamento delle precipitazioni su 3 h…", "Загрузка осадков за 3 ч…", "Завантаження опадів за 3 год…", "正在加载3小时降水…"],
+
  "Precipitação · mm/6 h": ["Precipitación · mm/6 h", "Précipitations · mm/6 h", "Niederschlag · mm/6 h", "Precipitazioni · mm/6 h", "Осадки · мм/6 ч", "Опади · мм/6 год", "降水量 · 毫米/6小时"],
  "Nebulosidade total · %": ["Nubosidad total · %", "Nébulosité totale · %", "Gesamtbewölkung · %", "Nuvolosità totale · %", "Общая облачность · %", "Загальна хмарність · %", "总云量 · %"],
  "Área B · prazos de 6 h · estatísticas dos quatro prazos do dia": ["Área B · plazos de 6 h · estadísticas de cuatro muestras diarias", "Zone B · échéances de 6 h · statistiques sur quatre valeurs quotidiennes", "Gebiet B · 6 h Schritte · Statistik aus vier Tageswerten", "Area B · scadenze di 6 h · statistiche di quattro valori giornalieri", "Зона B · шаг 6 ч · статистика четырёх суточных сроков", "Зона B · крок 6 год · статистика чотирьох добових строків", "B区 · 6小时时效 · 每日四个时次统计"],
