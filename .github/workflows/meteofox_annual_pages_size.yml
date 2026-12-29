@@ -1,0 +1,38 @@
+name: MeteoFox | medir espaço do pacote Pages existente
+on:
+  push:
+    branches: [test/annual-agera5-20261229]
+    paths:
+      - '.github/workflows/meteofox_annual_pages_size.yml'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  measure:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: github-pages-1-prepared
+          github-token: ${{ github.token }}
+          run-id: 52548937925
+          path: existing-pages
+      - name: Measure deployed package without publishing or recollecting weather
+        run: |
+          python - <<'PY'
+          import tarfile,json
+          from pathlib import Path
+          archives=[p for p in Path('existing-pages').rglob('*') if p.is_file() and tarfile.is_tarfile(p)]
+          assert len(archives)==1
+          with tarfile.open(archives[0]) as t:
+              entries=[m for m in t if m.isfile()]
+          report={'files':len(entries),'logical_bytes':sum(m.size for m in entries),'archive_bytes':archives[0].stat().st_size}
+          report['projected_with_annual_200MB']=report['logical_bytes']+200000000
+          Path('pages-size-report.json').write_text(json.dumps(report,indent=2));print(report)
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: annual-existing-pages-size
+          path: pages-size-report.json
+          retention-days: 7
