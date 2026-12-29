@@ -18,7 +18,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - run: python -m pip install xarray 'zarr<3' fsspec aiohttp dask numpy
+      - run: python -m pip install xarray 'zarr>=3,<4' fsspec aiohttp dask numpy requests
       - name: Validate only 4 mainland cells per official store
         env:
           CDS_API_KEY: ${{ secrets.CDS_API_KEY }}

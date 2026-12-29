@@ -16,8 +16,18 @@ AGERA_FIELDS={'Temperature_Air_2m_Max_24h':'tx','Temperature_Air_2m_Min_24h':'tn
 ERA_FIELDS={'t2m':'temp','tp':'pr','tcc':'cloud'}
 ALIAS={'tx':['Temperature_Air_2m_Max_24h','2m_temperature_24_hour_maximum'],'tn':['Temperature_Air_2m_Min_24h','2m_temperature_24_hour_minimum'],'pr':['Precipitation_Flux','precipitation_flux','tp','total_precipitation'],'cloud':['Cloud_Cover_Mean_24h','cloud_cover_24_hour_mean','tcc','total_cloud_cover'],'wet':['Precipitation_Duration_Fraction','precipitation_duration_fraction'],'solid':['Precipitation_Solid_Duration_Fraction','solid_precipitation_duration_fraction'],'rain':['Precipitation_Rain_Duration_Fraction','liquid_precipitation_duration_fraction'],'temp':['t2m','2m_temperature']}
 def open_store(url,key):
+    import requests,fsspec
     assert url.startswith(ROOT)
-    return xr.open_zarr(url,consolidated=True,storage_options={'headers':{'Authorization':'Bearer '+key}},chunks={})
+    headers={'Authorization':'Bearer '+key}
+    # Metadata-only test distinguishes a client-library failure from provider denial.
+    status={}
+    for suffix in ('/.zmetadata','/zarr.json'):
+        r=requests.get(url+suffix,headers=headers,timeout=30,allow_redirects=False);status[suffix]=r.status_code
+        if r.status_code==200:break
+    print('Official store metadata HTTP',status,flush=True)
+    if not any(x==200 for x in status.values()):raise RuntimeError('metadata access denied or unavailable')
+    mapper=fsspec.get_mapper(url,headers=headers)
+    return xr.open_zarr(mapper,consolidated=True,chunks={})
 def coords(ds,axis,values):
     a=np.asarray(ds[axis].values,dtype=float);idx=[int(np.abs(a-v).argmin()) for v in values]
     actual=a[idx];return idx,actual
@@ -56,5 +66,5 @@ def main():
     for name,fn in [('agera',probe_ag),('era',probe_era)]:
         try:fn(key,out)
         except Exception as e:
-            path=out/(name+'-report.json');r=json.loads(path.read_text()) if path.exists() else {};r.update(status='failed',exception_type=type(e).__name__);path.write_text(json.dumps(r,indent=2));print(name,'failed',type(e).__name__,flush=True)
+            path=out/(name+'-report.json');r=json.loads(path.read_text()) if path.exists() else {};r.update(status='failed',exception_type=type(e).__name__,frames=[{'file':Path(f.filename).name,'function':f.name,'line':f.lineno} for f in traceback.extract_tb(e.__traceback__)[-8:]]);path.write_text(json.dumps(r,indent=2));print(name,'failed',type(e).__name__,r['frames'],flush=True)
 if __name__=='__main__':main()
