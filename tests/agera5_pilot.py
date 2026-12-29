@@ -1,6 +1,8 @@
 """One-time four-point AgERA5 test; official CDS daily time series, no forecast RUN.
-The CDS 2026-12-29 public process schema accepts variable, data_format and area.
-The returned time series is filtered to 1991–2020 locally. No token in output.
+The CDS download form generated example uses location (latitude/longitude),
+date (list of slash-delimited dates), variable and data_format. The public
+process schema omits location/date despite requiring them in the form.
+Limit to 1991–2020 at source; validate the returned calendar. No token in output.
 """
 import csv,datetime as dt,io,json,math,os,statistics,zipfile,sys,re
 from pathlib import Path
@@ -15,7 +17,7 @@ START=dt.date(1991,1,1);END=dt.date(2020,12,31)
 EXPECTED=(END-START).days+1
 def request(point):
     lat,lon=point
-    return {'variable':VARIABLES,'data_format':'csv','area':[lat,lon,lat,lon]}
+    return {'variable':VARIABLES,'location':{'longitude':lon,'latitude':lat},'date':[f'{START.isoformat()}/{END.isoformat()}'],'data_format':'csv'}
 def csv_content(p):
     data=p.read_bytes()
     if data[:2]==b'PK':
