@@ -2,9 +2,9 @@
 +++ b/mapa.html
 @@ -447,0 +448 @@
 + if(/iPhone|iPod/i.test(ua)&&!android)document.documentElement.classList.add('mf-iphone');
-@@ -5879 +5880,13 @@
--</body></html>
-+<style id="mf-iphone-map-safe-clearance">
+@@ -458 +459,13 @@
+-<link rel="stylesheet" href="./meteofox_meteograma.css?v=shared-point-v2-compact-header1"></head><body>
++<link rel="stylesheet" href="./meteofox_meteograma.css?v=shared-point-v2-compact-header1"><style id="mf-iphone-map-safe-clearance">
 +/* iPhone: keep controls below the system's translucent top-edge/status-bar
 +   effect. Preserve the edge-to-edge map and all Android/desktop coordinates.
 +   Do not assume a fixed notch height: the browser's safe inset may already
@@ -16,4 +16,4 @@
 +html.mf-iphone body:has(.map-header .mf-language-switch) :is(#fcBody,#mapControlsPanel,#mapBasePanel,.map-legends-panel){top:calc(94px + var(--mf-ios-safe-top))!important}
 +html.mf-iphone #routeTool{top:calc(50px + var(--mf-ios-safe-top))}
 +html.mf-iphone #routeBox{max-height:calc(100dvh - 118px - var(--mf-ios-safe-top) - env(safe-area-inset-bottom,0px))}
-+</style></body></html>
++</style></head><body>
