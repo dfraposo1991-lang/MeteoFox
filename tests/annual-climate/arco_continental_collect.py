@@ -14,7 +14,7 @@ def slug(p):return f'{round(p[0]*100)}_{round(p[1]*100)}'
 def extract(ds,names,group):
     p=np.asarray(group['points'],dtype=np.float64);assert p.ndim==2 and p.shape[1]==2 and 0<len(p)<=16
     assert len({tuple(x) for x in p})==len(p)
-    y=np.rint((90-p[:,0])*4).astype('int32');x=np.rint((p[:,1]+180)*4).astype('int32')
+    y=np.array([np.abs(ds.latitude.values-v).argmin() for v in p[:,0]],dtype='int32');x=np.array([np.abs(ds.longitude.values-v).argmin() for v in p[:,1]],dtype='int32')
     assert np.all(y//4==group['chunk'][0]) and np.all(x//4==group['chunk'][1])
     assert np.allclose(ds.latitude.values[y],p[:,0],atol=1e-5,rtol=0) and np.allclose(ds.longitude.values[x],p[:,1],atol=1e-5,rtol=0)
     ti='time' if 'time' in ds.coords else 'valid_time';y_min=int(y.min());x_min=int(x.min());
@@ -25,11 +25,12 @@ def extract(ds,names,group):
     assert all(v.shape==(DAYS*24+1,len(p)) and np.isfinite(v).all() for v in vals.values())
     assert data[names['temp']].attrs.get('units')=='K' and data[names['pr']].attrs.get('units')=='m'
     assert ((vals['temp']>180)&(vals['temp']<350)).all() and ((vals['cloud']>=-1e-7)&(vals['cloud']<=1.000001)).all()
-    if np.min(vals['pr'])<-1e-8:raise ValueError('negative precipitation beyond numeric tolerance')
+    if np.min(vals['pr'])<-1e-6:raise ValueError('negative precipitation beyond 0.001 mm numeric tolerance')
     t=vals['temp'][:-1].reshape(DAYS,24,len(p))-273.15
-    pr=np.maximum(0,vals['pr'][1:]).reshape(DAYS,24,len(p))*1000
+    pr=vals['pr'][1:].astype('float64').reshape(DAYS,24,len(p)).sum(1)*1000
+    if np.min(pr)<-.001:raise ValueError('negative daily precipitation beyond 0.001 mm numeric tolerance')
     cloud=np.clip(vals['cloud'][:-1],0,1).reshape(DAYS,24,len(p))
-    daily=(t.max(1),t.min(1),pr.sum(1),cloud.mean(1))
+    daily=(t.max(1),t.min(1),np.maximum(0,pr),cloud.mean(1))
     b=build_many(*daily);assert b.shape==(len(p),365) and b.dtype==DTYPE
     return p,b,{'cells':len(p),'days':DAYS,'selected_hourly_bytes':sum(a.nbytes for a in vals.values()),'maximum_precipitation_mm':float(daily[2].max())}
 def main():
@@ -38,10 +39,18 @@ def main():
     key=os.environ.get('CDS_API_KEY');assert key;out=Path('arco-continental-output')/f'{args.batch:02}';out.mkdir(parents=True,exist_ok=True)
     ds=open_store(ERA,key);names={k:next(n for n in ALIAS[k] if n in ds.data_vars) for k in ('temp','pr','cloud')}
     # actual source geometry and chunk dimensions validated before requests
-    assert np.allclose(ds.latitude.values[[0,-1]],[90,-90],atol=1e-5)
-    assert np.allclose(ds.longitude.values[[0,-1]],[-180,179.75],atol=1e-5)
-    assert all(list(ds[n].encoding.get('chunks'))[1:]==[4,4] for n in names.values())
-    report={'source':'Official ECMWF ERA5 ARCO native 0.25','dates':'1991–2020','batch':args.batch,'source_chunks':len(groups),'requested_cells':len(pts),'fields':names,'groups':{}};started=time.monotonic()
+    lat=np.asarray(ds.latitude.values,dtype=float);lon=np.asarray(ds.longitude.values,dtype=float)
+    assert np.allclose(abs(np.diff(lat)),.25,atol=1e-5) and np.allclose(abs(np.diff(lon)),.25,atol=1e-5)
+    assert all({d:c for d,c in zip(ds[n].dims,ds[n].encoding.get('chunks')) if d in ('latitude','longitude')}=={'latitude':4,'longitude':4} for n in names.values())
+    # Use actual axis order, not an assumed orientation. Re-group exact selected points before loading any values.
+    from collections import defaultdict
+    real=defaultdict(list)
+    for a,b in pts:
+        y=int(np.abs(lat-a).argmin());x=int(np.abs(lon-b).argmin());assert abs(lat[y]-a)<1e-5 and abs(lon[x]-b)<1e-5
+        real[y//4,x//4].append([a,b])
+    groups=[{'chunk':list(k),'points':v} for k,v in real.items()]
+    print('Actual source axes', [float(lat[0]),float(lat[-1]),len(lat)], [float(lon[0]),float(lon[-1]),len(lon)], 'groups',len(groups),flush=True)
+    report={'source':'Official ECMWF ERA5 ARCO native 0.25','dates':'1991–2020','batch':args.batch,'source_chunks':len(groups),'requested_cells':len(pts),'fields':names,'actual_axes':{'lat':[float(lat[0]),float(lat[-1]),len(lat)],'lon':[float(lon[0]),float(lon[-1]),len(lon)]},'groups':{}};started=time.monotonic()
     for group in groups:
         ident='_'.join(map(str,group['chunk']));clock=time.monotonic()
         try:
