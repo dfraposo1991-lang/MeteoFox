@@ -6,7 +6,7 @@ from arco_continental_scale_probe import open_store,LAND_PRECIP,LAND_SNOW,EXPECT
 from climate_snow_supplement import build
 def slug(p):return f'{round(p[0]*100)}_{round(p[1]*100)}'
 def main():
- plan=json.loads(Path(sys.argv[1]).read_text());out=Path('arco-snow-collect-output');out.mkdir(exist_ok=True)
+ plan=json.loads(Path(sys.argv[1]).read_text());batch=int(sys.argv[2]) if len(sys.argv)>2 else None;plan=plan['batches'][batch] if batch is not None else plan;out=Path('arco-snow-collect-output')/(f'{batch:02}' if batch is not None else 'pilot');out.mkdir(exist_ok=True,parents=True)
  key=os.environ['CDS_API_KEY'];start=time.monotonic()
  # Instrument just bytes returned by remote reads, no credentials or URLs retained.
  from fsspec.implementations.http import HTTPFileSystem
@@ -22,7 +22,7 @@ def main():
  lat=np.asarray(ps.latitude.values);lon=np.asarray(ps.longitude.values)
  assert np.allclose([lat[0],lat[-1],len(lat)],[-90,90,1801]) and np.allclose([lon[0],lon[-1],len(lon)],[-179.9,180,3600])
  assert ps['tp'].encoding['chunks'][1:]==ss['sf'].encoding['chunks'][1:]==(4,8) or list(ps['tp'].encoding['chunks'][1:])==list(ss['sf'].encoding['chunks'][1:])==[4,8]
- report={'source':'Copernicus ERA5-Land SF+TP, 0.1 degree','days':DAYS,'groups':{},'requested':sum(len(g['points']) for g in plan)}
+ report={'source':'Copernicus ERA5-Land SF+TP, 0.1 degree','days':DAYS,'batch':batch,'groups':{},'requested':sum(len(g['points']) for g in plan)}
  for group in plan:
   ident='_'.join(map(str,group['chunk']));clock=time.monotonic()
   try:
@@ -51,4 +51,5 @@ def main():
   if report['groups'][ident].get('http_status') in (401,403,429):break
  report.update(complete=sum(len(g.get('sha256',{})) for g in report['groups'].values()),elapsed_seconds=round(time.monotonic()-start,2),http_payload_bytes=counter['bytes'],http_payload_calls=counter['calls'])
  (out/'report.json').write_text(json.dumps(report,indent=2));print({k:v for k,v in report.items() if k!='groups'},flush=True)
+ if any(v.get('http_status') in (401,403,429) for v in report['groups'].values()):raise SystemExit('Provider access/rate cap; retain completed groups')
 if __name__=='__main__':main()
