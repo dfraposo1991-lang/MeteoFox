@@ -57,7 +57,7 @@ async function nativeOverview(lat,lon,continental,ru,{signal,onProgress}){
  if(!rows.length)throw Error('Sem prazos disponíveis');
  return rows;
 }
-var pointRequest=null;
+var pointRequest=null,annualForecastPoint=null;
 function node(tag,attrs,value){var el=document.createElementNS(svgNS,tag);Object.keys(attrs||{}).forEach(function(k){el.setAttribute(k,attrs[k]);});if(value!==undefined)el.textContent=value;return el;}
 function add(parent,tag,attrs,value){var el=node(tag,attrs,value);parent.appendChild(el);return el;}
 function txt(svg,value,x,y,size,color,weight,anchor){return add(svg,'text',{x:x,y:y,'font-family':'Inter,system-ui,sans-serif','font-size':size||13,fill:color||'#26374b','font-weight':weight||500,'text-anchor':anchor||'start'},value);}
@@ -328,7 +328,7 @@ function select(i){if(!rows.length)return;active=Math.max(0,Math.min(rows.length
  }
 }
 function open(){if(!rows.length)return;expanded=true;previousFocus=document.activeElement;$('meteoDialog').hidden=false;document.body.classList.add('meteo-dialog-open');select(active);$('meteoClose').focus();}
-function close(){if(!expanded)return;if(pointRequest){pointRequest.abort();pointRequest=null;}expanded=false;$('meteoDialog').hidden=true;document.body.classList.remove('meteo-dialog-open');if(previousFocus)previousFocus.focus();}
+function close(){if(!expanded)return;window.MeteoFoxAnnual?.clear($('mfPointAnnual'));if(pointRequest){pointRequest.abort();pointRequest=null;}expanded=false;$('meteoDialog').hidden=true;document.body.classList.remove('meteo-dialog-open');if(previousFocus)previousFocus.focus();}
 function fromHourly(data){
  var h=data&&data.hourly;
  if(!h||!Array.isArray(h.time))throw Error('Previsão horária não disponível');
@@ -360,11 +360,11 @@ function fromHourly(data){
  }
  return output;
 }
-function reset(){forecastSerial++;thunderTimes=new Map();if($('meteoRunFooter'))$('meteoRunFooter').textContent='';rows=[];if($('meteoPreview'))$('meteoPreview').disabled=true;$('meteoSmallSvg')?.replaceChildren();$('meteoLargeSvg')?.replaceChildren();}
+function reset(){annualForecastPoint=null;forecastSerial++;thunderTimes=new Map();if($('meteoRunFooter'))$('meteoRunFooter').textContent='';rows=[];if($('meteoPreview'))$('meteoPreview').disabled=true;$('meteoSmallSvg')?.replaceChildren();$('meteoLargeSvg')?.replaceChildren();}
 function loading(name){region=name;reset();const info=$('meteoInfo')||$('meteoDetails');info.textContent=detailPlace()+(isRussian()?'Загрузка прогноза ECMWF…':'A consultar previsão ECMWF…');$('meteoModalTitle').textContent=(isRussian()?'Метеограмма · ':'Meteograma · ')+name;fitLayout();}
 function error(name,exception){if(name!==region)return;reset();const info=$('meteoInfo')||$('meteoDetails');info.textContent=detailPlace()+(isRussian()?'Метеограмма недоступна: ':'Meteograma indisponível: ')+exception.message;}
 function setForecast(name,data,{pending=false,point=null}={}){
- const serial=++forecastSerial;
+ const serial=++forecastSerial;annualForecastPoint=point;
  var selectedTime=region===name?rows[active]?.valid_utc:null;
  region=name;rows=Array.isArray(data)?data:fromHourly(data);if(!rows.length)throw Error('Sem prazos disponíveis');
  active=Math.max(0,rows.findIndex(function(row){return row.valid_utc===selectedTime;}));
@@ -397,6 +397,7 @@ async function openPoint(name,lat,lon,source=null){
  thunderSource=typeof source==='function'?source:null;
  const request=new AbortController();pointRequest=request;
  loading(name);
+ window.MeteoFoxAnnual?.bind($('mfPointAnnual'),{lat,lon},name,()=>annualSnapshot(lat,lon));
  expanded=true;previousFocus=document.activeElement;
  $('meteoDialog').hidden=false;document.body.classList.add('meteo-dialog-open');
  $('meteoLargeSvg').parentElement.scrollLeft=0;
@@ -417,7 +418,11 @@ async function openPoint(name,lat,lon,source=null){
   if(pointRequest===request&&!request.signal.aborted)error(name,exception);
  }
 }
-window.MeteoFoxMeteogram={loading:loading,error:error,setForecast:setForecast,rename:rename,nativeOverview,openPoint,fitLayout,thunderPotential,thunderRunMatches,isOpen:()=>expanded};
+function annualSnapshot(lat,lon){
+ if(!annualForecastPoint||Math.abs(lat-annualForecastPoint.lat)>1e-6||Math.abs(lon-annualForecastPoint.lon)>1e-6)return null;
+ return {rows:rows.slice(),thunder:Object.fromEntries(thunderTimes)};
+}
+window.MeteoFoxMeteogram={annualSnapshot,loading:loading,error:error,setForecast:setForecast,rename:rename,nativeOverview,openPoint,fitLayout,thunderPotential,thunderRunMatches,isOpen:()=>expanded};
 function init(){
  var preview=$('meteoPreview'),dialog=$('meteoDialog');if(!dialog)return;
  preview?.addEventListener('click',open);$('meteoClose').addEventListener('click',close);
@@ -425,7 +430,7 @@ function init(){
  $('meteoPrevious').addEventListener('click',function(){select(active-1);});
  $('meteoNext').addEventListener('click',function(){select(active+1);});
  $('meteoTimeSlider').addEventListener('input',function(e){select(Number(e.target.value));});
- document.addEventListener('keydown',function(e){if(!expanded||e.altKey||e.ctrlKey||e.metaKey)return;if(e.key==='Escape'){e.preventDefault();close();}else if(e.key==='ArrowLeft'){e.preventDefault();select(active-1);}else if(e.key==='ArrowRight'){e.preventDefault();select(active+1);}});
+ document.addEventListener('keydown',function(e){if(!expanded||window.MeteoFoxAnnual?.isOpen()||e.altKey||e.ctrlKey||e.metaKey)return;if(e.key==='Escape'){e.preventDefault();close();}else if(e.key==='ArrowLeft'){e.preventDefault();select(active-1);}else if(e.key==='ArrowRight'){e.preventDefault();select(active+1);}});
  window.addEventListener('resize',fitLayout,{passive:true});
  new MutationObserver(fitLayout).observe(document.documentElement,{attributes:true,attributeFilter:['lang']});
  if(preview)loading('Lisboa');

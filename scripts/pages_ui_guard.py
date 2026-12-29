@@ -12,6 +12,7 @@ import shutil
 import tempfile
 
 from validate_pages_assets import REQUIRED, OPTIONAL, stamp_ui_revision
+from annual_assets import names as annual_names, is_annual_path
 
 # Static assets copied by the three publishers outside the common validator.
 EXTRA = ("avisos.html", "meteofox_fir.js", "meteofox_popup_layout.js",
@@ -21,12 +22,13 @@ REVISION = "meteofox_ui_version.json"
 
 
 def inventory(source):
-    required = set(REQUIRED) | set(EXTRA)
+    required = set(REQUIRED) | set(EXTRA) | set(annual_names(source))
     optional = set(OPTIONAL) | set(OPTIONAL_EXTRA)
     names = required | optional
     # Guard the scope of any future additions to the shared inventory. Never
     # overwrite weather JSON or generated charts through the UI-only overlay.
     for name in names:
+        if is_annual_path(name):continue
         p = Path(name)
         if p.is_absolute() or ".." in p.parts or (
             len(p.parts) != 1 and name not in ("app/index.html", "app/web/index.html")

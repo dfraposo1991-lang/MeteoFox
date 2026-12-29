@@ -336,7 +336,7 @@ th{color:#536f84}th,td{border-bottom-color:#e2ebf2}
 .metar-table [data-aviation-scale] :is(th,td){text-align:center;padding:3px 6px}
 .metar-table [data-aviation-scale] td:nth-child(2){font-weight:bold;width:4em}
 </style><link rel="stylesheet" href="./meteofox_portal.css?v=mobile-apple-v1"><script defer src="./meteofox_analytics_boot.js?v=2"></script>
-</head>
+<link rel="stylesheet" href="./meteofox_annual.css?v=annual-v1"><script src="./meteofox_annual_data.js?v=annual-v1"></script><script src="./meteofox_annual.js?v=annual-v1"></script></head>
 <body class="visual-trial">
 <div class="visual-intro">
 <div class="visual-masthead">
@@ -389,7 +389,7 @@ th{color:#536f84}th,td{border-bottom-color:#e2ebf2}
  </div>
  <div class="grid two">
   <div class="card"><h3>Meteograma</h3><button class="meteo-preview" id="meteoPreview" type="button" aria-label="Ampliar meteograma ECMWF da localidade selecionada" disabled><svg id="meteoSmallSvg" aria-label="Nuvens, precipitação, temperatura e vento ao longo do tempo"></svg><span class="meteo-preview-hint">⛶ Ampliar</span></button><p id="meteoInfo" class="meteo-caption" role="status">A consultar dados ECMWF de Lisboa…</p></div>
-  <div class="card"><h3>Previsão diária · 7 dias</h3><div id="daily" class="forecast"></div></div>
+  <div class="card"><div class="mf-annual-summary-title"><h3>Previsão diária · 7 dias</h3><button class="action mf-annual-trigger" id="mfSummaryAnnual" type="button" hidden>Ano</button></div><div id="daily" class="forecast"></div></div>
  </div>
  <div class="card" style="margin-top:13px"><h3>Previsão horária · próximas 12 horas</h3><div class="hourly"><div id="hours" class="hourrow"></div></div></div>
 </section>
@@ -536,7 +536,7 @@ body.skew-dialog-open{overflow:hidden}
 </style>
 <script src="./meteofox_fir.js?v=20261221-fir"></script><script src="./meteofox_aviation_codes.js"></script><script src="./meteofox_taf_colours.js?v=5"></script><script src="./meteofox_aviation_snapshot.js?v=20261208"></script><script src="./meteofox_world_aviation.js?v=1"></script>
 
-<script src="./meteofox_meteograma.js?v=area-a3-thunder-validity2-compact-header1-gust-g1"></script>
+<script src="./meteofox_meteograma.js?v=annual-v1"></script>
 <script>
 (function(){
 'use strict';
@@ -703,6 +703,11 @@ async function loadOverview(){
  const [lat,lon]=automatic?[locationFix.lat,locationFix.lon]:island?[island[activeIsland[name]||0].lat,island[activeIsland[name]||0].lon]:places[name];
  current=[lat,lon];const selected=automatic?locationLabel:island?island[activeIsland[name]||0].name:name;
  const forecastName=()=>automatic&&locationFix?.lat===lat&&locationFix?.lon===lon?locationLabel:selected;
+ // Use precise coordinates only for local land classification. Existing
+ // forecast sampling remains rounded, and no new meteorological downloads.
+ const annualPoint=automatic?{lat:locationFix.rawLat??lat,lon:locationFix.rawLon??lon}:{lat,lon};
+ window.MeteoFoxAnnual?.bind($('mfSummaryAnnual'),annualPoint,forecastName,()=>window.MeteoFoxMeteogram?.annualSnapshot(lat,lon));
+
  const token=++window.meteofoxOverviewToken;
  for(const field of ['temp','humidity','rain','wind'])$(field).textContent='—';
  $('feels').textContent='Sensação —';$('gust').textContent='Rajada —';
