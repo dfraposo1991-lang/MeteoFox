@@ -34,6 +34,7 @@ on:
       - '.github/workflows/meteofox_ecmwf.yml'
       - 'tests/meteofox_4_smoke.mjs'
       - 'tests/test_meteogram_simple_graph.cjs'
+      - 'tests/test_forecast_product_refresh.mjs'
       - 'tests/meteofox_skewt_responsive.mjs'
       - 'tests/meteofox_performance.mjs'
       - '.github/workflows/meteofox_4_smoke.yml'
@@ -131,7 +132,13 @@ jobs:
           fi
       - name: Validar meteograma gráfico e Potencial de Trovoada
         if: matrix.module == 'mapa'
-        run: node tests/test_meteogram_simple_graph.cjs
+        run: |
+          node tests/test_meteogram_simple_graph.cjs
+          if ! curl -fsS http://127.0.0.1:8765/mapa.html >/dev/null; then
+            python3 -m http.server 8765 --bind 127.0.0.1 >/tmp/meteofox_refresh.log 2>&1 &
+            sleep 2
+          fi
+          node tests/test_forecast_product_refresh.mjs
       - name: Guardar exemplo da aviação mundial
         if: always() && matrix.module == 'aerodromos'
         uses: actions/upload-artifact@v4

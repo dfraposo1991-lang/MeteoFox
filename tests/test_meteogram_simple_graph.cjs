@@ -14,11 +14,11 @@ const fixture=(region,product,step)=>{
  if(product==='cloud_rgb')Object.assign(f,{lcc:grid(25),mcc:grid(0),hcc:grid(70)});
  return {run_utc:run,frame:f};
 };
-function thunderFixture(mismatch=false){
+function thunderFixture(mismatch=false,mixed=false){
  const modelRun=mismatch?'2026-12-28T06:00:00Z':run;
  const gx=(point.lon+49)*4,gy=(point.lat-22.5)*4,i=Math.floor(gx),j=Math.floor(gy),k=j*273+i;
  const empty=Buffer.alloc(273*113).toString('base64');
- const frames=Array.from({length:16},(_,n)=>{
+ const frames=Array.from({length:mixed?14:16},(_,n)=>{
   const step=9+n*3,grid=Buffer.alloc(273*113);
   // Four surrounding values at the positive hour; at 21Z nearest-neighbour
   // would incorrectly report 40, but bilinear interpolation is below 25.
@@ -28,10 +28,10 @@ function thunderFixture(mismatch=false){
   if(category!==undefined)for(const cell of [k,k+1,k+273,k+274])grid[cell]=category;
   return {step,k_index:empty,tcucb:grid.toString('base64')};
  });
- return {version:26,run_utc:modelRun,models:['ifs','gfs','icon'],runs:{ifs:modelRun,gfs:modelRun,icon:modelRun},frames};
+ return {version:26,run_utc:modelRun,models:['ifs','gfs','icon'],runs:{ifs:mixed?'2026-12-27T18:00:00Z':modelRun,gfs:mixed?'2026-12-27T18:00:00Z':modelRun,icon:modelRun},frames};
 }
 async function setup(browser,name){
- const mobile=name!=='desktop',landscape=name.includes('landscape'),mismatch=name.includes('mismatch');
+ const mobile=name!=='desktop',landscape=name.includes('landscape'),mismatch=name.includes('mismatch'),mixed=name.includes('mixed');
  const viewport=landscape?(name.includes('short')?{width:740,height:320}:{width:844,height:390}):mobile?{width:390,height:844}:{width:1440,height:900};
  const context=await browser.newContext({locale:'pt-PT',timezoneId:'Europe/Lisbon',viewport,...(mobile?{isMobile:true,hasTouch:true,userAgent:'Mozilla/5.0 (Linux; Android 15; Pixel 8'+(name.includes('apk')?'; wv':'')+') AppleWebKit/537.36 (KHTML, like Gecko) Chrome/133.0.0.0 Mobile Safari/537.36'}:{})});
  const page=await context.newPage();
@@ -41,7 +41,7 @@ async function setup(browser,name){
  await page.route('**/*',r=>{
   const u=new URL(r.request().url()),n=u.pathname;
   if(u.hostname==='raw.githubusercontent.com'&&n.endsWith('/convection-v26.json')){
-   reads.push('thunder');return r.fulfill({json:thunderFixture(mismatch),headers:{'Access-Control-Allow-Origin':'*'}});
+   reads.push('thunder');return r.fulfill({json:thunderFixture(mismatch,mixed),headers:{'Access-Control-Allow-Origin':'*'}});
   }
   if(u.hostname==='meteofox.pt'){
    let match=/^\/forecast_([AB])_(rain|gust|temperature|cloud_rgb|snow)_index\.json$/.exec(n);
@@ -79,7 +79,7 @@ async function graph(page){return page.locator('#meteoLargeSvg').evaluate(svg=>(
  const browser=await chromium.launch({headless:true,args:['--no-sandbox','--disable-dev-shm-usage']});
  try{
   let reference;
-  for(const name of ['desktop','android','apk','android-landscape','apk-landscape-short','apk-landscape-mismatch']){
+  for(const name of ['desktop','android','apk','android-landscape','apk-landscape-short','apk-landscape-mismatch','apk-landscape-mixed']){
    const {page,context,reads,mobile,landscape,mismatch}=await setup(browser,name);
    await page.goto(base+'/mapa.html',{waitUntil:'domcontentloaded'});
    await page.waitForFunction(()=>typeof appMap!=='undefined'&&appMap&&typeof window.__mfTestOpenPoint==='function');
