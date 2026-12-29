@@ -63,4 +63,5 @@ def main():
         (out/'report.json').write_text(json.dumps(report,indent=2));print('chunk',ident,report['groups'][ident]['status'],report['groups'][ident].get('seconds'),flush=True)
         if report['groups'][ident].get('http_status') in (401,403,429):break
     report['complete_cells']=sum(len(g.get('sha256',{})) for g in report['groups'].values());report['missing_points']=[p for g in groups if report['groups'].get('_'.join(map(str,g['chunk'])),{}).get('status')!='ok' for p in g['points']];report['elapsed_seconds']=round(time.monotonic()-started,2);report['summary_bytes']=sum(p.stat().st_size for p in out.glob('*.baseline.gz'));(out/'report.json').write_text(json.dumps(report,indent=2));print({k:v for k,v in report.items() if k not in ('groups','missing_points')},flush=True)
+    if any(v.get('http_status') in (401,403,429) for v in report['groups'].values()):raise SystemExit('Provider access/rate limit; stop matrix and retain completed cells')
 if __name__=='__main__':main()
