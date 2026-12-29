@@ -60,3 +60,39 @@
  .meteo-dialog .meteo-details{grid-column:1/-1;font-size:10px;line-height:1.2}
  .meteo-dialog #meteoRunFooter{font-size:9px!important;padding:1px 8px!important;flex:none;line-height:1.15}
 }
+
+/* One shared header treatment for the two point meteograms and Síntese.
+   Keep the title, run and controls on one line; leave all weather data intact. */
+.meteo-dialog.meteo-dialog .meteo-modal-head,.mf-point-forecast header{
+ display:flex;flex-flow:row nowrap;align-items:center;justify-content:space-between;
+ min-height:34px;padding:5px 10px;gap:5px;flex:none;background:#07518b;color:#fff;
+ border:0;border-radius:4px;box-sizing:border-box
+}
+.meteo-dialog.meteo-dialog .meteo-modal-head{margin:3px}
+.meteo-dialog.meteo-dialog .meteo-modal-head h2,.mf-point-forecast header h2{
+ flex:1 1 auto;min-width:0;margin:0;color:#fff;font-weight:700;
+ font-size:clamp(11px,3vw,20px);line-height:1.15;white-space:nowrap;overflow-wrap:normal
+}
+.meteo-dialog.meteo-dialog .meteo-modal-head .meteo-close,.mf-point-actions .mf-point-close,.mf-point-actions .mf-point-legend-button{
+ display:inline-flex;align-items:center;justify-content:center;flex:none;
+ min-width:28px;min-height:28px;padding:2px 6px;border:1px solid #d5e5f1;border-radius:4px;
+ background:#fff;color:#16466f;font:650 13px/1.15 Inter,system-ui,sans-serif;white-space:nowrap;cursor:pointer
+}
+.meteo-dialog.meteo-dialog .meteo-modal-head #meteoClose,.mf-point-actions .mf-point-close{width:28px;padding:0}
+.mf-point-forecast .mf-point-actions{flex:0 0 auto;flex-flow:row nowrap;gap:4px;min-width:0}
+.mf-point-forecast .mf-point-run{flex:none;padding-inline:0;color:#fff;white-space:nowrap;line-height:1.15;font-size:clamp(7px,2.1vw,11px)}
+.mf-point-forecast .mf-point-legend-button svg{width:19px;height:19px}
+.meteo-dialog .meteo-details{font-size:clamp(8px,2.65vw,12px);line-height:1.2;overflow-wrap:normal;flex-basis:100%}
+@media(max-width:650px){
+ .meteo-dialog.meteo-dialog .meteo-modal-head,.mf-point-forecast header{padding:4px 6px;gap:3px}
+ .meteo-dialog.meteo-dialog .meteo-modal-head h2,.mf-point-forecast header h2{font-size:clamp(10px,2.9vw,16px)}
+ .meteo-dialog.is-point .meteo-modal-foot{padding-inline:5px}
+ .meteo-dialog .meteo-details{letter-spacing:-.12px;-webkit-text-size-adjust:100%;text-size-adjust:100%}
+ .mf-point-forecast .mf-point-actions{gap:3px}
+ .mf-point-forecast .mf-point-legend-button,.mf-point-forecast .mf-point-close{width:26px;min-width:26px;padding:1px 3px}
+}
+@media(orientation:landscape) and (max-height:520px){
+ .meteo-dialog.meteo-dialog .meteo-modal-head,.mf-point-forecast header{min-height:30px;padding:3px 6px}
+ .meteo-dialog.meteo-dialog .meteo-modal-head h2,.mf-point-forecast header h2{font-size:14px}
+ .meteo-dialog .meteo-details{font-size:10px}
+}

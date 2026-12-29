@@ -271,6 +271,42 @@ function draw(target,compact){
   if(!compact){var hit=add(svg,'rect',{x:x,y:33,width:col,height:385,fill:'transparent',style:'cursor:pointer'});hit.addEventListener('click',function(){select(i);});}
  });
 }
+// Fit the single-line header and two-line details without truncating values.
+// A small bounded measurement runs once per animation-frame after text/size
+// changes, never during the forecast renderer's worker or normal data RUN.
+let meteoLayoutFrame=0;
+function fitLayout(){
+ if(meteoLayoutFrame)return;
+ meteoLayoutFrame=requestAnimationFrame(()=>{
+  meteoLayoutFrame=0;
+  const titles=[document.getElementById('meteoModalTitle'),document.getElementById('mfPointForecastTitle')];
+  for(const t of titles){
+   if(!t||!t.getClientRects().length)continue;
+   t.style.fontSize='';
+   const base=parseFloat(getComputedStyle(t).fontSize),available=t.clientWidth;
+   if(available>0&&t.scrollWidth>available){
+    // Iteratively shrink only the title, retaining complete name/coordinates.
+    let z=base;
+    for(let i=0;i<8&&t.scrollWidth>available;i++){
+     z=Math.max(6.5,z*Math.min(.97,(available-1)/t.scrollWidth));
+     t.style.fontSize=z.toFixed(2)+'px';
+    }
+   }
+  }
+  const d=document.getElementById('meteoDetails');
+  if(!d||!d.getClientRects().length)return;
+  d.style.fontSize='';
+  const st=getComputedStyle(d),base=parseFloat(st.fontSize);
+  if(!Number.isFinite(base)||!d.clientWidth)return;
+  // Never apply line-clamp or clipping; check the real rendered text height.
+  const fits=()=>{const r=document.createRange();r.selectNodeContents(d);return new Set([...r.getClientRects()].map(x=>Math.round(x.top))).size<=2};
+  if(fits())return;
+  let lo=5.8,hi=base;d.style.fontSize=lo+'px';
+  if(!fits())return;
+  for(let i=0;i<7;i++){const m=(lo+hi)/2;d.style.fontSize=m.toFixed(2)+'px';if(fits())lo=m;else hi=m}
+  d.style.fontSize=Math.floor(lo*100)/100+'px';
+ });
+}
 // Point/location is already in the map dialog title; keep its details compact.
 function detailPlace(){return $('meteoDialog')?.classList.contains('is-point')?'':region+' · ';}
 function select(i){if(!rows.length)return;active=Math.max(0,Math.min(rows.length-1,i));draw('meteoLargeSvg',false);if(!$('meteoDetails'))return;var r=rows[active],d=dateOf(r);
@@ -279,6 +315,7 @@ function select(i){if(!rows.length)return;active=Math.max(0,Math.min(rows.length
   detailPlace()+dayName(d)+' '+hour(d)+' UTC · Осадки '+fmtValue(r.rain_3h_mm,2)+' мм/3 ч'+thunder+' · Температура '+fmtValue(r.temp_c,1)+' °C · Ветер '+fmtValue(r.wind_kt,0)+' км/ч · Порывы '+fmtValue(r.gust_kt,0)+' км/ч · Облачность '+fmtValue(r.cloud_percent,0)+'%':
   detailPlace()+dayName(d)+' '+hour(d)+' UTC · Precipitação total '+fmtValue(r.rain_3h_mm,2)+' mm/3h'+thunder+' · Temperatura '+fmtValue(r.temp_c,1)+' °C · Vento '+fmtValue(r.wind_kt,0)+' kt · Rajadas '+fmtValue(r.gust_kt,0)+' kt · Nuvens '+fmtValue(r.cloud_percent,0)+'% · Neve '+fmtValue(r.snow_3h_mm,1)+' mm';
  $('meteoTimeSlider').value=String(active);
+ fitLayout();
  if($('meteoDialog')?.classList.contains('is-point')){
   const body=$('meteoLargeSvg').parentElement, selected=$('meteoLargeSvg').querySelector('[data-mf-selected]');
   if(active===0)body.scrollLeft=0;
@@ -323,7 +360,7 @@ function fromHourly(data){
  return output;
 }
 function reset(){forecastSerial++;thunderTimes=new Map();if($('meteoRunFooter'))$('meteoRunFooter').textContent='';rows=[];if($('meteoPreview'))$('meteoPreview').disabled=true;$('meteoSmallSvg')?.replaceChildren();$('meteoLargeSvg')?.replaceChildren();}
-function loading(name){region=name;reset();const info=$('meteoInfo')||$('meteoDetails');info.textContent=detailPlace()+(isRussian()?'Загрузка прогноза ECMWF…':'A consultar previsão ECMWF…');$('meteoModalTitle').textContent=(isRussian()?'Метеограмма · ':'Meteograma · ')+name;}
+function loading(name){region=name;reset();const info=$('meteoInfo')||$('meteoDetails');info.textContent=detailPlace()+(isRussian()?'Загрузка прогноза ECMWF…':'A consultar previsão ECMWF…');$('meteoModalTitle').textContent=(isRussian()?'Метеограмма · ':'Meteograma · ')+name;fitLayout();}
 function error(name,exception){if(name!==region)return;reset();const info=$('meteoInfo')||$('meteoDetails');info.textContent=detailPlace()+(isRussian()?'Метеограмма недоступна: ':'Meteograma indisponível: ')+exception.message;}
 function setForecast(name,data,{pending=false,point=null}={}){
  const serial=++forecastSerial;
@@ -341,7 +378,7 @@ function setForecast(name,data,{pending=false,point=null}={}){
   $('meteoInfo').textContent=status;
   $('meteoInfo').style.cssText='font-size:11px;color:#8794a3;text-align:right';
  }
- $('meteoModalTitle').textContent=(isRussian()?'Метеограмма · ':'Meteograma · ')+name;
+ $('meteoModalTitle').textContent=(isRussian()?'Метеограмма · ':'Meteograma · ')+name;fitLayout();
  var footer=$('meteoRunFooter');if(!footer){footer=document.createElement('div');footer.id='meteoRunFooter';footer.style.cssText='font-size:11px;color:#8794a3;text-align:right;padding:3px 12px';$('meteoDetails').parentElement.after(footer);}footer.textContent=status;
  if($('meteoPreview'))$('meteoPreview').disabled=false;
  refreshSummaryThunder(serial,point);
@@ -363,7 +400,7 @@ async function openPoint(name,lat,lon,source=null){
  $('meteoDialog').hidden=false;document.body.classList.add('meteo-dialog-open');
  $('meteoLargeSvg').parentElement.scrollLeft=0;
  $('meteoTimeSlider').disabled=true;$('meteoPrevious').disabled=true;$('meteoNext').disabled=true;
- $('meteoClose').focus();
+ $('meteoClose').focus();fitLayout();
  try{
   const area=window.MeteoFoxLocation?.area(lat,lon);
   if(!area)throw Error('Fora da cobertura das grelhas A/B');
@@ -379,7 +416,7 @@ async function openPoint(name,lat,lon,source=null){
   if(pointRequest===request&&!request.signal.aborted)error(name,exception);
  }
 }
-window.MeteoFoxMeteogram={loading:loading,error:error,setForecast:setForecast,rename:rename,nativeOverview,openPoint,thunderPotential,thunderRunMatches,isOpen:()=>expanded};
+window.MeteoFoxMeteogram={loading:loading,error:error,setForecast:setForecast,rename:rename,nativeOverview,openPoint,fitLayout,thunderPotential,thunderRunMatches,isOpen:()=>expanded};
 function init(){
  var preview=$('meteoPreview'),dialog=$('meteoDialog');if(!dialog)return;
  preview?.addEventListener('click',open);$('meteoClose').addEventListener('click',close);
@@ -388,6 +425,8 @@ function init(){
  $('meteoNext').addEventListener('click',function(){select(active+1);});
  $('meteoTimeSlider').addEventListener('input',function(e){select(Number(e.target.value));});
  document.addEventListener('keydown',function(e){if(!expanded||e.altKey||e.ctrlKey||e.metaKey)return;if(e.key==='Escape'){e.preventDefault();close();}else if(e.key==='ArrowLeft'){e.preventDefault();select(active-1);}else if(e.key==='ArrowRight'){e.preventDefault();select(active+1);}});
+ window.addEventListener('resize',fitLayout,{passive:true});
+ new MutationObserver(fitLayout).observe(document.documentElement,{attributes:true,attributeFilter:['lang']});
  if(preview)loading('Lisboa');
 }
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init);else init();
