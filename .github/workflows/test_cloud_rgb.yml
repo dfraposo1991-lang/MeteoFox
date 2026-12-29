@@ -1,0 +1,39 @@
+name: RGB clouds | palette and animation regression
+on:
+  push:
+    branches: [main, 'test/smoke-locale-cloud-rgb-*']
+    paths:
+      - 'mapa.html'
+      - 'meteofox_grid.js'
+      - 'meteofox_forecast_worker.js'
+      - 'meteofox_render_tasks.js'
+      - 'tests/test_cloud_rgb*'
+      - '.github/workflows/test_cloud_rgb.yml'
+permissions:
+  contents: read
+jobs:
+  rgb:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node tests/test_cloud_rgb.cjs
+      - run: npm install --no-save playwright@1.58.2 leaflet@1.9.4 && npx playwright install chromium
+      - run: |
+          python3 -m http.server 8765 --bind 127.0.0.1 >/tmp/meteofox_rgb.log 2>&1 &
+          sleep 2
+          node tests/test_cloud_rgb_browser.mjs candidate
+      - name: Compare original rendering under identical conditions
+        if: startsWith(github.ref, 'refs/heads/test/smoke-locale-cloud-rgb-')
+        run: |
+          for f in mapa.html meteofox_grid.js meteofox_forecast_worker.js meteofox_render_tasks.js; do
+            git show 99ec64ff5b962669049749059981397f0b3ec475:"$f" > "$f"
+          done
+          python3 -m http.server 8765 --bind 127.0.0.1 >/tmp/meteofox_rgb_old.log 2>&1 &
+          sleep 2
+          node tests/test_cloud_rgb_browser.mjs baseline

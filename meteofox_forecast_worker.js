@@ -1,16 +1,9 @@
 // One raster job at a time; the browser owns cadence, exact validity and display.
 // Native algorithm mirrors makeRaster in mapa.html, tested against it pixel-for-pixel.
 self.window=self;
-importScripts('./meteofox_grid.js?v=area-a3-dense','./meteofox_thetae.js?v=area-a3');
+importScripts('./meteofox_grid.js?v=cloud-rgb-v1','./meteofox_thetae.js?v=area-a3');
 const cloudFields=['lcc','mcc','hcc'];
-const cloudColors=['','#FFD64E','#FFAEE6','#FF851D','#FFF8DF','#FFBA00','#AD5CFF','#646B73'];
-const cloudRgb=cloudColors.map(color=>parseInt(color.slice(1),16));
-function cloudCategory(low,mid,high){
- const category=(low>=.1?1:0)+(mid>=.1?2:0)+(high>=.1?4:0);
- if(category)return category;
- if(low===0&&mid===0&&high===0)return 0;
- return low>=mid&&low>=high?1:mid>=high?2:4;
-}
+
 function cloudCoverageAlpha(low,mid,high){
  return 1-(1-low)*(1-mid)*(1-high);
 }
@@ -111,7 +104,7 @@ function paint(field){
  const cloudLocal=mode==='cloud_rgb'&&local;
  const localX=cloudLocal&&axisLookup(local.x,w,pixelLon),localY=cloudLocal&&axisLookup(local.y,h,pixelLat);
  const localLon=cloudLocal&&cloudInsetWeight(local.x,w,pixelLon),localLat=cloudLocal&&cloudInsetWeight(local.y,h,pixelLat);
- const channels=[0,0,0],isCloud=mode==='cloud_rgb';
+ const channels=[0,0,0],cloudMix=window.MeteoFoxGrid.cloudCompositeRgb,isCloud=mode==='cloud_rgb';
  const horizontal=!isCloud&&mode!=='ceiling'?horizontalRows(values,xx):null;
  const cloudHorizontal=isCloud?cloudFields.map((name,n)=>cloudMask[n]?horizontalRows(field[name],xx):null):null;
  const fineHorizontal=cloudLocal?cloudFields.map((name,n)=>cloudMask[n]?horizontalRows(local[name],localX):null):null;
@@ -136,10 +129,10 @@ function paint(field){
          const fine=weight&&b?cloudValue(b[0][p],b[1][p],fineT):NaN;
          channels[n]=Number.isFinite(fine)?regional+weight*(fine-regional):regional;
        }
-       if(!channels.every(Number.isFinite))continue;
-       const [low,mid,high]=channels,category=cloudCategory(low,mid,high);
-       if(category){
-         const rgb=cloudRgb[category],k=(q*w+p)*4;
+       const low=channels[0],mid=channels[1],high=channels[2];
+       if(!Number.isFinite(low)||!Number.isFinite(mid)||!Number.isFinite(high))continue;
+       if(low||mid||high){
+         const rgb=cloudMix(low,mid,high),k=(q*w+p)*4;
          data[k]=rgb>>16&255;data[k+1]=rgb>>8&255;data[k+2]=rgb&255;
          data[k+3]=255*cloudCoverageAlpha(low,mid,high);
        }

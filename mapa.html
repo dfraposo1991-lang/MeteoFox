@@ -4638,18 +4638,11 @@ function removeMulti(keep=new Set()){
 }
 const cloudFields=['lcc','mcc','hcc'];
 const cloudColors=['','#FFD64E','#FFAEE6','#FF851D','#FFF8DF','#FFBA00','#AD5CFF','#646B73'];
-const cloudRgb=cloudColors.map(color=>parseInt(color.slice(1),16));
 let cloudMask=[true,true,true];
 function sampleCloud(grid,i,j,s,t){
  const a=grid?.[j]?.[i],b=grid?.[j]?.[i+1],d=grid?.[j+1]?.[i],e=grid?.[j+1]?.[i+1];
  if(!Number.isFinite(a)||!Number.isFinite(b)||!Number.isFinite(d)||!Number.isFinite(e))return NaN;
  return Math.max(0,Math.min(1,((a+(b-a)*s)*(1-t)+(d+(e-d)*s)*t)/100));
-}
-function cloudCategory(low,mid,high){
- const category=(low>=.1?1:0)+(mid>=.1?2:0)+(high>=.1?4:0);
- if(category)return category;
- if(low===0&&mid===0&&high===0)return 0;
- return low>=mid&&low>=high?1:mid>=high?2:4;
 }
 function cloudCoverageAlpha(low,mid,high){
  return 1-(1-low)*(1-mid)*(1-high);
@@ -4708,7 +4701,7 @@ function paint(field){
  const cloudLocal=mode==='cloud_rgb'&&local;
  const localX=cloudLocal&&axisLookup(local.x,w,pixelLon),localY=cloudLocal&&axisLookup(local.y,h,pixelLat);
  const localLon=cloudLocal&&cloudInsetWeight(local.x,w,pixelLon),localLat=cloudLocal&&cloudInsetWeight(local.y,h,pixelLat);
- const channels=[0,0,0];
+ const channels=[0,0,0],cloudMix=window.MeteoFoxGrid.cloudCompositeRgb;
  for(let q=0;q<h;q++){
    const j=yy.indices[q],t=yy.weights[q],row0=values[j],row1=values[j+1];
    for(let p=0;p<w;p++){
@@ -4723,10 +4716,10 @@ function paint(field){
          const fine=weight?sampleCloud(local[name],localX.indices[p],localY.indices[q],localX.weights[p],localY.weights[q]):NaN;
          channels[n]=Number.isFinite(fine)?regional+weight*(fine-regional):regional;
        }
-       if(!channels.every(Number.isFinite))continue;
-       const [low,mid,high]=channels,category=cloudCategory(low,mid,high);
-       if(category){
-         const rgb=cloudRgb[category],k=(q*w+p)*4;
+       const low=channels[0],mid=channels[1],high=channels[2];
+       if(!Number.isFinite(low)||!Number.isFinite(mid)||!Number.isFinite(high))continue;
+       if(low||mid||high){
+         const rgb=cloudMix(low,mid,high),k=(q*w+p)*4;
          data[k]=rgb>>16&255;data[k+1]=rgb>>8&255;data[k+2]=rgb&255;
          data[k+3]=255*cloudCoverageAlpha(low,mid,high);
        }
@@ -5512,8 +5505,8 @@ window.addEventListener('pagehide',()=>{
 })();
 </script>
 <script src="./meteofox_visibility.js?v=gfs1"></script>
-<script src="./meteofox_grid.js?v=area-a3-dense"></script>
-<script src="./meteofox_render_tasks.js?v=area-a3-dense"></script>
+<script src="./meteofox_grid.js?v=cloud-rgb-v1"></script>
+<script src="./meteofox_render_tasks.js?v=cloud-rgb-v1"></script>
 <script src="./meteofox_thetae.js?v=area-a3"></script>
 <script src="./meteofox_map_models.js?v=gfs-vis1"></script>
 <script src="./meteofox_map_help.js?v=20261225-1"></script>
