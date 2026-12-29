@@ -160,19 +160,16 @@ const productMaps = (() => {
   drawField(ctx,await readGrid('ceiling',run,step),'ceiling',ceilingLimits,ceilingColors);
  }
  async function drawVisibility(ctx,run,step){
-  const root=productsRoot(run)+'visibility/';
-  const index=await cached('visibility/'+run,()=>json(root+'manifest.json'));
-  const frame=checkCycle(index,run,step);
-  const bounds=/-v9$/.test(index.directory)?[[17,-49],[65,30]]:/-v8$/.test(index.directory)?[[22.5,-49],[65,25]]:/-v[34567]$/.test(index.directory)?[[22.5,-49],[50.5,19]]:[[25,-40],[50,0]];
-  if(index.product!=='medium-visibility'||index.projection!=='EPSG:3857'||JSON.stringify(index.bounds)!==JSON.stringify(bounds)||!/^\d{12}-v[23456789]$/.test(index.directory)||frame.file!=='VIS_'+String(step).padStart(3,'0')+'.png')throw Error('Carta incompatível');
-  const image=new Image();
-  image.src=root+index.directory+'/'+frame.file+'?v='+encodeURIComponent(frame.sha256);
-  await image.decode();
-  const [[southBound,westBound],[northBound,eastBound]]=bounds;
+  const match=await MeteoFoxVisibility.at(Date.parse(run)+step*3600000);
+  if(!match)throw Error('Visibilidade GFS indisponível neste prazo');
+  const {run:source,frame}=match;
+  const image=await MeteoFoxVisibility.image(frame.url);
+  const [[southBound,westBound],[northBound,eastBound]]=source.bounds;
   const x=lon=>(lon-westBound)*image.width/(eastBound-westBound);
   const y=lat=>(merc(northBound)-merc(lat))*image.height/(merc(northBound)-merc(southBound));
   ctx.imageSmoothingEnabled=false;
   ctx.drawImage(image,x(west),y(north),x(east)-x(west),y(south)-y(north),0,0,width,height);
+  return source.run;
  }
  // Match the projected plot and colour-bar rectangles used by both PNG renderers.
  function frameChart(canvas,map,{units,colors=[],labels=[]},transparent=false){
@@ -238,10 +235,13 @@ const productMaps = (() => {
  }
  async function prepareOne(id,draw,run,step,transparent=false){
   try{
-   return await cached(id+'/'+run+'/'+step+'/'+transparent,async()=>{
+   const vis=id==='ecmwfVisibility'?await MeteoFoxVisibility.at(Date.parse(run)+step*3600000):null;
+   if(id==='ecmwfVisibility'&&!vis)return null;
+   return await cached(id+'/'+run+'/'+step+'/'+transparent+(vis?'/'+vis.run.run:''),async()=>{
     const buffer=mapBuffer(1,transparent);
     const ctx=buffer.getContext('2d');
-    await draw(ctx,run,step);
+    const sourceRun=await draw(ctx,run,step);
+    if(Number.isFinite(sourceRun))buffer.sourceRun=sourceRun;
     drawOutlines(ctx,transparent);
     return buffer;
    });
@@ -284,8 +284,8 @@ const productMaps = (() => {
   display(charts){
    products.forEach(([id,,style],i)=>{
     const canvas=document.getElementById(id),status=canvas.nextElementSibling;
-    if(charts[i])frameChart(canvas,charts[i],style);
-    else status.textContent='A aguardar carta deste run e prazo.';
+    if(charts[i]){frameChart(canvas,charts[i],style);if(Number.isFinite(charts[i].sourceRun))canvas.dataset.sourceRun=String(charts[i].sourceRun);}
+    else {delete canvas.dataset.sourceRun;status.textContent='A aguardar carta deste run e prazo.';}
     canvas.hidden=!charts[i];
     status.hidden=Boolean(charts[i]);
    });

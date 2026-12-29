@@ -37,12 +37,13 @@ await page.route(/\/produtos_area_b\/\d{10}\/forecast_B_(rain|gust|ceiling)_(ind
  return route.fulfill({json:{run_utc:mockCycleUTC,frame:{...meta(step),resolution:.1,x:[-10,-6],y:[36.9,42.2],
   [kind]:grid,u:[[2,3],[4,5]],v:[[2,3],[4,5]]}}});
 });
-await page.route('**/produtos_area_b/*/visibility/manifest.json',route=>route.fulfill({json:{
- run_utc:mockCycleUTC,product:'medium-visibility',projection:'EPSG:3857',bounds:[[22.5,-49],[50.5,19]],
- directory:mockDirectory()+'00-v7',frames:productSteps.map(step=>({step,
- valid_utc:new Date(Date.parse(mockCycleUTC)+step*3600000).toISOString(),file:`VIS_${String(step).padStart(3,'0')}.png`,sha256:'ok'}))
-}}));
-await page.route(/\/visibility\/.*\/VIS_\d{3}\.png(?:\?.*)?$/,respondPNG);
+const visHash='a'.repeat(64),visHashes=Object.fromEntries(Array.from({length:20},(_,i)=>[`${i%5}_${Math.floor(i/5)}.png`,visHash]));
+await page.route('**/meteofox-gfs-hourly/visibility/manifest.json*',route=>route.fulfill({headers:{'access-control-allow-origin':'*'},json:{schema:1,runs:[{
+ run_utc:mockCycleUTC,product:'gfs-visibility',source:'NOAA GFS',parameter:'VIS:surface',unit:'m',resolution:.25,projection:'EPSG:3857',bounds:[[17,-49],[65,30]],
+ directory:mockDirectory()+'-gfs1',point_tiles:{version:1,width:317,height:193,tile_size:64,hashes:visHashes},frames:Array.from({length:41},(_,i)=>i*3).map(step=>({step,
+ valid_utc:new Date(Date.parse(mockCycleUTC)+step*3600000).toISOString(),file:`VIS_${String(step).padStart(3,'0')}.png`,sha256:visHash}))
+}]}}));
+await page.route(/\/meteofox-gfs-hourly\/visibility\/.*\/VIS_\d{3}\.png(?:\?.*)?$/,respondPNG);
 // OPERA can extend the unified timeline before the first Meteosat image.
 // Keep two such readings to exercise keyboard navigation across that boundary.
 const opera=[-60,-50].map(minutes=>{
@@ -1389,7 +1390,7 @@ try{
     });
    };
    convectionPair=async()=>null;
-   readPointVisibilityCodes=async(point,run,stamps)=>stamps.map(()=>4);
+   readPointVisibilityCodes=async(point,run,stamps)=>stamps.map(()=>({code:4,metres:2500,run}));
   }).toString()+')()'));
   const toggle=page.locator('#pointMeteogramToggle'),options=page.locator('#pointMeteogramOptions'),dialog=page.locator('.mf-point-forecast');
   if(meteogramMobile&&await toggle.isHidden())await page.locator('#fcToggle').click();

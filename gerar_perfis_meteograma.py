@@ -14,7 +14,7 @@ from meteofox_domains import AREA_A
 
 LEVELS = (1000, 925, 850, 700, 600, 500, 400, 300, 250, 200, 150, 100)
 UNITS = {"sp": {"Pa"}, "2t": {"K"}, "2d": {"K"}, "t": {"K"},
-         "q": {"kg kg**-1", "kg kg-1", "kg/kg"}, "vis": {"m"}}
+         "q": {"kg kg**-1", "kg kg-1", "kg/kg"}}
 
 
 def read_fields(path, run, step, parameters, levels=None):
@@ -153,7 +153,7 @@ def cloud_levels(surface, pressure, coverage, levels):
     return np.stack(profiles), np.stack(thermodynamics), bases
 
 
-def write_frame(client, run, step, scratch, out, visibility_available):
+def write_frame(client, run, step, scratch, out):
     path = scratch / "profile.grib2"
     surface_params = ("sp", "2t", "2d")
     request(client, run, step, surface_params, path)
@@ -193,18 +193,9 @@ def write_frame(client, run, step, scratch, out, visibility_available):
     low_bases = low_cloud_base(surface, coverage["lcc"])
     if low_bases.any():
         frame["low_cloud_base"] = b64encode(low_bases.tobytes()).decode("ascii")
-    if visibility_available:
-        try:
-            request(client, run, step, ("vis",), path)
-            _, visibility = read_fields(path, run, step, ("vis",))
-            values = visibility["vis", None]
-            frame["visibility"] = np.where(np.isfinite(values) & (values >= 0), np.round(values), None).tolist()
-        except Exception as exc:
-            print(f"Visibilidade IFS +{step}: {exc}", flush=True)
-            visibility_available = False
     name = f"forecast_A_cloud_profile_{step:03d}.json"
     (out / name).write_text(json.dumps(dict(run_utc=run.isoformat(), frame=frame), separators=(",", ":")))
-    return dict(step=step, valid_utc=valid, file=name), visibility_available
+    return dict(step=step, valid_utc=valid, file=name)
 
 
 def main():
@@ -216,25 +207,20 @@ def main():
     index = out / "forecast_A_cloud_profile_index.json"
     with TemporaryDirectory() as temp:
         scratch = Path(temp)
-        def generate(step, visibility_available):
+        def generate(step):
             folder = scratch / str(step)
             folder.mkdir()
             try:
                 client = Client(source="ecmwf", model="ifs", resol="0p25")
-                return write_frame(client, run, step, folder, out, visibility_available)
+                return write_frame(client, run, step, folder, out)
             except Exception as exc:
                 print(f"Perfil +{step}: {exc}", flush=True)
-                return None, visibility_available
+                return None
 
-        # Probe visibility once before the other requests. Each deadline can
-        # complete independently, so an unavailable step cannot hide the rest.
-        entry, visibility_available = generate(9, True)
-        if entry:
-            frames.append(entry)
         with ThreadPoolExecutor(max_workers=4) as pool:
-            pending_steps = [pool.submit(generate, step, visibility_available) for step in range(12, 94, 3)]
+            pending_steps = [pool.submit(generate, step) for step in range(9, 94, 3)]
             for task in as_completed(pending_steps):
-                entry, _ = task.result()
+                entry = task.result()
                 if entry:
                     frames.append(entry)
                 pending = index.with_suffix(".tmp")

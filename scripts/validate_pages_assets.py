@@ -7,7 +7,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from meteofox_domains import AREA_A, AREA_B, LEGACY_AREA_A, PREVIOUS_AREA_A, LEGACY_AREA_C
 REQUIRED = (
-    "meteofox_aviation_codes.js", "meteofox_product_maps.js", "index.html", "mapa.html", "meteofox_map_help.js", "space-weather.html", "laboratorio.html",
+    "meteofox_aviation_codes.js", "meteofox_product_maps.js", "meteofox_visibility.js", "index.html", "mapa.html", "meteofox_map_help.js", "space-weather.html", "laboratorio.html",
     "meteofox-logo.png", "MeteoFox_icon_v1_solid.svg",
     "meteofox-favicon-32.png", "meteofox-favicon-192.png", "meteofox_satelite.js",
     "meteofox_language.js", "meteofox_language.css",
@@ -179,39 +179,22 @@ def preserve_forecasts(public):
     (public/"forecast_products_status.json").write_text(json.dumps(report,indent=2))
 
 def preserve_area_b_cards(public):
-    """Advance the Products panel only when all four charts share a complete cycle."""
-    from hashlib import sha256
-
+    """Advance the three IFS Products charts on complete same-cycle grids.
+    GFS visibility is now independent and served directly from its validated run.
+    """
+    import shutil
     root = public / "produtos_area_b"
     manifest_path = root / "manifest.json"
     steps = set(range(9, 55, 3))
-    visibility_root = "data/visibility_ecmwf_europe"
     expected_errors = (OSError, ValueError, KeyError, TypeError, AttributeError, AssertionError)
-
-    def download(name):
-        url = base + "produtos_area_b/" + name
-        for attempt in range(4):
-            try:
-                with urlopen(url, timeout=30) as response:
-                    return response.read()
-            except HTTPError as exc:
-                if exc.code not in (429, 500, 502, 503, 504) or attempt == 3:
-                    raise
-            except (URLError, TimeoutError):
-                if attempt == 3:
-                    raise
-            time.sleep(2 ** (attempt + 1))
+    shutil.rmtree(public / 'data/visibility_ecmwf_europe', ignore_errors=True)
+    for folder in root.glob('*/visibility'):
+        shutil.rmtree(folder, ignore_errors=True)
 
     def read_json(path):
         return json.loads(path.read_bytes()) if path.is_file() else None
 
-    def checked_png(read, name, digest):
-        body = read(name)
-        if not body.startswith(b"\x89PNG\r\n\x1a\n") or sha256(body).hexdigest() != digest:
-            raise ValueError(f"Carta inválida: {name}")
-        return body
-
-    def load_bundle(cycle, read_grid, read_visibility):
+    def load_bundle(cycle, read_grid):
         files = {}
         for product in ("rain", "gust", "ceiling"):
             grids = collect("B", product, read_grid, expected_cycle=cycle)
@@ -231,35 +214,6 @@ def preserve_area_b_cards(public):
             except expected_errors as error:
                 print(f"Área B opcional {product}: {error}")
 
-        visibility = json.loads(read_visibility("manifest.json"))
-        vis_dir = visibility["directory"]
-        legacy = vis_dir == cycle.strftime("%Y%m%d%H%M") + "-v2"
-        current = vis_dir in {cycle.strftime("%Y%m%d%H%M") + version for version in ("-v3", "-v4", "-v5", "-v6", "-v7")}
-        expanded = vis_dir == cycle.strftime("%Y%m%d%H%M") + "-v8"
-        widest = vis_dir == cycle.strftime("%Y%m%d%H%M") + "-v9"
-        bounds = [[17,-49],[65,30]] if widest else [[25,-40],[50,0]] if legacy else [[22.5,-49],[65,25]] if expanded else [[22.5,-49],[50.5,19]]
-        if (dt(visibility["run_utc"]) != cycle or not (legacy or current or expanded or widest)
-                or visibility["product"] != "medium-visibility"
-                or visibility["projection"] != "EPSG:3857"
-                or visibility["bounds"] != bounds):
-            raise ValueError("Visibilidade incompatível com o ciclo")
-        frames = [frame for frame in visibility["frames"] if frame["step"] in steps]
-        if len(frames) != len(steps) or {frame["step"] for frame in frames} != steps:
-            raise ValueError("Visibilidade incompleta")
-        for frame in frames:
-            step = frame["step"]
-            if (frame["file"] != f"VIS_{step:03d}.png"
-                    or dt(frame["valid_utc"]) != cycle + timedelta(hours=step)):
-                raise ValueError("Prazo de visibilidade inválido")
-        visibility["frames"] = frames
-        files["visibility/manifest.json"] = json.dumps(visibility).encode()
-
-        def visibility_png(frame):
-            name = vis_dir + "/" + frame["file"]
-            return "visibility/" + name, checked_png(read_visibility, name, frame["sha256"])
-
-        with ThreadPoolExecutor(max_workers=6) as pool:
-            files.update(pool.map(visibility_png, frames))
         return files
 
     def install(cycle, files):
@@ -281,8 +235,6 @@ def preserve_area_b_cards(public):
         cycle = dt(candidate["run_utc"])
         if previous_cycle is None or cycle >= previous_cycle:
             try:
-                visibility_path = public / visibility_root
-                visibility = read_json(visibility_path / "manifest.json") or {}
                 directory = cycle.strftime("%Y%m%d%H")
                 def reader(name):
                     local = read_json(public / name)
@@ -292,19 +244,7 @@ def preserve_area_b_cards(public):
                         saved = remote(f"produtos_area_b/{directory}/{name}")
                         return saved if saved is not None else remote(name)
                     return None
-                if dt(visibility.get("run_utc", "1970-01-01T00:00:00Z")) == cycle:
-                    files = load_bundle(cycle, reader, lambda name: (visibility_path / name).read_bytes())
-                elif previous_cycle == cycle:
-                    # The exact visibility images are already in the archived bundle.
-                    files = load_bundle(cycle, reader, lambda name: download(f"{directory}/visibility/{name}"))
-                else:
-                    from tempfile import TemporaryDirectory
-                    from scripts.publish_vis_europe import generate
-                    with TemporaryDirectory() as temporary:
-                        regional = Path(temporary)
-                        index = generate(regional, cycle, visibility=True, steps=sorted(steps))
-                        (regional / "manifest.json").write_text(json.dumps(index))
-                        files = load_bundle(cycle, reader, lambda name: (regional / name).read_bytes())
+                files = load_bundle(cycle, reader)
             except expected_errors as error:
                 print(f"Ciclo de Produtos ainda incompleto: {error}")
             else:
@@ -318,8 +258,7 @@ def preserve_area_b_cards(public):
             grid = remote(f"produtos_area_b/{directory}/{name}")
             return grid if grid is not None else remote(name)
 
-        install(previous_cycle, load_bundle(previous_cycle, published_grid,
-                                            lambda name: download(f"{directory}/visibility/{name}")))
+        install(previous_cycle, load_bundle(previous_cycle, published_grid))
 
 
 def preserve_fronts(public):
