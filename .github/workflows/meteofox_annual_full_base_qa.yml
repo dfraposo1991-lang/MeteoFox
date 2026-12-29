@@ -48,7 +48,7 @@ jobs:
           shutil.copytree(root/"annual_land","web/annual_land",dirs_exist_ok=True)
           assert json.loads((Path("web/annual_climate/manifest.json")).read_text())["mode"]=="preview"
           PY
-          echo '383cb0275acd309110600dcf08f6867d3c139efe9a966f3ac19a779b79379715  tests/annual-climate/qa-overlay-release.tar.gz' | sha256sum -c
+          echo '63770d174b7fd03b5101c47e3998eed299c7391da779db399da3130f3dbe4ffa  tests/annual-climate/qa-overlay-release.tar.gz' | sha256sum -c
           echo 'cbed879808c357389098fcb55051c428aa23f13fd30024a811658a97cabf3c06  tests/annual-climate/qa-snow.tar.gz' | sha256sum -c
           tar -xzf tests/annual-climate/qa-overlay-release.tar.gz -C web
           mkdir -p web/annual_climate/snow

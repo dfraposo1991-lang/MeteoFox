@@ -15,7 +15,7 @@ console.log('Node tests: land including islands and coast; valid 365 days; compl
  assert(base&&snow);const year=api.yearScenario(base,lat,lon,2027,null,null,snow.view);assert(a.validCalendar(year,2027));assert(year.days.some(d=>d.snowfall_frequency>.1&&d.icon==='🌨️'));
  const b=await chromium.launch({...(process.env.CI?{}:{executablePath:'/usr/bin/chromium'}),headless:true,args:['--no-sandbox']});
  try{
- for(const [name,opts] of [['desktop',{viewport:{width:1366,height:850}}],['small',{viewport:{width:320,height:720},isMobile:true,hasTouch:true,deviceScaleFactor:1}],['mobile',{viewport:{width:360,height:800},isMobile:true,hasTouch:true,deviceScaleFactor:1}],['pixel',{...devices['Pixel 7']}],['landscape',{viewport:{width:820,height:390},isMobile:true,hasTouch:true,deviceScaleFactor:2}]]){
+ for(const [name,opts] of [['desktop',{viewport:{width:1366,height:850}}],['small',{viewport:{width:320,height:720},isMobile:true,hasTouch:true,deviceScaleFactor:1}],['mobile',{viewport:{width:360,height:800},isMobile:true,hasTouch:true,deviceScaleFactor:1}],['pixel',{...devices['Pixel 7']}],['iphone',{...devices['iPhone 13'],defaultBrowserType:undefined}],['landscape',{viewport:{width:820,height:390},isMobile:true,hasTouch:true,deviceScaleFactor:2}]]){
    const context=await b.newContext({...opts,permissions:['geolocation'],locale:'pt-PT',geolocation:{latitude:48.82,longitude:2.34}});
    await context.route('**/*',async r=>{
      const u=new URL(r.request().url());
@@ -56,6 +56,10 @@ console.log('Node tests: land including islands and coast; valid 365 days; compl
    await p.goto('http://127.0.0.1:8768/mapa.html',{waitUntil:'domcontentloaded'});
    p.on('pageerror',e=>console.log('map page error',e.message));
    await p.waitForFunction(()=>typeof appMap!=='undefined'&&appMap&&document.querySelector('[data-meteogram-mode="simple"]'),null,{timeout:20000});
+   if(name==='iphone'){
+     const safe=await p.evaluate(()=>({iphone:document.documentElement.classList.contains('mf-iphone'),top:document.querySelector('.map-header').getBoundingClientRect().top,control:parseFloat(getComputedStyle(document.querySelector('#mfMapMenusToggle')).top)}));
+     assert(safe.iphone&&safe.top>=31&&safe.control>=31,JSON.stringify(safe));
+   }else{assert.equal(await p.evaluate(()=>document.documentElement.classList.contains('mf-iphone')),false);}
    assert(await p.locator('#fcStatus').evaluate(e=>e.compareDocumentPosition(document.querySelector('#fcPlay'))&Node.DOCUMENT_POSITION_FOLLOWING),'product description status stays above controls');
    async function selectPoint(lat,lon,mode='simple'){
     await p.evaluate(([lat,lon])=>appMap.setView([lat,lon],8,{animate:false}),[lat,lon]);
