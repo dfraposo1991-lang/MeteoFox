@@ -99,6 +99,7 @@ on:
 permissions:
   contents: read
 
+# Visibilidade à superfície: dados do GFS multimodelo; este workflow publica só a interface.
 # Usa o mesmo grupo do processo ECMWF, evitando duas publicacoes simultaneas.
 concurrency:
   group: meteofox-pages
