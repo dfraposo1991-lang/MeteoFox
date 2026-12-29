@@ -1,0 +1,53 @@
+name: MeteoFox | validar legenda sem descrições
+on:
+  push:
+    branches: [test/product-legend-20261229]
+    paths:
+      - '.github/workflows/meteofox_product_legend_qa.yml'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  preview:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/download-artifact@v4
+        with:
+          name: github-pages-1-prepared
+          github-token: ${{ github.token }}
+          run-id: 52548937925
+          path: published-pages
+      - name: Apply exact isolated UI patch
+        run: |
+          set -euo pipefail
+          [[ "$(git hash-object mapa.html)" == a2a7225b39f9d681a1f4c56049bcc7d427f909dc ]]
+          git apply --unidiff-zero tests/product-legend/legend.patch
+          [[ "$(git hash-object mapa.html)" == 4c1774db9af949af01917afc68ecb3f0d408a4b3 ]]
+          mkdir -p web
+          python - <<'PY'
+          from pathlib import Path
+          import tarfile,shutil
+          files=[p for p in Path("published-pages").rglob("*") if p.is_file() and tarfile.is_tarfile(p)]
+          assert len(files)==1
+          with tarfile.open(files[0]) as t:t.extractall("web",filter="data")
+          shutil.copyfile("mapa.html","web/mapa.html")
+          PY
+          cp tests/product-legend/test.cjs .
+          npm install --no-save playwright leaflet
+          npx playwright install --with-deps chromium
+          python -m http.server 8792 --bind 127.0.0.1 --directory web >server.log 2>&1 &
+          node test.cjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: product-legend-qa
+          path: |
+            legend-*.png
+            server.log
+          retention-days: 7
+          if-no-files-found: warn
