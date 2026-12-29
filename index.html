@@ -11,7 +11,7 @@ if (location.hash === "#visual-dados") {
   document.documentElement.classList.add("visual-summary-entry");
 }
 </script>
-<meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="./meteofox_language.css?v=lang-9-v1"><script src="./meteofox_language.js?v=lang-9-v4-comparador"></script>
+<meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="./meteofox_language.css?v=lang-9-v1"><script src="./meteofox_language.js?v=lang-9-v4-comparador3h"></script>
 <meta name="theme-color" content="#07111f">
 <link rel="icon" type="image/png" sizes="192x192" href="./meteofox-favicon-192.png"><link rel="icon" type="image/png" sizes="32x32" href="./meteofox-favicon-32.png"><link rel="apple-touch-icon" sizes="192x192" href="./meteofox-favicon-192.png"><link rel="manifest" href="./meteofox.webmanifest"><meta name="apple-mobile-web-app-capable" content="yes"><script defer src="./meteofox_pwa.js?v=1"></script>
 
@@ -448,7 +448,7 @@ th{color:#536f84}th,td{border-bottom-color:#e2ebf2}
   <a class="action" href="./laboratorio.html?embedded=1&v=20261121-thermo-audit11" id="openSkewT" role="button" aria-haspopup="dialog" style="text-decoration:none;display:inline-flex;align-items:center;justify-content:center" title="Ampliar sondagens previstas ECMWF e hodógrafo para Porto, Lisboa e Beja">Skew-T + Hodógrafo</a>
   <a class="action fox-trigger" href="./fox-verified-skewt.html" id="openSkewVerified" role="button" aria-haspopup="dialog" title="Comparar Skew-T ECMWF das 12Z com radiossondagem real de Lisboa às mesmas 12Z">✓ Verificar Skew-T</a>
  </div>
- <div class="grid two" style="margin-top:13px"><div class="card"><h3>Precipitação · mm/6 h</h3><div class="chartbox tall"><canvas id="modelRain"></canvas></div></div><div class="card"><h3>Vento a 10 m · kt</h3><div class="chartbox tall"><canvas id="modelWind"></canvas></div></div></div>
+ <div class="grid two" style="margin-top:13px"><div class="card"><div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap"><h3 id="modelRainTitle">Precipitação · mm/6 h</h3><select id="modelRainHours" aria-label="Período de precipitação" class="select" style="min-width:0;width:auto;flex:none"><option value="6" selected>6 h</option><option value="3">3 h</option></select></div><p id="modelRainStatus" class="note" role="status" hidden></p><div class="chartbox tall"><canvas id="modelRain"></canvas></div></div><div class="card"><h3>Vento a 10 m · kt</h3><div class="chartbox tall"><canvas id="modelWind"></canvas></div></div></div>
  <div class="grid two" style="margin-top:13px"><div class="card"><h3>Rajadas (kt)</h3><div class="chartbox"><canvas id="modelGust"></canvas></div></div><div class="card"><h3>Nebulosidade total · %</h3><div class="chartbox"><canvas id="modelCloud"></canvas></div></div></div>
  <div class="card" style="margin-top:13px"><h3>Comparação diária por variável</h3><div class="tablewrap"><table><thead><tr><th>Variável</th><th>Dia</th><th>ECMWF IFS</th><th>NOAA GFS</th><th>DWD ICON</th><th>ECMWF AIFS</th></tr></thead><tbody id="modelTable"></tbody></table></div></div>
  <p class="note">As curvas são alinhadas pela hora válida da previsão (UTC), não pelo índice da série.</p>
@@ -596,6 +596,10 @@ function showLocationSelection(){
  $('place').value=active?'':manualPlace;
 }
 function summaryVisible(){return !document.hidden&&$('overview').classList.contains('active')&&!document.querySelector('dialog[open]')&&new URLSearchParams(location.search).get('avisos')!=='auto'}
+function comparatorVisible(){return !document.hidden&&$('models').classList.contains('active')&&!document.querySelector('dialog[open]')&&new URLSearchParams(location.search).get('avisos')!=='auto'}
+function locationViewVisible(){return summaryVisible()||comparatorVisible()}
+let overviewDirty=false;
+function refreshSelectedView(manual=false){if(comparatorVisible()){overviewDirty=true;showLocationSelection();loadModels();}else refreshOverview(manual)}
 async function lookupLocation(lat,lon){
  if(!window.MeteoFoxLocation)return null;
  if(!locationRegions)locationRegions=fetch('./meteofox_location_regions.json?v=area-a3',{cache:'force-cache'}).then(r=>r.ok?r.json():null).catch(()=>null);
@@ -603,13 +607,13 @@ async function lookupLocation(lat,lon){
  return window.MeteoFoxLocation.name(data,lat,lon);
 }
 function refreshLocationForecast(){
- if(!useMyLocation||!locationFix||!summaryVisible())return;
+ if(!useMyLocation||!locationFix||!locationViewVisible())return;
  if(lastForecastFix&&window.MeteoFoxLocation.distance(lastForecastFix,locationFix)<5)return;
  lastForecastFix={lat:locationFix.lat,lon:locationFix.lon};lastForecastAt=Date.now();
- showLocationSelection();refreshOverview(false);
+ showLocationSelection();refreshSelectedView(false);
 }
 function acceptLocation(position){
- if(!summaryVisible()){stopLocation();return;}
+ if(!locationViewVisible()){stopLocation();return;}
  const raw=position?.coords,point=window.MeteoFoxLocation?.forecastPoint(raw?.latitude,raw?.longitude);
  if(!point)return;
  clearTimeout(geoFallbackTimer);geoFallbackTimer=null;
@@ -631,10 +635,11 @@ function acceptLocation(position){
 }
 function useFallback(message){
  if(message)locationStatus(message);
+ if(comparatorVisible()){if(!comparedPoint){showLocationSelection();loadModels();}return;}
  if(!overviewStarted){showLocationSelection();refreshOverview(false)}
 }
 function locationFailure(error){
- if(error?.code===1){const wasLocal=useMyLocation&&!!locationFix&&overviewStarted;geoDenied=true;stopLocation();locationFix=null;lastForecastFix=null;showLocationSelection();useFallback('Localização não autorizada');if(wasLocal)refreshOverview(false);return;}
+ if(error?.code===1){const wasLocal=useMyLocation&&!!locationFix&&(overviewStarted||comparatorVisible());geoDenied=true;stopLocation();locationFix=null;lastForecastFix=null;showLocationSelection();useFallback('Localização não autorizada');if(wasLocal)refreshSelectedView(false);return;}
  if(!locationFix)useFallback('Localização indisponível');
 }
 function stopLocation(){
@@ -643,14 +648,14 @@ function stopLocation(){
  clearTimeout(geoFallbackTimer);geoFallbackTimer=null;clearTimeout(geoRefreshTimer);geoRefreshTimer=null;
 }
 function startLocation(){
- if(!summaryVisible()||geoDenied||watchId!==null)return;
+ if(!locationViewVisible()||geoDenied||watchId!==null)return;
  if(!navigator.geolocation||!window.MeteoFoxLocation){useFallback('Localização indisponível');return;}
  if(!locationFix)locationStatus('A localizar…');
  try{watchId=navigator.geolocation.watchPosition(acceptLocation,locationFailure,{enableHighAccuracy:false,maximumAge:60000,timeout:6000});}
  catch{useFallback('Localização indisponível');return;}
- if(!overviewStarted)geoFallbackTimer=setTimeout(()=>useFallback(locationFix?null:'A localizar…'),6500);
+ if(!overviewStarted||(comparatorVisible()&&!locationFix))geoFallbackTimer=setTimeout(()=>useFallback(locationFix?null:'A localizar…'),6500);
 }
-function syncLocationVisibility(){if(summaryVisible())startLocation();else{stopLocation();if(!overviewStarted)useFallback(null)}}
+function syncLocationVisibility(){if(locationViewVisible())startLocation();else{stopLocation();if(!overviewStarted&&!$('models').classList.contains('active'))useFallback(null)}}
 
 const REGIONS={
  "Madeira":[{name:"Madeira",lat:32.6979,lon:-16.7745,icao:"LPMA"},{name:"Porto Santo",lat:33.0734,lon:-16.3499,icao:"LPPS"}],
@@ -746,38 +751,67 @@ async function loadOverview(){
  }
 }
 const MODELS=[{key:'ifs',name:'ECMWF IFS',color:'#51d6e7'},{key:'gfs',name:'NOAA GFS',color:'#ffca72'},{key:'icon_global',name:'DWD ICON',color:'#65d6a4'},{key:'aifs_single',name:'ECMWF AIFS',color:'#ba9cff'}];
-let modelRequest=0;
+let modelRequest=0,rainRequest=0,comparisonNow=0;
 const modelTr=s=>window.MeteoFoxLanguage?.translate(s)??s;
+function comparisonPoint(){
+ if(useMyLocation&&locationFix)return [locationFix.lat,locationFix.lon];
+ const island=REGIONS[manualPlace],selected=island?.[activeIsland[manualPlace]||0];
+ return selected?[selected.lat,selected.lon]:(places[manualPlace]||places.Lisboa);
+}
+const cmpLabels=times=>times.map(t=>new Date(t).toISOString().slice(5,16).replace('T',' ')+'Z');
+function drawComparison(id,key,data,excludeAifs=false){
+ const {times,models}=data;
+ const datasets=MODELS.filter(m=>!excludeAifs||m.key!=='aifs_single').map(m=>({label:m.name,data:times.map(t=>models[m.key]?.values?.[t]?.[key]??null),borderColor:m.color,backgroundColor:m.color+'44',pointRadius:2,tension:0,spanGaps:false})).filter(m=>m.data.some(Number.isFinite));
+ chart(id,cmpLabels(times),datasets,'line',{options:{plugins:{legend:{labels:{color:'#a9bdce',boxWidth:10,font:{size:10}}},tooltip:{callbacks:{afterLabel(ctx){if(key!=='wind')return '';const m=MODELS.find(m=>m.name===ctx.dataset.label),d=models[m?.key]?.values?.[times[ctx.dataIndex]]?.direction;return Number.isFinite(d)?Math.round(d)+'°':'';}}}}}});
+}
+function renderModelTable(base,rain,hours){
+ const dates=[...new Set((rain?.times||base.times).concat(base.times).map(t=>new Date(t-1).toISOString().slice(0,10)))].sort();
+ const fields=[['Precipitação (mm)','rain',v=>v.reduce((a,b)=>a+b,0)],['Vento médio (kt)','wind',v=>v.reduce((a,b)=>a+b,0)/4],['Rajadas máximas · kt','gust',v=>Math.max(...v)],['Nebulosidade total · %','cloud',v=>v.reduce((a,b)=>a+b,0)/4]];
+ const table=$('modelTable');table.replaceChildren();
+ for(const [label,key,calc] of fields)for(const [i,date] of dates.entries()){
+  const step=key==='rain'?hours:6,start=Date.parse(date+'T00:00:00Z'),ends=Array.from({length:24/step},(_,j)=>start+(j+1)*step*3600000),tr=document.createElement('tr');
+  for(const [j,value] of [i===0?modelTr(label):'',date,...MODELS.map(m=>{const source=key==='rain'?rain:base;const values=ends.map(t=>source?.models[m.key]?.values?.[t]?.[key]);return values.every(Number.isFinite)?fmt(calc(values),1):'—'})].entries()){
+   const cell=document.createElement(j===0?'th':'td');if(j===0)cell.scope='row';cell.textContent=value;tr.append(cell);
+  }table.append(tr);
+ }
+}
+async function renderComparisonRain(){
+ const hours=Number($('modelRainHours').value),token=++rainRequest,base=modelData.data,location=comparedPoint?.slice();
+ $('modelRainTitle').textContent=modelTr(`Precipitação · mm/${hours} h`);
+ $('modelRainStatus').hidden=true;$('modelRainStatus').textContent='';
+ if(!base||!location)return;
+ if(hours===6){drawComparison('modelRain','rain',base);renderModelTable(base,base,6);return;}
+ // Do not display stale 6 h values under the 3 h label while loading.
+ charts.modelRain?.destroy();delete charts.modelRain;
+ renderModelTable(base,null,3);$('modelRainStatus').hidden=false;$('modelRainStatus').textContent=modelTr('A consultar precipitação de 3 h…');
+ try{
+  const api=await import('./meteofox_model_sources.js?v=point-comparator3h');const rain=await api.loadPointRain3h(...location,comparisonNow);
+  if(token!==rainRequest||modelData.data!==base||Number($('modelRainHours').value)!==3)return;
+  drawComparison('modelRain','rain',rain,true);renderModelTable(base,rain,3);
+  const available=MODELS.filter(m=>m.key!=='aifs_single'&&Object.values(rain.models[m.key]?.values??{}).some(r=>Number.isFinite(r.rain)));
+  $('modelRainStatus').textContent=available.length?available.map(m=>m.name+' '+new Date(rain.models[m.key].run).toISOString().slice(0,13).replace('T',' ')+'Z').join(' · '):modelTr('Sem dados');
+ }catch{if(token===rainRequest)$('modelRainStatus').textContent=modelTr('Sem dados')}
+}
+let comparedPoint=null;
 async function loadModels(){
- const [lat,lon]=current,token=++modelRequest;
- $('modelStatus').textContent=modelTr('A consultar quatro modelos…');$('modelTable').replaceChildren();$('modelCoverage').textContent='';
+ const [lat,lon]=comparisonPoint(),token=++modelRequest;
+ comparedPoint=[lat,lon];current=[lat,lon];modelData={};comparisonNow=Date.now();++rainRequest;
+ $('modelStatus').textContent=modelTr('A consultar quatro modelos…');$('modelTable').replaceChildren();$('modelCoverage').textContent='';$('modelRainStatus').hidden=true;
+ $('modelRainTitle').textContent=modelTr(`Precipitação · mm/${$('modelRainHours').value} h`);
  for(const id of ['modelRain','modelWind','modelGust','modelCloud']){charts[id]?.destroy();delete charts[id]}
  try{
-  const api=await import('./meteofox_model_sources.js?v=point-comparator1');const data=await api.loadPointComparison(lat,lon);
-  if(token!==modelRequest||lat!==current[0]||lon!==current[1])return;
-  const {times,models,inside,regional}=data;
+  const api=await import('./meteofox_model_sources.js?v=point-comparator3h');const data=await api.loadPointComparison(lat,lon,comparisonNow);
+  const [a,b]=comparisonPoint();if(token!==modelRequest||lat!==a||lon!==b)return;
+  const {models,inside,regional}=data;
   const available=MODELS.filter(m=>Object.values(models[m.key]?.values??{}).some(r=>['rain','wind','gust','cloud'].some(k=>Number.isFinite(r[k]))));
-  modelData={loaded:available.length>0};
-  const labels=times.map(t=>new Date(t).toISOString().slice(5,16).replace('T',' ')+'Z');
-  for(const [id,key] of [['modelRain','rain'],['modelWind','wind'],['modelGust','gust'],['modelCloud','cloud']]){
-   const datasets=MODELS.map(m=>({label:m.name,data:times.map(t=>models[m.key]?.values?.[t]?.[key]??null),borderColor:m.color,backgroundColor:m.color+'44',pointRadius:2,tension:0,spanGaps:false})).filter(m=>m.data.some(Number.isFinite));
-   chart(id,labels,datasets,'line',{options:{plugins:{legend:{labels:{color:'#a9bdce',boxWidth:10,font:{size:10}}},tooltip:{callbacks:{afterLabel(ctx){if(key!=='wind')return '';const m=MODELS.find(m=>m.name===ctx.dataset.label),d=models[m?.key]?.values?.[times[ctx.dataIndex]]?.direction;return Number.isFinite(d)?Math.round(d)+'°':'';}}}}}});
-  }
-  // Daily rain only if four consecutive 6 h accumulations exist; wind/cloud
-  // averages and gust maxima are explicitly statistics of available samples.
-  const dates=[...new Set(times.map(t=>new Date(t-1).toISOString().slice(0,10)))];
-  const fields=[['Precipitação (mm)','rain',v=>v.reduce((a,b)=>a+b,0)],['Vento médio (kt)','wind',v=>v.reduce((a,b)=>a+b,0)/4],['Rajadas máximas · kt','gust',v=>Math.max(...v)],['Nebulosidade total · %','cloud',v=>v.reduce((a,b)=>a+b,0)/4]];
-  const table=$('modelTable');
-  for(const [label,key,calc] of fields)for(const [i,date] of dates.entries()){
-   const start=Date.parse(date+'T00:00:00Z'),ends=[6,12,18,24].map(h=>start+h*3600000),tr=document.createElement('tr');
-   for(const [j,value] of [i===0?modelTr(label):'',date,...MODELS.map(m=>{const values=ends.map(t=>models[m.key]?.values?.[t]?.[key]);return values.every(Number.isFinite)?fmt(calc(values),1):'—'})].entries()){
-    const cell=document.createElement(j===0?'th':'td');if(j===0)cell.scope='row';cell.textContent=value;tr.append(cell);
-   }table.append(tr);
-  }
+  modelData={loaded:available.length>0,data};
+  for(const [id,key] of [['modelWind','wind'],['modelGust','gust'],['modelCloud','cloud']])drawComparison(id,key,data);
   $('modelStatus').textContent=available.length?`${available.length}/4 · `+available.map(m=>m.name+' '+new Date(models[m.key].run).toISOString().slice(0,13).replace('T',' ')+'Z').join(' · '):modelTr('Nenhum modelo disponível');
   $('modelCoverage').textContent=modelTr(!inside?'Fora da Área A':regional?'Área B · prazos de 6 h · estatísticas dos quatro prazos do dia':'Área A · precipitação comparável IFS/GFS/ICON; restantes campos quando disponíveis');
+  void renderComparisonRain();
  }catch(e){if(token===modelRequest){modelData={};$('modelStatus').textContent=modelTr('Nenhum modelo disponível')}}
 }
+$('modelRainHours').addEventListener('change',()=>void renderComparisonRain());
 const AIRPORTS={Madeira:ISLAND_AIRPORTS.Madeira,'Açores':ISLAND_AIRPORTS['Açores'],Lisboa:['LPPT','LPAR','LPST','LPCS'],Setúbal:['LPMT'],Évora:['LPBJ'],Porto:['LPPR','LPOV'],Coimbra:['LPMR'],Faro:['LPFR'],'Valência':['LEVC']};
 function formatTAF(raw){
  // Cada grupo de evolução começa na sua própria linha. Não criar nova
@@ -1147,7 +1181,7 @@ function initMap(){if(!window.L)return;map=L.map('radarMap',{zoomControl:false,s
  })(map);L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{attribution:'© OpenStreetMap contributors',maxZoom:18}).addTo(map);map.setView(current,6);loadRadar()}
 async function loadRadar(){try{const r=await fetch('https://api.rainviewer.com/public/weather-maps.json');if(!r.ok)throw Error('RainViewer indisponível');const j=await r.json();const past=j.radar?.past||[],now=j.radar?.nowcast||[];radarFrames=[...past,...now];if(!radarFrames.length)throw Error('Sem imagens disponíveis');$('radarStatus').textContent=`${past.length} imagens anteriores · ${now.length} previsão`;showRadar(radarFrames.length-1)}catch(e){$('radarStatus').innerHTML='<span class="error">Radar indisponível: '+e.message+'</span>'}}
 function showRadar(i){if(!radarFrames.length||!map)return;radarIndex=Math.max(0,Math.min(i,radarFrames.length-1));if(radarLayer)map.removeLayer(radarLayer);let frame=radarFrames[radarIndex];radarLayer=L.tileLayer(`https://tilecache.rainviewer.com${frame.path}/256/{z}/{x}/{y}/2/1_1.png`,{opacity:.72,zIndex:10,attribution:'Radar © RainViewer'});if(radarOn)radarLayer.addTo(map);let d=new Date(frame.time*1000);$('radarTime').textContent=d.toLocaleString(document.documentElement.lang,{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'});}
-function selectTab(id,writeURL=false){if(id==='precipGust'&&new URLSearchParams(location.search).get('vista')!=='ecmwf'){location[writeURL?'assign':'replace']('./modelos-lab.html?vista=mapa');return;}$('mfPlaceBar').style.display=['overview','models'].includes(id)?'flex':'none';if(writeURL){const url=new URL(location.href);if(id==='overview')url.searchParams.delete('tab');else url.searchParams.set('tab',id);history.replaceState(history.state,'',url.pathname+url.search+url.hash);}document.querySelectorAll('.tab').forEach(b=>b.classList.toggle('active',b.dataset.tab===id));document.querySelectorAll('.section').forEach(s=>s.classList.toggle('active',s.id===id));if(id==='satRadar'&&map&&$('radarPane').style.display!=='none')setTimeout(()=>map.invalidateSize(),100);if(id==='precipGust'){showProductsView(new URLSearchParams(location.search).get('vista')==='ecmwf');}if(id==='models'&&!modelData.loaded)loadModels();if(id==='aerodromes'){loadAerodromes();setTimeout(renderAviationMap,120)}if(id==='synop'){loadSynop();setTimeout(renderSynopMap,120)}syncLocationVisibility()}
+function selectTab(id,writeURL=false){if(id==='precipGust'&&new URLSearchParams(location.search).get('vista')!=='ecmwf'){location[writeURL?'assign':'replace']('./modelos-lab.html?vista=mapa');return;}$('mfPlaceBar').style.display=['overview','models'].includes(id)?'flex':'none';if(writeURL){const url=new URL(location.href);if(id==='overview')url.searchParams.delete('tab');else url.searchParams.set('tab',id);history.replaceState(history.state,'',url.pathname+url.search+url.hash);}document.querySelectorAll('.tab').forEach(b=>b.classList.toggle('active',b.dataset.tab===id));document.querySelectorAll('.section').forEach(s=>s.classList.toggle('active',s.id===id));if(id==='satRadar'&&map&&$('radarPane').style.display!=='none')setTimeout(()=>map.invalidateSize(),100);if(id==='precipGust'){showProductsView(new URLSearchParams(location.search).get('vista')==='ecmwf');}if(id==='models'){if(!overviewStarted)overviewDirty=true;const p=comparisonPoint();if(useMyLocation&&!locationFix&&!geoDenied&&!comparedPoint){$('modelStatus').textContent=locationText('A localizar…');}else if(!modelData.loaded||!comparedPoint||comparedPoint[0]!==p[0]||comparedPoint[1]!==p[1])loadModels();}if(id==='overview'&&overviewDirty){overviewDirty=false;refreshOverview(false);}if(id==='aerodromes'){loadAerodromes();setTimeout(renderAviationMap,120)}if(id==='synop'){loadSynop();setTimeout(renderSynopMap,120)}syncLocationVisibility()}
 document.querySelectorAll('.tab[data-tab]').forEach(b=>b.addEventListener('click',()=>selectTab(b.dataset.tab,true)));
 window.addEventListener('message',event=>{
  if(event.origin!==location.origin||event.source!==$('spaceWeatherFrame')?.contentWindow)return;
@@ -1182,10 +1216,10 @@ async function refreshOverview(manual=false){
  const [lat,lon]=current;if(map)map.setView([lat,lon],6);
  // Do not share device coordinates with an unrelated satellite embed.
  if(manual)$('satFrame').src=`https://embed.windy.com/embed2.html?lat=${lat}&lon=${lon}&detailLat=${lat}&detailLon=${lon}&width=650&height=450&zoom=5&level=surface&overlay=satellite&product=satellite&menu=&message=true&marker=&calendar=now&pressure=true&type=map&location=coordinates&detail=&metricWind=kt&metricTemp=%C2%B0C`;
- modelData={};if($('models').classList.contains('active'))loadModels();if(manual&&$('aerodromes').classList.contains('active'))loadAerodromes();if(manual&&$('synop').classList.contains('active'))loadSynop()
+ const nextPoint=comparisonPoint(),changed=!comparedPoint||comparedPoint[0]!==nextPoint[0]||comparedPoint[1]!==nextPoint[1];if(changed){modelData={};if($('models').classList.contains('active'))loadModels();}if(manual&&$('aerodromes').classList.contains('active'))loadAerodromes();if(manual&&$('synop').classList.contains('active'))loadSynop()
 }
 $('place').addEventListener('change',()=>{
- if(!places[$('place').value])return;manualPlace=$('place').value;useMyLocation=false;clearTimeout(geoRefreshTimer);showLocationSelection();refreshOverview(true)
+ if(!places[$('place').value])return;manualPlace=$('place').value;useMyLocation=false;clearTimeout(geoRefreshTimer);showLocationSelection();refreshSelectedView(true)
 });
 $('mfMyLocation').addEventListener('click',()=>{
  if(useMyLocation&&locationFix)return;
@@ -1202,7 +1236,7 @@ $('radarPlay').onclick=()=>{if(radarTimer){clearInterval(radarTimer);radarTimer=
 document.addEventListener('DOMContentLoaded',()=>{
  // A direct link to Avisos, Aeródromos, etc. must not request position.
  const requested=new URLSearchParams(location.search).get('tab');
- if((requested&&requested!=='overview')||new URLSearchParams(location.search).get('avisos')==='auto'){useFallback(null);return;}
+ if((requested&&requested!=='overview'&&requested!=='models')||new URLSearchParams(location.search).get('avisos')==='auto'){useFallback(null);return;}
  syncLocationVisibility();
  for(const dialog of document.querySelectorAll('dialog'))new MutationObserver(syncLocationVisibility).observe(dialog,{attributes:true,attributeFilter:['open']});
 },{once:true});
