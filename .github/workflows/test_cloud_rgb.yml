@@ -17,8 +17,6 @@ jobs:
     timeout-minutes: 12
     steps:
       - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
@@ -31,6 +29,7 @@ jobs:
       - name: Compare original rendering under identical conditions
         if: startsWith(github.ref, 'refs/heads/test/smoke-locale-cloud-rgb-')
         run: |
+          git fetch --depth=1 origin 99ec64ff5b962669049749059981397f0b3ec475
           for f in mapa.html meteofox_grid.js meteofox_forecast_worker.js meteofox_render_tasks.js; do
             git show 99ec64ff5b962669049749059981397f0b3ec475:"$f" > "$f"
           done
