@@ -53,11 +53,25 @@ def native(blob, cycle, lead, terrain=False):
                 np.array_equal(lon[order],np.tile(x,len(y)))):
             raise ValueError('Grelha CEIL incompatível')
         values=values[order].reshape(len(y),len(x))
+        if not terrain:
+            # UPP no-ceiling is exactly 20000 gpm before GRIB packing.
+            # Real packed GFS has 0.4 gpm precision and can decode as
+            # 19999.842 or 20000.299. Account for the native quantization
+            # increment (one bin), not a fixed epsilon or a cloud-height guess.
+            quantum=2.0**ec.codes_get(gid,'binaryScaleFactor') * 10.0**(-ec.codes_get(gid,'decimalScaleFactor'))
+            values=normalize_clear(values,quantum)
+
         if terrain and (not np.isfinite(values).all() or values.min()<-1000 or values.max()>10000):
             raise ValueError('Orografia inválida')
         return values
     finally:
         ec.codes_release(gid)
+
+
+def normalize_clear(values,quantum):
+    if not np.isfinite(quantum) or quantum<=0 or quantum>10:
+        raise ValueError('Precisão GRIB ceiling inválida')
+    return np.where(np.isfinite(values)&(np.abs(values-20000)<=quantum*1.001),20000.,values)
 
 
 def agl(msl, terrain):
@@ -129,7 +143,7 @@ def render(values,path):
 
 def collect(cycle,root,horizon=120,pending_root=None):
     directory=stamp(cycle)
-    pending=(pending_root or root/'pending')/directory;pending.mkdir(parents=True,exist_ok=True)
+    pending=(pending_root or root/'pending')/directory/'v2';pending.mkdir(parents=True,exist_ok=True)
     x,y=axes()
     terrain=terrain_for_cycle(cycle,pending)
     def one(lead):
@@ -152,7 +166,7 @@ def collect(cycle,root,horizon=120,pending_root=None):
 def build(cycle,root,values):
     x,y=axes()
     assert values.shape==(len(STEPS),len(y),len(x)) and values.dtype==np.uint32 and values.max()<16777216
-    directory=stamp(cycle)+'-gfs1'
+    directory=stamp(cycle)+'-gfs2'
     target=root/directory;target.mkdir(exist_ok=True)
     frames=[]
     for step,frame in zip(STEPS,values):
@@ -167,7 +181,7 @@ def build(cycle,root,values):
             name=f'{i//TILE}_{j//TILE}.png'
             Image.fromarray(rgb_values(block.reshape(len(STEPS)*h,w))).save(tiles/name,optimize=True)
             hashes[name]=digest(tiles/name)
-    return dict(product='gfs-ceiling',source='NOAA GFS',parameter='HGT:cloud ceiling',unit='ft AGL',clear_code=int(CLEAR),missing_code=int(MISSING),resolution=.25,
+    return dict(product='gfs-ceiling',diagnostic_version=2,source='NOAA GFS',parameter='HGT:cloud ceiling',unit='ft AGL',clear_code=int(CLEAR),missing_code=int(MISSING),resolution=.25,
                 projection='EPSG:3857',bounds=BOUNDS,run_utc=iso(cycle),directory=directory,frames=frames,
                 size=list(SIZE),point_tiles=dict(version=1,width=len(x),height=len(y),tile_size=TILE,hashes=hashes))
 
@@ -186,14 +200,14 @@ def publish(cycle,root,horizon=120,pending_root=None):
         fresh=build(cycle,root,values)
     except Exception:
         import shutil
-        shutil.rmtree(root/(stamp(cycle)+'-gfs1'),ignore_errors=True)
+        shutil.rmtree(root/(stamp(cycle)+'-gfs2'),ignore_errors=True)
         raise
     # The latest complete series, plus the preceding validated runs, remain
     # available to clients using another model's valid-time axis.
-    runs=[fresh,*runs][:4]
+    runs=[fresh,*[r for r in runs if r.get('diagnostic_version')==2]][:4]
     tmp=manifest.with_suffix('.tmp');tmp.write_text(json.dumps(dict(schema=1,runs=runs),separators=(',',':')));tmp.replace(manifest)
     import shutil
     shutil.rmtree((pending_root or root/'pending')/stamp(cycle),ignore_errors=True)
     if pending_root is None:shutil.rmtree(root/'pending',ignore_errors=True)
-    for p in root.glob('*-gfs1'):
+    for p in root.glob('*-gfs[12]'):
         if p.name not in {r['directory'] for r in runs}:shutil.rmtree(p)

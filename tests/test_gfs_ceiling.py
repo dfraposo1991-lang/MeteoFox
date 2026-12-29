@@ -14,6 +14,12 @@ class CeilingTests(unittest.TestCase):
     def test_agl_units_and_clear_missing(self):
         value=g.agl(np.array([300.,500.,19999.994,np.nan,100.]),np.array([200.,500.,1000.,0.,110.]))
         np.testing.assert_array_equal(value,[328,0,g.CLEAR,g.MISSING,0])
+    def test_clear_grib_quantization(self):
+        raw=np.array([19999.84237365723,20000.29871749878,19999.89921550751,20000.162694549563,19998.9,1000,np.nan])
+        normalized=g.normalize_clear(raw,.4)
+        np.testing.assert_array_equal(normalized[:4],np.full(4,20000.))
+        np.testing.assert_array_equal(normalized[4:6],raw[4:6]);self.assertTrue(np.isnan(normalized[-1]))
+        np.testing.assert_array_equal(g.agl(normalized[:4],np.full(4,500)),np.full(4,g.CLEAR))
     def test_exact_colour_classes_and_native_point_values(self):
         x,y=g.axes();values=np.full((len(g.STEPS),len(y),len(x)),g.CLEAR,dtype=np.uint32)
         values[0,:3,:9]=[0,200,500,1000,1500,3000,5000,g.CLEAR,g.MISSING]
@@ -22,7 +28,7 @@ class CeilingTests(unittest.TestCase):
             self.assertEqual(r['bounds'],[[17,-49],[65,30]])
             self.assertEqual(r['point_tiles']['width'],317)
             self.assertEqual(len(r['frames']),41)
-            self.assertEqual(r['unit'],'ft AGL')
+            self.assertEqual(r['unit'],'ft AGL');self.assertEqual(r['diagnostic_version'],2);self.assertEqual(r['directory'],'2026122818-gfs2')
             self.assertEqual(r['frames'][-1]['valid_utc'],g.iso(CYCLE+dt.timedelta(hours=120)))
             d=root/r['directory'];tile=np.asarray(Image.open(d/'points/0_0.png')).astype(np.uint32)
             decoded=tile[:,:,0]*65536+tile[:,:,1]*256+tile[:,:,2]
@@ -55,4 +61,4 @@ class CeilingTests(unittest.TestCase):
                 return v
             with patch.object(g,'fetch_field',return_value=v),patch.object(g,'fetch',side_effect=fetch),self.assertRaises(OSError):g.publish(CYCLE,root)
             self.assertEqual((root/'manifest.json').read_text(),before)
-            self.assertTrue((root/'pending'/g.stamp(CYCLE)/'000.npy').exists())
+            self.assertTrue((root/'pending'/g.stamp(CYCLE)/'v2'/'000.npy').exists())
