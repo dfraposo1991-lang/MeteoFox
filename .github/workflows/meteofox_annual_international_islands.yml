@@ -1,0 +1,36 @@
+name: MeteoFox | recolha única de histórico das ilhas da Área A
+on:
+  push:
+    branches:
+      - test/annual-agera5-20261229
+    paths:
+      - '.github/workflows/meteofox_annual_international_islands.yml'
+permissions:
+  contents: read
+jobs:
+  island-history:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    strategy:
+      max-parallel: 1
+      fail-fast: false
+      matrix:
+        batch: [0,1,2,3,4,5,6,7,8,9,10,11]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install 'cdsapi>=0.7.7,<1' xarray netCDF4 numpy
+      - name: Collect distinct reference cells without duplicate requests
+        env:
+          CDS_API_KEY: ${{ secrets.CDS_API_KEY }}
+          OPENBLAS_NUM_THREADS: '1'
+        run: python tests/annual-climate/agera5_batch_collect.py ${{ matrix.batch }} tests/annual-climate/international_island_batches.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: annual-islands-batch-${{ matrix.batch }}
+          path: agera5-batch-output/
+          retention-days: 7
+          if-no-files-found: warn
