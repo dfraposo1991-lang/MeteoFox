@@ -231,6 +231,11 @@ def update(cycle, root, horizon):
         publish(cycle,root/'visibility',horizon,root/'pending'/'visibility')
     except Exception as exc:
         print(f'GFS VIS +{horizon} pending: {exc}',flush=True)
+    try:
+        from gfs_ceiling import publish
+        publish(cycle,root/'ceiling',horizon,root/'pending'/'ceiling')
+    except Exception as exc:
+        print(f'GFS CEIL +{horizon} pending: {exc}',flush=True)
 
 
 if __name__ == "__main__":

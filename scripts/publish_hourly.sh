@@ -26,9 +26,11 @@ if [[ -f "$root/cycle" && $(cat "$root/cycle") > "$cycle" ]]; then exit 0; fi
 mkdir -p "$root/pending"
 # Keep both the current native rain cache and the shared-run VIS staging.
 find "$root/pending" -maxdepth 1 -name '*.npy' ! -name "*-$cycle-*.npy" ! -name "$cycle-*.npy" -delete
-if [[ -d "$root/pending/visibility" ]]; then
-  find "$root/pending/visibility" -mindepth 1 -maxdepth 1 -type d ! -name "$cycle" -exec rm -rf {} +
-fi
+for product in visibility ceiling; do
+  if [[ -d "$root/pending/$product" ]]; then
+    find "$root/pending/$product" -mindepth 1 -maxdepth 1 -type d ! -name "$cycle" -exec rm -rf {} +
+  fi
+done
 status=0
 python scripts/gfs_hourly.py "$cycle" "$root" "$horizon" || status=$?
 if (( status == 0 && horizon == 120 )); then
