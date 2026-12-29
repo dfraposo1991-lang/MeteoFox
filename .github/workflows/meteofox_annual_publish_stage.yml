@@ -1,0 +1,90 @@
+name: MeteoFox | preparar publicação anual autorizada
+on:
+  push:
+    branches: [test/annual-agera5-20261229]
+    paths:
+      - '.github/workflows/meteofox_annual_publish_stage.yml'
+permissions:
+  contents: write
+  actions: read
+jobs:
+  stage:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 1
+      - uses: actions/download-artifact@v4
+        with:
+          name: annual-publication-candidate-bundle
+          github-token: ${{ github.token }}
+          run-id: 52622726737
+          path: candidate-input
+      - name: Validate exact tested commit and stage only approved scope
+        run: |
+          set -euo pipefail
+          base=ddd164a6d7b7e8f12becdf54b3446c02e38bc103
+          candidate=5ce55ae8e0184067a8856260bfe6437e8f88ab72
+          current=$(git rev-parse HEAD)
+          git fetch --depth=1 origin "$base"
+          git bundle verify candidate-input/annual-candidate.bundle
+          git fetch candidate-input/annual-candidate.bundle refs/heads/annual-candidate:refs/heads/verified-annual-candidate
+          test "$(git rev-parse verified-annual-candidate)" = "$candidate"
+          test "$(git rev-parse "$candidate^")" = "$base"
+          export base candidate current
+          mkdir -p stage-meta
+          python - <<'PY'
+          import subprocess as s, os,json
+          def tree(ref):
+            out={}
+            for row in s.check_output(['git','ls-tree','-r','-z',ref]).split(b'\0'):
+              if row:
+                left,p=row.split(b'\t',1);out[p.decode()]=left.decode()
+            return out
+          base,cand,current=map(tree,(os.environ['base'],os.environ['candidate'],os.environ['current']))
+          changed={p for p in base.keys()|cand.keys() if base.get(p)!=cand.get(p)}
+          exact={'index.html','mapa.html','meteofox_meteograma.js','meteofox_annual.js','meteofox_annual_data.js','meteofox_annual.css','scripts/annual_assets.py','scripts/annual_refresh_seasonal.py','scripts/pages_ui_guard.py','scripts/validate_pages_assets.py','.github/workflows/meteofox_site.yml','.github/workflows/meteofox_annual_seasonal.yml','.github/actions/pages-current-ui/action.yml','docs/annual-climate.md'}
+          assert len(changed)==4132 and exact<=changed
+          assert all(p in exact or p.startswith(('annual_climate/','annual_land/')) for p in changed)
+          assert all(base.get(p)==current.get(p) for p in changed), 'main annual-scope conflict'
+          assert all(p in cand for p in changed),'unexpected deletions'
+          workflow={p:cand[p].split()[-1] for p in changed if p.startswith('.github/')}
+          assert len(workflow)==3
+          open('stage-meta/expected-workflows.json','w').write(json.dumps(workflow,sort_keys=True))
+          open('stage-meta/candidate-paths.json','w').write(json.dumps({p:cand[p] for p in sorted(changed)}))
+          print('Verified exact 4132 paths; current main scope unchanged; workflow blobs',workflow)
+          PY
+          git config user.name "MeteoFox"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git switch -c release/annual-climate-20261229
+          git cherry-pick --no-commit "$candidate"
+          # The connector applies the three exact approved workflow files separately,
+          # avoiding workflow-file scope requirements on the short-lived job token.
+          git restore --source=HEAD --staged --worktree -- .github/workflows/meteofox_site.yml .github/actions/pages-current-ui/action.yml
+          git rm --cached -- .github/workflows/meteofox_annual_seasonal.yml
+          python - <<'PY'
+          import json,subprocess
+          expect=json.load(open('stage-meta/candidate-paths.json'))
+          paths=set(subprocess.check_output(['git','diff','--cached','--name-only','-z']).decode().strip('\0').split('\0'))
+          assert paths=={p for p in expect if not p.startswith('.github/')},len(paths)
+          for row in subprocess.check_output(['git','ls-files','-s','-z']).split(b'\0'):
+            if not row:continue
+            left,p=row.split(b'\t',1);p=p.decode()
+            if p in paths:assert left.decode().split()[1]==expect[p].split()[-1],p
+          print('All staged data/UI hashes identical to validated candidate:',len(paths))
+          PY
+          git commit -m "Stage verified annual climate data and interface [skip ci]"
+          if git ls-remote --exit-code origin refs/heads/release/annual-climate-20261229; then
+            echo "Release branch already exists; stop instead of overwriting"; exit 1
+          fi
+          git push origin HEAD:refs/heads/release/annual-climate-20261229
+          git rev-parse HEAD | tee stage-meta/staged-head.txt
+          git rev-parse HEAD^{tree} | tee stage-meta/staged-tree.txt
+          echo "$current" > stage-meta/current-main.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: annual-authorized-staging-metadata
+          path: stage-meta/
+          retention-days: 7
