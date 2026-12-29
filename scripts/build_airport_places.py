@@ -4,7 +4,7 @@
 Inputs: OurAirports airports.csv (public domain) and NOAA AWC stations.cache.json.gz
 downloaded once. Run manually when refreshing the catalogue, never from weather workflows.
 Usage: python scripts/build_airport_places.py airports.csv stations.cache.json.gz meteofox_airport_places.json --ourairports-revision SHA --date YYYY-MM-DD
-Only names are distributed; the map's live weather and coordinates remain independent.
+Only locality names and NOAA country codes are distributed; live weather remains independent.
 """
 import argparse
 import collections
@@ -71,6 +71,22 @@ def build(airports_path, stations_path):
             sources[code]="station"
     return dict(sorted(names.items())),collections.Counter(sources.values())
 
+def build_countries(stations_path):
+    """Use only unambiguous country codes from NOAA's station metadata.
+
+    LEVC is included here because it is an international station even when its
+    locality and bulletin are handled by the dedicated Valencia shortcut.
+    """
+    codes = collections.defaultdict(set)
+    with gzip.open(stations_path, "rt", encoding="utf-8") as src:
+        stations = json.load(src)
+    for st in stations:
+        code = st.get("icaoId") or st.get("id")
+        country = st.get("country")
+        if (international(code) or code == "LEVC") and isinstance(country, str) and re.fullmatch(r"[A-Z]{2}", country):
+            codes[code].add(country)
+    return dict(sorted((code, next(iter(values))) for code, values in codes.items() if len(values) == 1))
+
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument("airports",type=Path)
@@ -84,7 +100,7 @@ def main():
          "sources":{"municipalities":"OurAirports (Public Domain) https://ourairports.com/data/",
                     "ourairports_revision":args.ourairports_revision,
                     "stations":"NOAA Aviation Weather Center station listing https://aviationweather.gov/data/api/"},
-         "places":names}
+         "places":names,"country_date":args.date,"countries":build_countries(args.stations)}
     args.output.write_text(json.dumps(out,ensure_ascii=False,separators=(",",":"))+"\n",encoding="utf-8")
     print(len(names),dict(sources),args.output.stat().st_size,"bytes")
 

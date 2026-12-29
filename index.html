@@ -377,7 +377,7 @@ th{color:#536f84}th,td{border-bottom-color:#e2ebf2}
 <div id="mfPlaceBar">
  <button id="mfMyLocation" type="button" aria-pressed="true" title="Utiliza a localização apenas quando autorizada, sem registo de posições. A previsão consulta o ponto aproximado."><span>A minha localização</span><strong id="mfLocationName" aria-live="polite">A localizar…</strong></button>
  <div id="mfOtherPlaces"><label for="place">Outras localidades</label><select id="place" class="select" aria-label="Outras localidades"><option value="" disabled selected>Selecionar</option>
- <option value="Viana do Castelo">Viana do Castelo</option><option value="Braga">Braga</option><option value="Porto">Porto</option><option value="Coimbra">Coimbra</option><option value="Castelo Branco">Castelo Branco</option><option value="Santarém">Santarém</option><option value="Lisboa">Lisboa</option><option value="Valência">Valência · Валенсия</option><option value="Setúbal">Setúbal</option><option value="Évora">Évora</option><option value="Faro">Faro</option><option value="Madeira">Madeira</option><option value="Açores">Açores</option></select></div></div>
+ <option value="Viana do Castelo">Viana do Castelo</option><option value="Braga">Braga</option><option value="Porto">Porto</option><option value="Coimbra">Coimbra</option><option value="Castelo Branco">Castelo Branco</option><option value="Santarém">Santarém</option><option value="Lisboa">Lisboa</option><option value="Valência">Valência</option><option value="Setúbal">Setúbal</option><option value="Évora">Évora</option><option value="Faro">Faro</option><option value="Madeira">Madeira</option><option value="Açores">Açores</option></select></div></div>
 <section id="overview" class="section active" tabindex="-1" aria-label="Síntese meteorológica">
  <p class="note" id="forecastError" role="status" hidden></p>
  <div id="islandForecasts" class="grid two" style="display:none;margin:12px 0"></div>
@@ -442,7 +442,7 @@ th{color:#536f84}th,td{border-bottom-color:#e2ebf2}
  </div>
 </section>
 <section id="models" class="section">
- <div class="heading"><h2>Comparação de modelos numéricos</h2><span id="modelStatus" class="note" role="status" style="min-width:0;max-width:100%;overflow-wrap:anywhere;white-space:normal"></span></div>
+ <div class="heading"><h2>Comparação de modelos numéricos</h2><span id="modelStatus" class="note" role="status" hidden style="min-width:0;max-width:100%;overflow-wrap:anywhere;white-space:normal"></span></div>
  <div class="maptools visual-comparator-tools">
   <div id="foxVerifiedActions"></div>
   <a class="action" href="./laboratorio.html?embedded=1&v=20261121-thermo-audit11" id="openSkewT" role="button" aria-haspopup="dialog" style="text-decoration:none;display:inline-flex;align-items:center;justify-content:center" title="Ampliar sondagens previstas ECMWF e hodógrafo para Porto, Lisboa e Beja">Skew-T + Hodógrafo</a>
@@ -451,8 +451,6 @@ th{color:#536f84}th,td{border-bottom-color:#e2ebf2}
  <div class="grid two" style="margin-top:13px"><div class="card"><div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap"><h3 id="modelRainTitle">Precipitação · mm/6 h</h3><select id="modelRainHours" aria-label="Período de precipitação" class="select" style="min-width:0;width:auto;flex:none"><option value="6" selected>6 h</option><option value="3">3 h</option></select></div><p id="modelRainStatus" class="note" role="status" hidden></p><div class="chartbox tall"><canvas id="modelRain"></canvas></div></div><div class="card"><h3>Vento a 10 m · kt</h3><div class="chartbox tall"><canvas id="modelWind"></canvas></div></div></div>
  <div class="grid two" style="margin-top:13px"><div class="card"><h3>Rajadas (kt)</h3><div class="chartbox"><canvas id="modelGust"></canvas></div></div><div class="card"><h3>Nebulosidade total · %</h3><div class="chartbox"><canvas id="modelCloud"></canvas></div></div></div>
  <div class="card" style="margin-top:13px"><h3>Comparação diária por variável</h3><div class="tablewrap"><table><thead><tr><th>Variável</th><th>Dia</th><th>ECMWF IFS</th><th>NOAA GFS</th><th>DWD ICON</th><th>ECMWF AIFS</th></tr></thead><tbody id="modelTable"></tbody></table></div></div>
- <p class="note">As curvas são alinhadas pela hora válida da previsão (UTC), não pelo índice da série.</p>
- <p id="modelCoverage" class="note"></p>
 </section>
 <section id="aerodromes" class="section">
  <div class="heading"><div><h2>Boletins aeronáuticos originais</h2><div class="sub">Portugal continental, Madeira e Açores</div></div><div class="taf-heading-actions"><button type="button" class="action" id="tafColoursOpen" aria-controls="tafColoursPanel" aria-expanded="false" hidden>Tabela de cores</button><button type="button" class="action" id="aviHistoryOpen">Histórico</button></div><span id="aviationStatus" hidden></span></div>
@@ -671,30 +669,30 @@ function timesLabels(times){return times.map(t=>new Date(t+'Z').toLocaleTimeStri
 function dailyLabels(times){return times.map(t=>new Date(t+'T12:00').toLocaleDateString(document.documentElement.lang,{weekday:'short',day:'2-digit'}))}
 async function getForecast(lat,lon,model=null,windUnit='kn',signal){const hourly='temperature_2m,relative_humidity_2m,apparent_temperature,precipitation,precipitation_probability,wind_speed_10m,wind_direction_10m,wind_gusts_10m,pressure_msl,dew_point_2m,cloud_cover,weather_code';const daily='temperature_2m_max,temperature_2m_min,precipitation_sum,precipitation_probability_max,uv_index_max,weather_code';let url=`https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current=temperature_2m,relative_humidity_2m,apparent_temperature,precipitation,wind_speed_10m,wind_direction_10m,wind_gusts_10m,pressure_msl,dew_point_2m&hourly=${hourly}&daily=${daily}&forecast_days=7&timezone=GMT&wind_speed_unit=${windUnit}`;if(model)url+=`&models=${model}`;let r=await fetch(url,{signal});if(!r.ok)throw Error('API meteorológica indisponível ('+r.status+')');return r.json()}
 function weatherIcon(code){if(code===0)return'☀️';if([1,2].includes(code))return'🌤️';if(code===3)return'☁️';if([45,48].includes(code))return'🌫️';if([51,53,55,56,57].includes(code))return'🌦️';if([61,63,65,66,67,80,81,82].includes(code))return'🌧️';if([71,73,75,77,85,86].includes(code))return'🌨️';if([95,96,99].includes(code))return'⛈️';return'🌡️'}
-function setOverviewLocale(ru){
+function setOverviewLocale(){
  const labels=document.querySelectorAll('#overview .metrics .metric .k');
- (ru?['Температура','Относительная влажность','Осадки','Ветер']:['Temperatura','Humidade relativa','Precipitação','Vento']).forEach((name,i)=>{if(labels[i])labels[i].textContent=name;});
+ ['Temperatura','Humidade relativa','Precipitação','Vento'].forEach((name,i)=>{if(labels[i])labels[i].textContent=name;});
  const units=document.querySelectorAll('#overview .metrics .metric .u');
- if(units[1])units[1].textContent=ru?'на высоте 2 м':'a 2 metros';
- if(units[2])units[2].textContent=ru?'прогноз на текущий час':'valor previsto para a hora atual';
+ if(units[1])units[1].textContent='a 2 metros';
+ if(units[2])units[2].textContent='valor previsto para a hora atual';
  const titles=document.querySelectorAll('#overview .card h3');
- if(titles[0])titles[0].textContent=ru?'Метеограмма':'Meteograma';
- if(titles[1])titles[1].textContent=ru?'Прогноз на 7 дней':'Previsão diária · 7 dias';
- if(titles[2])titles[2].textContent=ru?'Почасовой прогноз · ближайшие 12 часов':'Previsão horária · próximas 12 horas';
+ if(titles[0])titles[0].textContent='Meteograma';
+ if(titles[1])titles[1].textContent='Previsão diária · 7 dias';
+ if(titles[2])titles[2].textContent='Previsão horária · próximas 12 horas';
  const hint=document.querySelector('#meteoPreview .meteo-preview-hint');
- if(hint)hint.textContent=ru?'⛶ Увеличить':'⛶ Ampliar';
- $('meteoPreview').setAttribute('aria-label',ru?'Увеличить метеограмму ECMWF':'Ampliar meteograma ECMWF da localidade selecionada');
- $('meteoClose').textContent=ru?'✕ Закрыть':'✕ Fechar';
- $('meteoClose').setAttribute('aria-label',ru?'Закрыть метеограмму':'Fechar meteograma ampliado');
- $('meteoPrevious').setAttribute('aria-label',ru?'Предыдущий срок прогноза':'Prazo anterior');
- $('meteoNext').setAttribute('aria-label',ru?'Следующий срок прогноза':'Prazo seguinte');
- $('meteoTimeSlider').setAttribute('aria-label',ru?'Выбрать срок прогноза':'Selecionar prazo do meteograma');
- $('meteoSmallSvg').setAttribute('aria-label',ru?'Облачность, осадки, температура и ветер':'Nuvens, precipitação, temperatura e vento ao longo do tempo');
- $('meteoLargeSvg').setAttribute('aria-label',ru?'Подробная метеограмма для Валенсии':'Meteograma ampliado da localidade selecionada');
+ if(hint)hint.textContent='⛶ Ampliar';
+ $('meteoPreview').setAttribute('aria-label','Ampliar meteograma ECMWF da localidade selecionada');
+ $('meteoClose').textContent='✕ Fechar';
+ $('meteoClose').setAttribute('aria-label','Fechar meteograma ampliado');
+ $('meteoPrevious').setAttribute('aria-label','Prazo anterior');
+ $('meteoNext').setAttribute('aria-label','Prazo seguinte');
+ $('meteoTimeSlider').setAttribute('aria-label','Selecionar prazo do meteograma');
+ $('meteoSmallSvg').setAttribute('aria-label','Nuvens, precipitação, temperatura e vento ao longo do tempo');
+ $('meteoLargeSvg').setAttribute('aria-label','Meteograma ampliado da localidade selecionada');
 }
 async function loadOverview(){
- const automatic=useMyLocation&&!!locationFix,name=automatic?'__location':manualPlace,ru=name==='Valência',island=REGIONS[name];
- setOverviewLocale(ru);
+ const automatic=useMyLocation&&!!locationFix,name=automatic?'__location':manualPlace,island=REGIONS[name];
+ setOverviewLocale();
  if(island){
   const token=++regionToken,selected=activeIsland[name]||0;
   $('islandForecasts').style.display='grid';
@@ -703,11 +701,11 @@ async function loadOverview(){
   Promise.all(island.map(async(p,i)=>{try{const d=await getForecast(p.lat,p.lon,'ecmwf_ifs025');if(token!==regionToken||$('place').value!==name)return;const c=d.current;$('islandData'+i).textContent=`${fmt(c.temperature_2m,1)} °C · Vento ${fmt(c.wind_speed_10m)} kt · Rajada ${fmt(c.wind_gusts_10m)} kt · Precipitação ${fmt(c.precipitation,1)} mm`;}catch(e){if(token===regionToken)$('islandData'+i).textContent='Previsão indisponível';}}));
  }else{regionToken++;$('islandForecasts').style.display='none';$('islandForecasts').innerHTML='';}
  const [lat,lon]=automatic?[locationFix.lat,locationFix.lon]:island?[island[activeIsland[name]||0].lat,island[activeIsland[name]||0].lon]:places[name];
- current=[lat,lon];const selected=automatic?locationLabel:ru?'Валенсия':island?island[activeIsland[name]||0].name:name;
+ current=[lat,lon];const selected=automatic?locationLabel:island?island[activeIsland[name]||0].name:name;
  const forecastName=()=>automatic&&locationFix?.lat===lat&&locationFix?.lon===lon?locationLabel:selected;
  const token=++window.meteofoxOverviewToken;
  for(const field of ['temp','humidity','rain','wind'])$(field).textContent='—';
- $('feels').textContent=ru?'Ощущается как —':'Sensação —';$('gust').textContent=ru?'Порывы —':'Rajada —';
+ $('feels').textContent='Sensação —';$('gust').textContent='Rajada —';
  $('daily').replaceChildren();$('hours').replaceChildren();
  const selectedIcao=automatic?null:island?island[activeIsland[name]||0].icao:({"Lisboa":"LPPT","Porto":"LPPR","Faro":"LPFR","Valência":"LEVC"}[name]||null);
  $('wind').removeAttribute('title');$('gust').removeAttribute('title');
@@ -716,8 +714,8 @@ async function loadOverview(){
  overviewRequest=new AbortController();
  window.MeteoFoxMeteogram?.loading(selected);
  $('forecastError').hidden=true;
- const nativeArea=automatic?window.MeteoFoxLocation?.area(lat,lon):'A';
- const nativeForecast=(automatic&&!nativeArea?Promise.reject(Error('Fora da cobertura das grelhas A/B')):Promise.resolve().then(()=>window.MeteoFoxMeteogram.nativeOverview(lat,lon,automatic?nativeArea==='B':!island&&!ru,ru,{
+ const nativeArea=window.MeteoFoxLocation?.area(lat,lon);
+ const nativeForecast=(!nativeArea?Promise.reject(Error('Fora da cobertura das grelhas A/B')):Promise.resolve().then(()=>window.MeteoFoxMeteogram.nativeOverview(lat,lon,nativeArea==='B',false,{
   signal:overviewRequest.signal,
   onProgress(rows,pending){
    if(token!==window.meteofoxOverviewToken)return;
@@ -729,25 +727,28 @@ async function loadOverview(){
  });
 
  try{
-  const d=await getForecast(lat,lon,'ecmwf_ifs025',ru?'kmh':'kn',overviewRequest.signal);
+  const d=await getForecast(lat,lon,'ecmwf_ifs025','kn',overviewRequest.signal);
   if(token!==window.meteofoxOverviewToken)return;
-  const c=d.current,h=d.hourly,day=d.daily,unit=ru?'км/ч':'kt',dateLang=ru?'ru-RU':document.documentElement.lang;
-  nativeForecast.then(rows=>{if(token!==window.meteofoxOverviewToken)return;const cards=$('daily').children;day.time.forEach((t,i)=>{const end=Date.parse(t+'T00:00:00Z')+86400000;const rr=rows.filter(r=>Date.parse(r.valid_utc)>end-86400000&&Date.parse(r.valid_utc)<=end);if(rr.length!==8||rr.some(r=>![r.temp_c,r.rain_3h_mm,r.cloud_percent].every(Number.isFinite)))return;const card=cards[i];if(!card)return;card.querySelector('.symbol').textContent=rr.reduce((a,b)=>b.rain_3h_mm>a.rain_3h_mm?b:a,rr[3]).icon;card.querySelector('strong').textContent=fmt(Math.max(...rr.map(r=>r.temp_c)))+'°';const small=card.querySelectorAll('small');small[0].textContent=fmt(Math.min(...rr.map(r=>r.temp_c)))+'° '+(ru?'мин.':'min');small[1].textContent='☔ '+fmt(rr.reduce((a,b)=>a+b.rain_3h_mm,0),1)+' '+(ru?'мм':'mm');card.title='MeteoFox / ECMWF';});});
+  const c=d.current,h=d.hourly,day=d.daily,unit='kt',dateLang=document.documentElement.lang;
+  nativeForecast.then(rows=>{if(token!==window.meteofoxOverviewToken)return;const cards=$('daily').children;day.time.forEach((t,i)=>{const end=Date.parse(t+'T00:00:00Z')+86400000;const rr=rows.filter(r=>Date.parse(r.valid_utc)>end-86400000&&Date.parse(r.valid_utc)<=end);if(rr.length!==8||rr.some(r=>![r.temp_c,r.rain_3h_mm,r.cloud_percent].every(Number.isFinite)))return;const card=cards[i];if(!card)return;card.querySelector('.symbol').textContent=rr.reduce((a,b)=>b.rain_3h_mm>a.rain_3h_mm?b:a,rr[3]).icon;card.querySelector('strong').textContent=fmt(Math.max(...rr.map(r=>r.temp_c)))+'°';const small=card.querySelectorAll('small');small[0].textContent=fmt(Math.min(...rr.map(r=>r.temp_c)))+'° '+'min';small[1].textContent='☔ '+fmt(rr.reduce((a,b)=>a+b.rain_3h_mm,0),1)+' '+'mm';card.title='MeteoFox / ECMWF';});});
   $('temp').textContent=fmt(c.temperature_2m,1)+' °C';
-  $('feels').textContent=(ru?'Ощущается как ':'Sensação ')+fmt(c.apparent_temperature,1)+' °C';
+  $('feels').textContent='Sensação '+fmt(c.apparent_temperature,1)+' °C';
   $('humidity').textContent=fmt(c.relative_humidity_2m)+' %';
-  $('rain').textContent=fmt(c.precipitation,1)+(ru?' мм':' mm');
-  $('wind').textContent=fmt(c.wind_speed_10m)+' '+unit;
-  $('gust').textContent=(ru?'Порывы ':'Rajada ')+fmt(c.wind_gusts_10m)+' '+unit;
-  $('daily').innerHTML=day.time.map((t,i)=>`<div class="day"><b>${new Date(t+'T12:00').toLocaleDateString(dateLang,{weekday:'short',day:'2-digit'})}</b><div class="symbol">${weatherIcon(day.weather_code?.[i])}</div><strong>${fmt(day.temperature_2m_max[i])}°</strong><small>${fmt(day.temperature_2m_min[i])}° ${ru?'мин.':'min'}</small><small>☔ ${fmt(day.precipitation_sum[i],1)} ${ru?'мм':'mm'}</small></div>`).join('');
+  $('rain').textContent=fmt(c.precipitation,1)+' mm';
+  // A fresh METAR may arrive before the forecast; don't overwrite it or its provenance.
+  if(!$('wind').title){
+   $('wind').textContent=fmt(c.wind_speed_10m)+' '+unit;
+   $('gust').textContent='Rajada '+fmt(c.wind_gusts_10m)+' '+unit;
+  }
+  $('daily').innerHTML=day.time.map((t,i)=>`<div class="day"><b>${new Date(t+'T12:00').toLocaleDateString(dateLang,{weekday:'short',day:'2-digit'})}</b><div class="symbol">${weatherIcon(day.weather_code?.[i])}</div><strong>${fmt(day.temperature_2m_max[i])}°</strong><small>${fmt(day.temperature_2m_min[i])}° ${'min'}</small><small>☔ ${fmt(day.precipitation_sum[i],1)} ${'mm'}</small></div>`).join('');
   const idx=Math.max(0,h.time.findIndex(t=>t>=c.time));
   $('hours').innerHTML=h.time.slice(idx,idx+12).map((t,i)=>{const j=idx+i;return `<div class="hour"><span>${new Date(t+'Z').toLocaleTimeString(dateLang,{hour:'2-digit',timeZone:'UTC'})}</span><b>${fmt(h.temperature_2m[j],0)}°</b><span>☔ ${fmt(h.precipitation_probability[j])}%</span><em>${fmt(h.wind_speed_10m[j])} ${unit}</em></div>`}).join('');
-  $('updated').textContent=(ru?'Обновлено ':'Consulta ')+new Date().toLocaleTimeString(dateLang,{hour:'2-digit',minute:'2-digit',timeZone:'UTC'})+' UTC';
+  $('updated').textContent='Consulta '+new Date().toLocaleTimeString(dateLang,{hour:'2-digit',minute:'2-digit',timeZone:'UTC'})+' UTC';
  }catch(e){
   if(token!==window.meteofoxOverviewToken)return;
   $('forecastError').hidden=false;
-  $('forecastError').textContent=(ru?'Прогноз временно недоступен: ':'Previsão temporariamente indisponível: ')+e.message;
-  $('updated').textContent=ru?'Ошибка обновления':'Falha na atualização';
+  $('forecastError').textContent='Previsão temporariamente indisponível: '+e.message;
+  $('updated').textContent='Falha na atualização';
  }
 }
 const MODELS=[{key:'ifs',name:'ECMWF IFS',color:'#51d6e7'},{key:'gfs',name:'NOAA GFS',color:'#ffca72'},{key:'icon_global',name:'DWD ICON',color:'#65d6a4'},{key:'aifs_single',name:'ECMWF AIFS',color:'#ba9cff'}];
@@ -796,20 +797,19 @@ let comparedPoint=null;
 async function loadModels(){
  const [lat,lon]=comparisonPoint(),token=++modelRequest;
  comparedPoint=[lat,lon];current=[lat,lon];modelData={};comparisonNow=Date.now();++rainRequest;
- $('modelStatus').textContent=modelTr('A consultar quatro modelos…');$('modelTable').replaceChildren();$('modelCoverage').textContent='';$('modelRainStatus').hidden=true;
+ $('modelStatus').hidden=false;$('modelStatus').textContent=modelTr('A consultar quatro modelos…');$('modelTable').replaceChildren();$('modelRainStatus').hidden=true;
  $('modelRainTitle').textContent=modelTr(`Precipitação · mm/${$('modelRainHours').value} h`);
  for(const id of ['modelRain','modelWind','modelGust','modelCloud']){charts[id]?.destroy();delete charts[id]}
  try{
   const api=await import('./meteofox_model_sources.js?v=point-comparator3h');const data=await api.loadPointComparison(lat,lon,comparisonNow);
   const [a,b]=comparisonPoint();if(token!==modelRequest||lat!==a||lon!==b)return;
-  const {models,inside,regional}=data;
+  const {models,inside}=data;
   const available=MODELS.filter(m=>Object.values(models[m.key]?.values??{}).some(r=>['rain','wind','gust','cloud'].some(k=>Number.isFinite(r[k]))));
   modelData={loaded:available.length>0,data};
   for(const [id,key] of [['modelWind','wind'],['modelGust','gust'],['modelCloud','cloud']])drawComparison(id,key,data);
-  $('modelStatus').textContent=available.length?`${available.length}/4 · `+available.map(m=>m.name+' '+new Date(models[m.key].run).toISOString().slice(0,13).replace('T',' ')+'Z').join(' · '):modelTr('Nenhum modelo disponível');
-  $('modelCoverage').textContent=modelTr(!inside?'Fora da Área A':regional?'Área B · prazos de 6 h · estatísticas dos quatro prazos do dia':'Área A · precipitação comparável IFS/GFS/ICON; restantes campos quando disponíveis');
+  $('modelStatus').hidden=available.length>0;$('modelStatus').textContent=available.length?'':modelTr(inside?'Nenhum modelo disponível':'Fora da Área A');
   void renderComparisonRain();
- }catch(e){if(token===modelRequest){modelData={};$('modelStatus').textContent=modelTr('Nenhum modelo disponível')}}
+ }catch(e){if(token===modelRequest){modelData={};$('modelStatus').hidden=false;$('modelStatus').textContent=modelTr('Nenhum modelo disponível')}}
 }
 $('modelRainHours').addEventListener('change',()=>void renderComparisonRain());
 const AIRPORTS={Madeira:ISLAND_AIRPORTS.Madeira,'Açores':ISLAND_AIRPORTS['Açores'],Lisboa:['LPPT','LPAR','LPST','LPCS'],Setúbal:['LPMT'],Évora:['LPBJ'],Porto:['LPPR','LPOV'],Coimbra:['LPMR'],Faro:['LPFR'],'Valência':['LEVC']};
@@ -1181,7 +1181,7 @@ function initMap(){if(!window.L)return;map=L.map('radarMap',{zoomControl:false,s
  })(map);L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{attribution:'© OpenStreetMap contributors',maxZoom:18}).addTo(map);map.setView(current,6);loadRadar()}
 async function loadRadar(){try{const r=await fetch('https://api.rainviewer.com/public/weather-maps.json');if(!r.ok)throw Error('RainViewer indisponível');const j=await r.json();const past=j.radar?.past||[],now=j.radar?.nowcast||[];radarFrames=[...past,...now];if(!radarFrames.length)throw Error('Sem imagens disponíveis');$('radarStatus').textContent=`${past.length} imagens anteriores · ${now.length} previsão`;showRadar(radarFrames.length-1)}catch(e){$('radarStatus').innerHTML='<span class="error">Radar indisponível: '+e.message+'</span>'}}
 function showRadar(i){if(!radarFrames.length||!map)return;radarIndex=Math.max(0,Math.min(i,radarFrames.length-1));if(radarLayer)map.removeLayer(radarLayer);let frame=radarFrames[radarIndex];radarLayer=L.tileLayer(`https://tilecache.rainviewer.com${frame.path}/256/{z}/{x}/{y}/2/1_1.png`,{opacity:.72,zIndex:10,attribution:'Radar © RainViewer'});if(radarOn)radarLayer.addTo(map);let d=new Date(frame.time*1000);$('radarTime').textContent=d.toLocaleString(document.documentElement.lang,{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'});}
-function selectTab(id,writeURL=false){if(id==='precipGust'&&new URLSearchParams(location.search).get('vista')!=='ecmwf'){location[writeURL?'assign':'replace']('./modelos-lab.html?vista=mapa');return;}$('mfPlaceBar').style.display=['overview','models'].includes(id)?'flex':'none';if(writeURL){const url=new URL(location.href);if(id==='overview')url.searchParams.delete('tab');else url.searchParams.set('tab',id);history.replaceState(history.state,'',url.pathname+url.search+url.hash);}document.querySelectorAll('.tab').forEach(b=>b.classList.toggle('active',b.dataset.tab===id));document.querySelectorAll('.section').forEach(s=>s.classList.toggle('active',s.id===id));if(id==='satRadar'&&map&&$('radarPane').style.display!=='none')setTimeout(()=>map.invalidateSize(),100);if(id==='precipGust'){showProductsView(new URLSearchParams(location.search).get('vista')==='ecmwf');}if(id==='models'){if(!overviewStarted)overviewDirty=true;const p=comparisonPoint();if(useMyLocation&&!locationFix&&!geoDenied&&!comparedPoint){$('modelStatus').textContent=locationText('A localizar…');}else if(!modelData.loaded||!comparedPoint||comparedPoint[0]!==p[0]||comparedPoint[1]!==p[1])loadModels();}if(id==='overview'&&overviewDirty){overviewDirty=false;refreshOverview(false);}if(id==='aerodromes'){loadAerodromes();setTimeout(renderAviationMap,120)}if(id==='synop'){loadSynop();setTimeout(renderSynopMap,120)}syncLocationVisibility()}
+function selectTab(id,writeURL=false){if(id==='precipGust'&&new URLSearchParams(location.search).get('vista')!=='ecmwf'){location[writeURL?'assign':'replace']('./modelos-lab.html?vista=mapa');return;}$('mfPlaceBar').style.display=['overview','models'].includes(id)?'flex':'none';if(writeURL){const url=new URL(location.href);if(id==='overview')url.searchParams.delete('tab');else url.searchParams.set('tab',id);history.replaceState(history.state,'',url.pathname+url.search+url.hash);}document.querySelectorAll('.tab').forEach(b=>b.classList.toggle('active',b.dataset.tab===id));document.querySelectorAll('.section').forEach(s=>s.classList.toggle('active',s.id===id));if(id==='satRadar'&&map&&$('radarPane').style.display!=='none')setTimeout(()=>map.invalidateSize(),100);if(id==='precipGust'){showProductsView(new URLSearchParams(location.search).get('vista')==='ecmwf');}if(id==='models'){if(!overviewStarted)overviewDirty=true;const p=comparisonPoint();if(useMyLocation&&!locationFix&&!geoDenied&&!comparedPoint){$('modelStatus').hidden=false;$('modelStatus').textContent=locationText('A localizar…');}else if(!modelData.loaded||!comparedPoint||comparedPoint[0]!==p[0]||comparedPoint[1]!==p[1])loadModels();}if(id==='overview'&&overviewDirty){overviewDirty=false;refreshOverview(false);}if(id==='aerodromes'){loadAerodromes();setTimeout(renderAviationMap,120)}if(id==='synop'){loadSynop();setTimeout(renderSynopMap,120)}syncLocationVisibility()}
 document.querySelectorAll('.tab[data-tab]').forEach(b=>b.addEventListener('click',()=>selectTab(b.dataset.tab,true)));
 window.addEventListener('message',event=>{
  if(event.origin!==location.origin||event.source!==$('spaceWeatherFrame')?.contentWindow)return;
@@ -1615,29 +1615,31 @@ function currentObservation(d,id){
 }
 function observedWindFromMetar(item){
  const raw=String(item?.raw||'').trim();
- const match=raw.match(/\\b(\\d{3}|VRB)(\\d{2,3})(?:G(\\d{2,3}))?KT\\b/);
+ const match=raw.match(/\b(\d{3}|VRB)(\d{2,3})(?:G(\d{2,3}))?KT\b/);
  const issued=Date.parse(item?.utc||'');
  if(!match||!Number.isFinite(issued)||Date.now()-issued>90*60*1000||issued>Date.now()+5*60*1000)return null;
  return {wind:Number(match[2]),gust:match[3]?Number(match[3]):null,utc:item.utc};
 }
 async function updateObservedWind(icao,token){
- $('wind').textContent='—';
- $('gust').textContent='Rajada —';
  try{
-  const data=await fetchMeteoFoxData('aviation');
+  // LEVC is outside Portugal; use the existing lightweight NOAA/GitHub snapshot
+  // without touching the national Cloudflare cache or collecting new reports.
+  const data=icao==='LEVC'?await (async()=>{
+   const r=await fetch(METEOFOX_REPO_RAW+'aviation_valencia.json?t='+Date.now(),{cache:'no-store',signal:AbortSignal.timeout(6000)});
+   if(!r.ok)throw Error('HTTP '+r.status);
+   return r.json();
+  })():await fetchMeteoFoxData('aviation');
   if(token!==window.meteofoxOverviewToken)return;
-  aviationData=data;
-  const observed=observedWindFromMetar(currentObservation(data,icao));
+  if(icao!=='LEVC')aviationData=data;
+  const report=icao==='LEVC'?window.MeteoFoxWorldAviation.current(data,icao):currentObservation(data,icao);
+  const observed=observedWindFromMetar(report);
   if(!observed)return;
   $('wind').textContent=observed.wind+' kt';
   $('gust').textContent='Rajada '+(observed.gust===null?'—':observed.gust+' kt');
   $('wind').title='METAR '+icao+' · '+aviationDateUTC(observed.utc);
   $('gust').title='METAR '+icao+' · '+aviationDateUTC(observed.utc);
  }catch(error){
-  if(token===window.meteofoxOverviewToken){
-   $('wind').textContent='—';
-   $('gust').textContent='Rajada —';
-  }
+  // Leave the forecast or existing loading values intact if METAR is unavailable.
  }
 }
 
