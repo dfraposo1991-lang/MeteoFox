@@ -1,0 +1,118 @@
+name: MeteoFox | validar pacote anual final sem publicar
+on:
+  push:
+    branches: [test/annual-agera5-20261229]
+    paths:
+      - 'tests/annual-climate/final-assembly-ready.json'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  assemble:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: tests
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install numpy
+      - uses: actions/download-artifact@v4
+        with:
+          name: annual-base-complete-preview
+          github-token: ${{ github.token }}
+          run-id: 52582487812
+          path: base-data
+      - name: Assemble complete snowfall source ledger from retained artifacts
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p inputs/snow seed release
+          cat tests/annual-climate/assembly-parts/seed-* > seed.tgz
+          echo 'b3324f2ffea2050b0aafcd921336ea5eae4c6b9efadd138345dabc523b9c8cb4  seed.tgz' | sha256sum -c
+          tar -xzf seed.tgz -C seed
+          gh run download 52571768990 --pattern 'annual-arco-snow-batch-*' --dir inputs/snow/matrix
+          gh run download 52569960705 --name annual-arco-snow-scale --dir inputs/snow/pilot
+          gh run download 52573498142 --pattern 'annual-arco-snow-partial-*' --dir inputs/snow/partial
+          gh run download 52577165417 --pattern 'annual-arco-snow-partial-retry-*' --dir inputs/snow/partial-retry
+          python - <<'PY'
+          import json,subprocess
+          from pathlib import Path
+          marker=json.loads(Path('tests/annual-climate/final-assembly-ready.json').read_text())
+          assert marker['matrix_batches']==98 and marker['source_total']==22055
+          reports=list(Path('inputs/snow/matrix').rglob('report.json'))
+          assert len(reports)==98,len(reports)
+          for run in marker.get('recovery_runs',[]):
+            subprocess.run(['gh','run','download',str(run['id']),'--pattern',run['pattern'],'--dir',f"inputs/snow/retry-{run['id']}"],check=True)
+          PY
+          python - <<'PY'
+          from pathlib import Path
+          import shutil
+          paths=list(Path('base-data').rglob('annual_climate/manifest.json'))
+          assert len(paths)==1
+          src=paths[0].parent.parent
+          for name in ('annual_climate','annual_land'):shutil.copytree(src/name,Path('release')/name)
+          PY
+          python tests/annual-climate/assemble_verified_snow.py inputs seed release tests/annual-climate/snow_target_map.json.gz
+          python tests/annual-climate/verify_climate_release.py release tests/annual-climate/snow_target_map.json.gz
+          PYTHONPATH=tests/annual-climate/guard python - <<'PY'
+          import annual_assets
+          print('Complete verified asset files:',len(annual_assets.names('release')))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: annual-climate-final-verified
+          path: |
+            release/
+            final-climate-report.json
+          retention-days: 7
+  validate:
+    needs: assemble
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: tests
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          path: main-source
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/download-artifact@v4
+        with:
+          name: annual-climate-final-verified
+          path: final-data
+      - uses: actions/download-artifact@v4
+        with:
+          name: github-pages-1-prepared
+          github-token: ${{ github.token }}
+          run-id: 52541801685
+          path: prior-pages
+      - name: Replay normal ECMWF Pages with complete climate package
+        run: |
+          set -euo pipefail
+          for f in annual_assets.py pages_ui_guard.py validate_pages_assets.py; do cp "tests/annual-climate/guard/$f" "main-source/scripts/$f"; done
+          python tests/annual-climate/replay_final_annual_guard.py main-source final-data prior-pages tests/annual-climate/qa-overlay.tar.gz web
+          cp tests/annual-climate/tests_full_base.cjs .
+          npm install --no-save playwright leaflet
+          npx playwright install --with-deps chromium
+          python -m http.server 8768 --bind 127.0.0.1 --directory web >server.log 2>&1 &
+          node tests_full_base.cjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: annual-final-ui-qa
+          path: |
+            annual-*.png
+            server.log
+          if-no-files-found: warn
+          retention-days: 7
