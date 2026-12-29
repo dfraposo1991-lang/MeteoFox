@@ -1,0 +1,54 @@
+name: MeteoFox | validar margem segura iPhone
+on:
+  push:
+    branches: [test/iphone-safe-area-20261229]
+    paths:
+      - '.github/workflows/meteofox_iphone_safe_area_qa.yml'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  preview:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/download-artifact@v4
+        with:
+          name: github-pages-1-prepared
+          github-token: ${{ github.token }}
+          run-id: 52593768272
+          path: published-pages
+      - name: Apply exact iPhone-only geometry patch
+        run: |
+          set -euo pipefail
+          [[ "$(git hash-object mapa.html)" == 4c1774db9af949af01917afc68ecb3f0d408a4b3 ]]
+          cp mapa.html mapa-before.html
+          git apply --unidiff-zero tests/iphone-safe-area/safe.patch
+          [[ "$(git hash-object mapa.html)" == 24de97d6b079791a9b9cb15f18db726abe2a60d6 ]]
+          mkdir -p web
+          python - <<'PY'
+          from pathlib import Path
+          import tarfile,shutil
+          files=[p for p in Path("published-pages").rglob("*") if p.is_file() and tarfile.is_tarfile(p)]
+          assert len(files)==1
+          with tarfile.open(files[0]) as t:t.extractall("web",filter="data")
+          for p in ('mapa.html','mapa-before.html'):shutil.copyfile(p,'web/'+p)
+          PY
+          cp tests/iphone-safe-area/test.cjs .
+          npm install --no-save playwright leaflet
+          npx playwright install --with-deps chromium webkit
+          python -m http.server 8793 --bind 127.0.0.1 --directory web >server.log 2>&1 &
+          node test.cjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: iphone-safe-area-qa
+          path: |
+            iphone-*.png
+            server.log
+          retention-days: 7
+          if-no-files-found: warn
