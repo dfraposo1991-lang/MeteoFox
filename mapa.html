@@ -445,6 +445,7 @@ html.mf-apk-webview #mfUnifiedTime{bottom:calc(5px + env(safe-area-inset-bottom,
  const android=navigator.userAgentData?.platform==='Android'||/\bAndroid\b/i.test(ua);
  const apple=/iPhone|iPad|iPod/i.test(ua)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
  if(android)document.documentElement.classList.add('mf-android');
+ if(/iPhone|iPod/i.test(ua)&&!android)document.documentElement.classList.add('mf-iphone');
  if(android||apple)document.documentElement.classList.add('mf-mobile-layout');
 }
 if(/Android/i.test(navigator.userAgent)&&/\bwv\b/i.test(navigator.userAgent))document.documentElement.classList.add('mf-apk-webview');
@@ -455,7 +456,19 @@ if(/Android/i.test(navigator.userAgent)&&/\bwv\b/i.test(navigator.userAgent))doc
 .map-header .header-buttons #mfMapHelpButton{font-size:27px}
 </style>
 <script defer src="./meteofox_analytics_boot.js?v=2"></script>
-<link rel="stylesheet" href="./meteofox_meteograma.css?v=shared-point-v2-compact-header1"></head><body>
+<link rel="stylesheet" href="./meteofox_meteograma.css?v=shared-point-v2-compact-header1"><style id="mf-iphone-map-safe-clearance">
+/* iPhone: keep controls below the system's translucent top-edge/status-bar
+   effect. Preserve the edge-to-edge map and all Android/desktop coordinates.
+   Do not assume a fixed notch height: the browser's safe inset may already
+   be consumed by the viewport, so add only a separate visual clearance. */
+html.mf-iphone{--mf-ios-edge-clearance:24px;--mf-ios-safe-top:calc(env(safe-area-inset-top,0px) + var(--mf-ios-edge-clearance));}
+@media (orientation:landscape){html.mf-iphone{--mf-ios-edge-clearance:8px}}
+html.mf-iphone :is(.map-header,#toggleMapControls,#forecastPanel,#forecastPanel.is-collapsed,#mfModelBar,#mfMapMenusToggle){top:calc(7px + var(--mf-ios-safe-top))}
+html.mf-iphone :is(#fcBody,#mapControlsPanel,#mapBasePanel,.map-legends-panel){top:calc(55px + var(--mf-ios-safe-top));max-height:min(40dvh,calc(100dvh - 90px - var(--mf-ios-safe-top) - env(safe-area-inset-bottom,0px)))}
+html.mf-iphone body:has(.map-header .mf-language-switch) :is(#fcBody,#mapControlsPanel,#mapBasePanel,.map-legends-panel){top:calc(94px + var(--mf-ios-safe-top))!important}
+html.mf-iphone #routeTool{top:calc(50px + var(--mf-ios-safe-top))}
+html.mf-iphone #routeBox{max-height:calc(100dvh - 118px - var(--mf-ios-safe-top) - env(safe-area-inset-bottom,0px))}
+</style></head><body>
 <header class="map-header"><a class="map-brand" href="./index.html" title="Abrir portal MeteoFox"><span class="map-brand-icon"><img class="map-brand-logo" src="./MeteoFox_icon_v1_solid.svg" onerror="this.onerror=null;this.src='./meteofox-logo.png'" width="44" height="44" alt=""></span><strong>MeteoFox</strong><span>Mapa meteorológico</span></a><nav class="header-buttons" aria-label="Regiões e ferramentas do mapa">
 <button id="allPortugal" type="button" title="Portugal e Ilhas" aria-label="Portugal e Ilhas">PT</button><button id="mainland" type="button" title="Portugal Continental" aria-label="Portugal Continental">ML PT</button><button id="islands" type="button" title="Açores" aria-label="Açores">AZ</button><button id="madeira" type="button" title="Madeira" aria-label="Madeira">MD</button><button id="showLegends" type="button" title="Legendas" aria-label="Legendas" aria-expanded="false" aria-controls="mapLegends"><svg width="25" height="25" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M8 5h13M8 12h13M8 19h13M3 5h.1M3 12h.1M3 19h.1"/></svg></button>
 </nav></header>
