@@ -22,6 +22,8 @@ jobs:
       - name: Diagnose only three previously failed cells
         env:
           CDS_API_KEY: ${{ secrets.CDS_API_KEY }}
+          PYTHONPATH: tests/annual-climate
+          OPENBLAS_NUM_THREADS: '1'
         run: python tests/agera5_failed_diagnostics.py
       - uses: actions/upload-artifact@v4
         if: always()
