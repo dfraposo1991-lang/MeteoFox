@@ -73,6 +73,10 @@ console.log('Node tests: land including islands and coast; valid 365 days; compl
    assert.equal(header.blue,'rgb(7, 81, 139)');assert.equal(header.lines,1);assert(header.sw<=header.cw+1&&header.title<=header.tw+1,JSON.stringify(header));
    // Stress a long accented location and an enlarged starting type size on narrow phones.
    if(name==='small'||name==='mobile'){
+    // Wait for the real, asynchronous native-grid load to settle before
+    // substituting a deliberate stress title. Otherwise setForecast can
+    // legitimately replace the synthetic title while the assertion is running.
+    await p.waitForFunction(()=>(document.querySelector('#meteoLargeSvg text')&&/Run/.test(document.querySelector('#meteoRunFooter')?.textContent||'')&&!/carregar os prazos/i.test(document.querySelector('#meteoRunFooter')?.textContent||''))||/Meteograma indisponível|unavailable/i.test(document.querySelector('#meteoDetails')?.textContent||''),null,{timeout:20000});
     const oldTitle=await p.locator('#meteoModalTitle').textContent();
     const long='Meteograma · São Bartolomeu de Messines, Algarve';
     await p.addStyleTag({content:'html{font-size:125%}.meteo-dialog.meteo-dialog .meteo-modal-head h2{font-size:18px}'});
