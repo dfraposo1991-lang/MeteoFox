@@ -1,0 +1,71 @@
+"""One-time four-point AgERA5 test; official CDS daily time series, no forecast RUN.
+The CDS 2026-12-29 public process schema accepts variable, data_format and area.
+The returned time series is filtered to 1991–2020 locally. No token in output.
+"""
+import csv,datetime as dt,io,json,math,os,statistics,zipfile,sys
+from pathlib import Path
+DATASET='sis-agrometeorological-indicators-timeseries'
+API='https://cds.climate.copernicus.eu/api'
+VARIABLES=['2m_temperature_24_hour_maximum','2m_temperature_24_hour_minimum','precipitation_flux','cloud_cover_24_hour_mean','precipitation_duration_fraction','solid_precipitation_duration_fraction']
+FIELDS=['Temperature_Air_2m_Max_24h','Temperature_Air_2m_Min_24h','Precipitation_Flux','Cloud_Cover_Mean_24h','Precipitation_Duration_Fraction','Solid_Precipitation_Duration_Fraction']
+# Known land-centre grid points; verify coordinates and valid coverage rather
+# than allowing silent nearest-neighbour replacement with a different island.
+POINTS={'paris':[48.8,2.3],'valencia':[39.5,-0.4],'ponta_delgada':[37.8,-25.7],'funchal':[32.7,-16.9]}
+START=dt.date(1991,1,1);END=dt.date(2020,12,31)
+EXPECTED=(END-START).days+1
+def request(point):
+    lat,lon=point
+    return {'variable':VARIABLES,'data_format':'csv','area':[lat,lon,lat,lon]}
+def csv_content(p):
+    data=p.read_bytes()
+    if data[:2]==b'PK':
+        with zipfile.ZipFile(io.BytesIO(data)) as z:
+            names=[n for n in z.namelist() if n.lower().endswith('.csv')]
+            if len(names)!=1:raise ValueError('Expected exactly one CSV')
+            data=z.read(names[0])
+    return data.decode('utf-8-sig')
+def normalise(path,point):
+    rows={}
+    lat0,lon0=point
+    reader=csv.DictReader(io.StringIO(csv_content(path)))
+    required={'time','latitude','longitude',*FIELDS}
+    if not required<=set(reader.fieldnames or []):raise ValueError('Unexpected CSV field names')
+    for r in reader:
+        date=dt.date.fromisoformat(r['time'][:10])
+        if not START<=date<=END:continue
+        lat,lon=float(r['latitude']),float(r['longitude'])
+        if abs(lat-lat0)>1e-4 or abs(lon-lon0)>1e-4:raise ValueError('Returned a different grid point')
+        if date in rows:raise ValueError('Duplicate date')
+        tx,tn,pr,cloud,wet,solid=[float(r[k]) for k in FIELDS]
+        if not all(map(math.isfinite,(tx,tn,pr,cloud,wet,solid))):raise ValueError('Missing or non-finite climate sample')
+        if not 180<tn<=tx<350 or pr<0 or not 0<=cloud<=1 or not 0<=wet<=1 or not 0<=solid<=1:raise ValueError('Physical bounds or units failed')
+        rows[date]={'date':date.isoformat(),'tmax_c':tx-273.15,'tmin_c':tn-273.15,'precipitation_mm':pr,'cloud_fraction':cloud,'wet_fraction':wet,'solid_fraction':solid}
+    if len(rows)!=EXPECTED or any(START+dt.timedelta(days=i) not in rows for i in range(EXPECTED)):raise ValueError('Incomplete 1991–2020 baseline')
+    stats=[]
+    for month in range(1,13):
+        subset=[v for d,v in rows.items() if d.month==month]
+        precip=sum(v['precipitation_mm'] for v in subset)/30
+        stats.append({'month':month,'tmax_c':round(statistics.mean(v['tmax_c'] for v in subset),2),'tmin_c':round(statistics.mean(v['tmin_c'] for v in subset),2),'precipitation_mm':round(precip,2),'wet_day_frequency':round(statistics.mean(v['precipitation_mm']>=1 for v in subset),4),'cloud_fraction':round(statistics.mean(v['cloud_fraction'] for v in subset),4),'samples':len(subset)})
+    return {'point':point,'source':DATASET,'period':'1991–2020','days':len(rows),'months':stats},[rows[d] for d in sorted(rows)]
+def main():
+    out=Path(sys.argv[1] if len(sys.argv)>1 else 'agera5-pilot-output');out.mkdir(parents=True,exist_ok=True)
+    key=os.environ.get('CDS_API_KEY')
+    if not key:raise SystemExit('CDS_API_KEY not configured; no request sent.')
+    import cdsapi
+    api=cdsapi.Client(url=API,key=key,quiet=True,debug=False,timeout=90)
+    report={}
+    for name,p in POINTS.items():
+        dest=out/(name+'.csv')
+        try:
+            if not dest.exists():
+                tmp=out/(name+'.part');api.retrieve(DATASET,request(p),str(tmp));tmp.replace(dest)
+            stat,days=normalise(dest,p)
+            (out/(name+'-daily.json')).write_text(json.dumps(days,separators=(',',':')))
+            report[name]=stat
+            print(name,'coverage',stat['days'],'days',p)
+        except Exception as e:
+            report[name]={'point':p,'status':'failed','error_type':type(e).__name__}
+            print(name,'failed',type(e).__name__)
+        (out/'report.json').write_text(json.dumps(report,indent=2))
+    if any(v.get('status')=='failed' for v in report.values()):raise SystemExit('Pilot incomplete; do not activate calendar.')
+if __name__=='__main__':main()

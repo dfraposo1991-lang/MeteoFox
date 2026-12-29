@@ -1,0 +1,45 @@
+name: MeteoFox | calendário anual (teste isolado)
+on:
+  push:
+    branches:
+      - test/annual-agera5-20261229
+    paths:
+      - '.github/workflows/meteofox_annual_ui.yml'
+      - 'tests/annual-ui-preview.tar.gz'
+permissions:
+  contents: read
+jobs:
+  browser:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --no-save playwright leaflet
+      - run: npx playwright install --with-deps chromium
+      - name: Test in existing UI, offline fixtures only
+        run: |
+          rm -rf annual-qa
+          mkdir annual-qa
+          tar -xzf tests/annual-ui-preview.tar.gz -C annual-qa
+          python - <<'PY'
+          from pathlib import Path
+          web=Path('annual-qa/web')
+          for p in Path('.').iterdir():
+              if p.name.startswith('.') or p.name in ['annual-qa','node_modules','tests']: continue
+              t=web/p.name
+              if not t.exists():t.symlink_to(p.resolve(),target_is_directory=p.is_dir())
+          PY
+          python -m http.server 8768 --bind 127.0.0.1 --directory annual-qa/web > /tmp/annual-http.log 2>&1 &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true' EXIT
+          node annual-qa/tests.cjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: annual-calendar-previews
+          path: annual-qa/annual-*.png
+          retention-days: 7
+          if-no-files-found: warn
