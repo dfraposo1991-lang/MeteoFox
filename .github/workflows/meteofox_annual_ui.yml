@@ -6,6 +6,7 @@ on:
     paths:
       - '.github/workflows/meteofox_annual_ui.yml'
       - 'tests/annual-ui-preview.tar.gz'
+      - 'tests/annual-browser.cjs'
 permissions:
   contents: read
 jobs:
@@ -24,6 +25,7 @@ jobs:
           rm -rf annual-qa
           mkdir annual-qa
           tar -xzf tests/annual-ui-preview.tar.gz -C annual-qa
+          cp tests/annual-browser.cjs annual-qa/tests.cjs
           python - <<'PY'
           from pathlib import Path
           web=Path('annual-qa/web')
