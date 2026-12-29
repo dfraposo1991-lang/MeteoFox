@@ -115,7 +115,7 @@ backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);font:700 15px Inter,
 .mf-aviation-text[data-stale="true"] .mf-aviation-value,.mf-aviation-text[data-missing="true"] .mf-aviation-value{color:#a7b3bd}
 .mf-aviation-text:focus-visible{outline:2px solid #fff;outline-offset:1px}
 @media(max-width:650px){.mf-aviation-text .mf-aviation-name{font-size:9.9px}.mf-aviation-text .mf-aviation-value{font-size:9.8px}}
-</style><style id="meteofox-ru-lecv">.popup .ru-decoded-report{white-space:pre-line;line-height:1.6;overflow-wrap:anywhere;background:#eef4fa;border:1px solid #d6e4ed;border-radius:8px;padding:10px;max-height:290px;overflow:auto}.popup .ru-disclaimer{font-size:11px;color:#59778b;line-height:1.45}</style><style>
+</style><style>
 #forecastPanel{position:absolute;bottom:55px;left:14px;right:55px;z-index:1040;color:white;background:rgba(65,85,99,.78);backdrop-filter:blur(8px);border-radius:10px;padding:8px;font-size:12px;max-height:35%;overflow:auto}
 #forecastPanel.is-collapsed{right:auto;width:max-content;max-width:calc(100% - 70px);padding:0;background:transparent;backdrop-filter:none;overflow:visible}
 #forecastPanel button:where(:not(#mapBaseToggle)){border:1px solid #dce8ef;border-radius:8px;padding:7px 10px;color:#17466c;background:#e2eaf0;font-weight:600;cursor:pointer}
@@ -570,14 +570,14 @@ if(/Android/i.test(navigator.userAgent)&&/\bwv\b/i.test(navigator.userAgent))doc
  </div>
 </div>
 <script src="./meteofox_location.js?v=area-a3"></script><script src="./meteofox_meteograma.js?v=area-a3-thunder-validity2"></script><script src="./meteofox_fir.js?v=20261222-fir"></script><script src="./meteofox_aviation_codes.js"></script><script src="./meteofox_aviation_snapshot.js?v=recent-observations-v1"></script><script src="./meteofox_world_aviation.js?v=1"></script>
-<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script><script src="./meteofox_popup_layout.js?v=20261209-language"></script><script src="./meteofox_fog_mask.js"></script><script src="./meteofox_satelite.js?v=render-worker-c2-contiguous-v1&analytics=1"></script><script src="./meteofox_ru_aviation.js"></script><script src="./meteofox_warning_aviation.js?v=20261208"></script><script>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script><script src="./meteofox_popup_layout.js?v=20261209-language"></script><script src="./meteofox_fog_mask.js"></script><script src="./meteofox_satelite.js?v=render-worker-c2-contiguous-v1&analytics=1"></script><script src="./meteofox_warning_aviation.js?v=20261208"></script><script>
 const $=id=>document.getElementById(id);
 
 const VALENCIA_DATA_URL='https://raw.githubusercontent.com/dfraposo1991-lang/MeteoFox/main/data/aviation_valencia.json';
 function safe(t){return String(t??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
 function aviationDateUTC(value){if(!value)return 'Hora não indicada';const d=new Date(value);return Number.isNaN(d.getTime())?String(value):d.toLocaleString(document.documentElement.lang,{timeZone:'UTC',day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'})+' UTC';}
 const AVIATION_AIRPORTS=[
- {id:'LEVC',name:'Валенсия / аэропорт Валенсии',region:'espana'},
+ {id:'LEVC',name:'Valência / Aeroporto de Valência',region:'espana'},
  {id:'LPPR',name:'Porto / Francisco Sá Carneiro',region:'continental'},
  {id:'LPOV',name:'Ovar',region:'continental'},
  {id:'LPMR',name:'Monte Real',region:'continental'},
@@ -697,14 +697,27 @@ function labelReport(d,id){
  if(!report||Date.parse(d?.metar_nil?.[id]?.utc)>Date.parse(report.utc))return null;
  return report;
 }
-// Static ICAO locality catalogue, shared by text modes and international popups.
+// Static ICAO locality and country catalogue, shared by text modes and international popups.
 // Weather collection never depends on it; use ICAO as fallback.
-let aviationWorldPlaces=new Map(),aviationWorldPlacesRequest=null;
+let aviationWorldPlaces=new Map(),aviationWorldCountries=new Map(),aviationWorldPlacesRequest=null;
+const aviationCountryFormats=new Map();
 function aviationWorldPlace(id){return aviationWorldPlaces.get(id)||id;}
+function aviationWorldCountry(id){
+ const code=aviationWorldCountries.get(id);
+ if(!code)return '';
+ try{
+  const locale=document.documentElement.lang||'pt-PT';
+  if(!aviationCountryFormats.has(locale))aviationCountryFormats.set(locale,new Intl.DisplayNames([locale],{type:'region',fallback:'none'}));
+  return aviationCountryFormats.get(locale).of(code)||code;
+ }catch{return code;}
+}
+function aviationWorldTitle(id,place=aviationWorldPlace(id)){
+ return [id,place===id?'':place,aviationWorldCountry(id)].filter(Boolean).join(' · ');
+}
 function loadAviationWorldPlaces(){
  if(aviationWorldPlacesRequest)return aviationWorldPlacesRequest;
  aviationWorldPlacesRequest=(async()=>{
-  const r=await fetch('./meteofox_airport_places.json?v=1',{cache:'force-cache',signal:AbortSignal.timeout(6000)});
+  const r=await fetch('./meteofox_airport_places.json?v=2',{cache:'force-cache',signal:AbortSignal.timeout(6000)});
   if(!r.ok)throw Error('HTTP '+r.status);
   const text=await r.text();
   if(text.length>500000)throw Error('Catálogo demasiado grande');
@@ -716,9 +729,15 @@ function loadAviationWorldPlaces(){
   }
   if(names.size<1000)throw Error('Catálogo incompleto');
   aviationWorldPlaces=names;
+  const countries=new Map();
+  for(const [id,code] of Object.entries(catalogue.countries||{})){
+   if(/^[A-Z]{4}$/.test(id)&&!id.startsWith('LP')&&typeof code==='string'&&/^[A-Z]{2}$/.test(code))countries.set(id,code);
+  }
+  aviationWorldCountries=countries;
   if(aviationTextMode()&&worldMapVisible())paintWorldMarkers();
   worldMarkers?.eachLayer(m=>{if(m.isPopupOpen())m.getPopup().update();});
-  if(aviationHoverMarker&&worldMarkers?.hasLayer(aviationHoverMarker)){
+  markers?.eachLayer(m=>{if(m.aviationId==='LEVC'&&m.isPopupOpen())m.getPopup().update();});
+  if(aviationHoverMarker&&(worldMarkers?.hasLayer(aviationHoverMarker)||aviationHoverMarker.aviationId==='LEVC')){
    const content=aviationHoverMarker.getPopup().getContent();
    aviationHoverPopup?.setContent(content(aviationHoverMarker));
   }
@@ -743,7 +762,7 @@ function observationText(id,name,report){
  const isWind=aviationDisplayMode==='wind';
  const direction=isWind?values.windDirection??null:null;
  const value=isWind?(values.windSpeed||values.wind||'—'):(values.temperature===null?'—':values.temperature+' °C');
- const place=id==='LEVC'?'Valência':(name||id).split(' / ')[0];
+ const place=(name||id).split(' / ')[0];
  const age=(Date.now()-Date.parse(report?.utc))/60000;
  const stale=Number.isFinite(age)&&age>(/^(LPOV|LPMR|LPAR|LPST|LPMT|LPBJ|LPLA)$/.test(id)?75:45);
  // Reserve the invisible text footprint, not an offset from the observed position.
@@ -937,13 +956,6 @@ function observationBlock(d,id){
  // One original report box; no per-report headings or new descriptions.
  return reportBlock(recent[0].kind,recent[0],recent.map(r=>r.raw.trim().replace(/\s+/g,' ')).join('\n'));
 }
-function russianReportBlock(kind,item){
- if(!item?.raw?.trim())return '<p lang="ru">'+(kind.startsWith('TAF')?'Прогноз TAF недоступен.':'Сводка '+kind+' недоступна.')+'</p>';
- const decoder=window.MeteoFoxRussianAviation;
- const decoded=decoder?decoder.decode(item.raw,kind):'Русская расшифровка временно недоступна.';
- return '<section lang="ru"><h4>'+safe(kind)+' · '+safe(aviationDateUTC(item.utc))+
-  '</h4><p class="ru-decoded-report">'+safe(decoded)+'</p></section>';
-}
 const aviationHoverEnabled = matchMedia('(any-hover: hover) and (any-pointer: fine)');
 let aviationHoverPopup, aviationHoverMarker;
 function closeAviationHover(){
@@ -970,6 +982,7 @@ function bindAviationHover(marker){
 }
 function paintMarkers(){
  if(aviationCameraMoving())return;
+ void loadAviationWorldPlaces();
  const opened=markers.getLayers().find(layer=>layer.isPopupOpen())?.aviationId;
  const existing=existingAviationMarkers(markers);let n=0;
  for(const a of nationalObservationCandidates(opened)){
@@ -983,16 +996,10 @@ function paintMarkers(){
   marker.getElement()?.setAttribute('data-meteogram-icao',a.id);
   marker.on('add',()=>marker.getElement()?.setAttribute('data-meteogram-icao',a.id));
   marker.bindPopup(()=>{
-   const m=data?.metar?.[a.id],t=data?.taf?.[a.id],s=currentSpeci(m,data?.speci?.[a.id]);
-   if(a.id==='LEVC'){
-    return '<div class="popup" lang="ru"><h3>LEVC · Аэропорт Валенсии</h3>'+
-     aviationCodeBadges(c)+
-     russianReportBlock('METAR',m)+(s?russianReportBlock('SPECI',s):'')+
-     russianReportBlock(/\bAMD\b/.test(t?.raw||'')?'TAF AMD':'TAF',t)+
-     '<p class="ru-disclaimer">Автоматическая расшифровка на русском языке. Для полётов используйте официальные сообщения.</p></div>';
-   }
+   const m=data?.metar?.[a.id],t=data?.taf?.[a.id];
    const observations=observationBlock(data,a.id);
-   return '<div class="popup"><h3>'+safe(a.id)+' · '+safe(a.name)+'</h3>'+
+   const heading=a.id==='LEVC'&&typeof aviationWorldTitle==='function'?aviationWorldTitle(a.id,a.name):a.id+' · '+a.name;
+   return '<div class="popup"><h3>'+safe(heading)+'</h3>'+
      aviationCodeBadges(c)+
      (!observations?'<p>Sem METAR disponível</p>':'')+
      observations+(data?.metar_nil?.[a.id]&&data.metar_nil[a.id].utc>m?.utc?'<p style="color:#b45309">NIL recebido: '+safe(aviationDateUTC(data.metar_nil[a.id].utc))+' · último METAR válido preservado</p>':'')+
@@ -1093,8 +1100,7 @@ function paintWorldMarkers(){
   marker.mfObservationKey=key;
   marker.bindPopup(()=>{
    const d=worldMapData,t=d?.taf?.[a.id],observations=worldObservationBlock(d,a.id);
-   const place=aviationWorldPlace(a.id);
-   return '<div class="popup"><h3>'+safe(a.id)+(place===a.id?'':' · '+safe(place))+'</h3>'+
+   return '<div class="popup"><h3>'+safe(aviationWorldTitle(a.id))+'</h3>'+
     aviationCodeBadges(c)+(!observations?'<p>Sem METAR disponível</p>':'')+observations+
     reportBlock(/\bAMD\b/.test(t?.raw||'')?'TAF AMD':'TAF',t)+
     (!observations&&!t?.raw?'<p>Sem boletins disponíveis.</p>':'')+

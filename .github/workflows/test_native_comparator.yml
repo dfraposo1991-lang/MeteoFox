@@ -21,7 +21,9 @@ jobs:
         with:
           node-version: '22'
       - name: Validar fontes publicadas simuladas, validades e cobertura
-        run: node tests/test_native_comparator.mjs
+        run: |
+          node tests/test_native_comparator.mjs
+          node tests/test_aviation_country_catalog.mjs
       - name: Testar comparador desktop e Android (sem recolhas externas)
         run: |
           npm install --no-save playwright@1.58.2 chart.js@4.4.3 leaflet@1.9.4
