@@ -128,13 +128,13 @@ async function pixels(page){
   const bounds=[[36.9,-10],[42.2,-6]],[[south,west],[north,east]]=bounds,width=480,merc=lat=>Math.asinh(Math.tan(lat*Math.PI/180));
   const height=Math.round(width*(merc(north)-merc(south))*180/Math.PI/(east-west));
   const x=lon=>(lon-west)*width/(east-west),y=lat=>(merc(north)-merc(lat))*height/(merc(north)-merc(south));
-  const colorsRain=g.scale([.2,.5,1,2,3,4,5,7,10,15,20,50],['#48D0EF','#17BCCC','#19AA80','#21A54A','#57B913','#9AD90B','#DBF000','#FFE324','#FF9D1C','#EF482C','#C8131C','#710A0C'],'mm');colorsRain.continuousRain=true;
+  const colorsRain=g.scale([0.2,0.5,1,2,2.5,3,4,5,7,10,15,20,50],['#48D0EF','#25B5EA','#168DD3','#19AAAA','#21A54A','#57B913','#9AD90B','#DBF000','#FFE324','#FF9D1C','#EF482C','#C8131C','#710A0C'],'mm');colorsRain.continuousRain=true;
   const colorsGust=g.scale([22,30,40,50,60,100],['#E4D88B','#EE7272','#D3B5E1','#B3822C','#996200','#7C7C7C'],'kt');colorsGust.continuousGust=true;
   for(const model of ['ifs','gfs','icon_global','aifs_single']){
    const rows=Array.from({length:12},(_,j)=>Array.from({length:9},(_,i)=>({latitude:Math.round((south+j*.5)*10)/10,longitude:west+i*.5}))).flat();
    const tests=[['rain',colorsRain],['gust',colorsGust],...Object.keys(g.names).map(k=>[k,g.cloudScale(k)])];
    for(const [product,colors] of tests){
-    const values=rows.map((r,i)=>product==='rain'?(Math.sin(i*.1)>0?Math.sin(i*.2)**2*20:0):product==='gust'?Math.sin(i*.1)**2*85:Math.sin(i*.2)**2*100);
+    const values=rows.map((r,i)=>product==='rain'?(Math.sin(i*.1)>0?(i%2===0?Math.sin(i*.2)**2*3:Math.sin(i*.2)**2*20):0):product==='gust'?Math.sin(i*.1)**2*85:Math.sin(i*.2)**2*100);
     const c=document.createElement('canvas');c.width=width;c.height=height;
     const iconRainWidth=model==='icon_global'&&product==='rain'?240:undefined;
     const begin=performance.now();g.drawField(c.getContext('2d'),rows,model,{width,height,x,y,iconRainWidth},colors,values,true);const legacyMs=performance.now()-begin;
