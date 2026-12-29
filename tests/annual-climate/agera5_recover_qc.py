@@ -7,6 +7,7 @@ import numpy as np
 from agera5_batch_collect import API,DATASET,VARIABLES,FIELDS,slug,err
 from agera5_failed_diagnostics import inspect
 from climate_temperature_qc import build_qc
+from climate_temperature_eligible import build_eligible
 from climate_precip_types import build as buildtype
 
 def recover(report,vals,point,out):
@@ -17,7 +18,11 @@ def recover(report,vals,point,out):
     # Keep only trivial float32 roundoff tolerance; actual invalid values fail.
     if not ((pr>=-1e-8)&(cloud>=-2e-7)&(cloud<=1+2e-7)).all():raise ValueError('core precipitation/cloud physical validation failed')
     pr=np.maximum(0,pr);cloud=np.clip(cloud,0,1)
-    base,qc=build_qc(tx-273.15,tn-273.15,pr,cloud);label=slug(point);(out/(label+'.baseline.gz')).write_bytes(gzip.compress(base.tobytes(),mtime=0))
+    try:base,qc=build_qc(tx-273.15,tn-273.15,pr,cloud)
+    except ValueError as e:
+        if str(e) not in ('temperature exclusion exceeds 2%','monthly temperature coverage fails 3/5 rule','calendar day valid years below 26','temperature tercile effective sample below seven years'):raise
+        base,qc=build_eligible(tx-273.15,tn-273.15,pr,cloud)
+    label=slug(point);(out/(label+'.baseline.gz')).write_bytes(gzip.compress(base.tobytes(),mtime=0))
     report['temperature_qc']=qc;report['baseline_bytes']=(out/(label+'.baseline.gz')).stat().st_size
     report['annual_precip_mm']=round(float(pr.sum()/30),1)
     if not set(FIELDS[4:])<=vals.keys():return 'core recovered; optional types absent'
