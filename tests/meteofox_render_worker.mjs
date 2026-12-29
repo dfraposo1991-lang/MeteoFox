@@ -158,7 +158,8 @@ async function nativePlay(page,variant){
    prepareGenericRaster=async(d,p,f,local,outline,wanted)=>wanted()?makeRaster(d,p,f,local,outline):null;
    const remove=removeMulti;removeMulti=()=>remove(new Set());
   }
-  const metrics=[],products=['snow','tcucb','k_index','gust','ceiling','thetae','cloud_rgb'];
+  // Ceiling now uses the native NOAA GFS raster path; its Play/zoom is exercised in test_gfs_ceiling_browser.mjs.
+  const metrics=[],products=['snow','tcucb','k_index','gust','thetae','cloud_rgb'];
   const run_utc=new Date(Math.floor(Date.now()/21600000)*21600000).toISOString();
   for(const p of products){
    window.wxReset();
@@ -217,7 +218,7 @@ async function regionalPlay(page,variant){
      return {latitude,longitude,value:band>.1?Math.max(.1,band**2*4):0};
     });
     const lead=9+n*3;
-    return {rows,bounds:wide?[[22.5,-49],[50.5,19]]:null,lead_hours:lead,time:run+lead*3600000};
+    return {rows,lead_hours:lead,time:run+lead*3600000};
    });
    series=frames;wx.times=frames.map(f=>f.time);wx.run=run;wx.index=0;
    for(const speed of [.5,1,1.5,2]){

@@ -433,7 +433,7 @@ th{color:#536f84}th,td{border-bottom-color:#e2ebf2}
     <div class="ecmwf-fields">
       <div class="ecmwf-field"><div class="mf-image-wrap"><div class="forecast-caption"><strong>IFS 0,1° - Precipitação acumulada em 3 h</strong><time></time></div><canvas id="ecmwfRain" role="img" aria-label="Mapa ECMWF de precipitação em 3 horas" hidden></canvas><p>A aguardar carta deste run e prazo.</p></div></div>
       <div class="ecmwf-field"><div class="mf-image-wrap"><div class="forecast-caption"><strong>IFS 0,1° - Vento + rajadas</strong><time></time></div><canvas id="ecmwfGust" role="img" aria-label="Mapa ECMWF de vento e rajadas" hidden></canvas><p>A aguardar carta deste run e prazo.</p></div></div>
-      <div class="ecmwf-field ecmwf-extra"><div class="ecmwf-extra-map"><div class="forecast-caption"><strong>IFS 0,1° - Ceiling</strong><time></time></div><canvas id="ecmwfCeiling" role="img" aria-label="Ceiling · ft AGL, Área B" hidden></canvas><p>A aguardar carta deste run e prazo.</p></div></div>
+      <div class="ecmwf-field ecmwf-extra"><div class="ecmwf-extra-map"><div class="forecast-caption"><strong>GFS 0,25° - Ceiling</strong><time></time></div><canvas id="ecmwfCeiling" role="img" aria-label="Ceiling · ft AGL, Área B" hidden></canvas><p>A aguardar carta deste run e prazo.</p></div></div>
       <div class="ecmwf-field ecmwf-extra"><div class="ecmwf-extra-map"><div class="forecast-caption"><strong>GFS - Visibilidade</strong><time></time></div><canvas id="ecmwfVisibility" role="img" aria-label="Visibilidade · m, Área B" hidden></canvas><p>A aguardar carta deste run e prazo.</p></div></div>
     </div>
     <p id="ecmwfMessage" class="note" aria-live="polite" hidden></p>
@@ -571,6 +571,7 @@ window.addEventListener('message',event=>{if(event.origin===location.origin&&eve
 })();
 </script>
 <script src="./meteofox_visibility.js?v=gfs1"></script>
+<script src="./meteofox_ceiling.js?v=gfs1"></script>
 <script src="./meteofox_grid.js?v=area-a3-dense"></script><script src="./meteofox_product_maps.js?v=gfs-vis1"></script><script src="./meteofox_keyboard.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script><script src="./meteofox_popup_layout.js?v=20261209-language"></script>
@@ -1320,7 +1321,7 @@ async function ecmwfRender(i){
  const charts=await productMaps.prepare(cycle,hours);
  if(request!==ecmwfRequest)return;
  viewer.removeAttribute('aria-busy');
- if(ecmwfHasDisplayed&&charts.slice(0,3).some(chart=>!chart)){
+ if(ecmwfHasDisplayed&&charts.slice(0,2).some(chart=>!chart)){
   $('ecmwfMessage').hidden=false;
   $('ecmwfMessage').textContent='Prazo indisponível. Mantêm-se as últimas cartas carregadas.';
   return;
@@ -1332,7 +1333,7 @@ async function ecmwfRender(i){
  $('ecmwfTimeValid').textContent='Válido '+ecmwfValidUTC(cycle,hours);
  document.querySelectorAll('#ecmwfViewer .forecast-caption time').forEach(el=>{
   el.dateTime=new Date(Date.parse(cycle)+hours*3600000).toISOString();
-  const visibility=el.closest('.ecmwf-field')?.querySelector('#ecmwfVisibility');
+  const visibility=el.closest('.ecmwf-field')?.querySelector('#ecmwfVisibility,#ecmwfCeiling');
   const gfsRun=visibility?.dataset.sourceRun;
   el.textContent=(visibility?(gfsRun?MeteoFoxVisibility.runLabel(Number(gfsRun)):'GFS · RUN indisponível'):$('ecmwfTimeRun').textContent)+' · '+$('ecmwfTimeValid').textContent;
  });

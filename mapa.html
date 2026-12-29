@@ -295,7 +295,7 @@ body.mf-map-menus-hidden :is(.map-header,#toggleMapControls,#mapControlsPanel,#f
 .mf-forecast-point::after{width:6px;height:6px;left:-26px;top:8px;border-radius:50%;box-shadow:0 0 0 1px #fff}
 .mf-forecast-point{will-change:transform}
 .mf-forecast-point.leaflet-dragging,.leaflet-dragging .mf-forecast-point{cursor:grabbing}
-.mf-visibility-classes{image-rendering:pixelated}
+.mf-visibility-classes,.mf-gfs-raster-classes{image-rendering:pixelated}
 .mf-point-forecast{position:fixed;inset:0;margin:0;box-sizing:border-box;width:100dvw;height:100dvh;max-width:none;max-height:none;overflow:hidden;border:0;border-radius:0;padding:max(3px,env(safe-area-inset-top)) max(3px,env(safe-area-inset-right)) max(3px,env(safe-area-inset-bottom)) max(3px,env(safe-area-inset-left));background:#fff;color:#16466f}
 .mf-point-forecast[open]{display:flex;flex-direction:column;gap:2px}
 .mf-point-forecast::backdrop{background:#10283b88}
@@ -2236,7 +2236,7 @@ function commitAnimatedWind(next){
 }
 async function updateAnimatedWind(stamp=null){commitAnimatedWind(await prepareAnimatedWind(stamp));}
 const convectionScale={levels:[25,45,65,85],colors:['#f5e44d','#f6a13b','#e33e36','#a32dbe'],unit:'índice',labels:['Moderado','Elevado','Muito elevado','Extremo']};
-const scales={k_index:convectionScale,snow:{levels:[0.1,0.5,1,2,5,10,20],colors:['#d8f3ff','#a6dcfa','#6cb7ee','#397fd4','#5550b8','#8739a5','#c02c88'],unit:'mm/3 h'},visibility_gfs:{levels:['0–100','100–500','500–1 000','1 000–5 000','5 000–10 000','10 000–20 000'],colors:['#FF0000','#FF8000','#FFFF00','#00FF00','#6666F3','#999999'],unit:'m'},cloud_rgb:{levels:[],colors:[],unit:"%"},vis_sim:{levels:[],colors:[],unit:""},ceiling:{levels:[0,200,500,1000,1500,3000,5000],colors:["#92204F","#D22D38","#E76A2F","#F6B13D","#E9E44A","#39AF69","#D7E7EE"],unit:"ft AGL (LCL)"},tcucb:convectionScale,thetae:{levels:[260,270,280,290,300,310,320,330,340,350,360],colors:["#71389B","#4148B5","#2879D1","#31BBD4","#39AF69","#9BCD48","#E9E44A","#F6B13D","#E76A2F","#D22D38","#92204F"],unit:"K"},gust:{levels:[22,23,24,25,26,28,30,32,34,36,38,40,45,50,55,60,70,80,90,100],colors:["#E4D88B","#E9D061","#E9C542","#F0BB1E","#F2D5D5","#E9A1A1","#EE7272","#FF4B4B","#FF2020","#D3B5E1","#C08ED4","#A567B6","#82428F","#C59A46","#B3822C","#996200","#7F5200","#B6B6B6","#9E9E9E","#7C7C7C"],unit:'kt'},rain:{levels:[0.2,0.5,1,2,3,4,5,7,10,15,20,50],colors:["#48D0EF","#17BCCC","#19AA80","#21A54A","#57B913","#9AD90B","#DBF000","#FFE324","#FF9D1C","#EF482C","#C8131C","#710A0C"],unit:'mm / 3h'}};
+const scales={k_index:convectionScale,snow:{levels:[0.1,0.5,1,2,5,10,20],colors:['#d8f3ff','#a6dcfa','#6cb7ee','#397fd4','#5550b8','#8739a5','#c02c88'],unit:'mm/3 h'},visibility_gfs:{levels:['0–100','100–500','500–1 000','1 000–5 000','5 000–10 000','10 000–20 000'],colors:['#FF0000','#FF8000','#FFFF00','#00FF00','#6666F3','#999999'],unit:'m'},cloud_rgb:{levels:[],colors:[],unit:"%"},vis_sim:{levels:[],colors:[],unit:""},ceiling:{levels:[0,200,500,1000,1500,3000,5000],colors:["#92204F","#D22D38","#E76A2F","#F6B13D","#E9E44A","#39AF69","#D7E7EE"],unit:"ft AGL"},tcucb:convectionScale,thetae:{levels:[260,270,280,290,300,310,320,330,340,350,360],colors:["#71389B","#4148B5","#2879D1","#31BBD4","#39AF69","#9BCD48","#E9E44A","#F6B13D","#E76A2F","#D22D38","#92204F"],unit:"K"},gust:{levels:[22,23,24,25,26,28,30,32,34,36,38,40,45,50,55,60,70,80,90,100],colors:["#E4D88B","#E9D061","#E9C542","#F0BB1E","#F2D5D5","#E9A1A1","#EE7272","#FF4B4B","#FF2020","#D3B5E1","#C08ED4","#A567B6","#82428F","#C59A46","#B3822C","#996200","#7F5200","#B6B6B6","#9E9E9E","#7C7C7C"],unit:'kt'},rain:{levels:[0.2,0.5,1,2,3,4,5,7,10,15,20,50],colors:["#48D0EF","#17BCCC","#19AA80","#21A54A","#57B913","#9AD90B","#DBF000","#FFE324","#FF9D1C","#EF482C","#C8131C","#710A0C"],unit:'mm / 3h'}};
 toggle.onclick=()=>{body.hidden=!body.hidden;if(!body.hidden&& !mapControlsPanel.hidden&&true)toggleMapControls.click();el('forecastPanel').classList.toggle('is-collapsed',body.hidden);toggle.setAttribute('aria-expanded',String(!body.hidden));toggle.textContent=(body.hidden?'+':'−')+' Produtos';toggle.focus({preventScroll:true});};
 function stop(){
  const running=timer;timer=null;autoSeek=null;
@@ -2245,7 +2245,7 @@ function stop(){
  el('fcPlay').textContent='▶ Animar';
 }
 const productCache=new Map(), productPending=new Map();
-const rasterProducts={vis_sim:'satellite_vis_europe',visibility_gfs:'gfs-visibility'};
+const rasterProducts={vis_sim:'satellite_vis_europe',visibility_gfs:'gfs-visibility',ceiling:'gfs-ceiling'};
 // V26 is one atomic, validity-aligned pair. Keep the two existing product keys.
 let pairRequest, pairChecked=0, pairData;
 // BEGIN MF_CLOUD_PROFILE_V2C — tested algorithms V2a/V2b/V2c; no extra legend or data source.
@@ -2695,7 +2695,7 @@ function makeCloudBaseV3c({PRESSURE_LEVELS,inferSurfacePressure}) {
      ![sample.lcc,sample.mcc,sample.hcc].every((v,i)=>v===cover[i]))return null;
   const candidates=brackets(words,revised,t,rh,cover);
   const low=candidates.low,middle=candidates.middle;
-  // Keep the existing LCL/ceiling and middle-cloud proxy. Brackets describe
+  // Keep the low and middle cloud base proxies. Brackets describe
   // separate resolved moist-layer transitions, never new ceilings.
   const result={};
   if(low)result.low=low;
@@ -2839,6 +2839,7 @@ setInterval(async()=>{
 async function load(product){
  if(product==='k_index'||product==='tcucb')return convectionPair();
  if(product==='visibility_gfs')return MeteoFoxVisibility.latest();
+ if(product==='ceiling')return MeteoFoxCeiling.latest();
  if(rasterProducts[product]){
   const root='./data/'+rasterProducts[product]+'/';
   const response=await fetch(root+'manifest.json',{cache:'no-store'});
@@ -2863,7 +2864,7 @@ async function load(product){
 }
 let renderedFrame=null,renderedLocal=null;
 const localIndexes=new Map();
-async function localFrame(d,product,step){if(!['rain','gust','ceiling','cloud_rgb','temperature'].includes(product)||step>54)return null;const key=d.run_utc+'|'+product;if(!localIndexes.has(key)){localIndexes.set(key,fetch('./forecast_B_'+product+'_index.json',{cache:'no-store'}).then(r=>{if(!r.ok)throw Error('B indisponível');return r.json();}).then(b=>b.run_utc===d.run_utc&&Array.isArray(b.frames)?b:null).catch(()=>null));}const pending=localIndexes.get(key);
+async function localFrame(d,product,step){if(!['rain','gust','cloud_rgb','temperature'].includes(product)||step>54)return null;const key=d.run_utc+'|'+product;if(!localIndexes.has(key)){localIndexes.set(key,fetch('./forecast_B_'+product+'_index.json',{cache:'no-store'}).then(r=>{if(!r.ok)throw Error('B indisponível');return r.json();}).then(b=>b.run_utc===d.run_utc&&Array.isArray(b.frames)?b:null).catch(()=>null));}const pending=localIndexes.get(key);
 const b=await pending;
 if(!b){
  // A pode estar publicada antes da grelha regional. Partilhar a tentativa
@@ -3089,8 +3090,49 @@ function regionalFrame(f,product=mode){
  return out;
 }
 let drawSequence=0;
-const visCache=new Map();
-function visImage(url){if(!visCache.has(url)){const p=new Promise((resolve,reject)=>{const img=new Image();img.onload=()=>resolve(img);img.onerror=reject;img.src=url;});visCache.set(url,p);p.catch(()=>visCache.delete(url));if(visCache.size>35)visCache.delete(visCache.keys().next().value);}return visCache.get(url);}
+const visCache=new Map(),gfsImageCache=new Map();
+function visImage(url){
+ const gfs=/\/meteofox-gfs-hourly\/(visibility|ceiling)\//.test(url);
+ const cache=gfs?gfsImageCache:visCache;
+ // 2400×1800 decoded RGBA is ~17 MB per frame; keep only a bounded window
+ // for GFS, independently of the existing simulated-satellite cache.
+ const limit=gfs?(window.matchMedia('(pointer:coarse)').matches?6:8):35;
+ if(!cache.has(url)){
+  const p=new Promise((resolve,reject)=>{const img=new Image();img.onload=()=>{if(typeof img.decode==='function')img.decode().then(()=>resolve(img),reject);else resolve(img);};img.onerror=reject;img.src=url;});
+  cache.set(url,p);p.catch(()=>cache.delete(url));
+  while(cache.size>limit)cache.delete(cache.keys().next().value);
+ }else{const p=cache.get(url);cache.delete(url);cache.set(url,p);}
+ return cache.get(url);
+}
+// A persistent georeferenced canvas has the same Leaflet zoom transform for
+// the entire gesture. Swapping its pixels is synchronous with the time cursor;
+// a newly mounted ImageOverlay could miss a zoomanim event already in progress.
+const nativeRasterProduct=p=>p==='visibility_gfs'||p==='ceiling';
+let GfsRasterLayer;
+function gfsRasterLayer(bounds,pane,product){
+ GfsRasterLayer??=L.ImageOverlay.extend({
+  onAdd(){
+   L.ImageOverlay.prototype.onAdd.call(this);
+   if(this._map._animatingZoom)this._animateZoom({center:this._map._animateToCenter,zoom:this._map._animateToZoom});
+  },
+  _initImage(){
+   this._image=L.DomUtil.create('canvas','leaflet-image-layer '+(this._zoomAnimated?'leaflet-zoom-animated ':'')+'mf-gfs-raster-classes');
+   this._image.style.pointerEvents='none';
+   this._ctx=this._image.getContext('2d',{alpha:true});
+   this._updateZIndex();
+  },
+  setFrame(img,stamp){
+   const c=this._image,w=img.naturalWidth,h=img.naturalHeight;
+   if(!w||!h||!this._ctx)throw Error('Imagem GFS inválida');
+   if(c.width!==w)c.width=w;if(c.height!==h)c.height=h;
+   this._ctx.globalCompositeOperation='copy';
+   this._ctx.drawImage(img,0,0,w,h);
+   this._ctx.globalCompositeOperation='source-over';
+   this._mfFrameStamp=stamp;
+  }
+ });
+ return new GfsRasterLayer('',bounds,{pane,interactive:false,opacity:1,attribution:product==='visibility_gfs'?'NOAA GFS · VIS à superfície':'NOAA GFS · Ceiling (ft AGL)'});
+}
 
 const selectedProducts=new Map(), multiLayers=new Map();
 const pointProductFrames=new Map();
@@ -3229,7 +3271,7 @@ function createForecastPointMarker(){
 }
 let pointQuerySequence=0;
 let pointForecastStamp=NaN;
-let pointVisibilityQuery=null;
+let pointVisibilityQuery=null,pointCeilingQuery=null;
 let pointThunderFrame=null;
 function forecastThunderFrame(pair,model,run,stamp){
  // An independently published V26 cohort may include one previous 6h run.
@@ -3279,14 +3321,14 @@ window.wxRefreshPoint=(clearOnly=false)=>{
   return;
  }
  regionalPoint=null;pointForecastStamp=NaN;
- pointProductFrames.clear();pointVisibilityQuery=null;pointThunderFrame=null;
+ pointProductFrames.clear();pointVisibilityQuery=null;pointCeilingQuery=null;pointThunderFrame=null;
  if(!forecastPoint||pointObservationActive())return;
  updateForecastPoint(true);
  if(!clearOnly)void refreshCurrentPointForecast()
 };
 function refreshCurrentPointForecast(){
  const wx=window.wxTime;
- if(grid?.frames?.[+time.value]?.missing){pointForecastStamp=window.wxNativeStamp();pointThunderFrame=null;pointVisibilityQuery=null;void prepareForecastPointVisibility(NaN,pointForecastStamp);updateForecastPoint(true);return}
+ if(grid?.frames?.[+time.value]?.missing){pointForecastStamp=window.wxNativeStamp();pointThunderFrame=null;pointVisibilityQuery=null;pointCeilingQuery=null;void prepareForecastPointVisibility(NaN,pointForecastStamp);void prepareForecastPointCeiling(NaN,pointForecastStamp);updateForecastPoint(true);return}
  if(wx?.active&&!wx.regional&&!grid)return refreshPointQuery(wx.times[wx.index],wx.run);
  const target=grid?.frames?.[+time.value];
  return refreshPointQuery(target?frameStamp(grid,target):NaN,grid?Date.parse(grid.run_utc):NaN);
@@ -3298,14 +3340,14 @@ if(sat)sat.onObservationChange=()=>{
  if(previous!==pointObservationMode)preferredTimeSource=pointObservationMode?'satellite':null;
  if(!forecastPoint)return;
  if(previous&&!pointObservationMode){
-  pointForecastStamp=NaN;pointProductFrames.clear();pointVisibilityQuery=null;pointThunderFrame=null;
+  pointForecastStamp=NaN;pointProductFrames.clear();pointVisibilityQuery=null;pointCeilingQuery=null;pointThunderFrame=null;
   void refreshCurrentPointForecast();
  }
  updateForecastPoint(true);
 };
 async function refreshPointQuery(stamp,cycle){
  const seq=++pointQuerySequence;
- pointVisibilityQuery=null;
+ pointVisibilityQuery=null;pointCeilingQuery=null;
  if(window.wxTime?.regional){
   const model=window.wxTime.model,run=window.wxTime.run;
   const next=await window.wxTime.point().catch(()=>null);
@@ -3315,14 +3357,14 @@ async function refreshPointQuery(stamp,cycle){
   pointForecastStamp=next?.time??window.wxTime.times[window.wxTime.index]??NaN;
   pointThunderFrame=null;
   if(next)preparePointThunder(seq,model,run,pointForecastStamp);
-  void prepareForecastPointVisibility(run,pointForecastStamp);
+  void prepareForecastPointVisibility(run,pointForecastStamp);void prepareForecastPointCeiling(run,pointForecastStamp);
   updateForecastPoint(true);
   return
  }
  const products=['rain','snow','gust',...pointCloudProducts];
  const data=await Promise.all(products.map(async p=>{try{return [p,await load(p)]}catch{return [p,null]}}));
  if(seq!==pointQuerySequence)return;
- const run=Number.isFinite(cycle)&&mode!=='visibility_gfs'?cycle:Math.max(...data.map(([p,d])=>
+ const run=Number.isFinite(cycle)&&!['visibility_gfs','ceiling'].includes(mode)?cycle:Math.max(...data.map(([p,d])=>
   d&&!['cloud_profile','cloud_rgb'].includes(p)?Date.parse(d.run_utc):-Infinity));
  if(!Number.isFinite(stamp)){const frames=data.flatMap(([,d])=>d&&Date.parse(d.run_utc)===run?d.frames.map(f=>frameStamp(d,f)):[]);stamp=frames.filter(t=>t>=Date.now()).sort((a,b)=>a-b)[0]??Math.max(...frames);}
  const results=await Promise.all(data.map(async ([product,d])=>{
@@ -3341,7 +3383,7 @@ async function refreshPointQuery(stamp,cycle){
  // When the selected product is V26, its reference run may be later than IFS.
  const thunderRun=grid?.cohort&&Date.parse(grid.run_utc)===run?Date.parse(grid.cohort.runs?.ifs):run;
  preparePointThunder(seq,'IFS',thunderRun,stamp);
- if(Number.isFinite(stamp))void prepareForecastPointVisibility(run,stamp);
+ if(Number.isFinite(stamp)){void prepareForecastPointVisibility(run,stamp);void prepareForecastPointCeiling(run,stamp);}
  updateForecastPoint();
 }
 async function prepareForecastPointVisibility(_run,stamp){
@@ -3375,9 +3417,44 @@ function forecastPointVisibility(point){
  const metres=pixels[k]*65536+pixels[k+1]*256+pixels[k+2];
  return {metres,code:MeteoFoxVisibility.classification(metres),run:run.run};
 }
+async function prepareForecastPointCeiling(_run,stamp){
+ const query={tiles:new Map()};pointCeilingQuery=query;
+ try{
+  const displayed=selectedProducts.get('ceiling');
+  const match=displayed?.byTime.has(stamp)?{run:displayed,index:displayed.byTime.get(stamp)}:await MeteoFoxCeiling.at(stamp);
+  if(query!==pointCeilingQuery||!match)return;
+  query.match=match;
+  if(forecastPoint)updateForecastPoint(true);
+ }catch{}
+}
+function forecastPointCeiling(point){
+ const query=pointCeilingQuery;
+ if(!query?.match)return null;
+ const {run,index}=query.match,tile=MeteoFoxCeiling.tile(run,point);
+ if(!tile)return null;
+ if(!query.tiles.has(tile.url)){
+  const entry={};query.tiles.set(tile.url,entry);
+  MeteoFoxCeiling.image(tile.url).then(image=>{
+   if(query!==pointCeilingQuery||image.naturalWidth!==tile.width||image.naturalHeight!==tile.rows)return;
+   const canvas=document.createElement('canvas');canvas.width=tile.width;canvas.height=tile.height;
+   const ctx=canvas.getContext('2d',{willReadFrequently:true});if(!ctx)return;
+   ctx.drawImage(image,0,index*tile.height,tile.width,tile.height,0,0,tile.width,tile.height);
+   entry.pixels=ctx.getImageData(0,0,tile.width,tile.height).data;
+   if(forecastPoint)updateForecastPoint(true);
+  }).catch(()=>{});
+ }
+ const pixels=query.tiles.get(tile.url).pixels,k=(tile.y*tile.width+tile.x)*4;
+ if(!pixels||pixels[k+3]!==255)return null;
+ const value=pixels[k]*65536+pixels[k+1]*256+pixels[k+2];
+ return MeteoFoxCeiling.reading(value,run.run);
+}
 function forecastVisibilityRow(point,english){
  const v=forecastPointVisibility(point);
  return [english?'Visibility · GFS':'Visibilidade · GFS',v?pointVisibilityLabels[v.code]:'—','',v?MeteoFoxVisibility.runLabel(v.run)+' · '+v.metres+' m':''];
+}
+function forecastCeilingRow(point,english){
+ const c=forecastPointCeiling(point);
+ return [english?'Ceiling · GFS':'Ceiling · GFS',c?(c.clear?(english?'No ceiling':'Sem teto'):c.feet+' ft'):'—','',c?MeteoFoxCeiling.runLabel(c.run):''];
 }
 function pointForecastContent(english){
  const wx=window.wxTime;
@@ -3395,6 +3472,7 @@ function pointForecastContent(english){
    [(english?'Rain':'Precipitação')+(wx.model==='AIFS'?' 6 h':' '+(regionalPoint?.hours||3)+' h'),value(rain,'mm'),rain>=10?'rain':''],
    ...(thunder?[thunder]:[]),
    [cloudLabels[wx.cloudKey()],value(clouds,'%')],
+   forecastCeilingRow(forecastPoint,english),
    forecastVisibilityRow(forecastPoint,english)
   ]
  }
@@ -3420,7 +3498,7 @@ function pointForecastContent(english){
   const highlight=prefix==='G'&&value>=25?'gust':product==='rain'&&value>=10?'rain':'';
   return [label,Number.isFinite(value)?formatPointValue(reading):'—',highlight];
  });
- const cloudSample={};
+ const cloudSample={gfsCeiling:forecastPointCeiling(forecastPoint)};
  for(const product of pointCloudProducts){
   const frame=pointProductFrames.get(product);
   if(frame)Object.assign(cloudSample,pointMeteogramSample(product,frame.f,frame.local,forecastPoint));
@@ -3466,7 +3544,7 @@ function updateForecastPoint(dragging=false){
  if(!dragging&&!pointDragging)pointMarker.setLatLng(forecastPoint);
  const observation=pointObservationActive()?sat.observationAt(forecastPoint):null;
  const content=observation?pointObservationContent(observation,english):pointForecastContent(english);
- const forecastTitle=observation?(english?'Observation':'Observação'):(english?'Forecast':'Previsão')+' · '+(mode==='visibility_gfs'?'IFS / GFS':((window.wxTime?.regional&&regionalPoint&&regionalPointModel)||window.wxTime?.model||'IFS'));
+ const forecastTitle=observation?(english?'Observation':'Observação'):(english?'Forecast':'Previsão')+' · '+(['visibility_gfs','ceiling'].includes(mode)?'IFS / GFS':((window.wxTime?.regional&&regionalPoint&&regionalPointModel)||window.wxTime?.model||'IFS'));
  const selectedTime=observation?observation.time:pointForecastStamp;
  const stamp=Number.isFinite(selectedTime)?new Date(selectedTime).toISOString():'';
  const element=pointMarker.getElement(),signature=JSON.stringify([forecastTitle,stamp,content]);
@@ -3512,7 +3590,7 @@ function snowEquivalent(total,regionalTotal,regionalSnow){
  if(!Number.isFinite(total)||!Number.isFinite(regionalTotal)||!Number.isFinite(regionalSnow)||regionalTotal<=0)return null;
  return total*Math.max(0,Math.min(1,regionalSnow/regionalTotal));
 }
-const pointCloudProducts=['ceiling','cloud_rgb','cloud_profile'];
+const pointCloudProducts=['cloud_rgb','cloud_profile'];
 const pointMeteogramProducts=['temperature','gust','rain','snow',...pointCloudProducts];
 const pointMeteogramRows=[
  ['temperature','T. 2m'],['direction','Direção do vento'],['wind','Vento médio (kt)'],
@@ -3615,7 +3693,7 @@ async function loadPointMeteogramProduct(product,point,request){
    const [frame,local]=await readPointProductFrames(data,product,index,stamp);
    values=pointMeteogramSample(product,frame,local,point);
    if(product==='rain')values.rainA=pointMeteogramSample(product,frame,null,point).rain;
-   if(['rain','cloud_rgb','cloud_profile','gust','ceiling'].includes(product)){
+   if(['rain','cloud_rgb','cloud_profile','gust'].includes(product)){
     const cell=mfCloudProfileV2c.areaCell(frame,point),run=Date.parse(data.run_utc);
     if(cell&&Date.parse(frame.valid_utc)===stamp&&stamp===run+meta.step*3600000){
      const {i,j,k,W,H}=cell,common={k,W,H,run,stamp};
@@ -3624,7 +3702,6 @@ async function loadPointMeteogramProduct(product,point,request){
       const u=frame.u?.[j]?.[i],v=frame.v?.[j]?.[i];
       if(Number.isFinite(u)&&Number.isFinite(v))values.fogV3dWind={...common,value:Math.hypot(u,v)*1.9438444924406};
      }
-     if(product==='ceiling')values.fogV3dCeiling={...common,value:frame.ceiling?.[j]?.[i]};
      if(product==='cloud_rgb')values.cloudV2Cover={...common,values:['lcc','mcc','hcc'].map(name=>frame[name]?.[j]?.[i]),nativeDisplay:!forecastCell(local,point)};
      if(product==='cloud_profile'&&values.cloudV2Raw)values.cloudV2Profile={...common,...values.cloudV2Raw};
     }
@@ -3671,9 +3748,9 @@ function makeVisibilityV3d(){
      ![p.words,p.t,p.rh].every(a=>Array.isArray(a)&&a.length===13)||
      !validWord(p.words[0])||z(p.words[0])!==0||!pct(p.rh[0])||!finite(p.t[0],-100,65))return null;
   const e={rh:p.rh[0],t:p.t[0],rain:r.value};
-  const wind=s.fogV3dWind,c=s.fogV3dCeiling,cover=s.cloudV2Cover;
+  const wind=s.fogV3dWind,c=s.gfsCeiling,cover=s.cloudV2Cover;
   if(aligned(p,wind,run,stamp)&&finite(wind.value,0,250))e.wind=wind.value;
-  if(aligned(p,c,run,stamp)&&finite(c.value,0,45000))e.ceiling=c.value;
+  if(c&&!c.clear&&finite(c.feet,0,100000)){e.ceiling=c.feet;e.ceilingRun=c.run;}
   if(aligned(p,cover,run,stamp)&&Array.isArray(cover.values)&&cover.values.length===3&&pct(cover.values[0]))e.lowCover=cover.values[0];
   // First valid near-surface pressure level is context only, not a continuous
   // layer: the profile can miss very shallow fog.
@@ -3702,7 +3779,7 @@ function makeVisibilityV3d(){
    'IFS Área A · HR a 2 m '+n.format(e.rh)+'% · T '+n.format(e.t)+' °C · Prec. 3h '+n.format(e.rain)+' mm'];
   const context=[];
   if(Number.isFinite(e.wind))context.push('Vento '+n.format(Math.round(e.wind))+' kt');
-  if(Number.isFinite(e.ceiling))context.push('Teto LCL estimado '+n.format(Math.round(e.ceiling))+' ft AGL');
+  if(Number.isFinite(e.ceiling))context.push('Teto GFS '+n.format(Math.round(e.ceiling))+' ft AGL'+(Number.isFinite(e.ceilingRun)?' · '+new Date(e.ceilingRun).toISOString().slice(0,13)+'Z':''));
   if(Number.isFinite(e.lowCover))context.push('Nuvens baixas '+n.format(Math.round(e.lowCover))+'%');
   if(context.length)lines.push(context.join(' · '));
   if(e.moistSample)lines.push('HR '+e.moistSample.rh+'% no nível amostrado a '+n.format(e.moistSample.height)+' ft AGL');
@@ -4234,7 +4311,7 @@ function renderPointMeteogram(samples,withScrollbar,withProfile=true){
  }
  const body=table.createTBody();
  const number=new Intl.NumberFormat('pt-PT',{maximumFractionDigits:1,useGrouping:false});
- const hasCloudBase=sample=>Number.isFinite(sample.lowCloudBase)||sample.middleCloudBase||sample.cloudBaseV3c;
+ const hasCloudBase=sample=>sample.gfsCeiling||Number.isFinite(sample.lowCloudBase)||sample.middleCloudBase||sample.cloudBaseV3c;
  const baseDetails=samples.some(hasCloudBase)?createCloudBaseDetails(scroll):null;
  for(const [key,label] of pointMeteogramRows){
   const row=body.insertRow();
@@ -4300,19 +4377,20 @@ function renderPointMeteogram(samples,withScrollbar,withProfile=true){
  scroll.append(table);
  return {chart:scroll,scrollbar};
 }
-const middleCloudLabel='Teto de nuvens médias · estimativa experimental';
+const middleCloudLabel='Base de nuvens médias · estimativa experimental';
 const lowCloudLabel='Base provável de nuvens baixas · estimativa experimental';
 function middleCloudInterval([lower,upper]){
  return [Math.floor(lower/100)*100,Math.ceil(upper/100)*100];
 }
-function pointCloudReading({ceiling,middleCloudBase,lowCloudBase,lcc,mcc,hcc,cloudBaseV3c},english=false){
- if(Number.isFinite(ceiling)){
-  const height=Math.round(ceiling);
-  return {text:'T'+height,unit:' ft',description:(english?'Low cloud ceiling · conditional surface LCL estimate':'Teto de nuvens baixas · estimativa experimental pelo LCL à superfície')+' · '+height+' ft AGL'};
+function pointCloudReading({gfsCeiling,middleCloudBase,lowCloudBase,lcc,mcc,hcc,cloudBaseV3c},english=false){
+ if(gfsCeiling){
+  const description=MeteoFoxCeiling.runLabel(gfsCeiling.run);
+  if(gfsCeiling.clear)return {text:'ST',unit:'',description:(english?'No diagnosed ceiling':'Sem teto diagnosticado')+' · '+description};
+  if(Number.isFinite(gfsCeiling.feet)){const height=gfsCeiling.feet;return {text:'T'+height,unit:' ft',description:(english?'Cloud ceiling':'Teto de nuvens')+' · '+height+' ft AGL · '+description};}
  }
  if(middleCloudBase){
   const range=middleCloudInterval(middleCloudBase).join('–');
-  return {text:'T'+range,unit:' ft',description:(english?'Middle cloud ceiling · experimental estimate':middleCloudLabel)+' · '+range+' ft AGL'};
+  return {text:'BN'+range,unit:' ft',description:(english?'Middle cloud base · experimental estimate':middleCloudLabel)+' · '+range+' ft AGL'};
  }
  if(Number.isFinite(lowCloudBase)){
   const height=Math.round(lowCloudBase);
@@ -4358,9 +4436,8 @@ function createCloudBaseDetails(scroll){
    if(key==='middle'&&middleCloudBase&&middleCloudInterval(middleCloudBase).join('–')===middleCloudInterval([q.lower,q.upper]).join('–')){details.push('Intervalo de nuvens médias coerente com o perfil · cobertura '+Math.round(q.cover)+'%');continue;}
    details.push(label+' · intervalo provável da base pelo perfil: '+range+' ft AGL · cobertura '+Math.round(q.cover)+'% · experimental');
   }
-  // Existing numerical ceiling is a conditional surface LCL, not a direct
-  // observation; retain that method description in the consultation detail.
-  if(reading.text.startsWith('T')&&Number.isFinite(Number(reading.text.slice(1))))details.unshift(reading.description);
+  // Native GFS model ceiling is not an observation. Retain the source RUN in the detail.
+  if(reading.text==='ST'||reading.text.startsWith('T'))details.unshift(reading.description);
   const detail=details.join(' · ');
   const button=document.createElement('button');
   button.type='button';
@@ -4451,7 +4528,8 @@ function createPointMeteogramLegend(withProfile=true){
    [line(true),'Potencial de convecção profunda']
   ],'Altitudes em pés acima do terreno (ft AGL). A intensidade das cores representa a força do sinal, não uma probabilidade calibrada.')]:[]),
   section('Nuvens e visibilidade',[
-   ['T','Teto estimado de nuvens, em ft AGL'],
+   ['T','Teto de nuvens (GFS), em ft AGL'],
+   ['ST','Sem teto diagnosticado pelo GFS'],
    ['BN','Base provável de nuvens, em ft AGL'],
    ['NB / NM / NA','Cobertura de nuvens baixas, médias e altas (%)'],
    ['NCD','Sem nuvens detetadas'],
@@ -4543,7 +4621,9 @@ async function openForecastPointMeteogram(point,icao=null,mode='profile'){
  const samples=[...timeline.values()].sort((a,b)=>a.stamp-b.stamp).map(sample=>{
   try{return mfCloudProfileV2c.update(sample,pair,rainRun);}catch{return sample;}
  });
- for(const sample of samples)sample.snow=snowEquivalent(sample.rain,sample.rainA,sample.snow);
+ const ceilings=await MeteoFoxCeiling.point(point,samples.map(s=>s.stamp)).catch(()=>[]);
+ if(request!==pointDialogRequest||!pointDialog.open)return;
+ samples.forEach((s,i)=>{s.gfsCeiling=ceilings[i]||null;s.snow=snowEquivalent(s.rain,s.rainA,s.snow);});
  if(!samples.some(sample=>pointMeteogramRows.some(([key])=>Number.isFinite(sample[key]))||
     pointCloudReading(sample).text!=='—')){
   status.textContent='Sem previsão disponível para este local.';
@@ -4943,10 +5023,10 @@ async function draw(stagedWind=null,play=null,prepared=null,manualSeek=false){
  time.value=String(index);el('wxUnavailable').hidden=true;
  // Reuse native canvases only when their renderer is unchanged.
  // Rendering and the validity label still commit together in this synchronous step.
- const keep=new Set(result.filter(item=>!item.error&&item.raster&&
+ const keep=new Set(result.filter(item=>!item.error&&((item.img&&nativeRasterProduct(item.p)&&multiLayers.get(item.p)?._mfFrameStamp!==undefined)||item.raster&&
   ((item.raster.snowField||item.raster.thunderField)?multiLayers.get(item.p) instanceof WeatherSymbols:
-   multiLayers.get(item.p) instanceof ForecastCanvas&&!(multiLayers.get(item.p) instanceof WeatherSymbols))).map(item=>item.p));
- removeMulti(keep);const errors=[];for(const item of result){const {p,d,f,local,img,raster}=item;if(item.error){errors.push(productNames[p]);continue;}const name='forecastMulti_'+p,pane=appMap.getPane(name)||appMap.createPane(name);pane.style.zIndex=String(540+Math.max(0,stackOrder.indexOf(p))*10);pane.style.pointerEvents='none';try{let l;if(img)l=L.imageOverlay(img,p==='visibility_gfs'?d.bounds:[[25,-40],[50,0]],{pane:name,opacity:1,interactive:false,...(p==='visibility_gfs'?{attribution:'NOAA GFS · VIS à superfície',className:'mf-visibility-classes'}:{})}).addTo(appMap);else if(Array.isArray(f[p])||Array.isArray(local?.[p])){l=multiLayers.get(p);if(!l){l=selectedProducts.has("rain")&&(p==="tcucb"||p==="snow")?new WeatherSymbols():new ForecastCanvas();l.paneName=name;l.addTo(appMap);}l.setRaster(raster||makeRaster(d,p,f,local,(p==='gust'?selectedProducts.size>1:selectedProducts.has('rain')&&(p==='tcucb'||p==='snow'))));}if(l){l.setOpacity(forecastOpacityValue(p));multiLayers.set(p,l);}if(p==='gust'){renderedLocal=local;gustFrame=f;gustLocal=local;refreshBarbs();} }catch(e){const previous=multiLayers.get(p);if(previous){appMap.removeLayer(previous);multiLayers.delete(p);}errors.push(productNames[p]);}}commitThetae(frame.thetaReady);const pointUpdate=forecastPoint&&!pointObservationActive()?refreshPointQuery(stamp,Date.parse(grid.run_utc)):null;if(errors.length&&window.mfAuto?.active)window.wxFail(result.find(item=>item.error).p);if(multiLayers.size)outlineForecastAreas();const legend=el('fcLegend');legend.querySelector('[data-gust-period]')?.remove();const gustResult=result.find(item=>item.p==='gust'&&!item.error);if(gustResult){const note=document.createElement('span');note.dataset.gustPeriod='';note.textContent=Number(gustResult.f.step)===93?'Rajada máxima: últimas 3 h':'Rajada máxima: última 1 h';legend.append(note);} renderedFrame={...target,valid_utc:new Date(stamp).toISOString()};valid.textContent=new Date(stamp).toISOString().slice(0,16)+' UTC';const modelStatus=entries.filter(([,d])=>d.runs?.length===3).map(([p,d])=>productNames[p]+' ('+(new Set(d.runs).size>1?d.runs.map((r,j)=>['IFS','GFS','ICON'][j]+' '+new Date(r).toISOString().slice(0,13)+'Z').join(' · '):d.run_utc.slice(0,16)+'Z')+')').join(' · ');const visStatus=result.find(item=>item.p==='visibility_gfs'&&!item.error);status.textContent=[visStatus?'Visibilidade · '+MeteoFoxVisibility.runLabel(Date.parse(visStatus.d.run_utc)).replace(/^GFS · /,''):'',modelStatus,errors.length?'Indisponível: '+errors.join(', '):''].filter(Boolean).join(' | ');commitAnimatedWind(windNext);if(window.wxTime?.chart)window.wxTime.match(stamp,frame.chartReady);refreshWarnings();window.wxSync();await pointUpdate;return current();}
+   multiLayers.get(item.p) instanceof ForecastCanvas&&!(multiLayers.get(item.p) instanceof WeatherSymbols)))).map(item=>item.p));
+ removeMulti(keep);const errors=[];for(const item of result){const {p,d,f,local,img,raster}=item;if(item.error){errors.push(productNames[p]);continue;}const name='forecastMulti_'+p,pane=appMap.getPane(name)||appMap.createPane(name);pane.style.zIndex=String(540+Math.max(0,stackOrder.indexOf(p))*10);pane.style.pointerEvents='none';try{let l;if(img&&nativeRasterProduct(p)){l=multiLayers.get(p);if(!l){l=gfsRasterLayer(d.bounds,name,p).addTo(appMap);}l.setFrame(img,stamp);}else if(img)l=L.imageOverlay(img,[[25,-40],[50,0]],{pane:name,opacity:1,interactive:false}).addTo(appMap);else if(Array.isArray(f[p])||Array.isArray(local?.[p])){l=multiLayers.get(p);if(!l){l=selectedProducts.has("rain")&&(p==="tcucb"||p==="snow")?new WeatherSymbols():new ForecastCanvas();l.paneName=name;l.addTo(appMap);}l.setRaster(raster||makeRaster(d,p,f,local,(p==='gust'?selectedProducts.size>1:selectedProducts.has('rain')&&(p==='tcucb'||p==='snow'))));}if(l){l.setOpacity(forecastOpacityValue(p));multiLayers.set(p,l);}if(p==='gust'){renderedLocal=local;gustFrame=f;gustLocal=local;refreshBarbs();} }catch(e){const previous=multiLayers.get(p);if(previous){appMap.removeLayer(previous);multiLayers.delete(p);}errors.push(productNames[p]);}}commitThetae(frame.thetaReady);const pointUpdate=forecastPoint&&!pointObservationActive()?refreshPointQuery(stamp,Date.parse(grid.run_utc)):null;if(errors.length&&window.mfAuto?.active)window.wxFail(result.find(item=>item.error).p);if(multiLayers.size)outlineForecastAreas();const legend=el('fcLegend');legend.querySelector('[data-gust-period]')?.remove();const gustResult=result.find(item=>item.p==='gust'&&!item.error);if(gustResult){const note=document.createElement('span');note.dataset.gustPeriod='';note.textContent=Number(gustResult.f.step)===93?'Rajada máxima: últimas 3 h':'Rajada máxima: última 1 h';legend.append(note);} renderedFrame={...target,valid_utc:new Date(stamp).toISOString()};valid.textContent=new Date(stamp).toISOString().slice(0,16)+' UTC';const modelStatus=entries.filter(([,d])=>d.runs?.length===3).map(([p,d])=>productNames[p]+' ('+(new Set(d.runs).size>1?d.runs.map((r,j)=>['IFS','GFS','ICON'][j]+' '+new Date(r).toISOString().slice(0,13)+'Z').join(' · '):d.run_utc.slice(0,16)+'Z')+')').join(' · ');const visStatus=result.find(item=>item.p==='visibility_gfs'&&!item.error);const ceilingStatus=result.find(item=>item.p==='ceiling'&&!item.error);status.textContent=[visStatus?'Visibilidade · '+MeteoFoxVisibility.runLabel(Date.parse(visStatus.d.run_utc)).replace(/^GFS · /,''):'',ceilingStatus?'Ceiling · '+MeteoFoxCeiling.runLabel(Date.parse(ceilingStatus.d.run_utc)).replace(/^GFS · /,''):'',modelStatus,errors.length?'Indisponível: '+errors.join(', '):''].filter(Boolean).join(' | ');commitAnimatedWind(windNext);if(window.wxTime?.chart)window.wxTime.match(stamp,frame.chartReady);refreshWarnings();window.wxSync();await pointUpdate;return current();}
 let gustFrame=null,gustLocal=null,selectionSequence=0;
 const incompatibleForecasts={thetae:'vis_sim',vis_sim:'thetae'};
 function syncForecastChecks(pending=null){
@@ -5512,6 +5592,7 @@ window.addEventListener('pagehide',()=>{
 })();
 </script>
 <script src="./meteofox_visibility.js?v=gfs1"></script>
+<script src="./meteofox_ceiling.js?v=gfs1"></script>
 <script src="./meteofox_grid.js?v=cloud-rgb-v1"></script>
 <script src="./meteofox_render_tasks.js?v=cloud-rgb-v1"></script>
 <script src="./meteofox_thetae.js?v=area-a3"></script>

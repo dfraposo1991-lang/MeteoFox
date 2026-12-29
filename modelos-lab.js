@@ -5,7 +5,7 @@ const combinedWind="wind_gust_combined";
 const PRODUCTS=[[combinedWind,"Vento + rajadas"],["precipitation_total","Precipitação"],["ceiling","Ceiling"],["visibility","Visibilidade"],["cloud_low","Nuvens baixas"],["cloud_medium","Nuvens médias"],["cloud_high","Nuvens altas"],["cloud_total","Nebulosidade total"]];
 const $=id=>document.getElementById(id);
 const mapView=document.documentElement.classList.contains("products-map");
-let models={}, validTimes=[], renderVersion=0, timeRenderTimer, visibilityRuns=[];
+let models={}, validTimes=[], renderVersion=0, timeRenderTimer, visibilityRuns=[],ceilingRuns=[];
 const unavailable=reason=>({status:"unavailable",reason});
 const state={models:new Set(MODELS.map(x=>x[0])),products:new Set(mapView?[]:[combinedWind,"precipitation_total"]),validTime:null};
 const selection={models:new Set(state.models),products:new Set(state.products)};
@@ -88,7 +88,7 @@ async function load(){
  const refresh=$("refresh");
  refresh.disabled=true;
  try{
-  [models,visibilityRuns]=await Promise.all([loadModels(models),MeteoFoxVisibility.catalog().catch(()=>visibilityRuns)]);
+  [models,visibilityRuns,ceilingRuns]=await Promise.all([loadModels(models),MeteoFoxVisibility.catalog().catch(()=>visibilityRuns),MeteoFoxCeiling.catalog().catch(()=>ceilingRuns)]);
   const loaded=Object.values(models).filter(model=>model.cycle&&Object.keys(model.steps).length);
   const times=validTimes=[...new Set(loaded.flatMap(model=>Object.keys(model.steps)))].sort();
   const common=times.find(time=>loaded.every(model=>model.steps[time]));
@@ -104,11 +104,11 @@ function precipitationHours(model){
 }
 function fieldFile(model,product){
  const entry=models[model],step=entry?.steps?.[state.validTime];
- if(product==='visibility'){
-  if(model!=='gfs')return unavailable('Visibilidade publicada pelo GFS.');
+ if(product==='visibility'||product==='ceiling'){
+  if(model!=='gfs')return unavailable('Produto publicado pelo GFS.');
   const valid=Date.parse(state.validTime.replace(/T(\d{2})Z$/,'T$1:00:00Z'));
-  const run=visibilityRuns.find(r=>r.byTime.has(valid));
-  if(!run)return unavailable('Visibilidade GFS indisponível nesta hora.');
+  const run=(product==='ceiling'?ceilingRuns:visibilityRuns).find(r=>r.byTime.has(valid));
+  if(!run)return unavailable('Produto GFS indisponível nesta hora.');
   const lead=(valid-run.run)/3600000;
   return {status:'success',meta:{cycle:new Date(run.run).toISOString().slice(0,13)+'Z',lead_hours:lead},chart:()=>productMaps.chart(product,run.run_utc,lead,mapView)};
  }

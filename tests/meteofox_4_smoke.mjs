@@ -44,6 +44,12 @@ await page.route('**/meteofox-gfs-hourly/visibility/manifest.json*',route=>route
  valid_utc:new Date(Date.parse(mockCycleUTC)+step*3600000).toISOString(),file:`VIS_${String(step).padStart(3,'0')}.png`,sha256:visHash}))
 }]}}));
 await page.route(/\/meteofox-gfs-hourly\/visibility\/.*\/VIS_\d{3}\.png(?:\?.*)?$/,respondPNG);
+await page.route('**/meteofox-gfs-hourly/ceiling/manifest.json*',route=>route.fulfill({headers:{'access-control-allow-origin':'*'},json:{schema:1,runs:[{
+ run_utc:mockCycleUTC,product:'gfs-ceiling',diagnostic_version:2,rendering:'bilinear-classes-v1',size:[2400,1800],source:'NOAA GFS',parameter:'HGT:cloud ceiling',unit:'ft AGL',clear_code:16777214,missing_code:16777215,resolution:.25,projection:'EPSG:3857',bounds:[[17,-49],[65,30]],
+ directory:mockDirectory()+'-gfs2',point_tiles:{version:1,width:317,height:193,tile_size:64,hashes:visHashes},frames:Array.from({length:41},(_,i)=>i*3).map(step=>({step,
+ valid_utc:new Date(Date.parse(mockCycleUTC)+step*3600000).toISOString(),file:`CEIL_${String(step).padStart(3,'0')}.png`,sha256:visHash}))
+}]}}));
+await page.route(/\/meteofox-gfs-hourly\/ceiling\/.*\/CEIL_\d{3}\.png(?:\?.*)?$/,respondPNG);
 // OPERA can extend the unified timeline before the first Meteosat image.
 // Keep two such readings to exercise keyboard navigation across that boundary.
 const opera=[-60,-50].map(minutes=>{
@@ -1385,12 +1391,13 @@ try{
    loadPointMeteogramProduct=async(product,point,request)=>{
     window.__mfMeteogramCalls.push({product,lat:point.lat,lng:point.lng});
     return stamps.map((stamp,i)=>{
-     const values={temperature:{temperature:12+i/2},gust:{gust:30,wind:12,direction:270},rain:{rain:2,rainA:2},snow:{snow:i===3?1:0},ceiling:{ceiling:1200},cloud_rgb:{lcc:60,mcc:20,hcc:10},cloud_profile:{profile:[{height:0,kind:1,strength:.8,t:12,rh:99},{height:5000,kind:2,strength:.5,t:-8,rh:90},{height:45000,kind:0,strength:0,t:-55,rh:25}]}}[product];
+     const values={temperature:{temperature:12+i/2},gust:{gust:30,wind:12,direction:270},rain:{rain:2,rainA:2},snow:{snow:i===3?1:0},cloud_rgb:{lcc:60,mcc:20,hcc:10},cloud_profile:{profile:[{height:0,kind:1,strength:.8,t:12,rh:99},{height:5000,kind:2,strength:.5,t:-8,rh:90},{height:45000,kind:0,strength:0,t:-55,rh:25}]}}[product];
      return {stamp,values,run,product};
     });
    };
    convectionPair=async()=>null;
    readPointVisibilityCodes=async(point,run,stamps)=>stamps.map(()=>({code:4,metres:2500,run}));
+   MeteoFoxCeiling.point=async(point,stamps)=>stamps.map((_,i)=>i===1?{clear:true,run}:i===2?null:{feet:1200,run});
   }).toString()+')()'));
   const toggle=page.locator('#pointMeteogramToggle'),options=page.locator('#pointMeteogramOptions'),dialog=page.locator('.mf-point-forecast');
   if(meteogramMobile&&await toggle.isHidden())await page.locator('#fcToggle').click();
@@ -1427,6 +1434,7 @@ try{
    assert.equal(result.rows.length,7);
    assert.ok(result.rows[4].join(' ').includes('❄'),'Snow retained');
    assert.ok(result.rows[6].some(v=>v.includes('km')),'Visibility retained');
+   assert.deepEqual(result.rows[5].slice(1,4),['T1200','ST','NB60%']);
    if(meteogramMobile){
     const sc=dialog.locator('.mf-point-scrollbar');
     await sc.waitFor({state:'visible'});
@@ -1444,8 +1452,8 @@ try{
   };
   await openProfile();
   const calls=await page.evaluate(()=>window.__mfMeteogramCalls);
-  assert.equal(calls.length,7,'Full profile uses the seven published product loaders');
-  assert.deepEqual(calls.map(c=>c.product),['temperature','gust','rain','snow','ceiling','cloud_rgb','cloud_profile']);
+  assert.equal(calls.length,6,'Full profile uses six IFS loaders plus GFS ceiling and visibility');
+  assert.deepEqual(calls.map(c=>c.product),['temperature','gust','rain','snow','cloud_rgb','cloud_profile']);
   if(meteogramMobile){
    await page.setViewportSize({width:320,height:680});
    if(await toggle.isHidden())await page.locator('#fcToggle').click();

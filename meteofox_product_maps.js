@@ -157,7 +157,16 @@ const productMaps = (() => {
   drawWind(ctx,wind,{x:px,y:py,width,height,pixelRatio:1});
  }
  async function drawCeiling(ctx,run,step){
-  drawField(ctx,await readGrid('ceiling',run,step),'ceiling',ceilingLimits,ceilingColors);
+  const match=await MeteoFoxCeiling.at(Date.parse(run)+step*3600000);
+  if(!match)throw Error('Ceiling GFS indisponível neste prazo');
+  const {run:source,frame}=match;
+  const image=await MeteoFoxCeiling.image(frame.url);
+  const [[southBound,westBound],[northBound,eastBound]]=source.bounds;
+  const x=lon=>(lon-westBound)*image.width/(eastBound-westBound);
+  const y=lat=>(merc(northBound)-merc(lat))*image.height/(merc(northBound)-merc(southBound));
+  ctx.imageSmoothingEnabled=false;
+  ctx.drawImage(image,x(west),y(north),x(east)-x(west),y(south)-y(north),0,0,width,height);
+  return source.run;
  }
  async function drawVisibility(ctx,run,step){
   const match=await MeteoFoxVisibility.at(Date.parse(run)+step*3600000);
@@ -235,8 +244,9 @@ const productMaps = (() => {
  }
  async function prepareOne(id,draw,run,step,transparent=false){
   try{
-   const vis=id==='ecmwfVisibility'?await MeteoFoxVisibility.at(Date.parse(run)+step*3600000):null;
-   if(id==='ecmwfVisibility'&&!vis)return null;
+   const external=id==='ecmwfVisibility'?MeteoFoxVisibility:id==='ecmwfCeiling'?MeteoFoxCeiling:null;
+   const vis=external?await external.at(Date.parse(run)+step*3600000):null;
+   if(external&&!vis)return null;
    return await cached(id+'/'+run+'/'+step+'/'+transparent+(vis?'/'+vis.run.run:''),async()=>{
     const buffer=mapBuffer(1,transparent);
     const ctx=buffer.getContext('2d');

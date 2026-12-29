@@ -3,7 +3,7 @@ import unittest
 from datetime import datetime, timedelta, timezone
 
 from scripts.ecmwf_watchdog import (
-    AREA_B_IMAGES, CEILING, EPOCH, WIND_RAIN, active_run, complete,
+    AREA_B_IMAGES, REGIONAL_OPTIONAL, EPOCH, WIND_RAIN, active_run, complete,
     published_cycles, recovery_target, short_ready, producer_ready,
 )
 
@@ -77,9 +77,9 @@ class WatchdogTests(unittest.TestCase):
 
     def test_source_checks_all_regional_steps_and_fields(self):
         def index(cycle, step, resolution):
-            return WIND_RAIN | (set() if step == 24 else CEILING)
+            return WIND_RAIN | (set() if step == 24 else REGIONAL_OPTIONAL)
         self.assertFalse(complete(CYCLE, "0p1", index))
-        self.assertTrue(complete(CYCLE, "0p1", lambda *_: WIND_RAIN | CEILING))
+        self.assertTrue(complete(CYCLE, "0p1", lambda *_: WIND_RAIN | REGIONAL_OPTIONAL))
 
     def test_published_bundle_requires_all_four_products(self):
         stamp = CYCLE.isoformat()

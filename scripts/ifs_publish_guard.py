@@ -37,6 +37,10 @@ def check(candidate, live):
             # Pair publication is monotonic under the AUTO snapshot lease.
             continue
         new = candidate["products"].get(name, {})
+        if name == "ceiling" and new.get("status") == "external-gfs":
+            continue
+        if name == "ceiling" and old.get("status") == "external-gfs":
+            raise ValueError("ceiling: regressão para diagnóstico IFS experimental")
         if old.get("status") == "unavailable":
             continue
         if new.get("status") == "unavailable" or not new.get("cycle_utc"):
