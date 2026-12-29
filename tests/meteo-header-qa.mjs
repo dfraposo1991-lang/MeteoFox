@@ -42,6 +42,8 @@ try{
   await choose(36.167,-15.199,'simple');
   await p.locator('#meteoDialog').waitFor({state:'visible',timeout:15000});
   await p.waitForFunction(()=>document.querySelector('#meteoLargeSvg text')&&document.querySelector('#meteoDetails')?.textContent.includes('Precipitação'),null,{timeout:20000});
+  // Allow asynchronous native forecast/thunder updates to settle before the long-label stress case.
+  await p.waitForTimeout(1200);
   await p.evaluate(text=>{document.getElementById('meteoDetails').textContent=text;window.MeteoFoxMeteogram.fitLayout()},text);
   await p.waitForTimeout(100);
   const simple=await dimensions(p,'.meteo-modal-head');assertHead(simple,name+' simple');
