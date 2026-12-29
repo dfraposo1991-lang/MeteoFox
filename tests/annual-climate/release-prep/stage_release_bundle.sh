@@ -11,7 +11,7 @@ while read -r sha name; do
   [[ "$actual" == "$sha" ]] || { echo "Main changed: $name" >&2; exit 1; }
 done <<'BASE'
 d680ed72972f6c9b2a2c0120d5a639272084af8c index.html
-a2a7225b39f9d681a1f4c56049bcc7d427f909dc mapa.html
+4c1774db9af949af01917afc68ecb3f0d408a4b3 mapa.html
 c8b266bb5fa10a43a9830be9fb96b907a9e86522 meteofox_meteograma.js
 9c13038660f785a2e4979c01ebab2440d42fb0bb meteofox_meteograma.css
 e98ce1d8040c4a3808a126180f3fee73a11c1ae5 .github/workflows/meteofox_site.yml

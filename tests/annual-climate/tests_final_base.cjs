@@ -56,6 +56,7 @@ console.log('Node tests: land including islands and coast; valid 365 days; compl
    await p.goto('http://127.0.0.1:8768/mapa.html',{waitUntil:'domcontentloaded'});
    p.on('pageerror',e=>console.log('map page error',e.message));
    await p.waitForFunction(()=>typeof appMap!=='undefined'&&appMap&&document.querySelector('[data-meteogram-mode="simple"]'),null,{timeout:20000});
+   assert(await p.locator('#fcStatus').evaluate(e=>e.compareDocumentPosition(document.querySelector('#fcPlay'))&Node.DOCUMENT_POSITION_FOLLOWING),'product description status stays above controls');
    async function selectPoint(lat,lon,mode='simple'){
     await p.evaluate(([lat,lon])=>appMap.setView([lat,lon],8,{animate:false}),[lat,lon]);
     const collapsed=await p.locator('#fcBody').evaluate(e=>e.hidden);

@@ -1,4 +1,4 @@
-name: MeteoFox | validar calendário com base completa
+name: MeteoFox | validar calendário e interface atual com base completa
 on:
   push:
     branches: [test/annual-agera5-20261229]
@@ -48,9 +48,9 @@ jobs:
           shutil.copytree(root/"annual_land","web/annual_land",dirs_exist_ok=True)
           assert json.loads((Path("web/annual_climate/manifest.json")).read_text())["mode"]=="preview"
           PY
-          echo 'b62eb374c2d39c51706a0feda8c240ec095382beff54f6716e7e87bc74890d2a  tests/annual-climate/qa-overlay.tar.gz' | sha256sum -c
+          echo 'c4e25f03af223c80ed1d2a0f1db2ed49d5696b93355b3ed30974fb77bf9096e4  tests/annual-climate/qa-overlay-release.tar.gz' | sha256sum -c
           echo 'cbed879808c357389098fcb55051c428aa23f13fd30024a811658a97cabf3c06  tests/annual-climate/qa-snow.tar.gz' | sha256sum -c
-          tar -xzf tests/annual-climate/qa-overlay.tar.gz -C web
+          tar -xzf tests/annual-climate/qa-overlay-release.tar.gz -C web
           mkdir -p web/annual_climate/snow
           tar -xzf tests/annual-climate/qa-snow.tar.gz -C web/annual_climate/snow
           python - <<'PY'
@@ -58,7 +58,7 @@ jobs:
           from pathlib import Path
           p=Path('web/annual_climate/manifest.json');m=json.loads(p.read_text());m['snow']=True;p.write_text(json.dumps(m))
           PY
-          cp tests/annual-climate/tests_full_base.cjs .
+          cp tests/annual-climate/tests_final_base.cjs tests_full_base.cjs
           npm install --no-save playwright leaflet
           npx playwright install --with-deps chromium
           python -m http.server 8768 --bind 127.0.0.1 --directory web >server.log 2>&1 &
