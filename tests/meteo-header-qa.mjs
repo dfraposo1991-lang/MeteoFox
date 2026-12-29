@@ -44,6 +44,12 @@ try{
   await p.waitForFunction(()=>document.querySelector('#meteoLargeSvg text')&&document.querySelector('#meteoDetails')?.textContent.includes('Precipitação'),null,{timeout:20000});
   // Allow asynchronous native forecast/thunder updates to settle before the long-label stress case.
   await p.waitForTimeout(1200);
+  // Exercise the real shared drawing path with the requested examples and edge cases.
+  await p.evaluate(()=>{const run='2026-12-29T12:00:00Z';const rows=[10,5,25,0,100,null].map((gust,i)=>({run_utc:run,valid_utc:new Date(Date.parse(run)+(i+1)*10800000).toISOString(),temp_c:18,cloud_percent:66,rain_3h_mm:1,snow_3h_mm:0,liquid_3h_mm:1,wind_dir_deg:220,wind_kt:10,gust_kt:gust,sky:'broken'}));window.MeteoFoxMeteogram.setForecast('36.169°, -15.200°',rows)});
+  const gusts=await p.locator('#meteoLargeSvg text[y="408"]').evaluateAll(es=>es.slice(1).map(e=>({text:e.textContent,width:e.getBBox().width})));assert.deepEqual(gusts.map(x=>x.text),['G10','G5','G25','G0','G100','—']);assert(gusts.every(x=>x.width<=42),JSON.stringify(gusts));
+  const winds=await p.locator('#meteoLargeSvg text[y="373"]').allTextContents();assert(winds.slice(1).every(x=>x==='10'));
+  assert.match(await p.locator('#meteoDetails').textContent(),/Rajadas 10 kt/);
+
   await p.evaluate(text=>{document.getElementById('meteoDetails').textContent=text;window.MeteoFoxMeteogram.fitLayout()},text);
   await p.waitForTimeout(100);
   const simple=await dimensions(p,'.meteo-modal-head');assertHead(simple,name+' simple');
