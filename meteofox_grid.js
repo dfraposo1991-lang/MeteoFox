@@ -2,6 +2,45 @@
 // Background rendering uses meteofox_forecast_worker.js; the synchronous renderer remains the fallback.
 window.MeteoFoxGrid=(()=>{
 const cloudOpacity=.8;
+// Continuous RGB dominance, not an inference of vertical cloud overlap.
+// Keep the original seven colours as exact anchors at pure/equal mixtures.
+const cloudCompositeColors=['','#FFD64E','#FFAEE6','#FF851D','#FFF8DF','#FFBA00','#AD5CFF','#646B73'];
+const compositePalette=cloudCompositeColors.map(c=>parseInt(c.slice(1),16));
+const compositeR=compositePalette.map(c=>c>>16&255),compositeG=compositePalette.map(c=>c>>8&255),compositeB=compositePalette.map(c=>c&255);
+// Small lazy ratio tables, shared for all forecast frames. The 1/256
+// ratio quantisation is below the precision of the displayed colours.
+const CLOUD_MIX_STEPS=256,CLOUD_MIX_STRIDE=257;
+let cloudMixTables;
+function getCloudMixTables(){
+ if(cloudMixTables)return cloudMixTables;
+ const result=[];
+ for(const [pure,pair] of [[1,3],[1,5],[2,3],[2,6],[4,5],[4,6]]){
+  const table=new Uint32Array(CLOUD_MIX_STRIDE*CLOUD_MIX_STRIDE);
+  for(let second=0;second<=CLOUD_MIX_STEPS;second++)for(let third=0;third<=second;third++){
+   const a=(CLOUD_MIX_STEPS-second)/CLOUD_MIX_STEPS,b=(second-third)/CLOUD_MIX_STEPS,c=third/CLOUD_MIX_STEPS;
+   table[second*CLOUD_MIX_STRIDE+third]=(Math.round(a*compositeR[pure]+b*compositeR[pair]+c*100)<<16)|
+      (Math.round(a*compositeG[pure]+b*compositeG[pair]+c*107)<<8)|Math.round(a*compositeB[pure]+b*compositeB[pair]+c*115);
+  }
+  result.push(table);
+ }
+ return cloudMixTables=result;
+}
+function cloudCompositeRgb(l,m,h){
+ let top,second,third,index;
+ if(l>=m){
+  if(m>=h){top=l;second=m;third=h;index=0;}
+  else if(l>=h){top=l;second=h;third=m;index=1;}
+  else{top=h;second=l;third=m;index=4;}
+ }else{
+  if(l>=h){top=m;second=l;third=h;index=2;}
+  else if(m>=h){top=m;second=h;third=l;index=3;}
+  else{top=h;second=m;third=l;index=5;}
+ }
+ if(top===0)return 0;
+ const ratio=CLOUD_MIX_STEPS/top;
+ return (cloudMixTables||getCloudMixTables())[index][((second*ratio+.5)|0)*CLOUD_MIX_STRIDE+((third*ratio+.5)|0)];
+}
+
 const names={lcc:'cloud_low',mcc:'cloud_medium',hcc:'cloud_high',tcc:'cloud_total'};
 const CLOUD_LIMITS=[0,20,40,60,80,100];
 const CLOUD_COLORS=["#f5f8fa","#cbdae6","#9eb9ce","#7896b3","#507395","#31516f"];
@@ -448,6 +487,6 @@ function drawField(ctx,rows,model,geometry,colors,values,mapView,opacity=1,fast=
  }
  ctx.putImageData(pixels,0,0);
 }
-return {names,cloudOpacity,scale,cloudScale:key=>cloudScales[key]||byProduct[key],
+return {names,cloudOpacity,cloudCompositeColors,cloudCompositeRgb,scale,cloudScale:key=>cloudScales[key]||byProduct[key],
         regularSampler,iconSampler,drawField,gustRgb,paintGustPixel,gustContourPaths,drawGustContours,rainRgb,rainOpacityFactor};
 })();
