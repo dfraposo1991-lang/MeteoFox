@@ -51,7 +51,7 @@ if __name__=='__main__':unittest.main()
 class IntegratedTests(unittest.TestCase):
     def test_same_process_index_cache_and_failure_isolation(self):
         import gfs_hourly as hourly
-        with tempfile.TemporaryDirectory() as temp:
+        with tempfile.TemporaryDirectory() as temp,patch('gfs_ceiling.publish') as ceiling:
             root=Path(temp)
             with patch.object(hourly,'collect',return_value={'grid':[],'frames':[]}) as rain,patch.object(hourly,'export') as export,patch.object(g,'publish',side_effect=OSError('VIS pending')):
                 # hourly imports gfs_visibility (same path namespace in production)
@@ -59,6 +59,7 @@ class IntegratedTests(unittest.TestCase):
                     hourly.update(CYCLE,root,54)
                     rain.assert_called_once(); export.assert_called_once()
                     vis.assert_called_once_with(CYCLE,root/'visibility',54,root/'pending'/'visibility')
+                    ceiling.assert_called_once_with(CYCLE,root/'ceiling',54,root/'pending'/'ceiling')
             (root/'cycle54').write_text(g.stamp(CYCLE));(root/f'B-{g.stamp(CYCLE)}.json').write_text('{}')
             with patch.object(hourly,'collect',side_effect=AssertionError('duplicate rain')),patch('gfs_visibility.publish') as vis:
                 hourly.update(CYCLE,root,54)
