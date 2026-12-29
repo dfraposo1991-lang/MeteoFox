@@ -1,6 +1,6 @@
 import { chromium } from 'playwright';
 import assert from 'node:assert/strict';
-import {base,launchOptions,isolate,nativeOverviewFixture} from './browser_fixtures.mjs';
+import {base,launchOptions,isolate,nativeOverviewFixture} from './meteo-header-fixtures.mjs';
 import fs from 'node:fs/promises';
 const b=await chromium.launch(launchOptions);
 const blue='rgb(7, 81, 139)';
