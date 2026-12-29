@@ -1,0 +1,48 @@
+name: MeteoFox | montar base climatológica validada
+on:
+  push:
+    branches: [test/annual-agera5-20261229]
+    paths:
+      - '.github/workflows/meteofox_annual_assemble_base.yml'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  assemble:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: tests
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install numpy
+      - name: Reuse completed compact artifacts, never request weather again
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p inputs/mainland inputs/islands seed skeleton
+          cat tests/annual-climate/assembly-parts/seed-* > seed.tgz
+          echo 'b3324f2ffea2050b0aafcd921336ea5eae4c6b9efadd138345dabc523b9c8cb4  seed.tgz' | sha256sum -c
+          tar -xzf seed.tgz -C seed
+          cat tests/annual-climate/assembly-parts/skeleton-* > skeleton.tgz
+          echo 'bb03e3822cada7636e1cac6160c4925963c3842a6eb6b69e787ff30e3a0fdd63  skeleton.tgz' | sha256sum -c
+          tar -xzf skeleton.tgz -C skeleton
+          gh run download 52558484467 --pattern 'annual-arco-mainland-batch-*' --dir inputs/mainland/matrix
+          gh run download 52556886206 --name annual-arco-continental-tranche --dir inputs/mainland/tranche
+          gh run download 52575389741 --name annual-arco-mainland-retry1 --dir inputs/mainland/retry
+          gh run download 52541778727 --pattern 'annual-islands-batch-*' --dir inputs/islands/matrix
+          for run in 52551100407 52553209141 52555537671 52558484077 52562496437 52564148064 52567879321 52569960343 52571768745 52575389488 52578880801; do
+            gh run download "$run" --name annual-islands-qc-recovery --dir "inputs/islands/qc-$run"
+          done
+          python tests/annual-climate/assemble_verified_baseline.py inputs seed skeleton assembled-base
+      - uses: actions/upload-artifact@v4
+        with:
+          name: annual-base-complete-preview
+          path: |
+            assembled-base/
+            baseline-build-report.json
+          retention-days: 7
