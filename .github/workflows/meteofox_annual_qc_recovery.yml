@@ -1,0 +1,36 @@
+name: MeteoFox | recuperação seletiva de células AgERA5
+on:
+  push:
+    branches: [test/annual-agera5-20261229]
+    paths:
+      - '.github/workflows/meteofox_annual_qc_recovery.yml'
+      - 'tests/annual-climate/qc_recovery_targets.json'
+permissions:
+  contents: read
+jobs:
+  recover:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: tests
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install 'cdsapi>=0.7.7,<1' xarray netCDF4 numpy
+      - name: Recover only prior failed cells with conservative QC
+        env:
+          CDS_API_KEY: ${{ secrets.CDS_API_KEY }}
+          PYTHONPATH: tests/annual-climate:tests
+          OPENBLAS_NUM_THREADS: '1'
+        run: |
+          python tests/annual-climate/climate_temperature_qc.py
+          python tests/annual-climate/agera5_recover_qc.py tests/annual-climate/qc_recovery_targets.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: annual-islands-qc-recovery
+          path: agera5-qc-output/
+          retention-days: 7
+          if-no-files-found: warn

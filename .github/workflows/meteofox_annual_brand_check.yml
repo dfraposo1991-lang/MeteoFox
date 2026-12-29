@@ -6,6 +6,7 @@ on:
     paths:
       - '.github/workflows/meteofox_annual_brand_check.yml'
       - 'tests/annual-binary-preview.tar.gz'
+      - 'tests/annual-climate/brand_qa.cjs'
 permissions:
   contents: read
 jobs:
@@ -25,7 +26,7 @@ jobs:
           mkdir annual-qa
           tar -xzf tests/annual-ui-preview.tar.gz -C annual-qa
           tar -xzf tests/annual-binary-preview.tar.gz -C annual-qa
-          cp annual-qa/tests_brand.cjs annual-qa/tests.cjs
+          cp tests/annual-climate/brand_qa.cjs annual-qa/tests.cjs
           python - <<'PY'
           from pathlib import Path
           web=Path('annual-qa/web')
