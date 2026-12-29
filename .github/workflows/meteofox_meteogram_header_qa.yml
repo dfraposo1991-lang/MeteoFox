@@ -1,0 +1,39 @@
+name: MeteoFox | validar cabeçalhos compactos
+on:
+  push:
+    branches:
+      - test/meteogram-headers-20261229
+    paths:
+      - '.github/workflows/meteofox_meteogram_header_qa.yml'
+      - 'tests/meteogram-header-preview.tar.gz'
+      - 'tests/meteo-header-qa.mjs'
+permissions:
+  contents: read
+jobs:
+  browser:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --no-save playwright leaflet@1.9.4 chart.js@4.4.3
+      - run: npx playwright install --with-deps chromium
+      - name: Compare both point meteograms and long detail labels offline
+        env:
+          METEOFOX_OFFLINE: '1'
+          METEOFOX_TEST_BASE: 'http://127.0.0.1:8765'
+        run: |
+          tar -xzf tests/meteogram-header-preview.tar.gz
+          python -m http.server 8765 --bind 127.0.0.1 > /tmp/meteogram-header-http.log 2>&1 &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true' EXIT
+          node tests/meteo-header-qa.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: meteogram-header-previews
+          path: meteogram-header-previews/*.png
+          retention-days: 7
+          if-no-files-found: warn
