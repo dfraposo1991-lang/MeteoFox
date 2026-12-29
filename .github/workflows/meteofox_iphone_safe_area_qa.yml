@@ -28,7 +28,7 @@ jobs:
           [[ "$(git hash-object mapa.html)" == 4c1774db9af949af01917afc68ecb3f0d408a4b3 ]]
           cp mapa.html mapa-before.html
           git apply --unidiff-zero tests/iphone-safe-area/safe.patch
-          [[ "$(git hash-object mapa.html)" == 24de97d6b079791a9b9cb15f18db726abe2a60d6 ]]
+          [[ "$(git hash-object mapa.html)" == c12b5c710c495ccab4e0421011145cadc49b1679 ]]
           mkdir -p web
           python - <<'PY'
           from pathlib import Path
