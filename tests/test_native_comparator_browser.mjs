@@ -20,15 +20,16 @@ for(const mobile of [false,true]){
  });
  await page.goto('http://127.0.0.1:8765/index.html',{waitUntil:'domcontentloaded'});await page.locator('#place').selectOption('Lisboa');await page.waitForFunction(()=>document.querySelector('#temp')?.textContent?.includes('18'));await page.waitForTimeout(100);
  const count=om.length;await page.locator('[data-tab="models"]').click();
- await page.waitForFunction(()=>document.querySelector('#modelStatus')?.textContent?.startsWith('4/4'),null,{timeout:30000});
+ await page.waitForFunction(()=>document.querySelector('#modelStatus')?.hidden&&document.querySelector('#modelStatus')?.textContent===''&&Chart.getChart('modelRain')?.data.datasets.length===4,null,{timeout:30000});
  assert.equal(om.length,count,'charts must not fetch Open-Meteo');
+ assert(!(await page.locator('#modelStatus').isVisible()),'no redundant status below title');assert.equal(await page.locator('#modelCoverage').count(),0,'no redundant area note');assert.equal(await page.getByText('As curvas são alinhadas', {exact:false}).count(),0,'no redundant UTC note');
  const state=await page.evaluate(()=>Object.fromEntries(['modelRain','modelWind','modelGust','modelCloud'].map(id=>[id,Chart.getChart(id).data.datasets.map(d=>({label:d.label,values:d.data}))])));
  assert.equal(state.modelRain.length,4);assert.equal(state.modelWind.length,4);assert.equal(state.modelCloud.length,4);assert.equal(state.modelGust.length,3);assert(!state.modelGust.some(x=>x.label.includes('AIFS')));assert.equal(state.modelRain.find(d=>d.label.includes('IFS')&&!d.label.includes('AIFS')).values[0],4);
  assert(await page.locator('#foxVerifiedButton').isVisible());assert(await page.locator('#openSkewVerified').isVisible());
  const windId=await page.evaluate(()=>Chart.getChart('modelWind').id);
  await page.locator('#modelRainHours').selectOption('3');await page.waitForFunction(()=>Chart.getChart('modelRain')?.data.labels.length===17,null,{timeout:30000});
  const rain3=await page.evaluate(()=>Chart.getChart('modelRain').data.datasets.map(d=>({label:d.label,values:d.data})));
- assert.equal(rain3.length,3);assert(!rain3.some(d=>d.label.includes('AIFS')));assert.equal(rain3.find(d=>d.label.includes('IFS')).values[0],2);assert.equal(await page.evaluate(()=>Chart.getChart('modelWind').id),windId,'unchanged other graphs');assert.equal(om.length,count);
+ assert(await page.locator('#modelRainStatus').isVisible(),'individual rain cycle reference preserved');assert.equal(rain3.length,3);assert(!rain3.some(d=>d.label.includes('AIFS')));assert.equal(rain3.find(d=>d.label.includes('IFS')).values[0],2);assert.equal(await page.evaluate(()=>Chart.getChart('modelWind').id),windId,'unchanged other graphs');assert.equal(om.length,count);
  await page.locator('#modelRainHours').selectOption('6');await page.waitForFunction(()=>Chart.getChart('modelRain')?.data.datasets.length===4);assert.equal(await page.evaluate(()=>Chart.getChart('modelWind').id),windId);
 
  const overflow=await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+2);assert(!overflow,'no horizontal page overflow');
@@ -38,7 +39,7 @@ for(const mobile of [false,true]){
  // the GPS point to Open-Meteo. New session navigation starts on the models tab.
  await page.context().grantPermissions(['geolocation']);await page.context().setGeolocation({latitude:38.75,longitude:-9,accuracy:10});
  const directCount=om.length;await page.goto('http://127.0.0.1:8765/index.html?tab=models',{waitUntil:'domcontentloaded'});
- await page.waitForFunction(()=>document.querySelector('#mfMyLocation')?.getAttribute('aria-pressed')==='true'&&Math.abs(current[0]-38.75)<.15&&Math.abs(current[1]+9)<.15&&document.querySelector('#modelStatus')?.textContent?.startsWith('4/4'),null,{timeout:30000});
+ await page.waitForFunction(()=>document.querySelector('#mfMyLocation')?.getAttribute('aria-pressed')==='true'&&Math.abs(current[0]-38.75)<.15&&Math.abs(current[1]+9)<.15&&document.querySelector('#modelStatus')?.hidden&&document.querySelector('#modelStatus')?.textContent===''&&Chart.getChart('modelRain')?.data.datasets.length===4,null,{timeout:30000});
  assert.equal(om.length,directCount,'direct GPS comparison never calls Open-Meteo');
  await page.locator('#place').selectOption('Lisboa');await page.waitForFunction(()=>document.querySelector('#mfMyLocation')?.getAttribute('aria-pressed')==='false'&&Math.abs(current[0]-38.7813)<1e-6&&Math.abs(current[1]+9.1359)<1e-6);
  assert.equal(om.length,directCount,'manual choice in comparator never calls Open-Meteo');

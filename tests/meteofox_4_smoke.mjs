@@ -62,6 +62,9 @@ assert.equal(airportPlaces.schema,1);
 assert.ok(Object.keys(airportPlaces.places).length>8000);
 assert.deepEqual(['EGLL','LFPG','LEMD','GMMN','KJFK'].map(id=>airportPlaces.places[id]),['London','Paris','Madrid','Casablanca','New York']);
 assert.ok(Object.keys(airportPlaces.places).every(id=>/^[A-Z]{4}$/.test(id)&&!id.startsWith('LP')&&id!=='LEVC'));
+assert.ok(Object.keys(airportPlaces.countries).length>8000);
+assert.deepEqual(['EGLL','LFPG','LEMD','GMMN','KJFK','LEVC'].map(id=>airportPlaces.countries[id]),['GB','FR','ES','MA','US','ES']);
+assert.ok(Object.entries(airportPlaces.countries).every(([id,country])=>/^[A-Z]{4}$/.test(id)&&!id.startsWith('LP')&&/^[A-Z]{2}$/.test(country)));
 let airportPlaceRequests=0;
 await page.route('**/meteofox_airport_places.json*',r=>{airportPlaceRequests++;return mockJSON(airportPlaces)(r);});
 
@@ -123,9 +126,10 @@ const fakeDaily={time:Array.from({length:7},(_,i)=>new Date(Date.now()+i*8640000
  uv_index_max:Array(7).fill(2),weather_code:Array(7).fill(2)};
 await page.route('**/api.open-meteo.com/v1/forecast?*',route=>{
  const u=new URL(route.request().url());
- if(u.searchParams.get('latitude')!=='39.4699'||u.searchParams.get('wind_speed_unit')!=='kmh')return route.continue();
+ if(u.searchParams.get('latitude')!=='39.4893'||u.searchParams.get('longitude')!=='-0.4816')return route.continue();
+  assert.equal(u.searchParams.get('wind_speed_unit'),'kn','Valência uses the uniform wind unit');
  route.fulfill({status:200,contentType:'application/json',headers:{'access-control-allow-origin':'*'},body:JSON.stringify({
- latitude:39.4699,longitude:-0.3763,utc_offset_seconds:0,
+ latitude:39.4893,longitude:-0.4816,utc_offset_seconds:0,
  current:{time:hourlyTimes[8],temperature_2m:18,apparent_temperature:19,
  relative_humidity_2m:65,precipitation:0.2,wind_speed_10m:28,wind_gusts_10m:45},
  hourly:fakeHours,daily:fakeDaily})});
@@ -203,10 +207,21 @@ try{
  await page.goto('http://127.0.0.1:8765/index.html',{waitUntil:'domcontentloaded',timeout:45000});
  assert.equal(await page.locator('#place option[value="Valência"]').count(),1,'Valência deve existir na lista da Síntese');
  await page.locator('#place').selectOption('Valência');
- await page.waitForFunction(()=>document.querySelector('#wind')?.textContent?.includes('км/ч'),{timeout:15000});
- assert.ok((await page.locator('#gust').innerText()).includes('км/ч'));
- assert.ok((await page.locator('#hours').innerText()).includes('км/ч'));
- await page.waitForFunction(()=>document.querySelector('#meteoLargeSvg')?.textContent?.includes('км/ч'),null,{timeout:30000});
+ assert.equal(await page.locator('#place option[value="Valência"]').textContent(),'Valência','Sem atalho bilingue especial');
+ await page.waitForFunction(()=>document.querySelector('#hours')?.textContent?.includes('kt'),null,{timeout:15000});
+ assert.ok((await page.locator('#wind').innerText()).includes('kt'));
+ assert.ok((await page.locator('#gust').innerText()).includes('kt'));
+ assert.equal(await page.locator('#overview .metric .k').first().innerText(),'Temperatura','Valência respeita o idioma selecionado');
+ assert.equal(await page.evaluate(()=>window.MeteoFoxLocation.area(39.4893,-.4816)),'A','Valência usa a grelha A disponível');
+ await page.waitForFunction(()=>document.querySelector('#meteoLargeSvg')?.textContent?.includes('Vento médio (kt)'),null,{timeout:30000});
+ const valenciaWind=await page.evaluate(async()=>{
+  const before=aviationData;
+  await updateObservedWind('LEVC',window.meteofoxOverviewToken);
+  return {wind:document.querySelector('#wind').textContent,gust:document.querySelector('#gust').textContent,title:document.querySelector('#wind').title,unchanged:aviationData===before};
+ });
+ assert.equal(valenciaWind.wind,'12 kt','LEVC utiliza o METAR dedicado à semelhança dos restantes aeródromos');
+ assert.equal(valenciaWind.gust,'Rajada 20 kt');
+ assert.ok(valenciaWind.title.startsWith('METAR LEVC · ')&&valenciaWind.unchanged,'Dados portugueses não são substituídos');
  assert.ok((await page.locator('#meteoLargeSvg').textContent()).includes('18°'));
  assert.ok((await page.locator('#meteoInfo').textContent()).includes('Run'));
  await page.locator('#place').selectOption('Lisboa');
@@ -395,7 +410,7 @@ try{
  await page.waitForSelector('#satTools button',{state:'attached',timeout:25000});
  if(await page.locator('#toggleMapControls').getAttribute('aria-expanded')==='false') await page.locator('#toggleMapControls').click();
  await page.locator('#satTools button:visible').first().waitFor({state:'visible',timeout:25000});
- await page.waitForFunction(()=>data?.metar?.LEVC?.raw&&data?.taf?.LEVC?.raw,{timeout:20000});
+ await page.waitForFunction(()=>data?.metar?.LEVC?.raw&&data?.taf?.LEVC?.raw&&aviationWorldCountries.size>8000,{timeout:20000});
  assert.equal(await page.locator('header #valencia, header #all').count(),0,'Atalhos retirados do mapa principal');
  const reports=await page.evaluate(()=>{
   const find=(lat)=>{let html=null;markers.eachLayer(layer=>{
@@ -405,11 +420,16 @@ try{
   });return html;};
   return {levc:find(39.4893),lisboa:find(38.781)};
  });
- assert.ok(reports.levc?.includes('Аэропорт Валенсии'),'LEVC em russo');
- assert.ok(reports.levc?.includes('Ветер'),'LEVC descodifica vento em russo');
- assert.ok(reports.levc?.includes('Период прогноза'),'LEVC descodifica TAF');
- assert.ok(reports.levc?.includes('Прогноз максимальной температуры'),'LEVC descodifica temperatura maxima TAF');
- assert.ok(!reports.levc?.includes('28012G20KT'),'LEVC não apresenta METAR bruto');
+ assert.ok(reports.levc?.includes('LEVC · Valência / Aeroporto de Valência · Espanha'),'LEVC utiliza a mesma identificação e país que os restantes aeródromos internacionais');
+ assert.ok(!reports.levc?.includes('lang="ru"')&&!reports.levc?.includes('ru-decoded-report'),'Sem caixa especial traduzida');
+ const valenciaReports=await page.evaluate(html=>{
+  const root=document.createElement('div');root.innerHTML=html;
+  return [...root.querySelectorAll('.aviation-map-report pre')].map(e=>e.textContent);
+ },reports.levc);
+ assert.deepEqual(valenciaReports,[
+  'METAR LEVC 201900Z 28012G20KT 9999 FEW030 18/10 Q1018',
+  'TAF LEVC 201700Z 2018/2118 29010KT CAVOK TX23/2112Z TN11/2106Z\nTEMPO 2021/2101 4000 SHRA BKN020'
+ ],'METAR/TAF originais e grupos TAF como os restantes aeródromos');
  assert.ok(reports.lisboa?.includes('27007KT'),'Lisboa conserva boletim original');
  const observationOrder=await page.evaluate(html=>{
   const root=document.createElement('div');root.innerHTML=html;
@@ -463,7 +483,10 @@ try{
   return {codes,pre,heading:aviationWorldPlace('LFPG'),worldIds:worldMarkers.getLayers().map(x=>x.aviationId),national:data.metar.LPPT.raw,localIds:markers.getLayers().map(x=>x.aviationId)};
  });
  assert.equal(worldwide.heading,'Paris');
- assert.ok(await page.evaluate(()=>worldMarkers.getLayers().find(m=>m.aviationId==='LFPG').getPopup().getContent()().includes('LFPG · Paris')),'Nome da localidade na caixa internacional');
+ assert.equal(await page.evaluate(()=>aviationWorldTitle('GMMN')),'GMMN · Casablanca · Marrocos');
+ assert.equal(await page.evaluate(()=>aviationWorldTitle('ZZZZ')),'ZZZZ','Sem país inventado');
+ assert.equal(await page.evaluate(()=>aviationWorldCountry('LPPT')),'','Formato dos aeródromos portugueses inalterado');
+ assert.ok(await page.evaluate(()=>worldMarkers.getLayers().find(m=>m.aviationId==='LFPG').getPopup().getContent()().includes('LFPG · Paris · França')),'Localidade e país na caixa internacional');
  assert.deepEqual(worldwide.codes,['YLO','LIFR'],'O mesmo código de cores é usado internacionalmente');
  assert.ok(worldwide.pre[0].text.includes('1600 BKN003'),'METAR original');
  assert.ok(worldwide.pre[1].text.includes('\nPROB30 TEMPO ')&&worldwide.pre[1].text.includes('\nBECMG ')&&worldwide.pre[1].text.includes('\nFM271100 '),'Formatação TAF idêntica');
@@ -504,9 +527,11 @@ try{
  const lfpgPoint=await page.evaluate(()=>{const r=worldMarkers.getLayers().find(x=>x.aviationId==='LFPG').getElement().getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2};});
  await page.mouse.move(lfpgPoint.x,lfpgPoint.y);
  await page.locator('.mf-aviation-hover-popup .leaflet-popup-content').filter({hasText:'LFPG'}).waitFor({state:'visible'});
+ assert.equal(await page.locator('.mf-aviation-hover-popup .leaflet-popup-content h3').innerText(),'LFPG · Paris · França');
  assert.equal(await page.locator('#largeMap .leaflet-tooltip').count(),0);
  await page.mouse.click(lfpgPoint.x,lfpgPoint.y);
  await page.locator('.leaflet-popup:not(.mf-aviation-hover-popup) .leaflet-popup-content').filter({hasText:'LFPG'}).waitFor({state:'visible'});
+ assert.equal(await page.locator('.leaflet-popup:not(.mf-aviation-hover-popup) .leaflet-popup-content h3').innerText(),'LFPG · Paris · França');
  await page.locator('.mf-aviation-hover-popup').waitFor({state:'hidden'});
  assert.equal(await page.locator('#largeMap .leaflet-popup:visible').count(),1);
  assert.equal(await page.locator('#largeMap .leaflet-tooltip').count(),0);
@@ -655,7 +680,7 @@ try{
    metar:{LFPG:report('METAR LFPG 262230Z 22005KT 1600 BKN003 15/14 Q1015')},speci:{},taf:{LFPG:report('TAF LFPG 262200Z 2623/2723 25008KT CAVOK')},positions:{LFPG:[49.0097,2.5479]}}))}));
   await aeroTouch.route('**/meteofox_airport_places.json*',mockJSON(airportPlaces));
   await aeroTouch.goto('http://127.0.0.1:8765/mapa.html',{waitUntil:'domcontentloaded',timeout:45000});
-  await aeroTouch.waitForFunction(()=>data?.metar?.LPPT&&worldMapData&&markers?.getLayers().length>0);
+  await aeroTouch.waitForFunction(()=>data?.metar?.LPPT&&worldMapData&&aviationWorldCountries.size>8000&&markers?.getLayers().length>0);
   const pop=aeroTouch.locator('#largeMap .leaflet-popup:not(.mf-aviation-hover-popup)');
   for(const [id,coord,group] of [['LPPT',[38.78,-9.136],'national'],['LFPG',[49.0097,2.5479],'world']]){
    await aeroTouch.evaluate(coord=>{appMap.stop();appMap.setView(coord,11,{animate:false});},coord);
@@ -667,6 +692,8 @@ try{
    assert.equal(await aeroTouch.locator('#largeMap .leaflet-tooltip').count(),0,'Sem caixa pequena no Android');
    assert.ok((await pop.innerText()).includes('METAR'));
    assert.ok((await pop.innerText()).includes('TAF'));
+   if(id==='LFPG')assert.equal(await pop.locator('h3').innerText(),'LFPG · Paris · França','País visível na caixa Android');
+   else assert.ok(!(await pop.locator('h3').innerText()).includes('Portugal'),'Caixa nacional mantém formato original');
    await pop.locator('.leaflet-popup-close-button').tap();
    await pop.waitFor({state:'hidden'});
    await aeroTouch.waitForTimeout(550);
