@@ -27,15 +27,25 @@ try{
   const ctx=await b.newContext({viewport,locale:'pt-PT',isMobile:name!=='desktop',hasTouch:name!=='desktop',deviceScaleFactor:1});
   const p=await ctx.newPage();await isolate(p);await nativeOverviewFixture(p);
   await p.goto(base+'/mapa.html',{waitUntil:'domcontentloaded'});
-  await p.waitForFunction(()=>typeof openForecastPointMeteogram==='function'&&window.MeteoFoxMeteogram,null,{timeout:20000});
+  await p.waitForFunction(()=>typeof appMap!=='undefined'&&appMap&&document.querySelector('[data-meteogram-mode="simple"]')&&window.MeteoFoxMeteogram,null,{timeout:20000});
   if(name!=='desktop')await p.evaluate(()=>document.documentElement.classList.add('mf-mobile-layout'));
-  await p.evaluate(()=>{void openForecastPointMeteogram({lat:36.167,lng:-15.199},null,'simple')});
+  async function choose(lat,lon,mode){
+   await p.evaluate(([lat,lon])=>appMap.setView([lat,lon],8,{animate:false}),[lat,lon]);
+   const collapsed=await p.locator('#fcBody').evaluate(e=>e.hidden);
+   if(!await p.locator('#pointMeteogramToggle').isVisible())await p.locator('#fcToggle').click();
+   await p.locator('#pointMeteogramToggle').click();
+   await p.locator('[data-meteogram-mode="'+mode+'"]').click();
+   if(collapsed&&!await p.locator('#fcBody').evaluate(e=>e.hidden))await p.locator('#fcToggle').click();
+   const pos=await p.evaluate(([lat,lon])=>{const c=appMap.latLngToContainerPoint([lat,lon]),r=appMap.getContainer().getBoundingClientRect();return {x:r.left+c.x,y:r.top+c.y}},[lat,lon]);
+   await p.mouse.click(pos.x,pos.y)
+  }
+  await choose(36.167,-15.199,'simple');
   await p.locator('#meteoDialog').waitFor({state:'visible',timeout:15000});
   await p.waitForFunction(()=>document.querySelector('#meteoLargeSvg text')&&document.querySelector('#meteoDetails')?.textContent.includes('Precipitação'),null,{timeout:20000});
   await p.evaluate(text=>{document.getElementById('meteoDetails').textContent=text;window.MeteoFoxMeteogram.fitLayout()},text);
   await p.waitForTimeout(100);
   const simple=await dimensions(p,'.meteo-modal-head');assertHead(simple,name+' simple');
-  assert.match(simple.titleText,/36\.167°.*-15\.199°/);
+  assert.match(simple.titleText,/36\.\d+°.*-15\.\d+°/);
   assert.equal(await p.locator('#meteoClose').textContent(),'✕');
   const footer=await p.locator('#meteoDetails').evaluate(el=>{
    const range=document.createRange();range.selectNodeContents(el);
@@ -44,12 +54,12 @@ try{
   assert.equal(footer.text,text);assert(footer.lines<=2,name+' details not two lines '+JSON.stringify(footer));assert(!footer.overflow);
   await p.screenshot({path:'meteogram-header-previews/simple-'+name+'.png'});
   await p.locator('#meteoClose').click();assert.equal(await p.locator('#meteoDialog').isVisible(),false);
-  await p.evaluate(()=>{void openForecastPointMeteogram({lat:37.160,lng:-15.075},null,'profile')});
+  await choose(37.160,-15.075,'profile');
   await p.locator('.mf-point-forecast[open]').waitFor({state:'visible'});
   await p.waitForFunction(()=>document.querySelector('.mf-point-forecast .mf-point-run')?.textContent.match(/RUN \d{2}\/\d{2}\/\d{4} \d{2}Z/),null,{timeout:20000});
   await p.waitForTimeout(120);
   const profile=await dimensions(p,'.mf-point-forecast header');assertHead(profile,name+' profile');
-  assert.match(profile.titleText,/37\.160°.*-15\.075°/);
+  assert.match(profile.titleText,/37\.\d+°.*-15\.\d+°/);
   assert.equal(await p.locator('.mf-point-close').textContent(),'✕');
   assert(profile.children.some(x=>x.text.includes('ECMWF · RUN')),name+' run retained');
   await p.screenshot({path:'meteogram-header-previews/profile-'+name+'.png'});
