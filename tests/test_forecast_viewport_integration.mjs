@@ -191,28 +191,45 @@ async function dragToEdges(page,mobile){
   const maxFingerStep=Math.hypot(end[0]-start[0],end[1]-start[1])/20;
   const last={test,side:initial.side,maxJump,maxFingerStep,maxUnexpectedJump,maxAnchorError,allVisible,stable,within,final};
   assert(allVisible&&stable&&within&&final.visible&&final.anchor&&final.side===initial.side&&maxUnexpectedJump<=2&&maxAnchorError<=1.5,JSON.stringify(last));results.push(last);
+  if(mobile&&test.edge==='bottom'){
+   const box=page.locator('.mf-forecast-point');await box.tap({position:{x:12,y:12}});await box.waitFor({state:'detached'});last.immediateTapDismissed=true;
+  }
   await page.waitForTimeout(450);
  }
  await session?.detach();return results;
 }
 async function edgeTouchAndRelease(page,mobile){
-  const before=await page.evaluate(()=>window.__renderQA('('+ (()=>{
-   const v=appMap.getSize();forecastPoint=appMap.containerPointToLatLng([v.x-1,v.y-1]);pointMarker?.mfResetBoxSide?.();updateForecastPoint();
+  const place=async edge=>page.evaluate(edge=>window.__renderQA('('+ (edge=>{
+   const v=appMap.getSize();forecastPoint=appMap.containerPointToLatLng(edge?[v.x-1,v.y-1]:[v.x/2,v.y/2]);pointMarker?.mfResetBoxSide?.();updateForecastPoint();
    return [forecastPoint.lat,forecastPoint.lng];
-  }).toString()+')()'));
-  const box=page.locator('.mf-forecast-point');
-  await box.waitFor({state:'visible'});
-  if(mobile)await box.tap({position:{x:12,y:12}});
-  const after=await page.evaluate(()=>window.__renderQA('('+ (()=>{
+  }).toString()+')('+JSON.stringify(edge)+')'),edge);
+  const state=()=>page.evaluate(()=>window.__renderQA('('+ (()=>{
    const el=pointMarker?.getElement();
    return {point:forecastPoint?[forecastPoint.lat,forecastPoint.lng]:null,visible:!!el&&getComputedStyle(el).visibility!=='hidden',edge:el?.dataset.forecastEdge};
   }).toString()+')()'));
+  const box=page.locator('.mf-forecast-point');
+  const checks=[];
+  // The preceding real drag reached a boundary and did not close the box.
+  // Test a deliberate tap at both an ordinary position and a clamped edge.
+  for(const edge of [false,true]){
+   const before=await place(edge);await box.waitFor({state:'visible'});await page.waitForTimeout(100);
+   const placed=await state();assert(placed.visible&&(!edge||placed.edge==='true'),JSON.stringify(placed));
+   if(mobile){await box.tap({position:{x:12,y:12}});await box.waitFor({state:'detached'});const after=await state();assert.equal(after.point,null);assert(!after.visible);checks.push({edge,before,dismissed:true});}
+   else {await page.keyboard.press('Escape');await box.waitFor({state:'detached'});checks.push({edge,before,dismissed:true});}
+  }
+  // A new long press still opens the meteogram, rather than dismissing the box.
+  await place(false);await box.waitFor({state:'visible'});const rect=await box.boundingBox();
+  if(mobile){const session=await page.context().newCDPSession(page);await session.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:rect.x+12,y:rect.y+12}]});await page.waitForTimeout(730);await session.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});await session.detach();}
+  else{await page.mouse.move(rect.x+12,rect.y+12);await page.mouse.down();await page.waitForTimeout(730);await page.mouse.up();}
+  const opened=await page.evaluate(()=>window.__renderQA('pointDialog.open'));
+  assert(opened,'long press must open meteogram');
+  await page.evaluate(()=>window.__renderQA('pointDialog.close()'));
   const release=await page.evaluate(()=>window.__regionalQA('('+ (()=>{
    product='';series=[];wx.times=[];resetLayer();window.wxSync();
    map.setView([0,140],2,{animate:false});
    return window.mfForecastViewport.bounds===null&&map.getZoom()===2&&map.getCenter().lng===140;
   }).toString()+')()'));
-  return {before,after,release};
+  return {checks,opened,release};
 }
 try{
  for(const [name,profile] of profiles)for(const variant of ['old','previous','new']){
@@ -220,7 +237,7 @@ try{
   try{
    const r=await integration(page,variant);console.log('INTEGRATION',JSON.stringify({name,...r}));
    assert(r.first&&r.pointCleared&&r.exact&&r.edgeBoxes.every(b=>b.inside&&b.anchorError<=1.5)&&r.scenes>=2&&!r.blank&&!r.misaligned&&!r.moved&&r.floor&&r.pan&&r.released,JSON.stringify(r));
-   if(variant==='new'){const b=await regionalB(page),drags=await dragToEdges(page,name!=='desktop'),t=await edgeTouchAndRelease(page,name!=='desktop');console.log('DRAG',JSON.stringify({name,drags}));console.log('REGIONAL B',JSON.stringify({name,...b,t}));assert(b.bound&&b.image&&t.release&&t.after.visible&&t.after.edge==='true'&&JSON.stringify(t.after.point)===JSON.stringify(t.before),JSON.stringify({b,t}));}
+   if(variant==='new'){const b=await regionalB(page),drags=await dragToEdges(page,name!=='desktop'),t=await edgeTouchAndRelease(page,name!=='desktop');console.log('DRAG',JSON.stringify({name,drags}));console.log('REGIONAL B',JSON.stringify({name,...b,t}));assert(b.bound&&b.image&&t.release&&t.opened&&t.checks.every(c=>c.dismissed),JSON.stringify({b,t}));}
   }finally{await context.close();}
  }
 }finally{await browser.close();}

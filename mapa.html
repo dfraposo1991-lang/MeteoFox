@@ -3406,10 +3406,11 @@ function createForecastPointMarker(){
  };
  draggable?.on('predrag',clampDragAnchor);
  marker.on('remove',()=>draggable?.off('predrag',clampDragAnchor));
- let origin=null, dismissOnClick=false, touchPress=false,lastDragEnd=-Infinity;
+ let origin=null, dismissOnClick=false, touchPress=false,lastDragEnd=-Infinity,pressStarted=-Infinity;
  element.addEventListener('pointerdown',event=>{
   if(event.button!==0||!event.isPrimary)return;
   origin=L.point(event.clientX,event.clientY);
+  pressStarted=performance.now();
   dismissOnClick=false;
   touchPress=event.pointerType==='touch'||mobilePlatform;
   cancelPointPress();
@@ -3429,9 +3430,10 @@ function createForecastPointMarker(){
   element.addEventListener(type,cancelPointPress);
  }
  marker.on('click',()=>{
-  if(!dismissOnClick||performance.now()-lastDragEnd<400)return;
+  // Only a new, stationary, short touch dismisses the point. A drag release
+  // never dismisses it, even at a clamped edge; a subsequent tap does.
+  if(!dismissOnClick||pressStarted<=lastDragEnd)return;
   dismissOnClick=false;
-  if(window.mfForecastViewport?.bounds&&!pointObservationActive()&&element.dataset.forecastEdge==='true')return;
   forecastPoint=null;
   updateForecastPoint();
  });
