@@ -1,0 +1,105 @@
+name: Revalidar interface antes de Pages
+description: Reutiliza o pacote validado; se a interface mudou, substitui apenas os recursos estáticos.
+inputs:
+  original-artifact:
+    description: Nome exato do artefacto validado na preparação
+    required: true
+  original-ui:
+    description: SHA-256 dos ficheiros estáticos realmente preparados
+    required: true
+  attempt:
+    description: Identificador único da tentativa de publicação
+    required: true
+  source-ref:
+    description: Fonte da interface (main em produção; SHA isolado em CI)
+    default: main
+outputs:
+  artifact:
+    description: Nome exato do artefacto cuja interface foi validada nesta tentativa
+    value: ${{ steps.result.outputs.artifact }}
+runs:
+  using: composite
+  steps:
+    - name: Obter interface atual sob o bloqueio de publicação
+      uses: actions/checkout@v4
+      with:
+        ref: ${{ inputs.source-ref }}
+        path: .pages-ui-source
+        persist-credentials: false
+        sparse-checkout-cone-mode: false
+        sparse-checkout: |
+          /*.html
+          /*.js
+          /*.css
+          /*.png
+          /*.jpg
+          /*.mp4
+          /*.svg
+          /*.ico
+          /robots.txt
+          /sitemap.xml
+          /meteofox.webmanifest
+          /meteofox_location_regions.json
+          /meteofox_airport_places.json
+          /app/index.html
+          /app/web/index.html
+          /scripts/validate_pages_assets.py
+          /scripts/pages_ui_guard.py
+          /scripts/annual_assets.py
+          /annual_climate/
+          /annual_land/
+          /meteofox_domains.py
+    - name: Comparar interface com os bytes validados
+      id: current
+      shell: bash
+      env:
+        ORIGINAL_ARTIFACT: ${{ inputs.original-artifact }}
+        ORIGINAL_UI: ${{ inputs.original-ui }}
+      run: |
+        set -euo pipefail
+        [[ -n "$ORIGINAL_ARTIFACT" && "$ORIGINAL_UI" =~ ^[0-9a-f]{64}$ ]]
+        python3 .pages-ui-source/scripts/pages_ui_guard.py expected
+    - name: Recuperar o pacote meteorológico já validado
+      if: steps.current.outputs.digest != inputs.original-ui
+      uses: actions/download-artifact@v4
+      with:
+        name: ${{ inputs.original-artifact }}
+        path: ${{ runner.temp }}/pages-ui-${{ inputs.attempt }}/archive
+    - name: Substituir apenas interface e verificar os bytes
+      if: steps.current.outputs.digest != inputs.original-ui
+      id: refresh
+      shell: bash
+      env:
+        WORK: ${{ runner.temp }}/pages-ui-${{ inputs.attempt }}
+        EXPECTED: ${{ steps.current.outputs.digest }}
+      run: |
+        set -euo pipefail
+        mkdir -p "$WORK/public"
+        tar -xf "$WORK/archive/artifact.tar" -C "$WORK/public"
+        python3 .pages-ui-source/scripts/pages_ui_guard.py refresh --public "$WORK/public"
+        [[ "$(sed -n 's/^digest=//p' "$GITHUB_OUTPUT" | tail -1)" == "$EXPECTED" ]]
+    - name: Guardar pacote com interface renovada
+      if: steps.current.outputs.digest != inputs.original-ui
+      uses: actions/upload-pages-artifact@v4
+      with:
+        name: ${{ inputs.original-artifact }}-ui-${{ github.run_attempt }}-${{ inputs.attempt }}
+        path: ${{ runner.temp }}/pages-ui-${{ inputs.attempt }}/public
+        retention-days: 1
+    - name: Selecionar unicamente o artefacto verificado
+      id: result
+      shell: bash
+      env:
+        ORIGINAL_ARTIFACT: ${{ inputs.original-artifact }}
+        ORIGINAL_UI: ${{ inputs.original-ui }}
+        CURRENT_UI: ${{ steps.current.outputs.digest }}
+        REFRESH_UI: ${{ steps.refresh.outputs.digest }}
+        REFRESHED_ARTIFACT: ${{ inputs.original-artifact }}-ui-${{ github.run_attempt }}-${{ inputs.attempt }}
+      run: |
+        set -euo pipefail
+        [[ "$CURRENT_UI" =~ ^[0-9a-f]{64}$ ]]
+        if [[ "$CURRENT_UI" == "$ORIGINAL_UI" ]]; then
+          printf 'artifact=%s\n' "$ORIGINAL_ARTIFACT" >> "$GITHUB_OUTPUT"
+        else
+          [[ "$REFRESH_UI" == "$CURRENT_UI" ]]
+          printf 'artifact=%s\n' "$REFRESHED_ARTIFACT" >> "$GITHUB_OUTPUT"
+        fi

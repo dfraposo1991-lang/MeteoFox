@@ -46,6 +46,7 @@ def main():
   for a,b,y,x,v in sorted(records):raw.extend(struct.pack('<hhhh',a,b,y,x));raw.extend(v)
   p=snow/(name+'.bin.gz');p.write_bytes(gzip.compress(raw,mtime=0));assert len(gzip.decompress(p.read_bytes()))==7+len(records)*(8+365*DTYPE.itemsize)
  manifest=json.loads((annual/'manifest.json').read_text());assert manifest['mode']=='preview' and manifest['coverage']['mainland']==21652 and manifest['coverage']['islands']==404
+ manifest['seasonal_issue']=json.loads((annual/'seasonal/0_0.json').read_text())['issue']
  manifest.update(mode='operational',complete=True,snow=True,snow_source='Copernicus ERA5-Land 0.1 degrees, independently weighted snowfall/non-snow precipitation at exact source coordinates',snow_coverage={'source_total':len(required),'valid':len(verified),'unavailable':len(unavailable),'target_cells':len(found)})
  (annual/'manifest.json').write_text(json.dumps(manifest,ensure_ascii=False,separators=(',',':')))
  # Unavailable source ledger: transparent lack of coverage, never substituted as zero.

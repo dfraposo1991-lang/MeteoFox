@@ -1,0 +1,382 @@
+name: MeteoFox | Publicar site sem gerar mapas
+# Publicação estática autorizada: prefixo G nas rajadas (2026-12-29 15:08 UTC).
+# Publicação estática: cabeçalhos compactos de meteogramas (2026-12-29 14:50 UTC).
+# A escala contínua de precipitação é configuração estática da interface; preservar os ciclos e grelhas publicados.
+
+on:
+  workflow_dispatch:
+  # O GITHUB_TOKEN usado no refresh das sondagens não desencadeia um novo push workflow.
+  # workflow_run publica o JSON atualizado assim que a geração termina com sucesso.
+  workflow_run:
+    workflows: ["MeteoFox Labs | Atualizar meteograma e sondagens", "MeteoFox | Fox Verified IPMA"]
+    types: [completed]
+  push:
+    branches: [main]
+    paths:
+      - 'scripts/avisos_rajadas.py'
+      - 'scripts/avisos_temperatura.py'
+      - 'scripts/publish_gust.sh'
+      - 'scripts/gust_terrain.json'
+      - 'index.html'
+      - 'robots.txt'
+      - 'sitemap.xml'
+      - 'app/index.html'
+      - 'meteofox_portal.css'
+      - 'meteofox_portal.js'
+      - 'meteofox_location.js'
+      - 'meteofox_location_regions.json'
+      - 'meteofox_satelite_fundo.mp4'
+      - 'meteofox_satelite_fundo.jpg'
+      - 'opera-teste.html'
+      - 'opera-preview/**'
+      - 'avisos.html'
+      - 'space-weather.html'
+      - 'fox_verified.js'
+      - 'fox_verified.css'
+      - 'data/aviation.json'
+      - 'data/synop.json'
+      - 'meteofox_aviation_codes.js'
+      - 'meteofox_keyboard.js'
+      - 'meteofox_aviation_snapshot.js'
+      - 'meteofox_warning_aviation.js'
+      - 'meteofox_popup_layout.js'
+      - 'meteofox_warning_preview.js'
+      - 'meteofox_meteograma.js'
+      - 'meteofox_meteograma.css'
+      - 'mapa.html'
+      - 'meteofox_map_help.js'
+      - 'meteofox-logo.png'
+      - 'MeteoFox_logo_v1.svg'
+      - 'MeteoFox_icon_v1_solid.svg'
+      - 'favicon.ico'
+      - 'meteofox-favicon-32.png'
+      - 'meteofox-favicon-192.png'
+      - 'meteofox_satelite.js'
+      - 'meteofox_fir.js'
+      - 'meteofox_fog_mask.js'
+      - 'meteofox_ru_aviation.js'
+      - 'data/aviation_valencia.json'
+      - 'laboratorio.html'
+      - 'modelos-lab.html'
+      - 'modelos-lab.css'
+      - 'modelos-lab.js'
+      - 'meteofox_grid.js'
+      - 'meteofox_model_sources.js'
+      - 'meteofox_conveccao.js'
+      - 'calcular_conveccao_metpy.py'
+      - 'fox-verified-skewt.html'
+      - 'produtos_experimentais/fox_verified_skewt_previsoes.json'
+      - 'produtos_experimentais/radiossondagem_lisboa.json'
+      - 'produtos_experimentais/previsao_ecmwf.json'
+      - '.github/workflows/meteofox_site.yml'
+      - 'scripts/validate_pages_assets.py'
+      - 'meteofox_forecast_worker.js'
+      - 'meteofox_render_tasks.js'
+      - 'meteofox_rain_worker.js'
+      - 'meteofox_ui_freshness.js'
+      - 'meteofox_pwa.js'
+      - 'app/web/index.html'
+      - 'meteofox.webmanifest'
+      - 'meteofox-pwa-512.png'
+      - 'meteofox_language.js'
+      - 'meteofox_language.css'
+      - 'meteofox_map_models.js'
+      - 'meteofox_thetae.js'
+      - 'meteofox_product_maps.js'
+      - 'meteofox_visibility.js'
+      - 'meteofox_ceiling.js'
+      - 'meteofox_analysis.js'
+      - 'meteofox_taf_colours.js'
+      - 'meteofox_world_aviation.js'
+      - 'meteofox_airport_places.json'
+      - 'meteofox_analytics_boot.js'
+      - 'meteofox_analytics_policy.js'
+      - 'meteofox_analytics.js'
+      - 'scripts/pages_ui_guard.py'
+      - 'scripts/annual_assets.py'
+      - 'meteofox_annual.js'
+      - 'meteofox_annual_data.js'
+      - 'meteofox_annual.css'
+      - 'annual_climate/**'
+      - 'annual_land/**'
+      - '.github/actions/pages-current-ui/action.yml'
+      - 'meteofox_domains.py'
+      - 'scripts/georeference_vis_europe.py'
+      - 'scripts/publish_vis_europe.py'
+      - 'scripts/check_published_assets.py'
+      - '.github/workflows/meteofox_ecmwf.yml'
+
+permissions:
+  contents: read
+
+# Visibilidade à superfície: dados do GFS multimodelo; este workflow publica só a interface.
+# Usa o mesmo grupo do processo ECMWF, evitando duas publicacoes simultaneas.
+concurrency:
+  group: meteofox-pages
+  cancel-in-progress: false
+
+jobs:
+  preparar:
+    outputs:
+      ifs_package: ${{ steps.ifs_snapshot.outputs.package }}
+      ui_digest: ${{ steps.ui_snapshot.outputs.digest }}
+      pages_artifact: ${{ steps.ui_name.outputs.name }}
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    name: Preparar site e conservar mapas existentes
+    permissions:
+      contents: write
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Obter os ficheiros do MeteoFox
+        uses: actions/checkout@v4
+
+      - name: Instalar MetPy para índices termodinâmicos
+        run: python -m pip install 'metpy>=1.6,<2' 'numpy>=1.26,<3' 'shapely>=2.1,<3' pyproj
+      - name: Calcular índices a partir do ECMWF versionado
+        run: python calcular_conveccao_metpy.py
+
+      - name: Reutilizar os mapas ja publicados
+        run: |
+          python3 - <<'PY'
+          from concurrent.futures import ThreadPoolExecutor
+          from pathlib import Path
+          from urllib.request import Request, urlopen
+          import shutil
+
+          public = Path('public')
+          public.mkdir(exist_ok=True)
+
+          # Publicar todas as paginas e o JavaScript do mapa grande.
+          for name in ('avisos.html', 'index.html', 'mapa.html', 'robots.txt', 'sitemap.xml', 'space-weather.html', 'meteofox_satelite.js', 'meteofox_map_help.js', 'meteofox_fir.js', 'meteofox_fog_mask.js', 'meteofox_ru_aviation.js', 'laboratorio.html', 'meteofox_conveccao.js', 'fox-verified-skewt.html', 'meteofox_meteograma.js', 'meteofox_meteograma.css', 'meteofox_keyboard.js', 'meteofox_aviation_snapshot.js', 'meteofox_warning_aviation.js', 'meteofox_popup_layout.js', 'meteofox_warning_preview.js', 'fox_verified.js', 'fox_verified.css'):
+              source = Path(name)
+              assert source.is_file() and source.stat().st_size > 0, f'{name} nao encontrado ou vazio'
+              if name.endswith('.html'):
+                  assert source.stat().st_size > 1000, f'{name} demasiado pequeno'
+              shutil.copy2(source, public / name)
+              print('Incluido no site:', name)
+
+          # Ícone oficial MeteoFox: raposa e nuvem no fundo azul do site.
+          logo = Path('meteofox-logo.png')
+          assert logo.is_file() and logo.stat().st_size > 1000, 'Logótipo MeteoFox em falta'
+          shutil.copy2(logo, public / logo.name)
+          print('Incluído: meteofox-logo.png')
+          for asset_name in ('MeteoFox_logo_v1.svg', 'MeteoFox_icon_v1_solid.svg', 'favicon.ico', 'meteofox-favicon-32.png'):
+              asset = Path(asset_name)
+              if asset.is_file():
+                  shutil.copy2(asset, public / asset.name)
+                  print('Incluído:', asset.name)
+
+          # Observações necessárias ao Fox Verified.
+          observations = public / 'data'
+          observations.mkdir(exist_ok=True)
+          for name in ('aviation.json', 'aviation_valencia.json', 'synop.json'):
+              source = Path('data') / name
+              assert source.is_file(), f'Dados observacionais em falta: {name}'
+              json_text = source.read_text(encoding='utf-8')
+              import json
+              json.loads(json_text)
+              shutil.copy2(source, observations / name)
+              print('Incluido no site: data/' + name)
+
+          # Produtos ECMWF experimentais são ficheiros validados e versionados
+          # no GitHub. Não dependem de serviços externos durante a publicação.
+          import json
+          source_data = Path('produtos_experimentais/previsao_ecmwf.json')
+          assert source_data.is_file(), 'Faltam dados ECMWF de Lisboa e sondagens'
+          raw = json.loads(source_data.read_text(encoding='utf-8'))
+          assert len(raw['meteogram_lisboa']) == 30
+          assert [x['step_h'] for x in raw['meteogram_lisboa']] == list(range(3, 91, 3))
+          assert len(raw['soundings']) in (9, 16)
+          assert all({'Porto', 'Lisboa', 'Beja'}.issubset(x['cities']) for x in raw['soundings'])
+          target = public / 'produtos_experimentais'
+          target.mkdir(exist_ok=True)
+          shutil.copy2(source_data, target / 'previsao_ecmwf.json')
+          thermo = Path('produtos_experimentais/conveccao_termodinamica.json')
+          diagnostics = json.loads(thermo.read_text(encoding='utf-8'))
+          assert diagnostics['run_utc'] == raw['run_utc'] and len(diagnostics['soundings']) == len(raw['soundings']), 'Diagnósticos MetPy não correspondem ao run ECMWF'
+          shutil.copy2(thermo, target / 'conveccao_termodinamica.json')
+          print('Incluído: laboratório e dados ECMWF reais validados')
+          # O Fox Verified Skew-T nunca recebe dados inventados: JSON opcionais.
+          for name in ('fox_verified_skewt_previsoes.json', 'radiossondagem_lisboa.json'):
+              source = Path('produtos_experimentais') / name
+              if source.is_file():
+                  json.loads(source.read_text(encoding='utf-8'))
+                  shutil.copy2(source, target / name)
+                  print('Incluído:', name)
+              else:
+                  print('Ainda sem dados reais:', name)
+
+          verified = Path('produtos_experimentais/fox_verified_ipma')
+          if verified.is_dir():
+              shutil.copytree(verified, target / verified.name, dirs_exist_ok=True)
+
+          base = 'https://dfraposo1991-lang.github.io/MeteoFox/'
+          import json
+          from urllib.error import HTTPError
+
+          # O manifesto da grelha identifica o ciclo. As cartas Área B têm manifesto próprio.
+          metadata_url = base + 'meteofox_ecmwf_manifest.json'
+          try:
+              with urlopen(Request(metadata_url, headers={'Cache-Control': 'no-cache'}), timeout=20) as reply:
+                  metadata = json.load(reply)
+              assert metadata.get('schema') == 1, 'Manifesto ECMWF com versão desconhecida'
+              metadata.pop('images', None)
+              (public / 'meteofox_ecmwf_manifest.json').write_text(
+                  json.dumps(metadata, indent=2, ensure_ascii=False), encoding='utf-8')
+          except HTTPError as exc:
+              if exc.code != 404:
+                  raise
+
+          try:
+              with urlopen(Request(base + 'forecast_grid.json', headers={'User-Agent':'MeteoFox'}), timeout=30) as reply:
+                  grid = json.loads(reply.read())
+              if 'metadata' in locals() and grid.get('run_utc','').replace('+00:00','Z') == metadata.get('cycle_utc'):
+                  (public / 'forecast_grid.json').write_text(json.dumps(grid,separators=(',',':')),encoding='utf-8')
+                  for product, fields in (('rain', ('rain',)), ('gust', ('gust','u','v'))):
+                      keys = ('step','resolution','valid_utc','x','y') + fields
+                      payload = dict(run_utc=grid['run_utc'], frames=[{k: frame[k] for k in keys if k in frame} for frame in grid['frames']])
+                      (public / f'forecast_A_{product}.json').write_text(json.dumps(payload,separators=(',',':')),encoding='utf-8')
+                      index = dict(run_utc=payload['run_utc'], frames=[])
+                      for frame in payload['frames']:
+                          name = f"forecast_A_{product}_{frame['step']:03d}.json"
+                          (public / name).write_text(json.dumps(dict(run_utc=payload['run_utc'], frame=frame),separators=(',',':')),encoding='utf-8')
+                          index['frames'].append(dict(step=frame['step'],valid_utc=frame['valid_utc'],file=name))
+                      (public / f'forecast_A_{product}_index.json').write_text(json.dumps(index,separators=(',',':')),encoding='utf-8')
+                  for product in ('snow','cloud_rgb','temperature','cloud_profile'):
+                      try:
+                          name = f'forecast_A_{product}_index.json'
+                          with urlopen(Request(base+name,headers={'User-Agent':'MeteoFox'}),timeout=20) as reply:
+                              idx = json.load(reply)
+                          if idx['run_utc'].replace('+00:00','Z') != grid['run_utc'].replace('+00:00','Z'):
+                              continue
+                          retained = []
+                          for meta in idx['frames']:
+                              step = int(meta['step'])
+                              filename = f'forecast_A_{product}_{step:03d}.json'
+                              if step not in range(9,94,3) or meta['file'] != filename:
+                                  continue
+                              try:
+                                  with urlopen(Request(base+filename,headers={'User-Agent':'MeteoFox'}),timeout=20) as reply:
+                                      frame = json.load(reply)
+                                  if frame['run_utc'].replace('+00:00','Z') != idx['run_utc'].replace('+00:00','Z') or frame['frame']['step'] != step:
+                                      continue
+                                  (public / filename).write_text(json.dumps(frame,separators=(',',':')),encoding='utf-8')
+                                  retained.append(meta)
+                              except Exception as exc:
+                                  print(filename,exc)
+                          idx['frames'] = retained
+                          (public / name).write_text(json.dumps(idx,separators=(',',':')),encoding='utf-8')
+                      except Exception as exc:
+                          print('Produto opcional indisponível:',product,exc)
+                  for product in ('rain','gust'):
+                      try:
+                          name = f'forecast_B_{product}_index.json'
+                          with urlopen(Request(base+name,headers={'User-Agent':'MeteoFox'}),timeout=20) as reply:
+                              idx = json.load(reply)
+                          if idx['run_utc'] != grid['run_utc']:
+                              continue
+                          retained = []
+                          for meta in idx['frames']:
+                              step = int(meta['step'])
+                              filename = f'forecast_B_{product}_{step:03d}.json'
+                              if step not in range(9,55,3) or meta['file'] != filename:
+                                  continue
+                              try:
+                                  with urlopen(Request(base+filename,headers={'User-Agent':'MeteoFox'}),timeout=20) as reply:
+                                      frame = json.load(reply)
+                                  if frame['run_utc'] != idx['run_utc'] or frame['frame']['step'] != step:
+                                      continue
+                                  (public / filename).write_text(json.dumps(frame,separators=(',',':')),encoding='utf-8')
+                                  retained.append(meta)
+                              except Exception as exc:
+                                  print('Região B:',filename,exc)
+                          idx['frames'] = retained
+                          (public / name).write_text(json.dumps(idx,separators=(',',':')),encoding='utf-8')
+                      except Exception as exc:
+                          print('Região B indisponível:',exc)
+          except Exception as exc:
+              print('Grelha interativa ainda indisponível:', exc)
+          (public / '.nojekyll').write_text('', encoding='utf-8')
+          print('Site pronto: interface e grelhas ECMWF')
+          PY
+
+      - name: Validar e completar recursos obrigatórios do site
+        run: python3 scripts/validate_pages_assets.py public
+      - name: Gerar avisos AUTO de temperatura com as grelhas locais validadas
+        run: python3 scripts/avisos_temperatura.py public
+      - name: Verificar os bytes da interface preparada
+        id: ui_snapshot
+        run: python3 scripts/pages_ui_guard.py refresh --public public
+      - name: Identificar o artefacto desta tentativa de preparação
+        id: ui_name
+        run: echo "name=github-pages-${{ github.run_attempt }}-prepared" >> "$GITHUB_OUTPUT"
+      - name: Registar ciclos e cobertura do pacote validado
+        id: ifs_snapshot
+        run: python3 scripts/ifs_publish_guard.py public
+
+      - name: Configurar GitHub Pages
+        uses: actions/configure-pages@v5
+
+      - name: Preparar artefacto do site
+        uses: actions/upload-pages-artifact@v4
+        with:
+          name: ${{ steps.ui_name.outputs.name }}
+          path: public
+          retention-days: 1
+
+      - name: Atualizar avisos experimentais de rajadas com os dados locais
+        continue-on-error: true
+        timeout-minutes: 3
+        run: |
+          bash scripts/publish_gust.sh ifs
+
+  publicar:
+    name: Publicar alteracoes ao MeteoFox
+    needs: preparar
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      actions: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    env:
+      IFS_PACKAGE: ${{ needs.preparar.outputs.ifs_package }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Proteger a interface antes da publicação
+        id: protected_ui
+        uses: ./.github/actions/pages-current-ui
+        with:
+          original-artifact: ${{ needs.preparar.outputs.pages_artifact }}
+          original-ui: ${{ needs.preparar.outputs.ui_digest }}
+          attempt: first
+      - name: Bloquear regressões e perdas de produtos antes da publicação
+        run: python3 scripts/ifs_publish_guard.py
+      - name: Atualizar o site
+        id: deploy
+        uses: actions/deploy-pages@v4
+        with:
+          artifact_name: ${{ steps.protected_ui.outputs.artifact }}
+      - name: Confirmar recursos publicados no site público
+        run: python3 scripts/check_published_assets.py
+
+# Publicar mistura RGB validada sem recolhas meteorológicas adicionais.
+
+# Publicar correções de refresh e trovoada sem recolhas meteorológicas adicionais.
+# Publicar ceiling e visibilidade GFS 00Z validados, sem recolha meteorológica adicional.
+
+# Publicar apenas a interface Área A3 validada; preserva os RUNs existentes.
+
+# Publicar apenas o comparador nativo validado, sem recolhas meteorológicas.
+
+# Publicar correção do toque de fecho da caixa, preservando as recolhas.
+
+# Publicar seletor de chuva e GPS do comparador sem novas recolhas.
+
+# Publicar apenas Valência, países dos aeródromos e limpeza do Comparador.

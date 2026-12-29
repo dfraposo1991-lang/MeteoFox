@@ -68,6 +68,7 @@ def verify(folder,mapfile,preview=False):
     rows=fields[name];assert len(rows)==len(months)
     assert all(len(q)==3 and 999<=sum(q)<=1001 and all(isinstance(z,int) and 0<=z<=1000 for z in q) for q in rows)
  assert len(seasonal)==3920 and len(issues)==1
+ if not preview:assert m['seasonal_issue']==next(iter(issues))
  report={'mode':m['mode'],'baseline_points':len(seen),'island_phase':len(phase),'snow_targets':len(snow_found),'snow_source_points':len(sources),'seasonal_grid':len(seasonal),'seasonal_issue':list(issues)[0]}
  print(json.dumps(report))
  return report

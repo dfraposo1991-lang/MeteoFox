@@ -1,0 +1,43 @@
+name: MeteoFox | Atualizar tendências sazonais anuais
+# Only official CPC NMME monthly temperature/precipitation, no weather RUNs.
+on:
+  schedule:
+    - cron: '15 3 12,17 * *'
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: meteofox-annual-seasonal
+  cancel-in-progress: false
+jobs:
+  seasonal:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 2
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install numpy scipy
+      - name: Recolher apenas os dois ficheiros oficiais do mês, se necessário
+        run: python scripts/annual_refresh_seasonal.py --update-package .
+      - name: Guardar tendências para a próxima publicação meteorológica normal
+        run: |
+          set -euo pipefail
+          if git diff --quiet -- annual_climate; then exit 0; fi
+          git diff --name-only | python -c "import sys; p=sys.stdin.read().splitlines(); assert p and all(x.startswith('annual_climate/seasonal/') or x in ('annual_climate/manifest.json','annual_climate/assets.json') for x in p),p"
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add annual_climate/seasonal annual_climate/manifest.json annual_climate/assets.json
+          git commit -m "Atualizar tendências sazonais NOAA [skip ci]"
+          for attempt in 1 2 3; do
+            git fetch --no-tags origin main
+            git rebase origin/main
+            PYTHONPATH=scripts python -c "import annual_assets; print(len(annual_assets.names('.')))"
+            if git push origin HEAD:main; then exit 0; fi
+            sleep 3
+          done
+          exit 1

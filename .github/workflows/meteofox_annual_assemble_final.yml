@@ -101,12 +101,20 @@ jobs:
         run: |
           set -euo pipefail
           for f in annual_assets.py pages_ui_guard.py validate_pages_assets.py; do cp "tests/annual-climate/guard/$f" "main-source/scripts/$f"; done
-          python tests/annual-climate/replay_final_annual_guard.py main-source final-data prior-pages tests/annual-climate/qa-overlay.tar.gz web
-          cp tests/annual-climate/tests_full_base.cjs .
+          echo '1a1614018aeddea5a0fe8f3e945922f2cbe0a350c3a00ec7d6380933e52fea4f  tests/annual-climate/qa-overlay-release.tar.gz' | sha256sum -c
+          python tests/annual-climate/replay_final_annual_guard.py main-source final-data prior-pages tests/annual-climate/qa-overlay-release.tar.gz web
+          cp tests/annual-climate/tests_final_base.cjs tests_full_base.cjs
           npm install --no-save playwright leaflet
           npx playwright install --with-deps chromium
           python -m http.server 8768 --bind 127.0.0.1 --directory web >server.log 2>&1 &
           node tests_full_base.cjs
+      - name: Prepare exact candidate commit and verify actual sparse checkout
+        run: bash tests/annual-climate/release-prep/stage_release_bundle.sh main-source tests/annual-climate/release-prep candidate-output
+      - uses: actions/upload-artifact@v4
+        with:
+          name: annual-publication-candidate-bundle
+          path: candidate-output/
+          retention-days: 7
       - uses: actions/upload-artifact@v4
         if: always()
         with:
