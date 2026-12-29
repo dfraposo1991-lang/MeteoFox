@@ -43,8 +43,10 @@ for(const mobile of [false,true]){
  assert.equal(samples.ne[0].metres,50);assert.equal(samples.outside[0],null);assert.equal(samples.meter[0].metres,150);
  // The actual GFS product button still uses the native image timeline, with exact time and full bounds.
  const control=page.locator('[data-fc-product="visibility_gfs"]');
- if(await control.isHidden())await page.locator('#fcToggle').click();
- await page.locator('#modelSet [data-m="g"]').click();
+ const gfs=page.locator('#modelSet [data-m="g"]');
+ // On mobile the model bar is intentionally hidden while menus are open.
+ if(await gfs.isHidden()&&await page.locator('#fcBody').isVisible())await page.locator('#fcToggle').click();
+ await gfs.click();
  if(await control.isHidden())await page.locator('#fcToggle').click();
  await control.click();
  await page.waitForFunction(()=>window.__mfVisQA("multiLayers.has('visibility_gfs')&&renderedFrame?.step===0"),null,{timeout:15000});
