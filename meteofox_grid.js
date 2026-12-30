@@ -487,6 +487,41 @@ function drawField(ctx,rows,model,geometry,colors,values,mapView,opacity=1,fast=
  }
  ctx.putImageData(pixels,0,0);
 }
-return {names,cloudOpacity,cloudCompositeColors,cloudCompositeRgb,scale,cloudScale:key=>cloudScales[key]||byProduct[key],
+// Render-only interpolation for integer C8 scores. A floor of exactly 20/25
+// otherwise draws contours along grid edges (and roundoff can puncture a flat
+// plateau). Use the centre of each integer bin, a bounded monotone cubic
+// reconstruction on a 2x sub-grid, then the usual raster interpolation.
+// This does not mutate the source grid or the scientific thresholds; callers
+// retain the original bilinear result for every elevated (>=45) raster pixel.
+function convectionContourRows(values,xx,yy){
+ const n=2,h=values.length,w=values[0].length,W=(w-1)*n+1,H=(h-1)*n+1;
+ const horizontal=new Float32Array(h*W),fine=new Float32Array(H*W);
+ const slope=(a,b)=>a*b>0?2*a*b/(a+b):0;
+ function cubic(a,b,c,d,t){
+  if(!Number.isFinite(b)||!Number.isFinite(c))return NaN;
+  if(b===c)return b;
+  const delta=c-b,m0=Number.isFinite(a)?slope(b-a,delta):0,m1=Number.isFinite(d)?slope(delta,d-c):0;
+  const v=b+t*(m0+t*(3*delta-2*m0-m1+t*(m0+m1-2*delta)));
+  return Math.max(Math.min(b,c),Math.min(Math.max(b,c),v));
+ }
+ for(let j=0;j<h;j++){
+  const row=values[j],at=i=>Number.isFinite(row[i])?row[i]+.5:NaN;
+  for(let i=0;i<w-1;i++){
+   const a=at(i-1),b=at(i),c=at(i+1),d=at(i+2),base=j*W+i*n;
+   horizontal[base]=b;for(let k=1;k<n;k++)horizontal[base+k]=cubic(a,b,c,d,k/n);
+  }
+  horizontal[j*W+W-1]=at(w-1);
+ }
+ for(let j=0;j<h-1;j++)for(let i=0;i<W;i++){
+  const a=j?horizontal[(j-1)*W+i]:NaN,b=horizontal[j*W+i],c=horizontal[(j+1)*W+i],d=j+2<h?horizontal[(j+2)*W+i]:NaN,base=j*n*W+i;
+  fine[base]=b;for(let k=1;k<n;k++)fine[base+k*W]=cubic(a,b,c,d,k/n);
+ }
+ fine.set(horizontal.subarray((h-1)*W), (H-1)*W);
+ function lookup(axis,size){const index=new Int32Array(axis.indices.length),weight=new Float64Array(index.length);for(let i=0;i<index.length;i++){const f=(axis.indices[i]+axis.weights[i])*n;index[i]=Math.min(size-2,Math.floor(f));weight[i]=f-index[i];}return {index,weight};}
+ const X=lookup(xx,W),Y=lookup(yy,H),cache=new Map();
+ function row(j){if(cache.has(j))return cache.get(j);const out=new Float64Array(X.index.length),offset=j*W;for(let i=0;i<out.length;i++){const a=fine[offset+X.index[i]],b=fine[offset+X.index[i]+1];out[i]=a+(b-a)*X.weight[i];}cache.set(j,out);while(cache.size>2)cache.delete(cache.keys().next().value);return out;}
+ return q=>[row(Y.index[q]),row(Y.index[q]+1),Y.weight[q]];
+}
+return {convectionContourRows,names,cloudOpacity,cloudCompositeColors,cloudCompositeRgb,scale,cloudScale:key=>cloudScales[key]||byProduct[key],
         regularSampler,iconSampler,drawField,gustRgb,paintGustPixel,gustContourPaths,drawGustContours,rainRgb,rainOpacityFactor};
 })();

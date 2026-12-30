@@ -34,7 +34,7 @@ window.MeteoFoxRender=(()=>{
    active=job;
    try{
     if(!worker){
-     worker=new Worker('./meteofox_forecast_worker.js?v=cloud-rgb-v1');
+     worker=new Worker('./meteofox_forecast_worker.js?v=c8-contour-v2');
      worker.onerror=e=>{e.preventDefault();fail();};
      worker.onmessageerror=fail;
      worker.onmessage=({data})=>{
