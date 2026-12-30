@@ -18,6 +18,7 @@ X,Y = axes()
 FIELD_DIR = "v26-" + AREA_A_REVISION
 SHAPE = len(Y), len(X)
 FILE = "convection-v26.json"
+C8_FILE = "convection-c8.json"
 # Retain only the cells near AUTO territories for late hourly handoffs.
 STORM_MASK = (((X >= -11) & (X <= -5) & (Y[:, None] >= 36) & (Y[:, None] <= 43))
               | ((X >= -33) & (X <= -23) & (Y[:, None] >= 36) & (Y[:, None] <= 41))
@@ -255,7 +256,7 @@ def cycles(pair):
             pair.get("runs", dict.fromkeys(FIELDS, pair["run_utc"])).items()}
 
 
-def build(folder, storm_rain=None, runs=None, include_cloud_mask=False, include_point_thunder=False):
+def build(folder, storm_rain=None, runs=None, include_cloud_mask=False, include_point_thunder=False, c8_frames=None):
     if runs is None:
         runs = dict.fromkeys(FIELDS, datetime.strptime(folder.parent.name, "%Y%m%d%H").replace(tzinfo=timezone.utc))
     cycle, offsets, steps = alignment(runs)
@@ -335,6 +336,20 @@ def build(folder, storm_rain=None, runs=None, include_cloud_mask=False, include_
             return b64encode(a.astype("u1").tobytes()).decode("ascii")
 
         frame = dict(step=h, k_index=pack(pc), tcucb=pack(pt))
+        # Optional separate display product, using the exact same aligned GFS
+        # geometry and 3-hour rain. Never affect V26, its masks or AUTO gates.
+        if c8_frames is not None:
+            try:
+                from gfs_c8 import load as load_geometry
+                from convection_c8 import enhance
+                geometry = load_geometry(folders["gfs"] / f"c8-{h+offsets['gfs']:03}.npz",
+                                         runs["gfs"], h+offsets["gfs"])
+                c8 = enhance(pc.astype("u1"), *geometry, rain["ACPCP"], rain["RAIN_CON"], rain["tp"])
+                c8_frames.append(dict(step=h, k_index=pack(c8)))
+            except Exception as exc:
+                print(f"C8 +{h} pending: {exc}")
+                c8_frames.clear()
+                c8_frames = None
         if include_cloud_mask:
             frame["cloud_profile_mask"] = cloud_profile_mask(cape, (rain["APCP"], rain["ACPCP"]),
                                                                     (rain["TOT_PREC"], rain["RAIN_CON"]))
@@ -363,6 +378,11 @@ def publish(root):
     target = root / FILE
     previous = json.loads(target.read_text()) if target.exists() else {}
     prior = cycles(previous) if previous else {}
+    c8_target = root / C8_FILE
+    try:
+        c8_previous = json.loads(c8_target.read_text())
+    except (OSError, ValueError):
+        c8_previous = {}
     folders = {datetime.strptime(p.parent.name, "%Y%m%d%H").replace(tzinfo=timezone.utc):p
                for p in (root/"fields").glob("??????????/"+FIELD_DIR)}
     available = {t:{f.name for f in p.glob("*.npz")} for t,p in folders.items()}
@@ -371,11 +391,18 @@ def publish(root):
     options = sorted(product(folders, repeat=3), key=lambda ts:(max(ts),sorted(ts),ts), reverse=True)
     for times in options:
         runs = dict(zip(FIELDS, times))
-        if (runs == prior and has_cloud_profile_mask(previous) and has_point_thunder3h(previous)) or any(runs[m] < t for m,t in prior.items()):
+        core_current = runs == prior and has_cloud_profile_mask(previous) and has_point_thunder3h(previous)
+        if any(runs[m] < t for m,t in prior.items()):
             continue
         try:
             latest, offsets, steps = alignment(runs)
         except ValueError:
+            continue
+        # Only rebuild an already-complete cohort when its independent C8
+        # geometry handoff is complete and the C8 display is still missing.
+        ready_c8 = all(f"c8-{h+offsets['gfs']:03}.npz" in available[runs["gfs"]] for h in steps)
+        if core_current and (not ready_c8 or (c8_previous.get("runs")==previous.get("runs") and
+                len(c8_previous.get("frames", []))==len(previous["frames"]))):
             continue
         missing = [f"{name}-{h+offsets[m]:03}.npz"
                    for m,names in FIELDS.items() for name in names
@@ -389,7 +416,8 @@ def publish(root):
         folder = folders[latest]
         try:
             rain = []
-            pair = build(folder, rain, runs, include_cloud_mask=True, include_point_thunder=True)
+            c8_frames = [] if ready_c8 else None
+            pair = build(folder, rain, runs, include_cloud_mask=True, include_point_thunder=True, c8_frames=c8_frames)
             if runs == prior:
                 # Same-cohort upgrade must preserve every existing field, including the cloud mask.
                 legacy = pair
@@ -404,15 +432,27 @@ def publish(root):
                     legacy.pop("runs", None)
                 if legacy != previous_legacy:
                     raise ValueError("V26 existing fields changed during mask upgrade")
-            from avisos_recovery import atomic_npz
-            atomic_npz(folder.parent / ("storm-rain-"+AREA_A_REVISION+".npz"), rain=np.asarray(rain),
-                       runs=json.dumps(pair["runs"], sort_keys=True))
+            if not core_current:
+                from avisos_recovery import atomic_npz
+                atomic_npz(folder.parent / ("storm-rain-"+AREA_A_REVISION+".npz"), rain=np.asarray(rain),
+                           runs=json.dumps(pair["runs"], sort_keys=True))
         except Exception as exc:
             print("V29 rejected", stamp, exc)
             continue
-        tmp = target.with_suffix(".tmp")
-        tmp.write_text(json.dumps(pair, separators=(",", ":"), allow_nan=False))
-        tmp.replace(target)
-        print("V26 published", stamp)
+        if not core_current:
+            tmp = target.with_suffix(".tmp")
+            tmp.write_text(json.dumps(pair, separators=(",", ":"), allow_nan=False))
+            tmp.replace(target)
+            print("V26 published", stamp)
+        if c8_frames is not None and len(c8_frames) == len(pair["frames"]):
+            try:
+                display = {k:pair[k] for k in ("bounds","run_utc","runs","models")}
+                display.update(version=1, base_version=26, frames=c8_frames)
+                tmp = c8_target.with_suffix(".tmp")
+                tmp.write_text(json.dumps(display,separators=(",",":"),allow_nan=False))
+                tmp.replace(c8_target)
+                print("C8 display published", stamp)
+            except Exception as exc:
+                print(f"C8 display pending: {exc}")
         return
 

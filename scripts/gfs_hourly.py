@@ -236,6 +236,14 @@ def update(cycle, root, horizon):
         publish(cycle,root/'ceiling',horizon,root/'pending'/'ceiling')
     except Exception as exc:
         print(f'GFS CEIL +{horizon} pending: {exc}',flush=True)
+    # C8 uses supplementary geometry from the very same GFS cycle. A failure
+    # never blocks the already published normal products.
+    if horizon == 120:
+        try:
+            from gfs_c8 import collect
+            collect(cycle,root,horizon)
+        except Exception as exc:
+            print(f'GFS C8 pending: {exc}',flush=True)
 
 
 if __name__ == "__main__":
