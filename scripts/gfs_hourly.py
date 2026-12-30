@@ -240,8 +240,8 @@ def update(cycle, root, horizon):
     # never blocks the already published normal products.
     if horizon == 120:
         try:
-            from gfs_c8 import collect
-            collect(cycle,root,horizon)
+            from gfs_c8 import collect as collect_c8
+            collect_c8(cycle,root,horizon)
         except Exception as exc:
             print(f'GFS C8 pending: {exc}',flush=True)
 

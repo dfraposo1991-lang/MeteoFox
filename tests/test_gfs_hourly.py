@@ -116,3 +116,34 @@ class Mirror(unittest.TestCase):
             with self.assertRaises(ValueError):
                 gfs.fetch(cycle, 104)
             self.assertEqual(field.call_count, 4)
+
+
+class UpdateEntryPoint(unittest.TestCase):
+    def test_normal_collection_and_c8_are_distinct(self):
+        import datetime as dt
+        import tempfile
+        from unittest.mock import Mock, patch
+        from types import SimpleNamespace
+        import gfs_hourly as gfs
+        cycle = dt.datetime(2026, 12, 30, 12, tzinfo=dt.timezone.utc)
+        for horizon in (54, 120):
+            with self.subTest(horizon=horizon), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                vis, ceil = Mock(), Mock()
+                collect_c8 = Mock(side_effect=ValueError('C8 unavailable'))
+                # No renderer dependencies or external data needed for this entry-point test.
+                modules = {'gfs_visibility': SimpleNamespace(publish=vis),
+                           'gfs_ceiling': SimpleNamespace(publish=ceil),
+                           'gfs_c8': SimpleNamespace(collect=collect_c8)}
+                with patch.object(gfs, 'collect', return_value='normal') as collect_normal, \
+                     patch.object(gfs, 'export') as export, \
+                     patch.dict(sys.modules, modules):
+                    gfs.update(cycle, root, horizon)
+                    collect_normal.assert_called_once_with(cycle, root/'pending', horizon)
+                    export.assert_called_once_with(cycle, 'normal', root)
+                    vis.assert_called_once()
+                    ceil.assert_called_once()
+                    if horizon == 120:
+                        collect_c8.assert_called_once_with(cycle, root, horizon)
+                    else:
+                        collect_c8.assert_not_called()
