@@ -19,6 +19,9 @@ class ModelRecoveryTests(unittest.TestCase):
         self.addCleanup(state.stop)
         self.cycle = dt.datetime(2026, 12, 16, 12, tzinfo=dt.timezone.utc)
         self.next_cycle = self.cycle + dt.timedelta(hours=6)
+        lpi = patch.object(recovery, "collect_lpi_optional")
+        self.lpi = lpi.start()
+        self.addCleanup(lpi.stop)
 
     def complete(self, model, cycle, pending):
         fields = {}
@@ -103,6 +106,14 @@ class ModelRecoveryTests(unittest.TestCase):
         recovery.recover("gfs", self.cycle, collect=collect)
         recovery.recover("gfs", self.cycle - dt.timedelta(hours=6), collect=collect)
         collect.assert_not_called()
+
+    def test_icon_lpi_retry_does_not_recollect_global(self):
+        recovery.recover("icon_global", self.cycle, collect=self.complete)
+        collect=Mock()
+        recovery.recover("icon_global", self.cycle, collect=collect)
+        collect.assert_not_called()
+        self.assertEqual(self.lpi.call_count, 2)
+        self.assertTrue(all(call.args[1] == self.cycle for call in self.lpi.call_args_list))
 
     def test_follow_up_only_includes_models_missing_products(self):
         recovery.recover("gfs", self.cycle, collect=self.complete)
