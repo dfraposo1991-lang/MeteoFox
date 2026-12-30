@@ -5065,12 +5065,14 @@ function paint(field){
  const pixelLon=p=>west+(left+p+.5)/c.width*(east-west);
  const pixelLat=p=>Math.atan(Math.sinh(ny-(top+p+.5)/c.height*(ny-sy)))*180/Math.PI;
  const xx=axisLookup(x,w,pixelLon),yy=axisLookup(y,h,pixelLat);
+ const c8Contour=mode==='k_index'&&f.c8?window.MeteoFoxGrid.convectionContourRows(values,xx,yy):null;
  const cloudLocal=mode==='cloud_rgb'&&local;
  const localX=cloudLocal&&axisLookup(local.x,w,pixelLon),localY=cloudLocal&&axisLookup(local.y,h,pixelLat);
  const localLon=cloudLocal&&cloudInsetWeight(local.x,w,pixelLon),localLat=cloudLocal&&cloudInsetWeight(local.y,h,pixelLat);
  const channels=[0,0,0],cloudMix=window.MeteoFoxGrid.cloudCompositeRgb;
  for(let q=0;q<h;q++){
    const j=yy.indices[q],t=yy.weights[q],row0=values[j],row1=values[j+1];
+   const c8Rows=c8Contour?.(q);
    for(let p=0;p<w;p++){
      const i=xx.indices[p],s=xx.weights[p],a=row0[i],b=row0[i+1],d=row1[i],e=row1[i+1];
      if(mode==='cloud_rgb'){
@@ -5105,6 +5107,7 @@ function paint(field){
        v=(a+(b-a)*s)*(1-t)+(d+(e-d)*s)*t;
      }
      if(gustValues){gustValues[(top+q)*c.width+left+p]=v;continue;}
+     if(c8Rows&&v>0&&v<45){const [a,b,t]=c8Rows;const smooth=a[p]*(1-t)+b[p]*t;if(Number.isFinite(smooth))v=Math.min(44.999,smooth);}
      if(rain?v<.1-1e-10:mode!=='thetae'&&v<levels[0])continue;
      let lo=0,hi=levels.length;while(hi-lo>1){const mid=(lo+hi)>>1;if(levels[mid]<=v)lo=mid;else hi=mid;}
      const rgb=rain?window.MeteoFoxGrid.rainRgb(v,levels,palette,lo):(mode==='gust'||mode==='thetae'||mode==='snow')?window.MeteoFoxGrid.gustRgb(v,levels,palette,lo):palette[Math.min(lo,palette.length-1)],k=(q*w+p)*4;
@@ -5893,8 +5896,8 @@ window.addEventListener('pagehide',()=>{
 </script>
 <script src="./meteofox_visibility.js?v=gfs1"></script>
 <script src="./meteofox_ceiling.js?v=gfs1"></script>
-<script src="./meteofox_grid.js?v=cloud-rgb-v1"></script>
-<script src="./meteofox_render_tasks.js?v=cloud-rgb-v1"></script>
+<script src="./meteofox_grid.js?v=c8-contour-v2"></script>
+<script src="./meteofox_render_tasks.js?v=c8-contour-v2"></script>
 <script src="./meteofox_thetae.js?v=area-a3"></script>
 <script src="./meteofox_map_models.js?v=rain-blue2"></script>
 <script src="./meteofox_map_help.js?v=20261225-1"></script>

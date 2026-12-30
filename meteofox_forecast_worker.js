@@ -1,7 +1,7 @@
 // One raster job at a time; the browser owns cadence, exact validity and display.
 // Native algorithm mirrors makeRaster in mapa.html, tested against it pixel-for-pixel.
 self.window=self;
-importScripts('./meteofox_grid.js?v=cloud-rgb-v1','./meteofox_thetae.js?v=area-a3');
+importScripts('./meteofox_grid.js?v=c8-contour-v2','./meteofox_thetae.js?v=area-a3');
 const cloudFields=['lcc','mcc','hcc'];
 
 function cloudCoverageAlpha(low,mid,high){
@@ -82,6 +82,7 @@ function paint(field){
  const continuous=mode==='gust'||mode==='thetae'||mode==='snow';
  const red=palette.map(c=>c>>16&255),green=palette.map(c=>c>>8&255),blue=palette.map(c=>c&255);
  const lastLevel=palette.length-1;
+ const c8Packed=mode==='k_index'&&f.c8&&packed?palette.map(rgb=>(0xff000000|((rgb&255)<<16)|(rgb&0xff00)|(rgb>>16&255))>>>0):null;
  function rgbAt(v,lo){
   if(lo>=lastLevel)return palette[lastLevel];
   const t=Math.max(0,Math.min(1,(v-levels[lo])/(levels[lo+1]-levels[lo])));
@@ -101,6 +102,7 @@ function paint(field){
  const pixelLon=p=>west+(left+p+.5)/c.width*(east-west);
  const pixelLat=p=>Math.atan(Math.sinh(ny-(top+p+.5)/c.height*(ny-sy)))*180/Math.PI;
  const xx=axisLookup(x,w,pixelLon),yy=axisLookup(y,h,pixelLat);
+ const c8Contour=mode==='k_index'&&f.c8?window.MeteoFoxGrid.convectionContourRows(values,xx,yy):null;
  const cloudLocal=mode==='cloud_rgb'&&local;
  const localX=cloudLocal&&axisLookup(local.x,w,pixelLon),localY=cloudLocal&&axisLookup(local.y,h,pixelLat);
  const localLon=cloudLocal&&cloudInsetWeight(local.x,w,pixelLon),localLat=cloudLocal&&cloudInsetWeight(local.y,h,pixelLat);
@@ -113,10 +115,24 @@ function paint(field){
    const offset=raw?((top+q)*c.width+left)*4:q*w*4;
    if(raw&&field!==f)data.fill(0,offset,offset+w*4);
    const j=yy.indices[q],t=yy.weights[q],row0=values[j],row1=values[j+1];
+   const c8Rows=c8Contour?.(q),c8A=c8Rows?.[0],c8B=c8Rows?.[1],c8T=c8Rows?.[2];
    const horizontal0=horizontal?.(j),horizontal1=horizontal?.(j+1);
    const regionalRows=isCloud?cloudHorizontal.map(read=>read?[read(j),read(j+1)]:null):null;
    const fineJ=cloudLocal?localY.indices[q]:0,fineT=cloudLocal?localY.weights[q]:0;
    const fineRows=cloudLocal&&localLat[q]>0?fineHorizontal.map(read=>read?[read(fineJ),read(fineJ+1)]:null):null;
+   if(c8Packed&&c8A){
+     // Hot path: fixed five C8 classes, no per-pixel generic product checks.
+     const dst=offset>>2,u=1-t,cu=1-c8T;
+     for(let p=0;p<w;p++){
+       const original=horizontal0[p]*u+horizontal1[p]*t;
+       if(!Number.isFinite(original)||original<=0)continue;
+       if(original>=45){packed[dst+p]=c8Packed[original>=85?4:original>=65?3:2];continue;}
+       const smooth=c8A[p]*cu+c8B[p]*c8T;
+       const v=Number.isFinite(smooth)?smooth:original;
+       if(v>=20)packed[dst+p]=c8Packed[v>=25?1:0];
+     }
+     continue;
+   }
    for(let p=0;p<w;p++){
      if(isCloud){
        const inset=cloudLocal?Math.min(localLon[p],localLat[q]):0;
@@ -155,6 +171,7 @@ function paint(field){
        v=a*(1-t)+b*t;
      }
      if(gustValues){gustValues[(top+q)*c.width+left+p]=v;continue;}
+     if(c8A&&v>0&&v<45){const smooth=c8A[p]*(1-c8T)+c8B[p]*c8T;if(Number.isFinite(smooth))v=smooth>=45?44.999:smooth;}
      if(rain?v<.1-1e-10:mode!=='thetae'&&v<levels[0])continue;
      if(gustTable){
       const color=v>=gustTable.last?gustTable.lastPacked:gustTable.table[Math.floor(v*gustTable.scale)-gustTable.first];
