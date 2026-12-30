@@ -2379,6 +2379,8 @@ function commitAnimatedWind(next){
 }
 async function updateAnimatedWind(stamp=null){commitAnimatedWind(await prepareAnimatedWind(stamp));}
 const convectionScale={levels:[25,45,65,85],colors:['#f5e44d','#f6a13b','#e33e36','#a32dbe'],unit:'índice',labels:['Moderado','Elevado','Muito elevado','Extremo']};
+const convectionC8Scale={levels:[20,...convectionScale.levels],colors:['#4ab1aa',...convectionScale.colors],unit:'índice',labels:['Fraco',...convectionScale.labels]};
+const productScale=(p,c8=false)=>p==='k_index'&&c8?convectionC8Scale:scales[p];
 const scales={k_index:convectionScale,snow:{levels:[0.1,0.5,1,2,5,10,20],colors:['#d8f3ff','#a6dcfa','#6cb7ee','#397fd4','#5550b8','#8739a5','#c02c88'],unit:'mm/3 h'},visibility_gfs:{levels:['0–100','100–500','500–1 000','1 000–5 000','5 000–10 000','10 000–20 000'],colors:['#FF0000','#FF8000','#FFFF00','#00FF00','#6666F3','#999999'],unit:'m'},cloud_rgb:{levels:[],colors:[],unit:"%"},vis_sim:{levels:[],colors:[],unit:""},ceiling:{levels:[0,200,500,1000,1500,3000,5000],colors:["#92204F","#D22D38","#E76A2F","#F6B13D","#E9E44A","#39AF69","#D7E7EE"],unit:"ft AGL"},tcucb:convectionScale,thetae:{levels:[260,270,280,290,300,310,320,330,340,350,360],colors:["#71389B","#4148B5","#2879D1","#31BBD4","#39AF69","#9BCD48","#E9E44A","#F6B13D","#E76A2F","#D22D38","#92204F"],unit:"K"},gust:{levels:[22,23,24,25,26,28,30,32,34,36,38,40,45,50,55,60,70,80,90,100],colors:["#E4D88B","#E9D061","#E9C542","#F0BB1E","#F2D5D5","#E9A1A1","#EE7272","#FF4B4B","#FF2020","#D3B5E1","#C08ED4","#A567B6","#82428F","#C59A46","#B3822C","#996200","#7F5200","#B6B6B6","#9E9E9E","#7C7C7C"],unit:'kt'},rain:{levels:[0.2,0.5,1,2,2.5,3,4,5,7,10,15,20,50],colors:["#48D0EF","#25B5EA","#168DD3","#19AAAA","#21A54A","#57B913","#9AD90B","#DBF000","#FFE324","#FF9D1C","#EF482C","#C8131C","#710A0C"],unit:'mm / 3h'}};
 toggle.onclick=()=>{body.hidden=!body.hidden;if(!body.hidden&& !mapControlsPanel.hidden&&true)toggleMapControls.click();el('forecastPanel').classList.toggle('is-collapsed',body.hidden);toggle.setAttribute('aria-expanded',String(!body.hidden));toggle.textContent=(body.hidden?'+':'−')+' Produtos';toggle.focus({preventScroll:true});};
 function stop(){
@@ -2937,6 +2939,39 @@ function decodePair(payload){
  const cohort={bounds:b,version:payload.version,models:payload.models,run_utc:payload.run_utc,runs:payload.runs,frames:frames.map(({step,valid_utc})=>({step,valid_utc}))};
  return {run_utc:payload.run_utc,frames,runs,cohort};
 }
+// Dedicated display-only C8. The original V26 pair still drives all scientific
+// consumers, the thunderstorm map, cloud profile, icing and regional warnings.
+let c8Source=null,c8Map=null,c8Request=null,c8Checked=0;
+function decodeC8Map(payload,base){
+ const c=base.cohort;
+ if(payload.version!==1||payload.base_version!==26||payload.run_utc!==c.run_utc||
+    payload.models?.join(',')!=='ifs,gfs,icon'||JSON.stringify(payload.bounds)!==JSON.stringify(c.bounds)||
+    ['ifs','gfs','icon'].some(m=>payload.runs?.[m]!==c.runs?.[m])||
+    payload.frames?.length!==base.frames.length)throw Error('C8 ciclo incompatível');
+ const frames=base.frames.map((f,i)=>{
+  const raw=atob(payload.frames[i].k_index);
+  if(payload.frames[i].step!==f.step||raw.length!==f.x.length*f.y.length||/[^\x00-\x64]/.test(raw))throw Error('C8 grelha inválida');
+  const k_index=f.y.map((_,j)=>Array.from(raw.slice(j*f.x.length,(j+1)*f.x.length),(c,k)=>{
+   const next=c.charCodeAt(0),previous=f.k_index[j][k];
+   if(next<previous||((previous>=45||next>=45)&&next!==previous))throw Error('C8 nível inválido');
+   return next;
+  }));
+  return {...f,k_index,c8:true};
+ });
+ return {...base,frames,c8:true};
+}
+async function convectionMapData(base){
+ if(c8Source!==base){c8Source=base;c8Map=null;c8Checked=0;}
+ if(c8Map)return c8Map;
+ if(!c8Request&&Date.now()-c8Checked>60000){
+  c8Checked=Date.now();
+  c8Request=fetch('https://raw.githubusercontent.com/dfraposo1991-lang/MeteoFox/meteofox-auto-v16d-data/convection-c8.json',{cache:'no-cache',signal:AbortSignal.timeout(12000)})
+   .then(async r=>{if(!r.ok)throw Error('C8 indisponível');const next=decodeC8Map(await r.json(),base);if(c8Source===base)c8Map=next;})
+   .catch(()=>{}).finally(()=>{c8Request=null;});
+ }
+ await c8Request;
+ return c8Source===base&&c8Map?c8Map:base;
+}
 async function convectionPair(){
  if(!pairRequest&&Date.now()-pairChecked>300000){
   pairRequest=fetch('https://raw.githubusercontent.com/dfraposo1991-lang/MeteoFox/meteofox-auto-v16d-data/convection-v26.json',{cache:'no-cache',signal:AbortSignal.timeout(20000)})
@@ -2945,7 +2980,7 @@ async function convectionPair(){
     const next=decodePair(await r.json());
     if(!pairData||next.runs.every((t,i)=>t>=pairData.runs[i])&&(next.runs.some((t,i)=>t>pairData.runs[i])||next.frames.every(f=>f.cloudProfileMask)&&!pairData.frames.every(f=>f.cloudProfileMask))){
      pairData=next;
-     for(const key of ['k_index','tcucb'])if(selectedProducts.has(key))selectedProducts.set(key,next);
+     if(selectedProducts.has('tcucb'))selectedProducts.set('tcucb',next);
     }
     pairChecked=Date.now();
    }).catch(()=>{pairChecked=Date.now()-270000}).finally(()=>{pairRequest=null});
@@ -2958,15 +2993,19 @@ async function convectionPair(){
 setInterval(async()=>{
  const active=()=>selectedProducts.has('k_index')||selectedProducts.has('tcucb');
  if(document.hidden||!active()||pairRequest||Date.now()-pairChecked<300000)return;
- const previous=pairData;
+ const previous=pairData,oldMap=selectedProducts.get('k_index');
  try{
   const next=await convectionPair();
-  if(previous===next||!active())return;
+  const mapData=selectedProducts.has('k_index')?await convectionMapData(next):null;
+  if(!active())return;
+  if(mapData&&selectedProducts.has('k_index'))selectedProducts.set('k_index',mapData);
+  if(previous===next&&(!mapData||oldMap===mapData))return;
+  refreshForecastLegend();
   if(mode==='k_index'||mode==='tcucb'){
    const stamp=window.wxNativeStamp();
-   grid=next;
-   time.max=next.frames.length-1;
-   time.value=Math.max(0,next.frames.findIndex(f=>Date.parse(f.valid_utc)===stamp));
+   grid=selectedProducts.get(mode)||next;
+   time.max=grid.frames.length-1;
+   time.value=Math.max(0,grid.frames.findIndex(f=>Date.parse(f.valid_utc)===stamp));
    syncUnified();
   }
   renderedFrame=null;
@@ -2980,7 +3019,8 @@ setInterval(async()=>{
  }
 },60000);
 async function load(product){
- if(product==='k_index'||product==='tcucb')return convectionPair();
+ if(product==='k_index')return convectionMapData(await convectionPair());
+ if(product==='tcucb')return convectionPair();
  if(product==='visibility_gfs')return MeteoFoxVisibility.latest();
  if(product==='ceiling')return MeteoFoxCeiling.latest();
  if(rasterProducts[product]){
@@ -5002,7 +5042,7 @@ function forecastGeometryKey(f){
 function makeRaster(d,mode,f,local,outline){
  if(mode==='snow'&&outline)return {snowField:f};
  if(mode==='tcucb'&&outline)return {thunderField:f};
- const z=scales[mode];const key=d.run_utc+'|'+mode+'|'+f.step+'|'+(local?'B':'A')+'|'+(f.resampled?'legacy':'native')+'|'+forecastGeometryKey(f)+'|'+forecastGeometryKey(local)+'|'+outline+(mode==='cloud_rgb'?'|'+cloudMask.join(','):'');let raster=rasterCache.get(key);if(raster)cacheRaster(key,raster);if(!raster){const c=document.createElement('canvas');c.width=2400;c.height=1800;const ctx=c.getContext('2d'), x=f.x,y=f.y, west=x[0],east=x.at(-1),south=y[0],north=y.at(-1);const merc=v=>Math.log(Math.tan(Math.PI/4+v*Math.PI/360));const sy=merc(south),ny=merc(north);const px=v=>(v-west)/(east-west)*c.width,py=v=>(ny-merc(v))/(ny-sy)*c.height;
+ const z=productScale(mode,f.c8);const key=d.run_utc+'|'+mode+'|'+(f.c8?'c8|'+d.runs.join(',')+'|':'')+f.step+'|'+(local?'B':'A')+'|'+(f.resampled?'legacy':'native')+'|'+forecastGeometryKey(f)+'|'+forecastGeometryKey(local)+'|'+outline+(mode==='cloud_rgb'?'|'+cloudMask.join(','):'');let raster=rasterCache.get(key);if(raster)cacheRaster(key,raster);if(!raster){const c=document.createElement('canvas');c.width=2400;c.height=1800;const ctx=c.getContext('2d'), x=f.x,y=f.y, west=x[0],east=x.at(-1),south=y[0],north=y.at(-1);const merc=v=>Math.log(Math.tan(Math.PI/4+v*Math.PI/360));const sy=merc(south),ny=merc(north);const px=v=>(v-west)/(east-west)*c.width,py=v=>(ny-merc(v))/(ny-sy)*c.height;
 const gustContours=mode==='gust'&&outline;
 const gustValues=gustContours?new Float32Array(c.width*c.height).fill(NaN):null;
 function paint(field){
@@ -5151,10 +5191,10 @@ async function prepareRainRaster(d,f,local,wanted){
 async function prepareGenericRaster(d,p,f,local,outline,wanted){
  if(outline&&(p==='snow'||p==='tcucb'))return makeRaster(d,p,f,local,outline);
  const mask=cloudMask.slice();
- const key=d.run_utc+'|'+p+'|'+f.step+'|'+(local?'B':'A')+'|'+(f.resampled?'legacy':'native')+'|'+forecastGeometryKey(f)+'|'+forecastGeometryKey(local)+'|'+outline+(p==='cloud_rgb'?'|'+mask.join(','):'');
+ const key=d.run_utc+'|'+p+'|'+(f.c8?'c8|'+d.runs.join(',')+'|':'')+f.step+'|'+(local?'B':'A')+'|'+(f.resampled?'legacy':'native')+'|'+forecastGeometryKey(f)+'|'+forecastGeometryKey(local)+'|'+outline+(p==='cloud_rgb'?'|'+mask.join(','):'');
  const cached=rasterCache.get(key);
  if(cached)return cacheRaster(key,cached);
- const ready=window.MeteoFoxRender?await window.MeteoFoxRender.render('native',{f,local,mode:p,outline,z:scales[p],cloudMask:mask},wanted):null;
+ const ready=window.MeteoFoxRender?await window.MeteoFoxRender.render('native',{f,local,mode:p,outline,z:productScale(p,f.c8),cloudMask:mask},wanted):null;
  if(!wanted()){ready?.bitmap?.close();window.MeteoFoxRender?.recycle(ready?.pixels);return null;}
  if(ready===undefined)return null;
  if(!ready)return makeRaster(d,p,f,local,outline);
@@ -5351,6 +5391,12 @@ window.wxReset=()=>{
  if(sat){sat.forecastBordersOn=false;sat.syncSatelliteBorders()}
  activeForecastViewport();
 };
+function refreshForecastLegend(){el('fcLegend').replaceChildren();for(const p of selectedProducts.keys()){const z=productScale(p,selectedProducts.get(p)?.c8),label=document.createElement('strong');label.dataset.forecastProduct=p;label.textContent=productNames[p]+(p==='gust'&&selectedProducts.size>1?' (contornos)':selectedProducts.has('rain')&&(p==='tcucb'||p==='snow')?' (símbolos)':'');el('fcLegend').append(label);if(p==='cloud_rgb')appendCloudLegend(el('fcLegend'));if(p==='visibility_gfs'){const note=document.createElement('span');note.textContent='≥ 20 000 m · transparente';el('fcLegend').append(note);}for(let i=0;i<z.colors.length;i++){const a=document.createElement('span');a.style.cssText='background:'+z.colors[i]+';color:#172b3d;padding:2px 4px;border-radius:2px';a.textContent=p==='rain'&&i===0?'0,1–0,2 '+z.unit:z.labels?.[i]??((p==='thetae'&&i===0?'≤':'')+z.levels[i]+' '+z.unit);if(p==='snow'){
+ const symbols=selectedProducts.has('rain');
+ if(symbols)a.textContent='❄ '+a.textContent;
+ else a.style.background='linear-gradient(to right,'+z.colors[i]+','+(z.colors[i+1]||z.colors[i])+')';
+ if(i>=3)a.style.color='white';
+}if(z.labels){a.dataset.v26='';if(p==='k_index'&&selectedProducts.get(p)?.c8&&i===0)a.textContent=({'en-GB':'Low','es-ES':'Débil','fr-FR':'Faible','de-DE':'Schwach','it-IT':'Debole','ru-RU':'Слабый','uk-UA':'Слабкий','zh-CN':'弱'})[window.MeteoFoxLanguage?.locale]||'Fraco';if(i>=(p==='k_index'&&selectedProducts.get(p)?.c8?3:2))a.style.color='white';}el('fcLegend').append(a);}}}
 async function select(m,validTime=null){if(window.wxHandle?.(m,validTime))return;if(!scales[m])return;const seq=++selectionSequence;++drawSequence;stop();const oldStamp=validTime??window.wxNativeStamp();if(selectedProducts.has(m))selectedProducts.delete(m);else{
  const incompatible=incompatibleForecasts[m];
  if(incompatible){
@@ -5361,12 +5407,7 @@ async function select(m,validTime=null){if(window.wxHandle?.(m,validTime))return
  }
  if(!stackOrder.includes(m)||[...selectedProducts.keys()].some(p=>!stackOrder.includes(p)))selectedProducts.clear();
  syncForecastChecks(m);
- try{forecastStatus('A carregar '+productNames[m]+'…');const d=await load(m);if(seq!==selectionSequence)return;selectedProducts.set(m,d);}catch(e){if(seq===selectionSequence)window.wxFail?.(m);}}if(seq!==selectionSequence)return;gustFrame=null;gustLocal=null;removeMulti();mode=[...selectedProducts.keys()].at(-1)||'';grid=selectedProducts.get(mode)||null;forecastOpacityFocus=null;syncForecastOpacity();syncForecastChecks();el('fcLegend').replaceChildren();for(const p of selectedProducts.keys()){const z=scales[p],label=document.createElement('strong');label.dataset.forecastProduct=p;label.textContent=productNames[p]+(p==='gust'&&selectedProducts.size>1?' (contornos)':selectedProducts.has('rain')&&(p==='tcucb'||p==='snow')?' (símbolos)':'');el('fcLegend').append(label);if(p==='cloud_rgb')appendCloudLegend(el('fcLegend'));if(p==='visibility_gfs'){const note=document.createElement('span');note.textContent='≥ 20 000 m · transparente';el('fcLegend').append(note);}if(z.labels&&el('fcLegend').querySelector('[data-v26]'))continue;for(let i=0;i<z.colors.length;i++){const a=document.createElement('span');a.style.cssText='background:'+z.colors[i]+';color:#172b3d;padding:2px 4px;border-radius:2px';a.textContent=p==='rain'&&i===0?'0,1–0,2 '+z.unit:z.labels?.[i]??((p==='thetae'&&i===0?'≤':'')+z.levels[i]+' '+z.unit);if(p==='snow'){
- const symbols=selectedProducts.has('rain');
- if(symbols)a.textContent='❄ '+a.textContent;
- else a.style.background='linear-gradient(to right,'+z.colors[i]+','+(z.colors[i+1]||z.colors[i])+')';
- if(i>=3)a.style.color='white';
-}if(z.labels){a.dataset.v26='';if(i>=2)a.style.color='white';}el('fcLegend').append(a);}}if(sat){sat.forecastBordersOn=!!mode&&!selectedProducts.has('vis_sim');sat.syncSatelliteBorders();}if(!grid){activeForecastViewport();if(window.wxTime)window.wxTime.pendingTime=null;if(forecastPoint&&!pointObservationActive())refreshPointQuery(oldStamp??NaN,NaN);valid.textContent='';forecastStatus();if(warningsOn)setupWarningTime();updateAnimatedWind();return;}
+ try{forecastStatus('A carregar '+productNames[m]+'…');const d=await load(m);if(seq!==selectionSequence)return;selectedProducts.set(m,d);}catch(e){if(seq===selectionSequence)window.wxFail?.(m);}}if(seq!==selectionSequence)return;gustFrame=null;gustLocal=null;removeMulti();mode=[...selectedProducts.keys()].at(-1)||'';grid=selectedProducts.get(mode)||null;forecastOpacityFocus=null;syncForecastOpacity();syncForecastChecks();refreshForecastLegend();if(sat){sat.forecastBordersOn=!!mode&&!selectedProducts.has('vis_sim');sat.syncSatelliteBorders();}if(!grid){activeForecastViewport();if(window.wxTime)window.wxTime.pendingTime=null;if(forecastPoint&&!pointObservationActive())refreshPointQuery(oldStamp??NaN,NaN);valid.textContent='';forecastStatus();if(warningsOn)setupWarningTime();updateAnimatedWind();return;}
  if(Number.isFinite(validTime)&&!grid.frames.some(f=>frameStamp(grid,f)===validTime)){
   const placeholder={valid_utc:new Date(validTime).toISOString(),missing:true};
   grid={...grid,frames:[...grid.frames,placeholder].sort((a,b)=>frameStamp(grid,a)-frameStamp(grid,b))};

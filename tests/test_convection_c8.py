@@ -1,0 +1,91 @@
+"""C8 is a display-only enhancement; frozen thresholds and atomic handoff."""
+import sys
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from datetime import datetime,timezone,timedelta
+from unittest import TestCase
+from unittest.mock import patch
+import json
+import numpy as np
+from base64 import b64decode
+sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'scripts'))
+import convection26 as v
+from convection_c8 import enhance
+from gfs_c8 import write,load,collect,STEPS
+import gfs_c8
+
+RUN=datetime(2026,12,30,0,tzinfo=timezone.utc)
+
+class C8Tests(TestCase):
+    def test_selective_index(self):
+        pc=np.array([0,24,44,45,95,0,0],dtype='u1')
+        base=np.array([90000]*5+[90000,np.nan],dtype='f4')
+        top=np.array([30000]*5+[60000,60000],dtype='f4')
+        out=enhance(pc,base,top,np.full(7,3000.),np.full(7,250.),np.full(7,4000.),
+                    np.full(7,2.),np.full(7,2.),np.full(7,2.))
+        np.testing.assert_array_equal(out[:5],[25,25,44,45,95])
+        self.assertTrue(20<=out[5]<45)
+        self.assertEqual(out[6],0)
+
+    def test_geometry_identity_and_atomic_publication(self):
+        with TemporaryDirectory() as tmp,patch.object(v,'remap',return_value=lambda a:a.reshape(v.SHAPE)):
+            root=Path(tmp);(root/'coordinates').mkdir()
+            x,y=np.meshgrid(v.X,v.Y);x,y=x.ravel(),y.ravel()
+            np.savez(root/'coordinates/grid.npz',x=x,y=y)
+            digest=v.sha256(np.stack([x,y]).astype('<f4')).hexdigest()
+            a=np.ones(v.SHAPE);stamp=RUN.strftime('%Y%m%d%H');shared=root/'fields'/stamp/v.FIELD_DIR
+            for h in range(6,55,3):
+                for name in ('tp','APCP','ACPCP'):v.save(root,RUN,name,h,a*h)
+                for name in ('TOT_PREC','RAIN_CON'):v.save(root,RUN,name,h,a.ravel()*h,digest)
+                if h>=9:
+                    v.save(root,RUN,'profile',h,[a*80,a*95]);v.save(root,RUN,'mucape',h,a*20)
+            v.publish(root)
+            core=(root/v.FILE).read_bytes()
+            self.assertFalse((root/v.C8_FILE).exists())
+            for h in STEPS[:-1]:
+                write(shared/f'c8-{h:03}.npz',cycle=stamp,lead=h,base=a*90000,top=a*30000,
+                      cold=a*3000,topT=a*250,depth=a*4000)
+            v.publish(root);self.assertEqual((root/v.FILE).read_bytes(),core)
+            self.assertFalse((root/v.C8_FILE).exists())
+            # Wrong cycle must not be accepted.
+            h=STEPS[-1];path=shared/f'c8-{h:03}.npz'
+            write(path,cycle='2026123006',lead=h,base=a*90000,top=a*30000,cold=a*3000,topT=a*250,depth=a*4000)
+            with self.assertRaises(ValueError):load(path,RUN,h)
+            v.publish(root);self.assertFalse((root/v.C8_FILE).exists())
+            write(path,cycle=stamp,lead=h,base=a*90000,top=a*30000,cold=a*3000,topT=a*250,depth=a*4000)
+            v.publish(root)
+            self.assertEqual((root/v.FILE).read_bytes(),core)
+            display=json.loads((root/v.C8_FILE).read_text());baseline=json.loads(core)
+            self.assertEqual(display['runs'],baseline['runs'])
+            self.assertEqual(len(display['frames']),16)
+            for original,new in zip(baseline['frames'],display['frames']):
+                old=np.frombuffer(b64decode(original['k_index']),dtype='u1')
+                next=np.frombuffer(b64decode(new['k_index']),dtype='u1')
+                self.assertTrue(np.all(next>=old))
+                self.assertTrue(np.all(next[old>=45]==old[old>=45]))
+                self.assertTrue(np.all(next>=25))
+            # Repeated verification does not rebuild or overwrite either product.
+            snapshot=(root/v.C8_FILE).read_bytes()
+            with patch.object(v,'build',side_effect=AssertionError('unexpected rebuild')):
+                v.publish(root)
+            self.assertEqual((root/v.C8_FILE).read_bytes(),snapshot)
+
+    def test_collection_reuses_success_and_preserves_partial(self):
+        with TemporaryDirectory() as tmp, patch.object(gfs_c8, "STEPS", (9,12)):
+            root=Path(tmp);a=np.ones(v.SHAPE,dtype="f4")
+            def source(cycle,lead,key):
+                if lead==12 and key=="t700":raise ValueError("fixture missing")
+                return a*({"base":90000,"top":60000}.get(key,250))
+            with patch.object(gfs_c8,"fetch",side_effect=source) as fetch:
+                self.assertFalse(collect(RUN,root,120))
+                self.assertFalse((root/"c8-cycle").exists())
+                called1={(c.args[1],c.args[2]) for c in fetch.call_args_list}
+                self.assertEqual(len(called1),10)
+            def retry(cycle,lead,key):return a*({"base":90000,"top":60000}.get(key,250))
+            with patch.object(gfs_c8,"fetch",side_effect=retry) as fetch:
+                self.assertTrue(collect(RUN,root,120))
+                self.assertEqual({(c.args[1],c.args[2]) for c in fetch.call_args_list},
+                                 {(12,"t700"),(12,"t850"),(12,"t925")})
+            with patch.object(gfs_c8,"fetch",side_effect=AssertionError("duplicate")) as fetch:
+                self.assertTrue(collect(RUN,root,120))
+                fetch.assert_not_called()

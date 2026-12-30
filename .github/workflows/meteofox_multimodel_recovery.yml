@@ -12,6 +12,8 @@ on:
       - 'scripts/recover_model_series.py'
       - 'scripts/icon_area_a.py'
       - 'scripts/gfs_hourly.py'
+      - 'scripts/gfs_c8.py'
+      - 'scripts/convection_c8.py'
       - 'scripts/gfs_visibility.py'
       - 'scripts/gfs_ceiling.py'
       - 'scripts/gfs_diagnostic_raster.py'
@@ -95,6 +97,9 @@ jobs:
                   "repos/$GITHUB_REPOSITORY/contents/$product/manifest.json?ref=meteofox-gfs-hourly" | jq -r '.runs[0].directory // empty') || vis=''
                   if [[ "${vis%-gfs*}" < "$target" ]]; then long_pending=true; fi
                 done
+                c8=$(gh api -H 'Accept: application/vnd.github.raw+json' \
+                  "repos/$GITHUB_REPOSITORY/contents/c8-cycle?ref=meteofox-gfs-hourly") || c8=''
+                if [[ "$c8" < "$target" ]]; then long_pending=true; fi
               fi
             fi
             # A missing receipt is not a reason to block unrelated models.
