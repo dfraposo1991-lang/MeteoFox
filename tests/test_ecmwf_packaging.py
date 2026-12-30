@@ -113,12 +113,16 @@ class SEOAssetTests(unittest.TestCase):
                     (source / name).parent.mkdir(parents=True, exist_ok=True)
                     (source / name).write_bytes(payload)
 
-            # Exercise the real asset packing entry point without any weather requests.
+            # Exercise the real SEO asset packing entry point without any weather
+            # requests. The synthetic SEO fixture contains stub annual UI files,
+            # not a full climate release; verify the annual handoff separately.
             with patch.object(assets, "ROOT", source), patch("sys.argv", ["validate_pages_assets.py", str(public)]), \
                  patch("subprocess.run"), patch.object(assets, "preserve_area_b_cards"), \
                  patch.object(assets, "preserve_forecasts"), patch.object(assets, "preserve_fronts"), \
-                 patch.object(assets, "remote", return_value=None):
+                 patch.object(assets, "remote", return_value=None), \
+                 patch("annual_assets.copy") as annual_copy:
                 assets.main()
+                annual_copy.assert_called_once_with(public, source)
 
             for name, payload in seo.items():
                 with self.subTest(name=name):
@@ -132,6 +136,17 @@ class SEOAssetTests(unittest.TestCase):
             else:
                 self.assertFalse((public / "meteofox_rain_worker.js").exists())
             self.assertEqual(forecast.read_bytes(), b'{"run_utc":"2026-12-25T06:00:00Z"}')
+
+    def test_annual_guard_still_rejects_incomplete_climate_package(self):
+        from annual_assets import copy
+        with tempfile.TemporaryDirectory() as temporary:
+            source = Path(temporary) / "source"
+            public = Path(temporary) / "public"
+            source.mkdir()
+            public.mkdir()
+            (source / "meteofox_annual.js").write_text("stub")
+            with self.assertRaisesRegex(ValueError, "complete climate package"):
+                copy(public, source)
 
     def test_existing_seo_files_are_preserved(self):
         self.package(include_seo=True)
