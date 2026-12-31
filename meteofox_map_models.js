@@ -21,6 +21,8 @@ const region=regionalGeometry();
 const regionalBounds=L.latLngBounds(areaB);
 const notice=by('wxUnavailable');
 let m='f',product='',chart=false,layer,lines=[],serial=0,selection=0,series=[],charts,requested='';
+let regionalThunderEnabled=false;
+const canRegionalThunder=()=>['g','i'].includes(m)&&product==='rain';
 const productOpacityKey=(model=m,key=product)=>key?model+':'+key:null;
 function modelOpacity(model=m,key=product){return window.wxOpacity?.get(productOpacityKey(model,key))??.8;}
 const wx=window.wxTime={
@@ -29,6 +31,7 @@ const wx=window.wxTime={
  get missing(){return !!series[this.index]?.missing},
  get model(){return models[m]},
  get active(){return this.times.length>0},
+ get regionalThunder(){return canRegionalThunder()&&regionalThunderEnabled},
  get chart(){return chart},
  opacityTarget(){return productOpacityKey()||(chart?'f:chart':null)},
  setOpacity(key,value){
@@ -193,6 +196,7 @@ function refreshRegionalBarbs(){
 }
 map.on('moveend',refreshRegionalBarbs);
 function clearImage(){
+ window.wxClearRegionalThunder?.();
  clearWind();
  if(layer){map.removeLayer(layer);layer=null}
 }
@@ -333,10 +337,17 @@ function commitFrame(frame){
   if(next!==previous)next.addTo(map);
   layer=next;regionalWindRows=frame.windRows;refreshRegionalBarbs();
   if(previous&&previous!==next)previous.remove();
+  wx.refreshThunderOverlay();
  }else{
   clearImage();regionalWindRows=frame.windRows;refreshRegionalBarbs();
  }
 }
+wx.refreshThunderOverlay=(refresh=true)=>{
+ if(wx.regionalThunder&&layer&&!wx.renderedMissing&&Number.isFinite(wx.renderedTime))
+  window.wxRegionalThunderUpdate?.(wx.model,wx.run,wx.renderedTime,layer.getBounds(),refresh);
+ else window.wxClearRegionalThunder?.();
+};
+setInterval(()=>{if(!document.hidden&&wx.regionalThunder)wx.refreshThunderOverlay()},60000);
 async function paint(time=wx.times[wx.index],ready=null){
  const index=wx.index;
  resetLayer(true);const token=serial;
@@ -348,7 +359,7 @@ async function paint(time=wx.times[wx.index],ready=null){
 let sources;
 const interval=by('gfsInterval');
 const hourlyRain=()=>m==='g'&&product==='rain'&&interval.value==='1';
-interval.onchange=()=>{product='rain';window.wxOpacity?.focus(productOpacityKey());choose()};
+interval.onchange=()=>{const wasRain=product==='rain';product='rain';if(!wasRain)regionalThunderEnabled=canRegionalThunder();window.wxOpacity?.focus(productOpacityKey());choose()};
 const iconWide=()=>m==='i'&&product==='rain';
 const wideRain=()=>hourlyRain()||iconWide();
 const iconWidth=1020;
@@ -543,8 +554,9 @@ async function choose(switchTime,loadingNative=false){
  for(const b of document.querySelectorAll('[data-cloud]'))b.checked=b.dataset.cloud===product;
  if(m!=='f'){
   by('fcRain').checked=product==='rain';by('fcGust').checked=product==='gust';by('fcTheta').checked=product==='thetae';
-  for(const b of document.querySelectorAll('[data-fc-product]'))b.checked=b.dataset.fcProduct===product
+  for(const b of document.querySelectorAll('[data-fc-product]'))b.checked=b.dataset.fcProduct===product||(b.dataset.fcProduct==='tcucb'&&wx.regionalThunder);
  }
+ window.wxRegionalThunderLegend?.(wx.regionalThunder);
  window.wxOpacity?.sync();
  window.wxSync();
  window.wxRefreshPoint(true);
@@ -600,7 +612,15 @@ async function choose(switchTime,loadingNative=false){
   window.wxSync()
  }catch(e){if(token===selection){wx.pendingTime=null;unavailable(product||'chart');window.wxRefreshPoint()}}
 }
-window.wxHandle=(k,valid)=>{
+window.wxHandle=(k,valid,defaultRainLayers=false)=>{
+ if(k==='tcucb'&&canRegionalThunder()){
+  regionalThunderEnabled=!regionalThunderEnabled;
+  const check=by('fcBody').querySelector('[data-fc-product="tcucb"]');
+  if(check)check.checked=regionalThunderEnabled;
+  window.wxRegionalThunderLegend?.(wx.regionalThunder);
+  window.wxOpacity?.focus(regionalThunderEnabled?'tcucb':productOpacityKey());
+  wx.refreshThunderOverlay();return true;
+ }
  if(['visibility_gfs','ceiling'].includes(k)){
   if(m!=='f'&&m!=='g'){m='g';chart=false;}
   requested=window.wxCurrent()===k?'':k;product='';choose(valid,true);return false
@@ -610,19 +630,19 @@ window.wxHandle=(k,valid)=>{
   product='';choose(valid,true);return false
  }
  if(['visibility_gfs','ceiling'].includes(window.wxCurrent()))window.wxReset();
- product=product===k?'':k;window.wxOpacity?.focus(productOpacityKey());choose();return true
+ product=product===k?'':k;regionalThunderEnabled=canRegionalThunder()&&defaultRainLayers;window.wxOpacity?.focus(productOpacityKey());choose();return true
 };
 btn.onclick=()=>{chart=!chart;window.wxOpacity?.focus(chart?'f:chart':null);choose()};
 for(const b of by('modelSet').children)b.onclick=()=>{
  if(m===b.dataset.m)return;
  const valid=window.wxNativeStamp()??wx.times[wx.index]??retainedTime;
  product=product||window.wxCurrent()||requested;
- window.wxReset();requested='';m=b.dataset.m;chart=false;window.wxOpacity?.focus(productOpacityKey());
- if((m==='f'||m==='g'&&['visibility_gfs','ceiling'].includes(product))&&window.wxNames[product]){window.wxNative(product,valid);return}
+ window.wxReset();requested='';m=b.dataset.m;chart=false;regionalThunderEnabled=canRegionalThunder();window.wxOpacity?.focus(productOpacityKey());
+ if((m==='f'||m==='g'&&['visibility_gfs','ceiling'].includes(product))&&window.wxNames[product]){window.wxNative(product,valid,product==='rain');return}
  choose(product?valid:null)
 };
 for(const b of document.querySelectorAll('[data-cloud]'))b.onchange=()=>{
- product=b.checked?b.dataset.cloud:'';
+ product=b.checked?b.dataset.cloud:'';regionalThunderEnabled=false;
  requested='';window.wxReset();window.wxOpacity?.focus(productOpacityKey());choose()
 };
 setInterval(async()=>{

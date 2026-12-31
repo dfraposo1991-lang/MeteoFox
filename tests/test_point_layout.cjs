@@ -62,3 +62,30 @@ for(const english of [false,true]){
  assert.equal(row[0],english?'Visibility':'Visibilidade');
  assert.equal(row[1],'10 km+');assert.equal(row[3],'RUN 2026-12-31 06Z · 13000 m');
 }
+
+// Default rainfall selection must preserve explicit manual choices.
+{
+const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
+const html=fs.readFileSync('mapa.html','utf8');
+const range=html.slice(html.indexOf('async function select('),html.indexOf('let keyboardOwner='));
+const f=Object.fromEntries(['rain','snow','tcucb','gust','thetae'].map((p,i)=>[p,{run_utc:'2026-12-31T00:00:00Z',frames:Array.from({length:p==='rain'?29:p==='tcucb'?14:16},(_,i)=>({step:i*3+9}))}]));
+const ctx={window:{wxHandle:()=>false,wxNativeStamp:()=>null},scales:f,selectionSequence:0,drawSequence:0,selectedProducts:new Map(),multiLayers:new Map(),incompatibleForecasts:{},stackOrder:['thetae','rain','snow','tcucb','gust'],stop:()=>{},productNames:{rain:'Rain',snow:'Snow',tcucb:'Thunder'},sat:null,grid:null,mode:'',time:{},valid:{},warningsOn:false,forecastOpacityFocus:null,gustFrame:null,gustLocal:null,
+ syncForecastChecks:()=>{},forecastStatus:()=>{},removeMulti:()=>{},syncForecastOpacity:()=>{},refreshForecastLegend:()=>{},activeForecastViewport:()=>{},updateAnimatedWind:()=>{},syncUnified:()=>{},draw:()=>{},forecastPoint:null,pointObservationActive:()=>false,frameStamp:(d,x)=>Date.parse(d.run_utc)+x.step*3600000,el:()=>({querySelector:()=>null}),load:async p=>f[p]};
+vm.createContext(ctx);vm.runInContext(range,ctx);const keys=()=>[...ctx.selectedProducts.keys()];
+(async()=>{
+ await ctx.select('rain',null,true);
+ assert.deepEqual(keys(),['snow','tcucb','rain']);assert.equal(ctx.mode,'rain');assert.equal(ctx.time.max,28);
+ await ctx.select('snow');assert.deepEqual(keys(),['tcucb','rain']);assert.equal(ctx.mode,'rain');
+ await ctx.select('tcucb');assert.deepEqual(keys(),['rain']);assert.equal(ctx.time.max,28);
+ await ctx.select('rain');assert.deepEqual(keys(),[]);
+ await ctx.select('rain');assert.deepEqual(keys(),['rain'],'restore must respect choice');
+ await ctx.select('snow');assert.deepEqual(keys(),['snow','rain']);assert.equal(ctx.time.max,28);
+ ctx.selectedProducts.clear();ctx.load=async p=>p==='snow'?Promise.reject(Error('missing')):f[p];
+ await ctx.select('rain',null,true);assert.deepEqual(keys(),['tcucb','rain']);assert.equal(ctx.time.max,28);
+ ctx.selectedProducts.clear();ctx.load=async p=>p==='rain'?Promise.reject(Error('missing')):f[p];
+ await ctx.select('rain',null,true);assert.deepEqual(keys(),[]);
+ ctx.selectedProducts.clear();ctx.window.wxHandle=()=>true;await ctx.select('rain',null,true);assert.deepEqual(keys(),[]);
+ console.log('Default precipitation companions, manual toggle, restoration, missing data and regional delegation passed');
+})().catch(err=>{console.error(err);process.exit(1)});
+
+}

@@ -3748,6 +3748,66 @@ function preparePointThunder(seq,model,run,stamp){
   updateForecastPoint(true);
  }).catch(()=>{});
 }
+// The regional precipitation renderer owns its timeline. Its optional
+// thunder symbols reuse the same V30 data, bounds and WeatherSymbols layer
+// as IFS, but only when the contributing model RUN and validity both match.
+let regionalThunderLayer=null,regionalThunderRequest=null;
+const regionalThunderClips=new WeakMap();
+function regionalThunderFrame(pair,model,run,stamp,bounds){
+ const key=model?.toLowerCase();
+ if(!['gfs','icon'].includes(key)||!pair?.combined||
+    !Number.isFinite(run)||!Number.isFinite(stamp)||
+    Date.parse(pair.cohort?.runs?.[key])!==run||
+    Date.parse(pair.frames.at(-1)?.valid_utc)<Date.now())return null;
+ const f=pair.frames.find(f=>Date.parse(f.valid_utc)===stamp);
+ if(!f||!bounds)return null;
+ const west=bounds.getWest(),east=bounds.getEast(),south=bounds.getSouth(),north=bounds.getNorth();
+ if(west<=f.x[0]&&east>=f.x.at(-1)&&south<=f.y[0]&&north>=f.y.at(-1))return f;
+ let cache=regionalThunderClips.get(f);
+ if(!cache){cache=new Map();regionalThunderClips.set(f,cache);}
+ const region=[west,east,south,north].join('|');
+ if(cache.has(region))return cache.get(region);
+ const i=f.x.findIndex(x=>x>=west),j=f.y.findIndex(y=>y>=south);
+ const ii=f.x.findLastIndex(x=>x<=east),jj=f.y.findLastIndex(y=>y<=north);
+ const cropped=i>=0&&j>=0&&ii>i&&jj>j?{...f,x:f.x.slice(i,ii+1),y:f.y.slice(j,jj+1),tcucb:f.tcucb.slice(j,jj+1).map(row=>row.slice(i,ii+1))}:null;
+ cache.set(region,cropped);return cropped;
+}
+function clearRegionalThunderLayer(){
+ if(regionalThunderLayer){appMap.removeLayer(regionalThunderLayer);regionalThunderLayer=null;}
+}
+window.wxClearRegionalThunder=clearRegionalThunderLayer;
+window.wxRegionalThunderLegend=enabled=>{
+ const legend=el('fcLegend');legend.querySelector('[data-regional-thunder]')?.remove();
+ if(!enabled){document.querySelector('[data-fc-product="tcucb"]')?.removeAttribute('title');return;}
+ const wrap=document.createElement('span');wrap.dataset.regionalThunder='';
+ const label=document.createElement('strong');label.textContent=productNames.tcucb+' (símbolos)';wrap.append(label);
+ convectionScale.colors.forEach((color,i)=>{const a=document.createElement('span');a.style.cssText='background:'+color+';color:'+(i>=2?'white':'#172b3d')+';padding:2px 4px;border-radius:2px;margin-left:2px';a.textContent=convectionScale.labels[i];a.dataset.v26='';wrap.append(a);});
+ legend.append(wrap);
+};
+window.wxRegionalThunderUpdate=(model,run,stamp,bounds,refresh=true)=>{
+ const current=thunderSource===pairData&&thunderMap?thunderMap:pairData;
+ const field=regionalThunderFrame(current,model,run,stamp,bounds);
+ if(field){
+  if(!regionalThunderLayer){
+   const pane=appMap.getPane('regionalThunderSymbols')||appMap.createPane('regionalThunderSymbols');
+   pane.style.zIndex='610';pane.style.pointerEvents='none';
+   regionalThunderLayer=new WeatherSymbols();regionalThunderLayer.paneName='regionalThunderSymbols';
+   regionalThunderLayer.addTo(appMap);
+  }
+  regionalThunderLayer.setRaster({thunderField:field});
+  regionalThunderLayer.setOpacity(forecastOpacityValue('tcucb'));
+ }else clearRegionalThunderLayer();
+ const check=document.querySelector('[data-fc-product="tcucb"]');
+ if(check)check.title=field?new Date(stamp).toISOString().slice(0,16).replace('T',' ')+' UTC':
+  (document.documentElement.lang==='en-GB'?'Unavailable at this time':'Indisponível neste prazo');
+ // Never block the rain animation while the optional shared package loads.
+ // Once complete, refresh only the CURRENT regional frame, not the request
+ // that started the fetch. One pending request, with existing cache expiry.
+ if(refresh&&!regionalThunderRequest&&(pairRequest||!pairChecked||Date.now()-pairChecked>=300000)){
+  regionalThunderRequest=convectionPair().then(thunderMapData).then(()=>window.wxTime?.refreshThunderOverlay?.(false))
+   .catch(()=>{}).finally(()=>{regionalThunderRequest=null;});
+ }
+};
 function pointThunderReading(frame,point,english){
  if(!frame||!point||!forecastCell(frame,point))return null;
  const {x,y,tcucb}=frame;
@@ -5190,7 +5250,7 @@ function forecastOpacityTarget(){
  const wx=window.wxTime,external=wx?.opacityTarget?.();
  const wind=windAnimationActive?'wind_animation':null;
  const chart=wx?.chart?'f:chart':null;
- if(forecastOpacityFocus&&[mode,external,wind,chart].includes(forecastOpacityFocus))return forecastOpacityFocus;
+ if(forecastOpacityFocus&&[mode,external,wind,chart,wx?.regionalThunder?'tcucb':null].includes(forecastOpacityFocus))return forecastOpacityFocus;
  return mode||external||wind||null;
 }
 function syncForecastOpacity(){
@@ -5213,6 +5273,7 @@ forecastOpacitySlider.oninput=()=>{
  forecastOpacitySlider.setAttribute('aria-valuetext',Math.round(opacity*100)+'%');
  if(key==='wind_animation'){if(windCanvas)windCanvas.style.opacity=String(opacity);return;}
  if(key.includes(':')){window.wxTime?.setOpacity?.(key,opacity);return;}
+ if(key==='tcucb'&&window.wxTime?.regionalThunder)regionalThunderLayer?.setOpacity(opacity);
  multiLayers.get(key)?.setOpacity(opacity);
  if(key==='thetae')thetaeOverlay?.setOpacity(opacity);
  const barbPane=key==='gust'?appMap.getPane('forecastBarbs'):null;
@@ -5569,12 +5630,13 @@ async function draw(stagedWind=null,play=null,prepared=null,manualSeek=false){
 let gustFrame=null,gustLocal=null,selectionSequence=0;
 const incompatibleForecasts={thetae:'vis_sim',vis_sim:'thetae'};
 function syncForecastChecks(pending=null){
+ const waiting=product=>Array.isArray(pending)?pending.includes(product):pending===product;
  for(const [id,product] of [['fcRain','rain'],['fcGust','gust'],['fcTheta','thetae']]){
-  el(id).checked=selectedProducts.has(product)||pending===product;
+  el(id).checked=selectedProducts.has(product)||waiting(product);
  }
  for(const input of document.querySelectorAll('[data-fc-product]')){
   const product=input.dataset.fcProduct;
-  input.checked=selectedProducts.has(product)||pending===product;
+  input.checked=selectedProducts.has(product)||waiting(product);
  }
 }
 window.wxNativeStamp=()=>grid?.frames?.[+time.value]?frameStamp(grid,grid.frames[+time.value]):null;
@@ -5650,7 +5712,7 @@ function refreshForecastLegend(){el('fcLegend').replaceChildren();for(const p of
  else a.style.background='linear-gradient(to right,'+z.colors[i]+','+(z.colors[i+1]||z.colors[i])+')';
  if(i>=3)a.style.color='white';
 }if(z.labels){a.dataset.v26='';if(p==='k_index'&&selectedProducts.get(p)?.c8&&i===0)a.textContent=({'en-GB':'Low','es-ES':'Débil','fr-FR':'Faible','de-DE':'Schwach','it-IT':'Debole','ru-RU':'Слабый','uk-UA':'Слабкий','zh-CN':'弱'})[window.MeteoFoxLanguage?.locale]||'Fraco';if(i>=(p==='k_index'&&selectedProducts.get(p)?.c8?3:2))a.style.color='white';}el('fcLegend').append(a);}}}
-async function select(m,validTime=null){if(window.wxHandle?.(m,validTime))return;if(!scales[m])return;const seq=++selectionSequence;++drawSequence;stop();const oldStamp=validTime??window.wxNativeStamp();if(selectedProducts.has(m))selectedProducts.delete(m);else{
+async function select(m,validTime=null,defaultRainLayers=false){if(window.wxHandle?.(m,validTime,defaultRainLayers))return;if(!scales[m])return;const seq=++selectionSequence;++drawSequence;stop();const oldStamp=validTime??window.wxNativeStamp();if(selectedProducts.has(m))selectedProducts.delete(m);else{
  const incompatible=incompatibleForecasts[m];
  if(incompatible){
   selectedProducts.delete(incompatible);
@@ -5659,8 +5721,26 @@ async function select(m,validTime=null){if(window.wxHandle?.(m,validTime))return
   el('fcLegend').querySelector('[data-forecast-product="'+incompatible+'"]')?.remove();
  }
  if(!stackOrder.includes(m)||[...selectedProducts.keys()].some(p=>!stackOrder.includes(p)))selectedProducts.clear();
- syncForecastChecks(m);
- try{forecastStatus('A carregar '+productNames[m]+'…');const d=await load(m);if(seq!==selectionSequence)return;selectedProducts.set(m,d);}catch(e){if(seq===selectionSequence)window.wxFail?.(m);}}if(seq!==selectionSequence)return;gustFrame=null;gustLocal=null;removeMulti();mode=[...selectedProducts.keys()].at(-1)||'';grid=selectedProducts.get(mode)||null;forecastOpacityFocus=null;syncForecastOpacity();syncForecastChecks();refreshForecastLegend();if(sat){sat.forecastBordersOn=!!mode&&!selectedProducts.has('vis_sim');sat.syncSatelliteBorders();}if(!grid){activeForecastViewport();if(window.wxTime)window.wxTime.pendingTime=null;if(forecastPoint&&!pointObservationActive())refreshPointQuery(oldStamp??NaN,NaN);valid.textContent='';forecastStatus();if(warningsOn)setupWarningTime();updateAnimatedWind();return;}
+ // The user explicitly turning rain on gets the two existing symbol
+ // layers by default. Restoring saved choices or switching models does
+ // not re-enable layers the user had explicitly switched off.
+ const companions=m==='rain'&&defaultRainLayers?['snow','tcucb'].filter(p=>!selectedProducts.has(p)):[];
+ syncForecastChecks([m,...companions]);
+ forecastStatus('A carregar '+productNames[m]+'…');
+ const get=async p=>{try{return await load(p);}catch{return null;}};
+ const [d,...extra]=await Promise.all([m,...companions].map(get));
+ if(seq!==selectionSequence)return;
+ if(d){
+  for(let i=0;i<companions.length;i++)if(extra[i])selectedProducts.set(companions[i],extra[i]);
+  selectedProducts.set(m,d);
+ }else window.wxFail?.(m);
+ }if(seq!==selectionSequence)return;
+ // Snow and thunder overlaid on rain must not shorten the rainfall
+ // timeline; missing symbol validities are gaps, never stale colours.
+ if(['rain','snow','tcucb'].includes(m)&&selectedProducts.has('rain')){
+  const rain=selectedProducts.get('rain');selectedProducts.delete('rain');selectedProducts.set('rain',rain);
+ }
+gustFrame=null;gustLocal=null;removeMulti();mode=[...selectedProducts.keys()].at(-1)||'';grid=selectedProducts.get(mode)||null;forecastOpacityFocus=null;syncForecastOpacity();syncForecastChecks();refreshForecastLegend();if(sat){sat.forecastBordersOn=!!mode&&!selectedProducts.has('vis_sim');sat.syncSatelliteBorders();}if(!grid){activeForecastViewport();if(window.wxTime)window.wxTime.pendingTime=null;if(forecastPoint&&!pointObservationActive())refreshPointQuery(oldStamp??NaN,NaN);valid.textContent='';forecastStatus();if(warningsOn)setupWarningTime();updateAnimatedWind();return;}
  if(Number.isFinite(validTime)&&!grid.frames.some(f=>frameStamp(grid,f)===validTime)){
   const placeholder={valid_utc:new Date(validTime).toISOString(),missing:true};
   grid={...grid,frames:[...grid.frames,placeholder].sort((a,b)=>frameStamp(grid,a)-frameStamp(grid,b))};
@@ -6035,7 +6115,7 @@ el('fcSpeed').onclick=()=>{
  el('fcSpeed').textContent='Velocidade: '+value+'×';
  el('fcSpeed').setAttribute('aria-label','Velocidade da animação: '+value+' vezes');
 };
-for(const b of document.querySelectorAll('[data-fc-product]'))b.onclick=()=>select(b.dataset.fcProduct);appMap.on('moveend resize',refreshBarbs);el('fcTheta').onclick=()=>select('thetae');el('fcRain').onclick=()=>select('rain');el('fcGust').onclick=()=>select('gust');time.oninput=()=>{stop();if(window.mfAuto?.active)window.wxFollowAuto(mfAuto.times[mfAuto.i]);else draw();};el('fcBack').onclick=()=>stepForecast(-1);el('fcNext').onclick=()=>stepForecast(1);el('fcPlay').onclick=()=>{
+for(const b of document.querySelectorAll('[data-fc-product]'))b.onclick=()=>select(b.dataset.fcProduct);appMap.on('moveend resize',refreshBarbs);el('fcTheta').onclick=()=>select('thetae');el('fcRain').onclick=()=>select('rain',null,true);el('fcGust').onclick=()=>select('gust');time.oninput=()=>{stop();if(window.mfAuto?.active)window.wxFollowAuto(mfAuto.times[mfAuto.i]);else draw();};el('fcBack').onclick=()=>stepForecast(-1);el('fcNext').onclick=()=>stepForecast(1);el('fcPlay').onclick=()=>{
  if(timer){stop();syncUnifiedPlayback();return;}
  if(!window.mfAuto?.active&&!window.wxTime?.active&&!warningOnly()&&(!grid||!mode))return;
  const session={};timer=session;el('fcPlay').textContent='⏸ Pausar';syncUnifiedPlayback();
@@ -6149,7 +6229,7 @@ window.addEventListener('pagehide',()=>{
 <script src="./meteofox_grid.js?v=point-sampler-v1"></script>
 <script src="./meteofox_render_tasks.js?v=c8-contour-v2"></script>
 <script src="./meteofox_thetae.js?v=area-a3"></script>
-<script src="./meteofox_map_models.js?v=point-play-v1"></script>
+<script src="./meteofox_map_models.js?v=rain-thunder-v1"></script>
 <script src="./meteofox_map_help.js?v=20261225-1"></script>
 <script>(()=>{const b=document.getElementById("mfMapHelpButton");if(b){b.textContent="?";b.setAttribute("aria-label","Ajuda");b.title="Ajuda";}})();</script>
 <style id="mf-mobile-menu-cleanup">
