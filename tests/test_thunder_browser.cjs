@@ -15,9 +15,9 @@ const base=JSON.stringify(core),side=JSON.stringify(c8);
 const mask=Buffer.alloc(Math.ceil(317*193/8)).toString('base64');
 const canonical=JSON.stringify({...core,version:30,icon_eu_run:run,
  source_signature:'b'.repeat(64),rain_digest:'c'.repeat(64),conv_version:'C8',
- thunder_version:'A+B selective + ICON-EU',cloud_profile_mask_version:1,point_thunder3h_version:1,
+ thunder_version:'A+B selective + ICON-EU',cloud_profile_mask_version:1,point_thunder3h_version:1,profile_thunder65_exclusions_version:1,gfs_convective_bounds_version:1,
  frames:core.frames.map((f,i)=>({...f,k_index:next.toString('base64'),tcucb:c8.frames[i].tcucb,
- source:c8.frames[i].source,cloud_profile_mask:mask,point_thunder3h:mask}))});
+ source:c8.frames[i].source,cloud_profile_mask:mask,point_thunder3h:mask,profile_thunder65_exclusions:'',gfs_convective_bounds:''}))});
 
 const placeholder=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAACklEQVR42mNgAAAAAgAB3u7XvQAAAABJRU5ErkJggg==','base64');
 (async()=>{const browser=await chromium.launch({headless:true,args:['--no-sandbox'],...(process.env.MF_CHROMIUM?{executablePath:process.env.MF_CHROMIUM}:{})});
@@ -82,14 +82,25 @@ await page.waitForFunction(()=>window.__c8QA("selectedProducts.has('k_index')&&r
 assert.equal(await page.evaluate(()=>window.__c8QA("selectedProducts.get('k_index').c8")),true);
 assert.equal(await page.evaluate(()=>window.__c8QA("selectedProducts.get('k_index')===pairData")),true);
 assert.equal(legacyRequests,legacyBefore);
+const categorical=await page.evaluate(()=>{
+ const weak=window.__c8QA("pointConvectionReading(pairData.frames[0],{lat:54,lng:-5.75})");
+ const strong=window.__c8QA("pointConvectionReading(pairData.frames[0],{lat:54,lng:-7.5})");
+ const samples=[{stamp:Date.now(),temperature:10,convectionReading:weak},{stamp:Date.now()+10800000,temperature:10,convectionReading:strong}];
+ const chart=window.__c8QA("renderPointMeteogram("+JSON.stringify(samples)+",false,true)").chart;
+ return {weak:weak.level,strong:strong.level,cells:[...chart.querySelectorAll('.mf-point-convection-row td')].map(e=>e.textContent),unavailable:!!chart.querySelector('.mf-point-cloud-cut.is-unavailable')};
+});
+assert.equal(categorical.weak,0);assert.equal(categorical.strong,1);
+assert.deepEqual(categorical.cells,['Fraco','Moderado']);assert.equal(categorical.unavailable,true);
+
 const prePlay=await page.evaluate(()=>window.__c8QA("window.wxNativeStamp()"));
 await page.evaluate(()=>document.getElementById('fcPlay').click());
 await page.waitForFunction(pre=>window.__c8QA("window.wxNativeStamp()")!==pre,prePlay,{timeout:10000});
 await page.evaluate(()=>appMap.setZoom(5,{animate:true}));await page.waitForTimeout(500);
 await page.evaluate(()=>{if(window.__c8QA("!!timer"))document.getElementById('fcPlay').click();});
 await page.reload({waitUntil:'domcontentloaded'});
-await page.waitForFunction(()=>typeof window.__c8QA==='function'&&typeof window.MeteoFoxRender==='object'&&typeof appMap?.getZoom==='function',{timeout:15000});
-await page.evaluate(t=>window.__c8QA("select('tcucb',"+t+")"),stamp);
+await page.waitForFunction(()=>typeof window.__c8QA==='function'&&typeof window.MeteoFoxRender==='object'&&typeof appMap?.getZoom==='function',null,{timeout:15000});
+await page.waitForFunction(()=>window.__c8QA("!restoringMapView"),null,{timeout:15000});
+await page.evaluate(t=>window.__c8QA("selectedProducts.has('tcucb')?Promise.resolve():select('tcucb',"+t+")"),stamp);
 await page.waitForFunction(()=>window.__c8QA("selectedProducts.has('tcucb')&&renderedFrame!==null"),{timeout:15000});
 assert.equal(await page.evaluate(()=>window.__c8QA("pairData.combined")),true);
 assert.equal(legacyRequests,legacyBefore);

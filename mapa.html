@@ -364,6 +364,7 @@ body.mf-map-menus-hidden :is(.map-header,#toggleMapControls,#mapControlsPanel,#f
 .mf-point-chart{flex:1;min-width:0;min-height:0;border:1px solid #d9e2ea;border-radius:6px;container-type:inline-size}
 .mf-point-forecast table{--point-label-width:clamp(58px,17cqw,160px);--point-hour-width:calc((100cqw - var(--point-label-width)) / var(--point-hours));width:100%;table-layout:fixed;border-spacing:0;font:600 clamp(2px,calc(var(--point-hour-width) * .32),13px)/1.15 system-ui,sans-serif;font-variant-numeric:tabular-nums}
 .mf-point-label-column{width:var(--point-label-width)}
+.mf-point-forecast .mf-point-convection-row td{font-size:clamp(7px,1.3cqw,10px);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:650}
 .mf-point-forecast :is(th,td){min-width:0;padding:1px 0;border-right:1px solid #d9e2ea;border-bottom:1px solid #d9e2ea;text-align:center;overflow-wrap:anywhere}
 .mf-point-forecast :is(tbody tr,thead tr:not(.mf-point-cloud-cut)){height:clamp(12px,3.55dvh,29px)}
 .mf-point-forecast th[scope="row"]{background:#fff;text-align:left;padding-inline:3px;font-size:clamp(6px,1.5cqw,11px)}
@@ -2694,7 +2695,7 @@ function convectiveOutlineShapes(samples,centres,width,height){
   const gapR=i+1<samples.length&&!consecutive(samples[i],samples[i+1])?Math.min(3,(next-centres[i])*.1):0;
   const x1=Math.max(left,(prev+centres[i])/2+gapL),x2=Math.min(right,(centres[i]+next)/2-gapR);
   if(x2<=x1)continue;
-  for(const band of samples[i].convectiveBands??[]){
+  for(const band of [...(samples[i].convectiveBands??[]),...(samples[i].gfsConvectiveBands??[])]){
    if(!Number.isFinite(band.bottom)||!Number.isFinite(band.top)||band.bottom<0||band.top>45000||band.top<=band.bottom)continue;
    const y1=Math.max(PAD,(1-band.top/45000)*(height-1)),y2=Math.min(height-PAD,(1-band.bottom/45000)*(height-1));
    if(y2>y1)rects.push({x1,x2,y1,y2});
@@ -2710,7 +2711,7 @@ function convectiveOutlineShapes(samples,centres,width,height){
  });
 }
 function drawConvectiveOutlines(canvas,samples,hours){
- if(!samples.some(s=>s.convectiveBands?.length))return;
+ if(!samples.some(s=>s.convectiveBands?.length||s.gfsConvectiveBands?.length))return;
  const box=canvas.getBoundingClientRect();
  const centres=hours.map(h=>{const r=h.getBoundingClientRect();return Math.round(r.left+r.width/2-box.left);});
  const shapes=convectiveOutlineShapes(samples,centres,canvas.width,canvas.height);
@@ -2881,6 +2882,57 @@ function pointDisplayWindDirection(value){
   try{const b=atob(value);return b.length===MASK_BYTES&&(b.charCodeAt(MASK_BYTES-1)&padding)===0?b:null;}catch{return null;}
  }
  function bit(mask,k,N=273*113){return typeof mask==='string'&&Number.isInteger(k)&&k>=0&&k<N&&!!(mask.charCodeAt(k>>3)&(1<<(k&7)));}
+ function decodeProfileThunder65(value,N=317*193){
+  if(typeof value!=='string')return null;
+  try{
+   const raw=atob(value),set=new Set();if(raw.length%2)return null;let last=-1;
+   for(let i=0;i<raw.length;i+=2){const k=raw.charCodeAt(i)|(raw.charCodeAt(i+1)<<8);if(k<=last||k>=N)return null;last=k;set.add(k);}
+   return set;
+  }catch{return null;}
+ }
+ function decodeGfsBounds(value,N=317*193){
+  if(typeof value!=='string')return null;
+  try{
+   const raw=atob(value),map=new Map();if(raw.length%6)return null;let last=-1;
+   for(let i=0;i<raw.length;i+=6){
+    const read=j=>raw.charCodeAt(i+j)|(raw.charCodeAt(i+j+1)<<8);
+    const k=read(0),base=read(2)/10,top=read(4)/10;
+    if(k<=last||k>=N||base>1100||top<=0||top>=base)return null;
+    last=k;map.set(k,{base,top});
+   }
+   return map;
+  }catch{return null;}
+ }
+function gfsGeometryBand(c,g){
+ if(!g||!Number.isFinite(c.pc)||c.pc<20||!Number.isFinite(c.rain)||c.rain<1)return null;
+ const h=c.words.map(w=>((w&2047)-1)*32),valid=c.words.map(w=>(w&2047)>0),kind=c.words.map(w=>(w>>11)&3);
+ const sp=v2a.inferSurfacePressure(c.words,c.t);
+ if(!Number.isFinite(sp)||g.base>sp)return null;
+ const p=v2a.PRESSURE_LEVELS.map((v,i)=>i===0?sp:v);
+ const inside=p.map((v,i)=>valid[i]&&h[i]>0&&h[i]<=45000&&v>=g.top&&v<=g.base);
+ function supports(i){
+  const s=p[i]/sp,band=s>.8?0:s>.45?1:2;
+  const coverage=Math.abs(s-.8)<=.003?Math.min(c.cover[0],c.cover[1]):Math.abs(s-.45)<=.003?Math.min(c.cover[1],c.cover[2]):c.cover[band];
+  const t=c.t[i],rh=c.rh[i],water=6.112*Math.exp(17.67*t/(t+243.5)),ice=6.112*Math.exp(22.46*t/(t+272.62));
+  return coverage>=25&&(rh>=80||(t<0&&rh>=65&&rh*water/ice>=85));
+ }
+ const indices=inside.flatMap((v,i)=>v?[i]:[]);
+ if(indices.length<3||indices.some(i=>!supports(i))||indices.filter(i=>[1,2].includes(kind[i])).length<2||
+    !indices.some(i=>c.t[i]<=-20)||!indices.some(i=>h[i]<=12000))return null;
+ const levels=p.flatMap((v,i)=>valid[i]?[{p:v,h:h[i]}]:[]);
+ if(levels.some((v,i)=>i&&v.p>=levels[i-1].p))return null;
+ function interpolate(q){
+  for(let i=1;i<levels.length;i++){
+   const a=levels[i-1],b=levels[i];if(a.p>=q&&q>=b.p){
+    const t=Math.log(q/a.p)/Math.log(b.p/a.p);return a.h+(b.h-a.h)*t;
+   }
+  }
+  return null;
+ }
+ const bottom=interpolate(g.base),top=interpolate(g.top);
+ if(bottom===null||top===null||top<=bottom||top>45000)return null;
+ return {bottom,top};
+}
  function buildProfile(words,t,rh){
   const result=[];
   for(let i=0;i<words.length;i++){
@@ -2899,16 +2951,25 @@ function pointDisplayWindDirection(value){
   const W=p.W||273,H=p.H||113,N=W*H;
   const frame=aligned&&pair.frames.find(f=>f.step===aligned.v26_step&&Date.parse(f.valid_utc)===sample.stamp&&f.x?.length===W&&f.y?.length===H);
   const risk=frame?{convection:frame.k_index?.[Math.floor(p.k/W)]?.[p.k%W],thunder:frame.tcucb?.[Math.floor(p.k/W)]?.[p.k%W]}:null;
+  // C8 preserves every >=45 native score. Selective PT can cross 65, the
+  // original V2b/V2c/icing scientific gate. Preserve precisely that old gate,
+  // not the old published product. The visual C8 row and GFS outline use new data.
+  const physicalRisk=pair?.combined
+   ?(frame?.profileThunder65Exclusions&&risk?{...risk,thunder:frame.profileThunder65Exclusions.has(p.k)?64:risk.thunder}:null)
+   :risk;
   const rain=r&&r.k===p.k&&(r.W||273)===W&&(r.H||113)===H&&r.run===run&&r.stamp===sample.stamp?r.value:null;
-  const b=v2b.reviseColumnV2b(p.words,p.t,p.rh,c.values,rain,risk);
-  const a=v2c.reviseConvectiveContinuity(p.words,b,p.t,p.rh,c.values,rain,risk,!!(frame&&bit(frame.cloudProfileMask,p.k,N)));
+  const b=v2b.reviseColumnV2b(p.words,p.t,p.rh,c.values,rain,physicalRisk);
+  const a=v2c.reviseConvectiveContinuity(p.words,b,p.t,p.rh,c.values,rain,physicalRisk,!!(frame&&bit(frame.cloudProfileMask,p.k,N)));
   // The V2b profile is the actual drawing. V2c adds only the approved red dashed outline.
   const convectiveBands=outline.convectiveOutlineBands(b,a);
-  return {...sample,profile:buildProfile(b,p.t,p.rh),convectiveBands,
+  // GFS pressure geometry is only an additional display contour with strict
+  // independent IFS moisture/cloud support. Never feed into icing or base estimates.
+  const gfsBand=frame?.gfsConvectiveBounds&&gfsGeometryBand({words:p.words,t:p.t,rh:p.rh,cover:c.values,rain,pc:risk?.convection},frame.gfsConvectiveBounds.get(p.k));
+  return {...sample,profile:buildProfile(b,p.t,p.rh),convectiveBands,gfsConvectiveBands:gfsBand?[gfsBand]:[],
    icingPotential:v3b.potential(p.words,b,p.t,p.rh,c.values,convectiveBands),
    cloudBaseV3c:v3c.estimate(sample,p.words,b,p.t,p.rh,c.values)};
  }
- return {areaCell,decodeMask,bit,update,drawConvectiveOutlines:outline.drawConvectiveOutlines,pointDisplayTemperature,pointDisplayWindDirection,icingDetail:v3b.detail};
+ return {areaCell,decodeMask,decodeGfsBounds,decodeProfileThunder65,bit,update,drawConvectiveOutlines:outline.drawConvectiveOutlines,pointDisplayTemperature,pointDisplayWindDirection,icingDetail:v3b.detail};
 })();
 // END MF_CLOUD_PROFILE_V2C
 
@@ -2943,12 +3004,18 @@ function decodePair(payload){
       !['A+B selective','A+B selective + ICON-EU','V26:missing_previous'].includes(frame.source))throw Error('Máscara combinada inválida');
    f.c8=true;
    f.thunderRevision=payload.source_signature;
+   if(payload.profile_thunder65_exclusions_version===1)f.profileThunder65Exclusions=mfCloudProfileV2c.decodeProfileThunder65(frame.profile_thunder65_exclusions,x.length*y.length);
+   if(payload.gfs_convective_bounds_version===1)f.gfsConvectiveBounds=mfCloudProfileV2c.decodeGfsBounds(frame.gfs_convective_bounds,x.length*y.length);
   }
   return f;
  });
  if(!frames.every(f=>f.cloudProfileMask))for(const f of frames)delete f.cloudProfileMask;
+ const profileCompatibilityReady=combined&&payload.profile_thunder65_exclusions_version===1&&frames.every(f=>f.profileThunder65Exclusions instanceof Set);
+ if(combined&&payload.profile_thunder65_exclusions_version===1&&!profileCompatibilityReady)throw Error('Compatibilidade do perfil inválida');
+ const gfsBoundsVersion=combined&&payload.gfs_convective_bounds_version===1&&frames.every(f=>f.gfsConvectiveBounds instanceof Map)?1:0;
+ if(!gfsBoundsVersion)for(const f of frames)delete f.gfsConvectiveBounds;
  const cohort={bounds:b,version:payload.version,models:payload.models,run_utc:payload.run_utc,runs:payload.runs,frames:frames.map(({step,valid_utc})=>({step,valid_utc}))};
- return {run_utc:payload.run_utc,frames,runs,cohort,...(combined?{c8:true,thunderRevision:payload.source_signature,combined:true}:{})};
+ return {run_utc:payload.run_utc,frames,runs,cohort,...(combined?{c8:true,thunderRevision:payload.source_signature,combined:true,gfsBoundsVersion,profileCompatibilityReady}:{})};
 }
 // Dedicated display-only C8. The original V26 pair still drives all scientific
 // consumers, the thunderstorm map, cloud profile, icing and regional warnings.
@@ -3023,14 +3090,14 @@ async function convectionPair(){
    const r=await fetch('https://raw.githubusercontent.com/dfraposo1991-lang/MeteoFox/meteofox-auto-v16d-data/'+name,{cache:'no-cache',signal:AbortSignal.timeout(20000)});
    if(!r.ok)throw Error('A aguardar IFS, GFS e ICON');
    const next=decodePair(await r.json());
-   if(name==='convection-thunder-v30.json'&&!next.combined)throw Error('Versão combinada inválida');
+   if(name==='convection-thunder-v30.json'&&(!next.combined||!next.profileCompatibilityReady))throw Error('Versão combinada de perfil incompleta');
    return next;
   };
   pairRequest=request('convection-thunder-v30.json')
    .catch(err=>{if(pairData?.combined)throw err;return request('convection-v26.json');})
    .then(next=>{
     if(!pairData||next.runs.every((t,i)=>t>=pairData.runs[i])&&(next.runs.some((t,i)=>t>pairData.runs[i])||
-      next.combined&&(!pairData.combined||next.thunderRevision!==pairData.thunderRevision)||
+      next.combined&&(!pairData.combined||next.thunderRevision!==pairData.thunderRevision||next.gfsBoundsVersion>(pairData.gfsBoundsVersion||0)||next.profileCompatibilityReady&&!pairData.profileCompatibilityReady)||
       next.frames.every(f=>f.cloudProfileMask)&&!pairData.frames.every(f=>f.cloudProfileMask))){
      pairData=next;
 
@@ -3643,6 +3710,27 @@ function pointThunderReading(frame,point,english){
  return [english?'Thunderstorm':'Trovoada',
   english?['Moderate','High','Very high','Extreme'][level]:convectionScale.labels[level],
   '',english?'Thunderstorm potential · IFS, GFS and ICON':'Potencial de trovoada · IFS, GFS e ICON'];
+}
+// Read exactly the existing C8 map scale, without using rain/geometry/profile
+// again as a gate. For weak levels reproduce the bounded C2 contour locally.
+function pointConvectionReading(frame,point){
+ if(!frame?.c8||!point||!forecastCell(frame,point))return null;
+ const {x,y,k_index:values}=frame;
+ const px=(point.lng-x[0])/(x[1]-x[0]),py=(point.lat-y[0])/(y[1]-y[0]);
+ const i=Math.max(0,Math.min(x.length-2,Math.floor(px))),j=Math.max(0,Math.min(y.length-2,Math.floor(py)));
+ const s=Math.max(0,Math.min(1,px-i)),t=Math.max(0,Math.min(1,py-j));
+ const a=values?.[j]?.[i],b=values?.[j]?.[i+1],d=values?.[j+1]?.[i],e=values?.[j+1]?.[i+1];
+ if(![a,b,d,e].every(v=>Number.isFinite(v)&&v>=0&&v<=100))return null;
+ let value=(a+(b-a)*s)*(1-t)+(d+(e-d)*s)*t;
+ if(value>0&&value<45){
+  const west=Math.max(0,i-1),south=Math.max(0,j-1),east=Math.min(x.length,i+3),north=Math.min(y.length,j+3);
+  const local=values.slice(south,north).map(row=>row.slice(west,east));
+  const ax={indices:new Int32Array([i-west]),weights:new Float64Array([s])},ay={indices:new Int32Array([j-south]),weights:new Float64Array([t])};
+  const rows=window.MeteoFoxGrid?.convectionContourRows(local,ax,ay)?.(0);
+  if(rows){const [lo,hi,w]=rows,smooth=lo[0]*(1-w)+hi[0]*w;if(Number.isFinite(smooth))value=Math.min(44.999,smooth);}
+ }
+ const level=convectionC8Scale.levels.findLastIndex(n=>value>=n);
+ return {level,value,label:level<0?'Sem potencial sinalizado':convectionC8Scale.labels[level],color:level<0?null:convectionC8Scale.colors[level]};
 }
 function pointObservationActive(){return !!(sat?.radarOn||sat?.liOn);}
 let pointObservationMode=pointObservationActive();
@@ -4638,7 +4726,27 @@ function renderPointMeteogram(samples,withScrollbar,withProfile=true){
   if(withProfile&&!sample.profile)heading.title='Perfil vertical indisponível neste prazo';
   hourHeadings.push(heading);
  }
- if(withProfile)addPointCloudCut(head,hourHeadings,samples,scroll,resizeScrollbar);
+ if(withProfile){
+  addPointCloudCut(head,hourHeadings,samples,scroll,resizeScrollbar);
+  // One categorical row outside the altitude plot: no invented cloud height.
+  // Show the C8 level even if the thermodynamic profile or GFS geometry is absent.
+  if(samples.some(sample=>sample.convectionReading)){
+   const row=head.insertRow();row.className='mf-point-convection-row';
+   const label=addHeading(row,'Convecção','row');label.title='Potencial de Convecção';
+   const tr=window.MeteoFoxLanguage?.translate??(v=>v);
+   for(const sample of samples){
+    const cell=row.insertCell(),reading=sample.convectionReading;
+    if(!reading){cell.textContent='·';cell.title=tr('Sem indicação disponível');}
+    else if(reading.level<0){cell.textContent='—';cell.title=tr('Sem potencial sinalizado');}
+    else{
+     cell.textContent=tr(reading.label);cell.style.background=reading.color;
+     cell.style.color=reading.level===4?'#fff':'#172b3d';
+     cell.title=tr('Potencial de Convecção')+': '+tr(reading.label);
+    }
+    cell.setAttribute('aria-label',cell.title);
+   }
+  }
+ }
  else{
   // The simplified view retains exactly the same sampled values and hours.
   // It needs the horizontal scroll/date fitting, not the cloud canvas.
@@ -4953,6 +5061,7 @@ async function openForecastPointMeteogram(point,icao=null,mode='profile'){
  window.MeteoFoxMeteogram?.fitLayout();
  const pairPending=convectionPair().catch(()=>null);
  const thunderPending=pairPending.then(pair=>pair?thunderMapData(pair):null).catch(()=>null);
+ const convectionPending=pairPending.then(pair=>pair?convectionMapData(pair):null).catch(()=>null);
  const results=await Promise.allSettled(pointMeteogramProducts.map(product=>
   loadPointMeteogramProduct(product,point,request)));
  if(request!==pointDialogRequest||!pointDialog.open)return;
@@ -4967,7 +5076,7 @@ async function openForecastPointMeteogram(point,icao=null,mode='profile'){
    timeline.set(stamp,{...timeline.get(stamp),stamp,...values});
   }
  }
- const [pair,displayThunder]=await Promise.all([pairPending,thunderPending]);
+ const [pair,displayThunder,displayConvection]=await Promise.all([pairPending,thunderPending,convectionPending]);
  if(request!==pointDialogRequest||!pointDialog.open)return;
  const samples=[...timeline.values()].sort((a,b)=>a.stamp-b.stamp).map(sample=>{
   try{return mfCloudProfileV2c.update(sample,pair,rainRun);}catch{return sample;}
@@ -4976,6 +5085,8 @@ async function openForecastPointMeteogram(point,icao=null,mode='profile'){
  if(request!==pointDialogRequest||!pointDialog.open)return;
  samples.forEach((s,i)=>{s.gfsCeiling=ceilings[i]||null;s.snow=snowEquivalent(s.rain,s.rainA,s.snow);
   s.thunderReading=pointThunderReading(forecastThunderFrame(displayThunder,'IFS',rainRun,s.stamp),point,false);
+  if(withProfile)s.convectionReading=pointConvectionReading(forecastThunderFrame(displayConvection,'IFS',rainRun,s.stamp),point);
+  if(!s.convectionReading||s.convectionReading.level<0)s.gfsConvectiveBands=[];
  });
  if(!samples.some(sample=>pointMeteogramRows.some(([key])=>Number.isFinite(sample[key]))||
     pointCloudReading(sample).text!=='—')){
