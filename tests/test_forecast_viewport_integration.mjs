@@ -307,6 +307,90 @@ async function pointPlayback(page){
   readPointProductFrames=real;return result;
  }).toString()+')('+JSON.stringify(variant)+')'),variant);
 }
+async function fixtures(page){
+ await page.evaluate(()=>window.__regionalQA("m='f'; product=''; chart=false; series=[]; wx.times=[]; regionalGap=false; regionalThunderEnabled=false; resetLayer();"));
+ await page.evaluate(()=>window.__renderQA('('+ (()=>{
+   const base=Math.floor(Date.now()/21600000)*21600000,x=Array.from({length:317},(_,i)=>-49+i/4),y=Array.from({length:193},(_,i)=>17+i/4);
+   const zero=y.map(()=>x.map(()=>0)),wet=y.map(lat=>x.map(lon=>1+Math.sin(lat*.2+lon*.15)**2*4)),score=y.map(lat=>x.map(lon=>lat>38&&lat<41&&lon>-10&&lon<-7?75:0));
+   const run_utc=new Date(base).toISOString();
+   const frames=Array.from({length:29},(_,i)=>({x,y,step:9+i*3,resolution:.25,valid_utc:new Date(base+(9+i*3)*3600000).toISOString(),rain:wet,snow:zero}));
+   productCache.set('rain',{run_utc,frames});productCache.set('snow',{run_utc,frames:frames.slice(0,16)});
+   const thunderFrames=Array.from({length:14},(_,i)=>({...frames[i],tcucb:score,c8:true,thunderRevision:'fixture'}));
+   pairData={combined:true,run_utc,frames:thunderFrames,cohort:{runs:{ifs:run_utc,gfs:run_utc,icon:run_utc},run_utc},runs:[base,base,base],thunderRevision:'fixture'};
+   pairChecked=Date.now();thunderSource=pairData;thunderMap=pairData;thunderChecked=Date.now();
+   forecastPoint=null;updateForecastPoint();window.wxReset();appMap.setView([39,-8],6,{animate:false});
+ }).toString()+')()'));
+}
+async function nativeCase(page){
+ await fixtures(page);
+ await page.evaluate(()=>window.__renderQA('document.getElementById("fcRain").click()'));
+ await page.waitForFunction(()=>window.__renderQA('selectedProducts.size===3&&!!multiLayers.get("rain")'));
+ const f=()=>page.evaluate(()=>window.__renderQA('('+ (()=>{
+  return {keys:[...selectedProducts.keys()],mode,timeMax:+time.max,rain:el('fcRain').checked,snow:document.querySelector('[data-fc-product="snow"]').checked,thunder:document.querySelector('[data-fc-product="tcucb"]').checked,snowLayer:multiLayers.get('snow') instanceof WeatherSymbols,thunderLayer:multiLayers.get('tcucb') instanceof WeatherSymbols};
+ }).toString()+')()'));
+ let a=await f();assert(a.rain&&a.snow&&a.thunder&&a.snowLayer&&a.thunderLayer&&a.timeMax===28&&a.mode==='rain',JSON.stringify(a));
+ await page.evaluate(()=>window.__renderQA('document.querySelector(\'[data-fc-product="snow"]\').click()'));
+ await page.waitForFunction(()=>window.__renderQA('!selectedProducts.has("snow")&&!!multiLayers.get("rain")'));
+ const b=await f();assert(b.rain&&!b.snow&&b.thunder&&b.mode==='rain'&&b.timeMax===28,JSON.stringify(b));
+ await page.evaluate(()=>window.__renderQA('document.querySelector(\'[data-fc-product="tcucb"]\').click()'));
+ await page.waitForFunction(()=>window.__renderQA('!selectedProducts.has("tcucb")&&!!multiLayers.get("rain")'));
+ const c=await f();assert(c.rain&&!c.snow&&!c.thunder&&c.timeMax===28,JSON.stringify(c));return {a,b,c};
+}
+async function regionalCase(page,model){
+ await fixtures(page);
+ const base=await page.evaluate(()=>window.__renderQA('Date.parse(pairData.run_utc)'));
+ await page.evaluate(({model,base})=>window.__regionalQA('('+ (({model,base})=>{
+  window.wxReset();m=model;product='';chart=false;regionalGap=false;regionalThunderEnabled=false;series=[];wx.times=[];resetLayer();
+  if(model==='g'){
+   interval.value='3';
+   loadHourly=async()=>({cycle:new Date(base).toISOString(),grid:Array.from({length:357},(_,i)=>[37+Math.floor(i/17)*.25,-10+(i%17)*.25]),frames:Array.from({length:54},()=>Array(357).fill(1))});
+  }else{
+   const rows=Array.from({length:317*193},(_,i)=>({latitude:17+Math.floor(i/317)*.25,longitude:-49+(i%317)*.25,value:2}));
+   loadIcon=async()=>({run:base,steps:Array.from({length:16},(_,i)=>({time:base+(9+i*3)*3600000,rows,bounds:[[17,-49],[65,30]]}))});
+  }
+ }).toString()+')('+JSON.stringify({model,base})+')'),{model,base});
+ // Real click, then let the existing regional controller load its synthetic fixture.
+ await page.evaluate(()=>window.__renderQA('document.getElementById("fcRain").click()'));
+ await page.waitForFunction(()=>window.wxTime.active&&window.wxTime.regionalThunder&&window.wxTime.renderedTime!==null);
+ const matched=await page.evaluate(base=>window.wxTime.set(window.wxTime.times.indexOf(base+9*3600000)),base);
+ assert(matched);
+ const get=()=>page.evaluate(()=>window.__renderQA('('+ (()=>{
+  const f=regionalThunderLayer?.field;
+  return {enabled:window.wxTime.regionalThunder,checked:document.querySelector('[data-fc-product="tcucb"]').checked,snow:document.querySelector('[data-fc-product="snow"]').checked,active:!!f,stamp:f?.valid_utc||null,rendered:new Date(window.wxTime.renderedTime).toISOString(),bounds:f?[f.x[0],f.x.at(-1),f.y[0],f.y.at(-1)]:null,legend:!!document.querySelector('[data-regional-thunder]'),nativeGrid:!!grid,times:window.wxTime.times.length};
+ }).toString()+')()'));
+ let a=await get();assert(a.active&&a.checked&&!a.snow&&a.stamp===a.rendered&&!a.nativeGrid&&a.legend,JSON.stringify(a));
+ if(model==='g')assert.deepEqual(a.bounds,[-10,-6,37,42],JSON.stringify(a));
+ else assert.deepEqual(a.bounds,[-49,30,17,65]);
+ // Toggle companion, leaving rain and timeline intact.
+ await page.evaluate(()=>window.__renderQA('document.querySelector(\'[data-fc-product="tcucb"]\').click()'));
+ let b=await get();assert(!b.active&&!b.checked&&!b.enabled&&b.times===a.times&&!b.legend,JSON.stringify(b));
+ await page.evaluate(()=>window.__renderQA('document.querySelector(\'[data-fc-product="tcucb"]\').click()'));
+ let c=await get();assert(c.active&&c.stamp===c.rendered&&c.times===a.times,JSON.stringify(c));
+ // Play actual regional frames and zoom while both layers are enabled.
+ const motion=await page.evaluate(()=>window.__renderQA('('+ (async()=>{
+  const canvas=window.__regionalQA('layer.getElement()');let previous=window.wxTime.renderedTime,scenes=0,stale=0,blank=0;
+  forecastSpeedIndex=1;el('fcPlay').click();const until=performance.now()+12000;
+  while(scenes<4&&performance.now()<until){
+   await new Promise(r=>requestAnimationFrame(r));
+   if(!canvas.isConnected||window.__regionalQA('layer.getElement()')!==canvas)blank++;
+   const stamp=window.wxTime.renderedTime;
+   if(regionalThunderLayer&&Date.parse(regionalThunderLayer.field.valid_utc)!==stamp)stale++;
+   if(stamp!==previous){scenes++;previous=stamp;if(scenes===1)appMap.setZoom(appMap.getZoom()+.5,{animate:true});if(scenes===2)appMap.setZoom(appMap.getZoom()-.5,{animate:true});}
+  }
+  stop();return {scenes,stale,blank};
+ }).toString()+')()'));
+ assert(motion.scenes===4&&motion.stale===0&&motion.blank===0,JSON.stringify(motion));
+ // Exact instant with no corresponding V30 frame must clear old symbols.
+ await page.evaluate(()=>window.__renderQA('window.wxRegionalThunderUpdate(window.wxTime.model,window.wxTime.run,window.wxTime.renderedTime+3600000,window.__regionalQA("layer.getBounds()"),false)'));
+ assert(!(await get()).active);
+ await page.evaluate(()=>window.wxTime.refreshThunderOverlay(false));
+  // Test a slow/mismatched cohort: remove any previous symbol frame, never
+ // carry it over an incompatible time or grid or pretend it is zero.
+ await page.evaluate(model=>window.__renderQA('pairData.cohort.runs.'+(model==='g'?'gfs':'icon')+'=new Date(Date.parse(pairData.run_utc)-21600000).toISOString();window.wxTime.refreshThunderOverlay(false)'),model);
+ let d=await get();assert(!d.active&&d.checked&&d.times===a.times,JSON.stringify(d));
+ return {a,b,c,d,motion};
+}
+
 try{
  for(const [name,profile] of profiles)for(const variant of ['old','previous','new']){
   const {page,context}=await setup(profile,variant);
@@ -322,6 +406,7 @@ try{
     }
     const manual=metrics.find(x=>x.manual);assert(manual.match&&manual.markerClosed);assert.equal(manual.closedReads,0);
    }
+   if(variant==='new'&&name!=='iPhone 13'){console.log('RAIN DEFAULT',JSON.stringify({name,...await nativeCase(page)}));for(const model of ['g','i'])console.log('REGIONAL THUNDER',JSON.stringify({name,model,...await regionalCase(page,model)}));await page.evaluate(()=>window.__regionalQA('regionalThunderEnabled=false;window.wxClearRegionalThunder?.();window.wxRegionalThunderLegend?.(false)'));}
    if(variant==='new'){const b=await regionalB(page),drags=await dragToEdges(page,name!=='desktop'),t=await edgeTouchAndRelease(page,name!=='desktop');console.log('DRAG',JSON.stringify({name,drags}));console.log('REGIONAL B',JSON.stringify({name,...b,t}));assert(b.bound&&b.image&&t.release&&t.opened&&t.checks.every(c=>c.dismissed),JSON.stringify({b,t}));}
   }finally{await context.close();}
  }
