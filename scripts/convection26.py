@@ -258,6 +258,59 @@ def cycles(pair):
             pair.get("runs", dict.fromkeys(FIELDS, pair["run_utc"])).items()}
 
 
+def pack_gfs_profile_bounds(geometry, cscore, ifs_rain):
+    """Sparse optional display-only pressure geometry; reuse existing C8 inputs."""
+    if geometry is None:
+        return ""
+    base, top, cold, topT, depth = (np.asarray(x).ravel() for x in geometry[:5])
+    pc, rain = np.asarray(cscore).ravel(), np.asarray(ifs_rain).ravel()
+    n = int(np.prod(SHAPE))
+    if n > 65535 or any(len(x) != n for x in (base, top, cold, topT, depth, pc, rain)):
+        raise ValueError("Invalid GFS profile geometry")
+    valid = (np.isfinite(base) & np.isfinite(top) & (top > 0) & (top < base) &
+             (base <= 110000) & (topT <= 253.15) & (cold >= 2000) & (depth >= 3000) &
+             (pc >= 20) & (rain >= 1))
+    idx = np.flatnonzero(valid)
+    b, t = np.rint(base[idx]/10), np.rint(top[idx]/10)
+    safe = (t > 0) & (t < b)
+    rows = np.column_stack((idx[safe], b[safe], t[safe])).astype("<u2")
+    return b64encode(rows.tobytes()).decode("ascii")
+
+
+def validate_gfs_profile_bounds(value, n):
+    raw = b64decode(value, validate=True)
+    if len(raw) % 6:
+        raise ValueError("Incomplete GFS profile bounds")
+    triplets = np.frombuffer(raw, "<u2").reshape(-1,3)
+    idx, base, top = triplets.T.astype(int)
+    if np.any(np.diff(idx) <= 0) or np.any(idx >= n) or np.any(base > 11000) or np.any(top <= 0) or np.any(top >= base):
+        raise ValueError("Invalid GFS profile bounds")
+    return triplets
+
+
+def pack_profile_thunder65_exclusions(legacy_pt, new_pt):
+    """Only crossings of the pre-existing V2b/V2c scientific PT >=65 gate.
+    Keeps cloud/icing physics unchanged without publishing old score grids.
+    """
+    old = np.asarray(legacy_pt, dtype="u1").ravel()
+    new = np.asarray(new_pt, dtype="u1").ravel()
+    if old.shape != new.shape or len(old) != int(np.prod(SHAPE)) or len(old) > 65535:
+        raise ValueError("Invalid cloud-profile compatibility indices")
+    if np.any(new < old):
+        raise ValueError("Selective thunder decreased")
+    return b64encode(np.flatnonzero((old < 65) & (new >= 65)).astype("<u2").tobytes()).decode("ascii")
+
+
+def validate_profile_thunder65_exclusions(value, n):
+    raw = b64decode(value, validate=True)
+    if len(raw) % 2:
+        raise ValueError("Incomplete cloud-profile compatibility indices")
+    idx = np.frombuffer(raw, "<u2").astype(int)
+    if np.any(np.diff(idx) <= 0) or np.any(idx >= n):
+        raise ValueError("Invalid cloud-profile compatibility indices")
+    return idx
+
+
 def rain_digest(rain):
     a = np.asarray(rain, dtype="<f8", order="C")
     if a.ndim != 3 or a.shape[1:] != (3, int(STORM_MASK.sum())) or not np.isfinite(a).all() or a.min() < 0:
@@ -281,6 +334,7 @@ def validate_combined(pair):
     for key in ("rain_digest", "source_signature"):
         if not isinstance(pair.get(key), str) or len(pair[key]) != 64 or any(c not in "0123456789abcdef" for c in pair[key]):
             raise ValueError(f"Invalid {key}")
+    # Optional display-only GFS bounds cannot invalidate core warning scores.
     n = int(np.prod(SHAPE))
     for f in pair["frames"]:
         if f.get("source") not in ("A+B selective", "A+B selective + ICON-EU", "V26:missing_previous"):
@@ -313,6 +367,21 @@ def combined_package(pair, combined_frames, rain, signature):
     candidate.update(version=30, conv_version="C8", thunder_version="A+B selective + ICON-EU",
                      icon_eu_run=pair["runs"]["icon"], source_signature=signature,
                      rain_digest=rain_digest(rain), frames=combined_frames)
+    try:
+        for f in combined_frames:
+            validate_gfs_profile_bounds(f["gfs_convective_bounds"], int(np.prod(SHAPE)))
+        candidate["gfs_convective_bounds_version"] = 1
+    except (ValueError, KeyError, TypeError) as exc:
+        # Never compromise the required package because of optional display geometry.
+        print("GFS profile geometry pending", exc)
+        candidate["frames"] = [{k:v for k,v in f.items() if k != "gfs_convective_bounds"} for f in combined_frames]
+    for old,new in zip(pair["frames"],candidate["frames"]):
+        expected = pack_profile_thunder65_exclusions(
+            np.frombuffer(b64decode(old["tcucb"],validate=True),"u1"),
+            np.frombuffer(b64decode(new["tcucb"],validate=True),"u1"))
+        if new["profile_thunder65_exclusions"] != expected:
+            raise ValueError("Cloud-profile compatibility gate changed")
+    candidate["profile_thunder65_exclusions_version"] = 1
     return validate_combined(candidate)
 
 
@@ -467,9 +536,16 @@ def build(folder, storm_rain=None, runs=None, include_cloud_mask=False, include_
                 cscore = np.frombuffer(b64decode(conv["k_index"]), dtype="u1").reshape(SHAPE)
                 tscore = np.frombuffer(b64decode(thunder["tcucb"]), dtype="u1").reshape(SHAPE)
                 signal = thunder_gate(cscore, tscore, False, three_support)
+                try:
+                    bounds = pack_gfs_profile_bounds(candidate_geometry, cscore, rain["tp"])
+                except (ValueError, TypeError) as exc:
+                    print(f"GFS profile +{h} pending: {exc}")
+                    bounds = None
                 combined_frames.append(dict(step=h, k_index=conv["k_index"], tcucb=thunder["tcucb"],
                     source=thunder["source"], cloud_profile_mask=frame["cloud_profile_mask"],
-                    point_thunder3h=pack_point_thunder(signal)))
+                    point_thunder3h=pack_point_thunder(signal),
+                    gfs_convective_bounds=bounds,
+                    profile_thunder65_exclusions=pack_profile_thunder65_exclusions(pt.astype("u1"), tscore)))
         frames.append(frame)
     pair = dict(
         version=26,
@@ -548,6 +624,8 @@ def publish(root):
                            len(thunder_previous.get("frames", []))==len(steps))
         combined_current = (combined_previous.get("runs") == previous.get("runs") and
                             combined_previous.get("source_signature") == signature and
+                            combined_previous.get("gfs_convective_bounds_version") == 1 and
+                            combined_previous.get("profile_thunder65_exclusions_version") == 1 and
                             len(combined_previous.get("frames", [])) == len(steps))
         if core_current and thunder_current and (combined_current or not ready_c8) and (not ready_c8 or (c8_previous.get("runs")==previous.get("runs") and
                 len(c8_previous.get("frames", []))==len(previous["frames"]))):
