@@ -334,7 +334,25 @@ async function nativeCase(page){
  const b=await f();assert(b.rain&&!b.snow&&b.thunder&&b.mode==='rain'&&b.timeMax===28,JSON.stringify(b));
  await page.evaluate(()=>window.__renderQA('document.querySelector(\'[data-fc-product="tcucb"]\').click()'));
  await page.waitForFunction(()=>window.__renderQA('!selectedProducts.has("tcucb")&&!!multiLayers.get("rain")'));
- const c=await f();assert(c.rain&&!c.snow&&!c.thunder&&c.timeMax===28,JSON.stringify(c));return {a,b,c};
+ const c=await f();assert(c.rain&&!c.snow&&!c.thunder&&c.timeMax===28,JSON.stringify(c));
+ // Changing the last explicitly enabled companion's opacity must not change
+ // the primary rain timeline or any other layer's opacity.
+ const call=s=>page.evaluate(s=>window.__renderQA(s),s);
+ const wait=s=>page.waitForFunction(s=>window.__renderQA(s),s);
+ const click=p=>call(`document.querySelector('[data-fc-product="${p}"]').click()`);
+ const setOpacity=n=>call(`forecastOpacitySlider.value="${n}";forecastOpacitySlider.dispatchEvent(new Event('input',{bubbles:true}))`);
+ const opacity=()=>call('({key:forecastOpacityTarget(),mode,max:+time.max,rain:multiLayers.get("rain")?.canvas.style.opacity,snow:multiLayers.get("snow")?.canvas.style.opacity,thunder:multiLayers.get("tcucb")?.canvas.style.opacity})');
+ await click('snow');await wait('selectedProducts.has("snow")&&!!multiLayers.get("snow")&&!!multiLayers.get("rain")');
+ await setOpacity(35);const snowOpacity=await opacity();
+ assert.equal(snowOpacity.key,'snow');assert.equal(snowOpacity.rain,'0.8');assert.equal(snowOpacity.snow,'0.35');
+ await click('tcucb');await wait('selectedProducts.has("tcucb")&&!!multiLayers.get("tcucb")&&!!multiLayers.get("snow")&&!!multiLayers.get("rain")');
+ await setOpacity(45);const thunderOpacity=await opacity();
+ assert.equal(thunderOpacity.key,'tcucb');assert.equal(thunderOpacity.rain,'0.8');assert.equal(thunderOpacity.snow,'0.35');assert.equal(thunderOpacity.thunder,'0.45');
+ await click('tcucb');await wait('!selectedProducts.has("tcucb")&&!!multiLayers.get("rain")');
+ const fallback=await opacity();assert.equal(fallback.key,'rain');assert.equal(fallback.rain,'0.8');assert.equal(fallback.snow,'0.35');
+ for(const state of [snowOpacity,thunderOpacity,fallback]){assert.equal(state.mode,'rain');assert.equal(state.max,28);}
+ await call('forecastOpacity.clear();syncForecastOpacity()');
+ return {a,b,c,snowOpacity,thunderOpacity,fallback};
 }
 async function regionalCase(page,model){
  await fixtures(page);
