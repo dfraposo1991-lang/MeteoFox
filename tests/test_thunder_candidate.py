@@ -9,6 +9,7 @@ from base64 import b64decode
 import numpy as np
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/"scripts"))
 import convection26 as v
+from legacy_convection_publication import publish_transition
 import icon_eu_lpi as lpi
 RUN=datetime(2026,12,30,12,tzinfo=timezone.utc)
 
@@ -33,7 +34,7 @@ class ThunderCandidateTests(TestCase):
                             for name,m in [("APCP",.4),("ACPCP",.2)]:v.save(root,cycle,name,h,a*m*h)
                         else:
                             for name,m in [("TOT_PREC",.4),("RAIN_CON",.2)]:v.save(root,cycle,name,h,a.ravel()*m*h,digest)
-                v.publish(root)
+                publish_transition(root)
                 core=(root/v.FILE).read_bytes();prior=json.loads((root/v.THUNDER_FILE).read_text())
                 self.assertEqual(len(prior["frames"]),14 if lag else 16)
                 self.assertEqual(prior["frames"][0]["source"],"A+B" if lag else "V26:missing_previous")
@@ -42,11 +43,11 @@ class ThunderCandidateTests(TestCase):
                 h=12;path=lpi.filepath(root,RUN,h)
                 # Invalid cycle must never influence radar/forecast scores.
                 lpi.atomic(path,cycle="2026123006",lead=h,start=h-3,uuid=lpi.UUID,parameter="LPI_CON_MAX",mean=mean,valid=valid)
-                v.publish(root)
+                publish_transition(root)
                 wrong=json.loads((root/v.THUNDER_FILE).read_text())
                 self.assertEqual(wrong["frames"],prior["frames"])
                 lpi.atomic(path,cycle=RUN.strftime(lpi.STAMP),lead=h,start=h-3,uuid=lpi.UUID,parameter="LPI_CON_MAX",mean=mean,valid=valid)
-                v.publish(root)
+                publish_transition(root)
                 next=json.loads((root/v.THUNDER_FILE).read_text())
                 self.assertEqual(core,(root/v.FILE).read_bytes())
                 i=next["frames"].index(next["frames"][1]);old=values(prior["frames"][i]);new=values(next["frames"][i])
@@ -56,7 +57,7 @@ class ThunderCandidateTests(TestCase):
                 self.assertIn("ICON-EU",next["frames"][i]["source"])
                 self.assertEqual(next["frames"][0],prior["frames"][0])
                 with patch.object(v,"build",side_effect=AssertionError("unnecessary rebuild")):
-                    v.publish(root)
+                    publish_transition(root)
                 self.assertEqual(core,(root/v.FILE).read_bytes())
 
     def test_partial_group_only_retries_failed_hours(self):

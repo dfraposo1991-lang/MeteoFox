@@ -10,6 +10,7 @@ import numpy as np
 from base64 import b64decode
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'scripts'))
 import convection26 as v
+from legacy_convection_publication import publish_transition
 from convection_c8 import enhance
 from gfs_c8 import write,load,collect,STEPS
 import gfs_c8
@@ -39,21 +40,21 @@ class C8Tests(TestCase):
                 for name in ('TOT_PREC','RAIN_CON'):v.save(root,RUN,name,h,a.ravel()*h,digest)
                 if h>=9:
                     v.save(root,RUN,'profile',h,[a*80,a*95]);v.save(root,RUN,'mucape',h,a*20)
-            v.publish(root)
+            publish_transition(root)
             core=(root/v.FILE).read_bytes()
             self.assertFalse((root/v.C8_FILE).exists()); self.assertFalse((root/v.COMBINED_FILE).exists())
             for h in STEPS[:-1]:
                 write(shared/f'c8-{h:03}.npz',cycle=stamp,lead=h,base=a*90000,top=a*30000,
                       cold=a*3000,topT=a*250,depth=a*4000)
-            v.publish(root);self.assertEqual((root/v.FILE).read_bytes(),core)
+            publish_transition(root);self.assertEqual((root/v.FILE).read_bytes(),core)
             self.assertFalse((root/v.C8_FILE).exists()); self.assertFalse((root/v.COMBINED_FILE).exists())
             # Wrong cycle must not be accepted.
             h=STEPS[-1];path=shared/f'c8-{h:03}.npz'
             write(path,cycle='2026123006',lead=h,base=a*90000,top=a*30000,cold=a*3000,topT=a*250,depth=a*4000)
             with self.assertRaises(ValueError):load(path,RUN,h)
-            v.publish(root);self.assertFalse((root/v.C8_FILE).exists()); self.assertFalse((root/v.COMBINED_FILE).exists())
+            publish_transition(root);self.assertFalse((root/v.C8_FILE).exists()); self.assertFalse((root/v.COMBINED_FILE).exists())
             write(path,cycle=stamp,lead=h,base=a*90000,top=a*30000,cold=a*3000,topT=a*250,depth=a*4000)
-            v.publish(root)
+            publish_transition(root)
             self.assertEqual((root/v.FILE).read_bytes(),core)
             display=json.loads((root/v.C8_FILE).read_text());baseline=json.loads(core)
             self.assertEqual(display['runs'],baseline['runs'])
@@ -85,9 +86,55 @@ class C8Tests(TestCase):
             # Repeated verification does not rebuild or overwrite any product.
             snapshot=(root/v.C8_FILE).read_bytes()
             with patch.object(v,'build',side_effect=AssertionError('unexpected rebuild')):
-                v.publish(root)
+                publish_transition(root)
             self.assertEqual((root/v.C8_FILE).read_bytes(),snapshot)
             self.assertEqual((root/v.COMBINED_FILE).read_bytes(),canonical_bytes)
+            # Operational path now publishes only V30. Frozen legacy bytes
+            # remain unchanged until their final validity; no transition writer.
+            legacy_paths=[root/name for name in (v.FILE,v.C8_FILE,v.THUNDER_FILE)]
+            frozen=[p.read_bytes() for p in legacy_paths]
+            with patch("legacy_convection_publication.publish_transition",side_effect=AssertionError("legacy publication")):
+                (root/v.COMBINED_FILE).unlink()
+                v.publish(root,now=RUN+timedelta(hours=12))
+                self.assertEqual([p.read_bytes() for p in legacy_paths],frozen)
+                normal=v.validate_combined(json.loads((root/v.COMBINED_FILE).read_text()))
+                self.assertEqual(normal,combined)
+                # With no input change, no extra calculation.
+                with patch.object(v,"build",side_effect=AssertionError("unnecessary rebuild")):
+                    v.publish(root,now=RUN+timedelta(hours=12))
+                # Missing C8 handoff does not delete or downgrade a current forecast.
+                missing=shared/f'c8-{STEPS[-1]:03}.npz'
+                data=missing.read_bytes();missing.unlink()
+                before=(root/v.COMBINED_FILE).read_bytes()
+                v.publish(root,now=RUN+timedelta(hours=12))
+                self.assertEqual((root/v.COMBINED_FILE).read_bytes(),before)
+                self.assertEqual([p.read_bytes() for p in legacy_paths],frozen)
+                missing.write_bytes(data)
+                # Once stale endpoints expire, retire all three and retain current V30.
+                for path,raw in zip(legacy_paths,frozen):
+                    item=json.loads(raw);item["run_utc"]=(RUN-timedelta(hours=48)).isoformat()
+                    path.write_text(json.dumps(item))
+                v.publish(root,now=RUN+timedelta(hours=12))
+                self.assertTrue(all(not p.exists() for p in legacy_paths))
+                self.assertEqual((root/v.COMBINED_FILE).read_bytes(),before)
+                # Fully new normal cohort after retirement: no legacy endpoint
+                # is recreated, including on an incomplete early attempt.
+                late=RUN+timedelta(hours=6);late_stamp=late.strftime('%Y%m%d%H')
+                for h in range(6,55,3):
+                    for name in ('tp','APCP','ACPCP'):v.save(root,late,name,h,a*h)
+                    for name in ('TOT_PREC','RAIN_CON'):v.save(root,late,name,h,a.ravel()*h,digest)
+                    if h>=9:
+                        v.save(root,late,'profile',h,[a*80,a*95]);v.save(root,late,'mucape',h,a*20)
+                v.publish(root,now=RUN+timedelta(hours=12))
+                self.assertTrue(all(not p.exists() for p in legacy_paths))
+                for h in STEPS:
+                    write(root/'fields'/late_stamp/v.FIELD_DIR/f'c8-{h:03}.npz',cycle=late_stamp,lead=h,base=a*90000,top=a*30000,cold=a*3000,topT=a*250,depth=a*4000)
+                v.publish(root,now=RUN+timedelta(hours=12))
+                advanced=v.validate_combined(json.loads((root/v.COMBINED_FILE).read_text()))
+                self.assertEqual(advanced['run_utc'],late.isoformat())
+                self.assertEqual(len(advanced['frames']),16)
+                self.assertTrue(all(not p.exists() for p in legacy_paths))
+
 
     def test_optional_profile_geometry_packs_only_strict_supported_cells(self):
         n = int(np.prod(v.SHAPE))
