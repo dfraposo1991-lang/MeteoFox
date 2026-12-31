@@ -3,10 +3,10 @@ on:
   workflow_dispatch:
   workflow_run:
     workflows: ["MeteoFox | Recuperação multimodelo", "MeteoFox | ECMWF 48h", "MeteoFox | Precipitação AUTO", "MeteoFox | Publicar site sem gerar mapas"]
-    types: [completed]
+    types: [requested, completed]
     branches: [main]
   schedule:
-    - cron: '27 * * * *'
+    - cron: '7,22,37,52 * * * *'
 permissions:
   contents: write
 concurrency:
