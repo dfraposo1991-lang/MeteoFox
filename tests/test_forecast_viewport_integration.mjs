@@ -37,12 +37,18 @@ async function setup(profile,variant){
   };
  });
  const page=await context.newPage();const requestCounts={sat:0,radar:0,oca:0};
+ const startupCheck=variant==='startup';
+ let entered,release;
+ const blocked=new Promise(resolve=>entered=resolve);
+ const unblock=new Promise(resolve=>release=resolve);
+
  await context.route('**/*',async r=>{
   const u=new URL(r.request().url()),p=u.pathname;
   if(u.hostname==='unpkg.com'&&p.startsWith('/leaflet@1.9.4/dist/')){
    const name=p.split('/').at(-1);if(name==='leaflet.js'||name==='leaflet.css')return r.fulfill({path:'node_modules/leaflet/dist/'+name,contentType:name.endsWith('.js')?'application/javascript':'text/css'});
    return r.fulfill({contentType:'image/png',body:baseTile});
   }
+  if(startupCheck&&p.endsWith('/meteofox_map_help.js')){entered();await unblock;}
   if(p.endsWith('/mapa.html'))return r.fulfill({contentType:'text/html',body:html.replace(hook,hook+'window.__renderQA=source=>eval(source);')});
   if(p.endsWith('/meteofox_map_models.js')){
    let code=modelJs;
@@ -80,7 +86,34 @@ async function setup(profile,variant){
   if(r.request().resourceType()==='image')return r.fulfill({contentType:'image/png',body:baseTile});
   return r.fulfill({status:404,headers:cors,body:''});
  });
- await page.goto(root+'/mapa.html',{waitUntil:'domcontentloaded',timeout:45000});
+ const loading=page.goto(root+'/mapa.html',{waitUntil:'domcontentloaded',timeout:45000});
+ if(startupCheck){
+  const ids=['tracado','warningToggle','mapBaseToggle','pointMeteogramToggle','animateWind']; // FIR depends on data availability
+  const controls=()=>page.evaluate(ids=>{
+   const visible=id=>{const el=document.getElementById(id);return !!el?.getClientRects().length&&getComputedStyle(el).visibility!=='hidden';};
+   return {mobile:matchMedia('(max-width:850px), (pointer:coarse) and (hover:none)').matches,
+    model:visible('modelSet'),products:visible('fcToggle'),controls:ids.map(visible)};
+  },ids);
+  let before;
+  try{
+   await Promise.race([blocked,loading.then(()=>{throw Error('Startup gate was not reached');})]); // parser stopped before the late relocation
+   assert.equal(await page.locator('#mfMobileObservationExtras').count(),0);
+   before=await controls();
+   assert(before.model&&before.products,JSON.stringify(before));
+   assert(before.controls.every(v=>v!==before.mobile),JSON.stringify(before));
+  }finally{release();}
+  await loading;
+  const after=await controls();
+  assert.deepEqual(after,before);
+  if(before.mobile){
+   await page.locator('#toggleMapControls').click();
+   assert.deepEqual((await controls()).controls,[false,true,true,false,false]);
+   await page.locator('#fcToggle').click();
+   assert.deepEqual((await controls()).controls,[true,false,false,true,true]);
+   await page.locator('#fcToggle').click();
+  }
+  console.log('STARTUP MENU',JSON.stringify({profile:profile.userAgent||'desktop',before,after}));
+ }else await loading;
  await page.waitForFunction(()=>typeof window.__renderQA==='function'&&typeof window.MeteoFoxRender==='object'&&typeof appMap?.getZoom==='function');
  await page.evaluate(()=>appMap.setView([39,-11],6,{animate:false}));
  return {page,context,requestCounts};
@@ -410,6 +443,10 @@ async function regionalCase(page,model){
 }
 
 try{
+ const apkProfile={...devices['Pixel 7'],userAgent:'Mozilla/5.0 (Linux; Android 14; Pixel 7; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/131.0.0.0 Mobile Safari/537.36'};
+ for(const [,profile] of [...profiles,['Android APK',apkProfile]]){
+  const {context}=await setup(profile,'startup');await context.close();
+ }
  for(const [name,profile] of profiles)for(const variant of ['old','previous','new']){
   const {page,context}=await setup(profile,variant);
   try{

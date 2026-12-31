@@ -548,6 +548,24 @@ html.mf-iphone #routeBox{max-height:calc(100dvh - 118px - var(--mf-ios-safe-top)
 @media(max-width:850px){#mfModelBar{top:93px;font-size:12px}#mfModelBar button{padding:0 9px}}
 @media(max-width:365px){#mfModelBar button{padding:0 6px}}
 </style>
+<style id="mf-mobile-menu-cleanup">
+@media (max-width:850px), (pointer:coarse) and (hover:none){
+/* Controls are reparented into the mobile panels after initialisation.
+   Hide only their original positions from the very first paint. */
+#mfModelBar :is(#firToggle,#tracado),
+#forecastPanel > :is(#warningToggle,#mapBaseToggle,#pointMeteogramToggle,#animateWind),
+.map-header .mf-language-switch{display:none!important}
+
+#mfModelBar{top:calc(7px + env(safe-area-inset-top,0px));left:calc((170px + 100% - 42px)/2);transform:translateX(-50%);max-width:calc(100% - 212px);font-size:clamp(9px,2.7vw,12px);z-index:1061}
+#mfModelBar #modelSet{max-width:100%}#mfModelBar .mfrow{max-width:100%}#mfModelBar button{padding:0 clamp(3px,1vw,8px);min-height:32px}
+#mfMobileProductExtras #tracado[aria-pressed=true]{background:#07518b;color:white}#mfMobileProductExtras #tracado:disabled{opacity:.55}
+@media(min-width:411px){#mfModelBar{left:calc((260px + 100% - 42px)/2);max-width:calc(100% - 302px)}}
+}
+
+#mfMobileObservationExtras,#mfMobileProductExtras{display:flex;align-items:center;flex-wrap:wrap;gap:7px;margin-top:8px;pointer-events:auto}
+#mfMobileObservationExtras button,#mfMobileProductExtras button{pointer-events:auto}
+#mfMobileObservationExtras .mf-language-switch{position:static!important;inset:auto!important;margin:0!important;transform:none!important}
+</style>
 <div id="mfModelBar">
 <div class="mfrow">
 <button type="button" id="firToggle" hidden aria-pressed="true" aria-label="Limites das FIR">FIR</button>
@@ -6297,18 +6315,7 @@ window.addEventListener('pagehide',()=>{
 <script src="./meteofox_map_models.js?v=rain-thunder-v1"></script>
 <script src="./meteofox_map_help.js?v=20261225-1"></script>
 <script>(()=>{const b=document.getElementById("mfMapHelpButton");if(b){b.textContent="?";b.setAttribute("aria-label","Ajuda");b.title="Ajuda";}})();</script>
-<style id="mf-mobile-menu-cleanup">
-@media (max-width:850px), (pointer:coarse) and (hover:none){
-#mfModelBar{top:calc(7px + env(safe-area-inset-top,0px));left:calc((170px + 100% - 42px)/2);transform:translateX(-50%);max-width:calc(100% - 212px);font-size:clamp(9px,2.7vw,12px);z-index:1061}
-#mfModelBar #modelSet{max-width:100%}#mfModelBar .mfrow{max-width:100%}#mfModelBar button{padding:0 clamp(3px,1vw,8px);min-height:32px}
-#mfMobileProductExtras #tracado[aria-pressed=true]{background:#07518b;color:white}#mfMobileProductExtras #tracado:disabled{opacity:.55}
-@media(min-width:411px){#mfModelBar{left:calc((260px + 100% - 42px)/2);max-width:calc(100% - 302px)}}
-}
 
-#mfMobileObservationExtras,#mfMobileProductExtras{display:flex;align-items:center;flex-wrap:wrap;gap:7px;margin-top:8px;pointer-events:auto}
-#mfMobileObservationExtras button,#mfMobileProductExtras button{pointer-events:auto}
-#mfMobileObservationExtras .mf-language-switch{position:static!important;inset:auto!important;margin:0!important;transform:none!important}
-</style>
 <script>
 (()=>{
  const mq=matchMedia('(max-width:850px), (pointer:coarse) and (hover:none)');
