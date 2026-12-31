@@ -1,0 +1,58 @@
+name: MeteoFox | Potencial de granizo RC1
+on:
+  workflow_dispatch:
+  workflow_run:
+    workflows: ["MeteoFox | Recuperação multimodelo", "MeteoFox | ECMWF 48h", "MeteoFox | Precipitação AUTO", "MeteoFox | Publicar site sem gerar mapas"]
+    types: [completed]
+    branches: [main]
+  schedule:
+    - cron: '27 * * * *'
+permissions:
+  contents: write
+concurrency:
+  group: hail-rc1
+  cancel-in-progress: false
+jobs:
+  granizo:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          sparse-checkout: scripts/hail_rc1
+          sparse-checkout-cone-mode: false
+      - name: Ler última combinação V30
+        id: data
+        run: |
+          set -eu
+          export GH_TOKEN="${{ github.token }}"
+          gh api -H "Accept: application/vnd.github.raw+json" "repos/$GITHUB_REPOSITORY/contents/convection-thunder-v30.json?ref=meteofox-auto-v16d-data" > v30
+          echo "ifs=$(jq -r .runs.ifs v30)" >> "$GITHUB_OUTPUT"
+          mkdir previous
+          git fetch --depth=1 origin meteofox-hail-rc1
+          git show FETCH_HEAD:hail.json > previous/hail.json
+          echo "old=$(git rev-parse FETCH_HEAD)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@v4
+        with:
+          path: inputs
+          key: rc1-inputs-${{ steps.data.outputs.ifs }}-v1
+      - name: Calcular apenas com produtos já publicados
+        run: |
+          python -m pip install numpy
+          cp scripts/hail_rc1/*.py .
+          python refresh.py
+      - name: Atualizar apenas a camada de granizo
+        if: hashFiles('hail.json') != ''
+        env:
+          OLD: ${{ steps.data.outputs.old }}
+        run: |
+          set -eu
+          export GH_TOKEN="${{ github.token }}"
+          gh api -H "Accept: application/vnd.github.raw+json" "repos/$GITHUB_REPOSITORY/contents/convection-thunder-v30.json?ref=meteofox-auto-v16d-data" | cmp - v30
+          git config user.name MeteoFox
+          git config user.email actions@users.noreply.github.com
+          export GIT_INDEX_FILE="$RUNNER_TEMP/hail-index"
+          git update-index --add --cacheinfo "100644,$(git hash-object -w hail.json),hail.json"
+          commit=$(git commit-tree "$(git write-tree)" -p "$OLD" -m 'Atualizar potencial de granizo RC1')
+          git push origin "$commit:refs/heads/meteofox-hail-rc1"

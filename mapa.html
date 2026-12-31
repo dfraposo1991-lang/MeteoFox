@@ -563,7 +563,7 @@ html.mf-iphone #routeBox{max-height:calc(100dvh - 118px - var(--mf-ios-safe-top)
 <button id="mapMiniForward" type="button" aria-label="Imagem seguinte" title="Imagem seguinte" disabled>▶</button>
 </div>
 <section id="forecastPanel" class="is-collapsed" aria-label="Produtos de previsão"><button type="button" class="fc-mobile-nav" id="fcMobileBack" aria-label="Prazo anterior">‹</button><button id="fcToggle" aria-expanded="false" aria-controls="fcBody">+ Produtos</button><button id="warningToggle" type="button" aria-pressed="false">+ Avisos</button><button id="mapBaseToggle" type="button" aria-expanded="false" aria-controls="mapBasePanel" aria-label="Mostrar fundos do mapa" title="Mostrar fundos do mapa">Mapas</button><button id="pointMeteogramToggle" type="button" aria-pressed="false" aria-expanded="false" aria-controls="pointMeteogramOptions" aria-label="Selecionar local para meteograma" title="Selecionar local para meteograma"><svg aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg" width="26" height="26" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M25 10c0 5-9 15-9 15S7 15 7 10a9 9 0 1 1 18 0Z"/><circle cx="16" cy="10" r="4"/><path d="m10 23-3 2 9 6 9-6-3-2"/></svg></button><button id="animateWind" type="button" aria-pressed="false" aria-label="Animar vento" title="Animar vento"><svg viewBox="0 0 24 16" aria-hidden="true" focusable="false"><path d="M1 4c1.5-2.5 2.5-2.5 4 0s2.5 2.5 4 0M1 8c1.5-2.5 2.5-2.5 4 0s2.5 2.5 4 0M1 12c1.5-2.5 2.5-2.5 4 0s2.5 2.5 4 0" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><path class="wind-play" d="M12 2l12 6-12 6z" fill="currentColor"/><path class="wind-pause" d="M13 2h4v12h-4zM20 2h4v12h-4z" fill="currentColor"/></svg></button>
-<button type="button" class="fc-mobile-nav" id="fcMobileNext" aria-label="Prazo seguinte">›</button><div id="mfForecastCompact" class="mf-compact-time" hidden></div><div id="fcBody" hidden><div id="wxUnavailable" role="status" hidden style="grid-column:1/-1;background:#273d50;color:white;padding:6px;border-radius:6px"></div><div id="fcStatus" role="status"></div><div id="cloudChoices"><strong id="wxCloudModel"></strong><label class="mf-layer-check"><input type="checkbox" data-cloud="lcc">Nuvens baixas</label><label class="mf-layer-check"><input type="checkbox" data-cloud="mcc">Nuvens médias</label><label class="mf-layer-check"><input type="checkbox" data-cloud="hcc">Nuvens altas</label><label class="mf-layer-check"><input type="checkbox" data-cloud="tcc">Nebulosidade total</label></div><div class="fc-row"><label class="mf-layer-check"><input type="checkbox" id="fcRain">Precipitação <span id="rainHours">3 h</span></label><select hidden id="gfsInterval" aria-label="Acumulação de precipitação GFS"><option value="1">1 h · A</option><option value="3">3 h · B</option><option value="6">6 h · B</option></select><label class="mf-layer-check"><input type="checkbox" data-fc-product="snow">Neve</label><label class="mf-layer-check"><input type="checkbox" id="fcGust">Rajadas + vento</label><label class="mf-layer-check"><input type="checkbox" id="fcTheta">Theta-E 850 hPa</label><label class="mf-layer-check"><input type="checkbox" data-fc-product="vis_sim">Satélite simulado</label><label class="mf-layer-check"><input type="checkbox" data-fc-product="visibility_gfs">Visibilidade</label><label class="mf-layer-check"><input type="checkbox" data-fc-product="ceiling">Ceiling</label><label class="mf-layer-check"><input type="checkbox" data-fc-product="tcucb">Potencial de Trovoada</label><label class="mf-layer-check"><input type="checkbox" data-fc-product="k_index">Potencial de Convecção</label><label class="mf-layer-check"><input type="checkbox" data-fc-product="cloud_rgb">Nebulosidade RGB</label><button id="fcBack">◀</button><input id="fcTime" type="range" min="0" max="15" value="0" aria-label="Prazo de previsão"><button id="fcNext">▶</button><span id="fcValid"></span></div><div class="fc-row"><span class="fc-animation-buttons"><button id="fcPlay" type="button">▶ Animar</button><button id="fcSpeed" type="button" title="Alterar velocidade da animação" aria-label="Velocidade da animação: 0.5 vezes">Velocidade: 0.5×</button></span><label style="display:inline-flex;align-items:center;gap:6px;font-size:12px">Opacidade <input id="fcOpacity" type="range" min="0" max="100" value="80" style="width:clamp(64px,18vw,112px)" disabled></label></div><div id="fcLegend" class="fc-row"></div></div></section><div id="mfUnifiedTime" hidden><div><select id="mfUnifiedSource" aria-label="Fonte temporal"><option value="satellite">Satélite / radar</option><option value="forecast">Previsão / avisos</option></select><button id="mfUnifiedPlay" type="button" aria-label="Animar" title="Animar" hidden disabled></button><button id="mfUnifiedBack" class="mf-unified-step" type="button" aria-label="Passo anterior" title="Passo anterior" hidden disabled></button><button id="mfUnifiedNext" class="mf-unified-step" type="button" aria-label="Passo seguinte" title="Passo seguinte" hidden disabled></button><span id="mfUnifiedRun"></span><span id="mfUnifiedStamp">—</span></div><input id="mfUnifiedSlider" type="range" min="0" max="0" value="0" aria-label="Cursor temporal UTC" disabled><span id="mfUnifiedHover" aria-hidden="true" hidden></span></div><div id="mfMobileTimeSteps" role="group" aria-label="Navegação temporal. Mantém premido para mover" hidden><button id="mfMobileTimeBack" type="button" aria-label="Passo anterior"></button><button id="mfMobileTimeNext" type="button" aria-label="Passo seguinte"></button></div><div class="map-overlays" id="mapControlsPanel" hidden><div id="satTools" aria-label="Controlos Meteosat e radar"></div><a href="https://meteofox.pt/app/web/" data-mf-pwa-install hidden style="padding:8px;color:#07518b;font-weight:650;text-decoration:underline">Instalar no iPhone/iPad</a></div> <div id="mapBasePanel" class="map-overlays" role="group" aria-label="Fundo do mapa" hidden><div id="mapBaseOptions">
+<button type="button" class="fc-mobile-nav" id="fcMobileNext" aria-label="Prazo seguinte">›</button><div id="mfForecastCompact" class="mf-compact-time" hidden></div><div id="fcBody" hidden><div id="wxUnavailable" role="status" hidden style="grid-column:1/-1;background:#273d50;color:white;padding:6px;border-radius:6px"></div><div id="fcStatus" role="status"></div><div id="cloudChoices"><strong id="wxCloudModel"></strong><label class="mf-layer-check"><input type="checkbox" data-cloud="lcc">Nuvens baixas</label><label class="mf-layer-check"><input type="checkbox" data-cloud="mcc">Nuvens médias</label><label class="mf-layer-check"><input type="checkbox" data-cloud="hcc">Nuvens altas</label><label class="mf-layer-check"><input type="checkbox" data-cloud="tcc">Nebulosidade total</label></div><div class="fc-row"><label class="mf-layer-check"><input type="checkbox" id="fcRain">Precipitação <span id="rainHours">3 h</span></label><select hidden id="gfsInterval" aria-label="Acumulação de precipitação GFS"><option value="1">1 h · A</option><option value="3">3 h · B</option><option value="6">6 h · B</option></select><label class="mf-layer-check"><input type="checkbox" data-fc-product="snow">Neve</label><label class="mf-layer-check"><input type="checkbox" id="fcGust">Rajadas + vento</label><label class="mf-layer-check"><input type="checkbox" id="fcTheta">Theta-E 850 hPa</label><label class="mf-layer-check"><input type="checkbox" data-fc-product="vis_sim">Satélite simulado</label><label class="mf-layer-check"><input type="checkbox" data-fc-product="visibility_gfs">Visibilidade</label><label class="mf-layer-check"><input type="checkbox" data-fc-product="ceiling">Ceiling</label><label class="mf-layer-check"><input type="checkbox" data-fc-product="tcucb">Potencial de Trovoada</label><label class="mf-layer-check" title="Experimental · Índice de ocorrência, sem indicação do tamanho"><input type="checkbox" data-fc-product="hail">Potencial de granizo</label><label class="mf-layer-check"><input type="checkbox" data-fc-product="k_index">Potencial de Convecção</label><label class="mf-layer-check"><input type="checkbox" data-fc-product="cloud_rgb">Nebulosidade RGB</label><button id="fcBack">◀</button><input id="fcTime" type="range" min="0" max="15" value="0" aria-label="Prazo de previsão"><button id="fcNext">▶</button><span id="fcValid"></span></div><div class="fc-row"><span class="fc-animation-buttons"><button id="fcPlay" type="button">▶ Animar</button><button id="fcSpeed" type="button" title="Alterar velocidade da animação" aria-label="Velocidade da animação: 0.5 vezes">Velocidade: 0.5×</button></span><label style="display:inline-flex;align-items:center;gap:6px;font-size:12px">Opacidade <input id="fcOpacity" type="range" min="0" max="100" value="80" style="width:clamp(64px,18vw,112px)" disabled></label></div><div id="fcLegend" class="fc-row"></div></div></section><div id="mfUnifiedTime" hidden><div><select id="mfUnifiedSource" aria-label="Fonte temporal"><option value="satellite">Satélite / radar</option><option value="forecast">Previsão / avisos</option></select><button id="mfUnifiedPlay" type="button" aria-label="Animar" title="Animar" hidden disabled></button><button id="mfUnifiedBack" class="mf-unified-step" type="button" aria-label="Passo anterior" title="Passo anterior" hidden disabled></button><button id="mfUnifiedNext" class="mf-unified-step" type="button" aria-label="Passo seguinte" title="Passo seguinte" hidden disabled></button><span id="mfUnifiedRun"></span><span id="mfUnifiedStamp">—</span></div><input id="mfUnifiedSlider" type="range" min="0" max="0" value="0" aria-label="Cursor temporal UTC" disabled><span id="mfUnifiedHover" aria-hidden="true" hidden></span></div><div id="mfMobileTimeSteps" role="group" aria-label="Navegação temporal. Mantém premido para mover" hidden><button id="mfMobileTimeBack" type="button" aria-label="Passo anterior"></button><button id="mfMobileTimeNext" type="button" aria-label="Passo seguinte"></button></div><div class="map-overlays" id="mapControlsPanel" hidden><div id="satTools" aria-label="Controlos Meteosat e radar"></div><a href="https://meteofox.pt/app/web/" data-mf-pwa-install hidden style="padding:8px;color:#07518b;font-weight:650;text-decoration:underline">Instalar no iPhone/iPad</a></div> <div id="mapBasePanel" class="map-overlays" role="group" aria-label="Fundo do mapa" hidden><div id="mapBaseOptions">
   <label class="mf-layer-check"><input type="checkbox" name="mapBase" value="streets">Streets</label>
   <label class="mf-layer-check"><input type="checkbox" name="mapBase" value="blueMarble">NASA Blue Marble</label>
   <label class="mf-layer-check"><input type="checkbox" name="mapBase" value="worldImagery" checked>Esri World Imagery</label>
@@ -2382,7 +2382,7 @@ async function updateAnimatedWind(stamp=null){commitAnimatedWind(await prepareAn
 const convectionScale={levels:[25,45,65,85],colors:['#f5e44d','#f6a13b','#e33e36','#a32dbe'],unit:'índice',labels:['Moderado','Elevado','Muito elevado','Extremo']};
 const convectionC8Scale={levels:[20,...convectionScale.levels],colors:['#4ab1aa',...convectionScale.colors],unit:'índice',labels:['Fraco',...convectionScale.labels]};
 const productScale=(p,c8=false)=>p==='k_index'&&c8?convectionC8Scale:scales[p];
-const scales={k_index:convectionScale,snow:{levels:[0.1,0.5,1,2,5,10,20],colors:['#d8f3ff','#a6dcfa','#6cb7ee','#397fd4','#5550b8','#8739a5','#c02c88'],unit:'mm/3 h'},visibility_gfs:{levels:['0–100','100–500','500–1 000','1 000–5 000','5 000–10 000','10 000–20 000'],colors:['#FF0000','#FF8000','#FFFF00','#00FF00','#6666F3','#999999'],unit:'m'},cloud_rgb:{levels:[],colors:[],unit:"%"},vis_sim:{levels:[],colors:[],unit:""},ceiling:{levels:[0,200,500,1000,1500,3000,5000],colors:["#92204F","#D22D38","#E76A2F","#F6B13D","#E9E44A","#39AF69","#D7E7EE"],unit:"ft AGL"},tcucb:convectionScale,thetae:{levels:[260,270,280,290,300,310,320,330,340,350,360],colors:["#71389B","#4148B5","#2879D1","#31BBD4","#39AF69","#9BCD48","#E9E44A","#F6B13D","#E76A2F","#D22D38","#92204F"],unit:"K"},gust:{levels:[22,23,24,25,26,28,30,32,34,36,38,40,45,50,55,60,70,80,90,100],colors:["#E4D88B","#E9D061","#E9C542","#F0BB1E","#F2D5D5","#E9A1A1","#EE7272","#FF4B4B","#FF2020","#D3B5E1","#C08ED4","#A567B6","#82428F","#C59A46","#B3822C","#996200","#7F5200","#B6B6B6","#9E9E9E","#7C7C7C"],unit:'kt'},rain:{levels:[0.2,0.5,1,2,2.5,3,4,5,7,10,15,20,50],colors:["#48D0EF","#25B5EA","#168DD3","#19AAAA","#21A54A","#57B913","#9AD90B","#DBF000","#FFE324","#FF9D1C","#EF482C","#C8131C","#710A0C"],unit:'mm / 3h'}};
+const scales={hail:{levels:[20,40,60,80],colors:['#91e6f4','#428bea','#8042cc','#cf2281'],unit:'índice',labels:['20–39','40–59','60–79','80–100']},k_index:convectionScale,snow:{levels:[0.1,0.5,1,2,5,10,20],colors:['#d8f3ff','#a6dcfa','#6cb7ee','#397fd4','#5550b8','#8739a5','#c02c88'],unit:'mm/3 h'},visibility_gfs:{levels:['0–100','100–500','500–1 000','1 000–5 000','5 000–10 000','10 000–20 000'],colors:['#FF0000','#FF8000','#FFFF00','#00FF00','#6666F3','#999999'],unit:'m'},cloud_rgb:{levels:[],colors:[],unit:"%"},vis_sim:{levels:[],colors:[],unit:""},ceiling:{levels:[0,200,500,1000,1500,3000,5000],colors:["#92204F","#D22D38","#E76A2F","#F6B13D","#E9E44A","#39AF69","#D7E7EE"],unit:"ft AGL"},tcucb:convectionScale,thetae:{levels:[260,270,280,290,300,310,320,330,340,350,360],colors:["#71389B","#4148B5","#2879D1","#31BBD4","#39AF69","#9BCD48","#E9E44A","#F6B13D","#E76A2F","#D22D38","#92204F"],unit:"K"},gust:{levels:[22,23,24,25,26,28,30,32,34,36,38,40,45,50,55,60,70,80,90,100],colors:["#E4D88B","#E9D061","#E9C542","#F0BB1E","#F2D5D5","#E9A1A1","#EE7272","#FF4B4B","#FF2020","#D3B5E1","#C08ED4","#A567B6","#82428F","#C59A46","#B3822C","#996200","#7F5200","#B6B6B6","#9E9E9E","#7C7C7C"],unit:'kt'},rain:{levels:[0.2,0.5,1,2,2.5,3,4,5,7,10,15,20,50],colors:["#48D0EF","#25B5EA","#168DD3","#19AAAA","#21A54A","#57B913","#9AD90B","#DBF000","#FFE324","#FF9D1C","#EF482C","#C8131C","#710A0C"],unit:'mm / 3h'}};
 toggle.onclick=()=>{body.hidden=!body.hidden;if(!body.hidden&& !mapControlsPanel.hidden&&true)toggleMapControls.click();el('forecastPanel').classList.toggle('is-collapsed',body.hidden);toggle.setAttribute('aria-expanded',String(!body.hidden));toggle.textContent=(body.hidden?'+':'−')+' Produtos';toggle.focus({preventScroll:true});};
 function stop(){
  const running=timer;timer=null;autoSeek=null;
@@ -3004,6 +3004,7 @@ function decodePair(payload){
       !['A+B selective','A+B selective + ICON-EU','V26:missing_previous'].includes(frame.source))throw Error('Máscara combinada inválida');
    f.c8=true;
    f.thunderRevision=payload.source_signature;
+   f.hailEligible=frame.source==='A+B selective + ICON-EU';
    if(payload.profile_thunder65_exclusions_version===1)f.profileThunder65Exclusions=mfCloudProfileV2c.decodeProfileThunder65(frame.profile_thunder65_exclusions,x.length*y.length);
    if(payload.gfs_convective_bounds_version===1)f.gfsConvectiveBounds=mfCloudProfileV2c.decodeGfsBounds(frame.gfs_convective_bounds,x.length*y.length);
   }
@@ -3109,9 +3110,35 @@ async function convectionPair(){
  if(!pairData||Date.parse(pairData.frames.at(-1).valid_utc)<Date.now())throw Error('Sem ciclo completo válido');
  return pairData;
 }
+let hailCache=null;
+async function hailData(base){
+ if(!base.combined)throw Error('Granizo a aguardar V30');
+ if(hailCache?.base===base)return hailCache.data;
+ const response=await fetch('https://raw.githubusercontent.com/dfraposo1991-lang/MeteoFox/meteofox-hail-rc1/hail.json',{cache:'no-cache',signal:AbortSignal.timeout(20000)});
+ if(!response.ok)throw Error('Granizo indisponível');
+ const p=await response.json(),c=base.cohort;
+ if(p.version!=='RC1'||p.source_signature!==base.thunderRevision||p.run_utc!==c.run_utc||
+    p.icon_eu_run!==c.runs.icon||['ifs','icon','gfs'].some(m=>p.runs?.[m]!==c.runs[m])||
+    JSON.stringify(p.bounds)!==JSON.stringify(c.bounds)||!p.frames?.length)throw Error('Granizo a aguardar o ciclo combinado');
+ const frames=p.frames.map((item,i)=>{
+  const f=base.frames.find(frame=>frame.step===item.step),raw=atob(item.hail);
+  if(!f||!f.hailEligible||Date.parse(f.valid_utc)!==Date.parse(item.valid_utc)||(i&&item.step<=p.frames[i-1].step)||
+     raw.length!==f.x.length*f.y.length)throw Error('Prazo de granizo inválido');
+  const hail=f.y.map((_,j)=>Array.from(raw.slice(j*f.x.length,(j+1)*f.x.length),(ch,k)=>{
+   const n=ch.charCodeAt(0);
+   if(n>100||(n&&(n<20||f.k_index[j][k]<20)))throw Error('Granizo fora da máscara');
+   return n;
+  }));
+  return {...f,hail};
+ });
+ if(frames.length!==base.frames.filter(f=>f.hailEligible).length||Date.parse(frames.at(-1).valid_utc)<Date.now())throw Error('Granizo incompleto');
+ const data={...base,frames};
+ hailCache={base,data};
+ return data;
+}
 // Refresh an open map only while one of the two products is visible.
 setInterval(async()=>{
- const active=()=>selectedProducts.has('k_index')||selectedProducts.has('tcucb');
+ const active=()=>selectedProducts.has('hail')||selectedProducts.has('k_index')||selectedProducts.has('tcucb');
  if(document.hidden||!active()||pairRequest||Date.now()-pairChecked<300000)return;
  const previous=pairData,oldMap=selectedProducts.get('k_index'),oldThunder=selectedProducts.get('tcucb');
  try{
@@ -3120,9 +3147,20 @@ setInterval(async()=>{
   if(!active())return;
   if(mapData&&selectedProducts.has('k_index'))selectedProducts.set('k_index',mapData);
   if(thunderData&&selectedProducts.has('tcucb'))selectedProducts.set('tcucb',thunderData);
-  if(previous===next&&(!mapData||oldMap===mapData)&&(!thunderData||oldThunder===thunderData))return;
+  const oldHail=selectedProducts.get('hail');
+  if(oldHail){
+   const fresh=await hailData(next).catch(()=>null);
+   if(selectedProducts.get('hail')!==oldHail)return;
+   if(fresh)selectedProducts.set('hail',fresh);
+   else if(oldHail.thunderRevision!==next.thunderRevision||oldHail.runs.join()!==next.runs.join()||Date.parse(oldHail.frames.at(-1).valid_utc)<Date.now()){
+    await select('hail');
+    forecastStatus('Granizo a aguardar o novo ciclo combinado',true);
+    return;
+   }
+  }
+  if(oldHail===selectedProducts.get('hail')&&previous===next&&(!mapData||oldMap===mapData)&&(!thunderData||oldThunder===thunderData))return;
   refreshForecastLegend();
-  if(mode==='k_index'||mode==='tcucb'){
+  if(mode==='k_index'||mode==='tcucb'||mode==='hail'){
    const stamp=window.wxNativeStamp();
    grid=selectedProducts.get(mode)||next;
    time.max=grid.frames.length-1;
@@ -3134,12 +3172,13 @@ setInterval(async()=>{
   else draw()
  }catch{
   if(active()&&pairData&&Date.parse(pairData.frames.at(-1).valid_utc)<Date.now()){
-   for(const key of ['k_index','tcucb'])if(selectedProducts.has(key))await select(key);
+   for(const key of ['k_index','tcucb','hail'])if(selectedProducts.has(key))await select(key);
    forecastStatus('A aguardar ciclo completo IFS, GFS e ICON',true);
   }
  }
 },60000);
 async function load(product){
+ if(product==='hail')return hailData(await convectionPair());
  if(product==='k_index')return convectionMapData(await convectionPair());
  if(product==='tcucb')return thunderMapData(await convectionPair());
  if(product==='visibility_gfs')return MeteoFoxVisibility.latest();
@@ -5279,8 +5318,8 @@ forecastOpacitySlider.oninput=()=>{
  const barbPane=key==='gust'?appMap.getPane('forecastBarbs'):null;
  if(barbPane)barbPane.style.setProperty('--wind-barb-opacity',String(opacity));
 };
-const stackOrder=['thetae','k_index','vis_sim','rain','snow','tcucb','gust'];
-const productNames={snow:'Neve',cloud_rgb:'Nebulosidade RGB',thetae:'Theta-E',vis_sim:'Satélite simulado',rain:'Precipitação',tcucb:'Potencial de Trovoada',k_index:'Potencial de Convecção',gust:'Rajadas / vento',visibility_gfs:'Visibilidade',ceiling:'Ceiling'};
+const stackOrder=['thetae','k_index','vis_sim','rain','snow','hail','tcucb','gust'];
+const productNames={hail:'Potencial de granizo (experimental)',snow:'Neve',cloud_rgb:'Nebulosidade RGB',thetae:'Theta-E',vis_sim:'Satélite simulado',rain:'Precipitação',tcucb:'Potencial de Trovoada',k_index:'Potencial de Convecção',gust:'Rajadas / vento',visibility_gfs:'Visibilidade',ceiling:'Ceiling'};
 const forecastAreas = [
  [[22.5,-49],[50.5,19]], // Área A
  [[25,-65],[65,25]], // legado C, enquanto o RUN anterior estiver disponível
@@ -6086,7 +6125,7 @@ if(mobilePlatform)window.addEventListener('resize',restoreMobileStepPosition);
 setInterval(syncUnified,250);
 
 const forecastPanel=el('forecastPanel');
-function syncCompactForecast(){const label=el('mfForecastCompact');const names={snow:'Neve',cloud_rgb:'Nebulosidade RGB',vis_sim:'Satélite simulado',rain:'Precipitação',gust:'Rajadas / vento',thetae:'Theta-E',visibility_gfs:'Visibilidade',ceiling:'Ceiling',tcucb:'Potencial de Trovoada',k_index:'Potencial de Convecção'};const stamp=warningOnly()?warningBase+Number(time.value)*3600000:renderedFrame?.valid_utc;const t=typeof stamp==='number'?stamp:stamp?Date.parse(String(stamp).trim().replace(/\s+UTC$/i,'Z').replace(' ','T').replace(/(?<!Z|[+-]\d{2}:\d{2})$/i,'Z')):NaN;label.hidden=!body.hidden||!(mode||warningOnly())||!Number.isFinite(t);label.textContent=label.hidden?'':(warningOnly()?'Avisos':names[mode])+' · '+mfCompactUTC(t);}
+function syncCompactForecast(){const label=el('mfForecastCompact');const names={hail:'Potencial de granizo',snow:'Neve',cloud_rgb:'Nebulosidade RGB',vis_sim:'Satélite simulado',rain:'Precipitação',gust:'Rajadas / vento',thetae:'Theta-E',visibility_gfs:'Visibilidade',ceiling:'Ceiling',tcucb:'Potencial de Trovoada',k_index:'Potencial de Convecção'};const stamp=warningOnly()?warningBase+Number(time.value)*3600000:renderedFrame?.valid_utc;const t=typeof stamp==='number'?stamp:stamp?Date.parse(String(stamp).trim().replace(/\s+UTC$/i,'Z').replace(' ','T').replace(/(?<!Z|[+-]\d{2}:\d{2})$/i,'Z')):NaN;label.hidden=!body.hidden||!(mode||warningOnly())||!Number.isFinite(t);label.textContent=label.hidden?'':(warningOnly()?'Avisos':names[mode])+' · '+mfCompactUTC(t);}
 setInterval(syncCompactForecast,250);
 forecastPanel.addEventListener('pointerdown',()=>keyboardOwner='forecast');
 forecastPanel.addEventListener('focusin',()=>keyboardOwner='forecast');
