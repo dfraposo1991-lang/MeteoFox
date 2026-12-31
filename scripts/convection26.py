@@ -581,129 +581,120 @@ def thunder_signature(folders, runs, offsets, steps):
     return hsh.hexdigest()
 
 
-def publish(root):
-    target = root / FILE
-    previous = json.loads(target.read_text()) if target.exists() else {}
-    prior = cycles(previous) if previous else {}
-    c8_target = root / C8_FILE
+def last_validity(payload):
+    stamp = datetime.fromisoformat(payload["run_utc"])
+    steps = [f["step"] for f in payload["frames"]]
+    if not steps or any(type(h) is not int or h < 0 or h > 93 for h in steps) or stamp.utcoffset() != timedelta(0):
+        raise ValueError("Invalid forecast validity")
+    return stamp + timedelta(hours=max(steps))
+
+
+def retire_frozen_legacy(root, canonical, now=None):
+    """Old endpoints are never refreshed. Remove only after their final validity
+    and only while a validated canonical forecast is still available.
+    """
+    now = now or datetime.now(timezone.utc)
+    if last_validity(canonical) <= now:
+        return
+    paths = [root/name for name in (FILE,C8_FILE,THUNDER_FILE) if (root/name).exists()]
+    if not paths:
+        return
     try:
-        c8_previous = json.loads(c8_target.read_text())
-    except (OSError, ValueError):
-        c8_previous = {}
-    thunder_target = root / THUNDER_FILE
+        until = max(last_validity(json.loads(p.read_text())) for p in paths)
+    except (OSError,ValueError,TypeError,KeyError):
+        print("Legacy retirement pending: cannot confirm final validity")
+        return
+    if until > now:
+        print("Legacy endpoints frozen until",until.isoformat())
+        return
+    for p in paths:
+        p.unlink(missing_ok=True)
+    print("Expired legacy products retired; canonical V30 retained")
+
+
+def publish(root, *, now=None):
+    """Operational V30 producer. Single canonical publication, zero legacy writes.
+
+    Existing core scores are transient inputs to the approved C8/selective model
+    and compatibility guard. Keep last validated cohort on incomplete handoffs.
+    """
+    root=Path(root)
+    target=root/COMBINED_FILE
+    previous={}
+    prior={}
     try:
-        thunder_previous = json.loads(thunder_target.read_text())
-    except (OSError, ValueError):
-        thunder_previous = {}
-    combined_target = root / COMBINED_FILE
-    try:
-        combined_previous = validate_combined(json.loads(combined_target.read_text()))
-    except (OSError, ValueError, KeyError, TypeError):
-        combined_previous = {}
+        raw=json.loads(target.read_text())
+        previous=validate_combined(raw)
+        prior=cycles(previous)
+    except (OSError,ValueError,KeyError,TypeError):
+        # Recovery from a malformed snapshot uses its valid RUN metadata if
+        # possible, not a backwards cycle. Frozen legacy may also establish
+        # the initial minimum cohort; it is never used as a new score product.
+        try:
+            prior=cycles(raw);alignment(prior)
+        except (NameError,ValueError,KeyError,TypeError):
+            try:
+                prior=cycles(json.loads((root/FILE).read_text()));alignment(prior)
+            except (OSError,ValueError,KeyError,TypeError):
+                prior={}
     folders = {datetime.strptime(p.parent.name, "%Y%m%d%H").replace(tzinfo=timezone.utc):p
                for p in (root/"fields").glob("??????????/"+FIELD_DIR)}
-    available = {t:{f.name for f in p.glob("*.npz")} for t,p in folders.items()}
-    # Prefer the newest cohort, then the most up-to-date inputs. Never roll back
-    # a model when a newer cycle is incomplete, including same-reference upgrades.
-    options = sorted(product(folders, repeat=3), key=lambda ts:(max(ts),sorted(ts),ts), reverse=True)
-    for times in options:
-        runs = dict(zip(FIELDS, times))
-        core_current = runs == prior and has_cloud_profile_mask(previous) and has_point_thunder3h(previous)
-        if any(runs[m] < t for m,t in prior.items()):
+    available={t:{f.name for f in folder.glob("*.npz")} for t,folder in folders.items()}
+    for times in sorted(product(folders,repeat=3),key=lambda ts:(max(ts),sorted(ts),ts),reverse=True):
+        runs=dict(zip(FIELDS,times))
+        if any(runs[m]<t for m,t in prior.items()):
             continue
         try:
-            latest, offsets, steps = alignment(runs)
+            latest,offsets,steps=alignment(runs)
         except ValueError:
             continue
-        # Only rebuild an already-complete cohort when its independent C8
-        # geometry handoff is complete and the C8 display is still missing.
-        ready_c8 = all(f"c8-{h+offsets['gfs']:03}.npz" in available[runs["gfs"]] for h in steps)
-        signature = thunder_signature(folders,runs,offsets,steps)
-        thunder_current = (thunder_previous.get("runs")==previous.get("runs") and
-                           thunder_previous.get("source_signature")==signature and
-                           len(thunder_previous.get("frames", []))==len(steps))
-        combined_current = (combined_previous.get("runs") == previous.get("runs") and
-                            combined_previous.get("source_signature") == signature and
-                            combined_previous.get("gfs_convective_bounds_version") == 1 and
-                            combined_previous.get("profile_thunder65_exclusions_version") == 1 and
-                            len(combined_previous.get("frames", [])) == len(steps))
-        if core_current and thunder_current and (combined_current or not ready_c8) and (not ready_c8 or (c8_previous.get("runs")==previous.get("runs") and
-                len(c8_previous.get("frames", []))==len(previous["frames"]))):
+        if not all(f"c8-{h+offsets['gfs']:03}.npz" in available[runs["gfs"]] for h in steps):
             continue
-        missing = [f"{name}-{h+offsets[m]:03}.npz"
-                   for m,names in FIELDS.items() for name in names
-                   for h in range(6, steps.stop, 3)
-                   if (h >= 9 or name not in ("profile","mucape"))
-                   and f"{name}-{h+offsets[m]:03}.npz" not in available[runs[m]]]
-        stamp = [t.strftime("%Y%m%d%H") for t in times]
+        signature=thunder_signature(folders,runs,offsets,steps)
+        complete=(previous and cycles(previous)==runs and previous.get("source_signature")==signature
+            and previous.get("gfs_convective_bounds_version")==1
+            and previous.get("profile_thunder65_exclusions_version")==1)
+        if complete:
+            retire_frozen_legacy(root,previous,now)
+            return
+        missing=[f"{name}-{h+offsets[m]:03}.npz"
+                 for m,names in FIELDS.items() for name in names
+                 for h in range(6,steps.stop,3)
+                 if (h>=9 or name not in ("profile","mucape"))
+                 and f"{name}-{h+offsets[m]:03}.npz" not in available[runs[m]]]
         if missing:
-            print("V29 pending", stamp, len(missing), missing[:3])
             continue
-        folder = folders[latest]
         try:
-            rain = []
-            c8_frames = [] if ready_c8 else None
-            thunder_frames=[]
-            combined_frames = [] if ready_c8 else None
-            pair = build(folder, rain, runs, include_cloud_mask=True, include_point_thunder=True,
-                         c8_frames=c8_frames, thunder_frames=thunder_frames, combined_frames=combined_frames)
-            if runs == prior:
-                # Same-cohort upgrade must preserve every existing field, including the cloud mask.
-                legacy = pair
-                previous_legacy = previous
-                if not has_point_thunder3h(previous):
-                    legacy = without_point_thunder3h(legacy)
-                    previous_legacy = without_point_thunder3h(previous_legacy)
-                if not has_cloud_profile_mask(previous):
-                    legacy = without_cloud_profile_mask(legacy)
-                    previous_legacy = without_cloud_profile_mask(previous_legacy)
-                if "runs" not in previous:
-                    legacy.pop("runs", None)
-                if legacy != previous_legacy:
-                    raise ValueError("V26 existing fields changed during mask upgrade")
-            if not core_current or (combined_frames and not combined_current):
-                from avisos_recovery import atomic_npz
-                atomic_npz(folder.parent / ("storm-rain-"+AREA_A_REVISION+".npz"), rain=np.asarray(rain),
-                           runs=json.dumps(pair["runs"], sort_keys=True))
-        except Exception as exc:
-            print("V29 rejected", stamp, exc)
-            continue
-        if not core_current:
-            tmp = target.with_suffix(".tmp")
-            tmp.write_text(json.dumps(pair, separators=(",", ":"), allow_nan=False))
+            rain=[];c8_frames=[];thunder_frames=[];combined_frames=[]
+            folder=folders[latest]
+            pair=build(folder,rain,runs,include_cloud_mask=True,include_point_thunder=True,
+                       c8_frames=c8_frames,thunder_frames=thunder_frames,combined_frames=combined_frames)
+            candidate=combined_package(pair,combined_frames,rain,signature)
+            if candidate.get("profile_thunder65_exclusions_version")!=1:
+                raise ValueError("Incomplete scientific compatibility")
+            # An optional corrupt/missing geometry cannot erase a complete
+            # same-cohort forecast already containing that geometry.
+            if (previous and cycles(previous)==runs and
+                previous.get("gfs_convective_bounds_version")==1 and
+                candidate.get("gfs_convective_bounds_version")!=1):
+                raise ValueError("Same-cohort GFS geometry incomplete")
+            # Missing optional inputs on a later pass of the SAME cohort must
+            # not undo previously valid selective/ICON-EU contributions.
+            if previous and cycles(previous)==runs:
+                for before,after in zip(previous["frames"],candidate["frames"]):
+                    if ("ICON-EU" in before["source"] and "ICON-EU" not in after["source"]) or (
+                        before["source"].startswith("A+B") and after["source"].startswith("V26:")):
+                        raise ValueError("Incomplete same-cohort thunder handoff")
+            from avisos_recovery import atomic_npz
+            atomic_npz(folder.parent/("storm-rain-"+AREA_A_REVISION+".npz"),rain=np.asarray(rain),
+                       runs=json.dumps(candidate["runs"],sort_keys=True))
+            tmp=target.with_suffix(".tmp")
+            tmp.write_text(json.dumps(candidate,separators=(",",":"),allow_nan=False))
             tmp.replace(target)
-            print("V26 published", stamp)
-        if c8_frames is not None and len(c8_frames) == len(pair["frames"]):
-            try:
-                display = {k:pair[k] for k in ("bounds","run_utc","runs","models")}
-                display.update(version=1, base_version=26, frames=c8_frames)
-                tmp = c8_target.with_suffix(".tmp")
-                tmp.write_text(json.dumps(display,separators=(",",":"),allow_nan=False))
-                tmp.replace(c8_target)
-                print("C8 display published", stamp)
-            except Exception as exc:
-                print(f"C8 display pending: {exc}")
-        if len(thunder_frames)==len(pair["frames"]):
-            try:
-                display={k:pair[k] for k in ("bounds","run_utc","runs","models")}
-                display.update(version=1,base_version=26,source_signature=signature,
-                               icon_eu_run=pair["runs"]["icon"],frames=thunder_frames)
-                tmp=thunder_target.with_suffix(".tmp")
-                tmp.write_text(json.dumps(display,separators=(",",":"),allow_nan=False))
-                tmp.replace(thunder_target)
-                print("Selective thunder display published", stamp)
-            except Exception as exc:
-                print(f"Selective thunder display pending: {exc}")
-        if combined_frames and len(combined_frames) == len(pair["frames"]):
-            try:
-                payload = combined_package(pair, combined_frames, rain, signature)
-                if combined_previous and any(runs[m] < t for m,t in cycles(combined_previous).items()):
-                    raise ValueError("Combined RUN rollback")
-                tmp = combined_target.with_suffix(".tmp")
-                tmp.write_text(json.dumps(payload, separators=(",", ":"), allow_nan=False))
-                tmp.replace(combined_target)
-                print("Combined convection + thunder V30 published", stamp)
-            except Exception as exc:
-                print(f"Combined V30 pending: {exc}")
-        return
-
+            print("Canonical V30 published",candidate["runs"])
+            retire_frozen_legacy(root,candidate,now)
+            return
+        except Exception as exc:
+            print("Canonical V30 pending", {m:t.isoformat() for m,t in runs.items()},exc)
+    if previous:
+        retire_frozen_legacy(root,previous,now)

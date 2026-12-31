@@ -8,6 +8,7 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 import convection26 as v
+from legacy_convection_publication import publish_transition
 from avisos_recovery import Task
 
 RUN = datetime(2026, 12, 23, 0, tzinfo=timezone.utc)
@@ -64,13 +65,13 @@ class PairTests(unittest.TestCase):
             path = root / "fields/2026122300/v26-a3/ACPCP-054.npz"
             original = path.read_bytes()
             path.unlink()
-            v.publish(root)
+            publish_transition(root)
             self.assertEqual(target.read_text(), old)
             np.savez(path, value=a, cycle="2026122306", lead=54, name="ACPCP")
-            v.publish(root)
+            publish_transition(root)
             self.assertEqual(target.read_text(), old)
             path.write_bytes(original)
-            v.publish(root)
+            publish_transition(root)
             pair = json.loads(target.read_text())
             self.assertEqual(pair["run_utc"], RUN.isoformat())
             self.assertEqual(len(pair["frames"]), 16)
@@ -79,7 +80,7 @@ class PairTests(unittest.TestCase):
                 self.assertEqual(len(frame["k_index"]), 81576)
             future = json.dumps(dict(run_utc="2026-12-23T06:00:00+00:00"))
             target.write_text(future)
-            v.publish(root)
+            publish_transition(root)
             self.assertEqual(target.read_text(), future)
 
     def test_alignment_and_upgrade(self):
@@ -116,7 +117,7 @@ class PairTests(unittest.TestCase):
                     v.save(root,late,name,h,a*h)
                 for name in v.FIELDS["icon"]:
                     v.save(root,late,name,h,a.ravel()*h,digest)
-            v.publish(root)
+            publish_transition(root)
             pair=json.loads((root/v.FILE).read_text())
             self.assertEqual(len(pair["frames"]),14)
             self.assertEqual(pair["runs"]["ifs"], RUN.isoformat())
@@ -135,7 +136,7 @@ class PairTests(unittest.TestCase):
                     self.assertEqual(len(view["combined"]["times"]),14)
                     self.assertEqual(view["combined"]["runs"]["IFS"], RUN.isoformat())
                 ifs(late)
-                v.publish(root)
+                publish_transition(root)
                 thunder.attach(root,old,new)
                 self.assertEqual(len(json.loads(new.read_text())["thunder"]["regions"]["PT"]["combined"]["times"]),16)
                 self.assertEqual(len(json.loads((root/v.FILE).read_text())["frames"]),16)

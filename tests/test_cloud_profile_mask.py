@@ -11,6 +11,7 @@ from unittest.mock import patch
 import numpy as np
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts'))
 import convection26 as v
+from legacy_convection_publication import publish_transition
 
 class CloudMaskTests(unittest.TestCase):
     def test_exact_gate_and_bit_order(self):
@@ -44,7 +45,7 @@ class CloudMaskTests(unittest.TestCase):
             recovery=types.SimpleNamespace(atomic_npz=lambda path,**kw:np.savez(path,**kw))
             with patch.object(v,'remap',return_value=lambda z:z.reshape(v.SHAPE)),patch.dict(sys.modules,{'avisos_recovery':recovery}):
                 old=v.build(folder,runs=runs); target=root/v.FILE; target.write_text(json.dumps(old))
-                v.publish(root)
+                publish_transition(root)
                 upgraded=json.loads(target.read_text())
                 self.assertEqual(v.without_cloud_profile_mask(v.without_point_thunder3h(upgraded)),old)
                 self.assertTrue(v.has_point_thunder3h(upgraded))
@@ -55,9 +56,9 @@ class CloudMaskTests(unittest.TestCase):
                     bits=np.unpackbits(np.frombuffer(raw,'u1'),bitorder='little')
                     self.assertTrue(bits[:np.prod(v.SHAPE)].all());self.assertFalse(bits[np.prod(v.SHAPE):].any())
                 # Already upgraded cohort is untouched on the next scheduled pass.
-                saved=target.read_bytes(); v.publish(root); self.assertEqual(saved,target.read_bytes())
+                saved=target.read_bytes(); publish_transition(root); self.assertEqual(saved,target.read_bytes())
                 # If existing scores differ, do not overwrite even when old raw fields are there.
                 old['frames'][0]['tcucb']='different'; target.write_text(json.dumps(old))
-                saved=target.read_bytes(); v.publish(root); self.assertEqual(saved,target.read_bytes())
+                saved=target.read_bytes(); publish_transition(root); self.assertEqual(saved,target.read_bytes())
 
 if __name__=='__main__': unittest.main()
