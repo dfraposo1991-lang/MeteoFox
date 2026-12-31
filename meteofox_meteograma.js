@@ -67,7 +67,7 @@ function isRussian(){return region==='Валенсия';}
 function windUnit(){return isRussian()?'км/ч':'kt';}
 function dayName(d){return d.toLocaleDateString(isRussian()?'ru-RU':(window.MeteoFoxLanguage?.locale??'pt-PT'),{timeZone:'UTC',weekday:'short',day:'numeric',month:'short'});}
 function hour(d){return d.toLocaleTimeString((window.MeteoFoxLanguage?.locale??'pt-PT'),{timeZone:'UTC',hour:'2-digit',hourCycle:'h23'}).slice(0,2)+'h';}
-// Use the same V26 Potential de Trovoada product as the interactive map.
+// Use the same selective thunderstorm display as the map, with V26 fallback.
 // No regional-warning inference, no added model collections, exact validity.
 var thunderData=null,thunderRequest=null,thunderChecked=0,forecastSerial=0,thunderTimes=new Map(),thunderSource=null;
 const THUNDER_GRID={lon0:-49,lat0:22.5,resolution:.25,nx:273,ny:113};
@@ -119,7 +119,28 @@ function decodeProductThunder(payload){
    frames.set(stamp,{tcucbRaw:raw,grid:data.grid});
   }
  }catch{return null;}
- return {...data,frames};
+ return {...data,frames,cohort:{bounds:payload.bounds,run_utc:payload.run_utc,runs:payload.runs},revision:null};
+}
+function decodeSelectiveThunder(payload,base){
+ const c=base?.cohort;
+ if(!c||payload?.version!==1||payload.base_version!==26||payload.run_utc!==c.run_utc||
+    payload.models?.join(',')!=='ifs,gfs,icon'||JSON.stringify(payload.bounds)!==JSON.stringify(c.bounds)||
+    ['ifs','gfs','icon'].some(m=>payload.runs?.[m]!==c.runs?.[m])||payload.icon_eu_run!==c.runs?.icon||
+    !/^[a-f0-9]{64}$/.test(payload.source_signature)||payload.frames?.length!==base.count)return null;
+ const frames=new Map(),n=base.grid.nx*base.grid.ny;
+ try{
+  for(const [i,p] of payload.frames.entries()){
+   const step=9+i*3,stamp=base.reference+step*THUNDER_HOUR,previous=base.frames.get(stamp)?.tcucbRaw,raw=atob(p.tcucb);
+   if(p.step!==step||raw.length!==n||previous?.length!==n||/[^\x00-\x64]/.test(raw)||
+      !['V26:missing_previous','V26:error','A+B','A+B selective','A+B + ICON-EU','A+B selective + ICON-EU'].includes(p.source))return null;
+   for(let j=0;j<n;j++){
+    const a=raw.charCodeAt(j),b=previous.charCodeAt(j);
+    if(a<b||(p.source.startsWith('V26:')&&a!==b))return null;
+   }
+   frames.set(stamp,{tcucbRaw:raw,grid:base.grid});
+  }
+ }catch{return null;}
+ return {...base,frames,revision:payload.source_signature};
 }
 function thunderFromMapPair(pair){
  const data=thunderCohort(pair?.cohort);
@@ -130,7 +151,7 @@ function thunderFromMapPair(pair){
   if(f.step!==step||Date.parse(f.valid_utc)!==stamp||f.tcucb?.length!==data.grid.ny||!f.tcucb.every(r=>r.length===data.grid.nx))return null;
   frames.set(stamp,{...f,grid:data.grid});
  }
- return {...data,frames};
+ return {...data,frames,revision:pair.thunderRevision??null};
 }
 function thunderCoordinates(point,g=THUNDER_GRID){
  const lon=point?.lon??point?.lng,lat=point?.lat;
@@ -177,12 +198,15 @@ function loadSummaryThunder(){
  thunderChecked=Date.now();
  // On the map, reuse convectionPair() and its existing request/cache. On the
  // Síntese, retrieve that exact same already-published product once, not per hour.
+ const request=name=>fetch('https://raw.githubusercontent.com/dfraposo1991-lang/MeteoFox/meteofox-auto-v16d-data/'+name,{
+  cache:'no-cache',signal:AbortSignal.timeout(20000)
+ }).then(async r=>{if(!r.ok)throw Error(name);return r.json();});
  const requested=thunderSource?Promise.resolve().then(thunderSource).then(thunderFromMapPair):
-  fetch('https://raw.githubusercontent.com/dfraposo1991-lang/MeteoFox/meteofox-auto-v16d-data/convection-v26.json',{
-   cache:'no-cache',signal:AbortSignal.timeout(20000)
-  }).then(async r=>{if(!r.ok)throw Error('V26');return decodeProductThunder(await r.json());});
+  Promise.all([request('convection-v26.json'),request('thunder-selective-eu.json').catch(()=>null)])
+   .then(([raw,side])=>{const base=decodeProductThunder(raw);return decodeSelectiveThunder(side,base)||base;});
  thunderRequest=requested.then(next=>{
-  if(next&&(!thunderData||next.runs.every((t,i)=>t>=thunderData.runs[i])))thunderData=next;
+  if(next&&(!thunderData||next.runs.every((t,i)=>t>=thunderData.runs[i])&&
+     (next.runs.some((t,i)=>t>thunderData.runs[i])||next.revision||!thunderData.revision)))thunderData=next;
   return thunderData;
  }).catch(()=>thunderData).finally(()=>{thunderRequest=null;});
  return thunderRequest;

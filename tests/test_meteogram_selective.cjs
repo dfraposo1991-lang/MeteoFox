@@ -1,0 +1,27 @@
+const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
+const s=fs.readFileSync('meteofox_meteograma.js','utf8');
+const code=s.slice(s.indexOf('var thunderData='),s.indexOf('function refreshSummaryThunder('));
+const run='2026-12-30T12:00:00Z',runs={ifs:run,gfs:run,icon:run},bounds=[-49,30,17,65],models=['ifs','gfs','icon'],n=317*193;
+const base={version:26,run_utc:run,runs,bounds,models,frames:[]};
+const make=v=>Buffer.alloc(n,v).toString('base64');
+for(let h=9;h<=54;h+=3)base.frames.push({step:h,k_index:make(1),tcucb:make(10)});
+const side={...base,version:1,base_version:26,icon_eu_run:run,source_signature:'a'.repeat(64),frames:base.frames.map(f=>({step:f.step,tcucb:make(25),source:'A+B selective + ICON-EU'}))};
+let now=1000000,payload=side,cores=0,sides=0;
+const ctx=vm.createContext({atob:s=>Buffer.from(s,'base64').toString('latin1'),Date:class extends Date{static now(){return now}},AbortSignal,fetch:async(url)=>({ok:true,json:async()=>url.endsWith('v26.json')?(cores++,base):(sides++,payload)})});
+vm.runInContext(code+'\nthis.base=decodeProductThunder;this.sel=decodeSelectiveThunder;this.load=loadSummaryThunder;this.values=localThunderTimes;',ctx);
+(async()=>{
+ const b=ctx.base(base),a=ctx.sel(side,b);assert.ok(a);assert.equal(a.revision,'a'.repeat(64));
+ const record={run_utc:run,valid_utc:'2026-12-30T21:00:00Z',step_h:9};
+ assert.equal(ctx.values(b,{lat:40,lon:-8},[record]).size,0);
+ assert.equal(ctx.values(a,{lat:40,lon:-8},[record]).size,1);
+ assert.equal(ctx.values(a,{lat:40,lon:-8},[{...record,valid_utc:'2026-12-30T22:00:00Z'}]).size,0);
+ assert.equal(ctx.sel({...side,icon_eu_run:'2026-12-30T06:00:00Z'},b),null);
+ assert.equal(ctx.sel({...side,frames:side.frames.map((f,i)=>i?f:{...f,tcucb:make(9)})},b),null);
+ const first=await ctx.load();assert.equal(first.revision,'a'.repeat(64));assert.equal(cores,1);assert.equal(sides,1);
+ assert.equal(await ctx.load(),first);
+ now+=301000;payload={...side,icon_eu_run:'wrong'};
+ assert.equal(await ctx.load(),first,'invalid same-cohort response must not downgrade');
+ now+=301000;payload={...side,source_signature:'b'.repeat(64)};
+ assert.equal((await ctx.load()).revision,'b'.repeat(64));
+ console.log('Summary exact sidecar, one fetch, same-cohort fallback and revision passed.');
+})().catch(e=>{console.error(e);process.exit(1)});
