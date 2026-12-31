@@ -79,3 +79,21 @@ class ThunderCandidateTests(TestCase):
                 never.assert_not_called()
                 mean,mask=lpi.load(lpi.filepath(root/"shared",RUN,9),RUN,9)
                 self.assertEqual(float(mean[mask][0]),9.)
+
+    def test_extended_lead_uses_exact_three_hour_max_without_extra_requests(self):
+        with TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            valid=np.zeros(v.SHAPE,bool); valid.ravel()[:35471]=True
+            idx=np.arange(35471);bins=idx.copy();ns=np.bincount(bins,minlength=valid.size)
+            self.assertEqual([lpi.interval_start(x) for x in (47,48,51,54)],[46,47,48,51])
+            for h in (49,50,52,53):
+                with self.assertRaises(ValueError):lpi.interval_start(h)
+            with patch.object(lpi,"grid",return_value=(idx,bins,ns,valid)):
+                survey=Mock(side_effect=lambda c,p,h:np.full(768608,h,dtype="f4"))
+                self.assertTrue(lpi.collect(root,RUN,survey,leads=(48,51,54)))
+                self.assertEqual(sorted(x.args[2] for x in survey.call_args_list),[46,47,48,51,54])
+                for lead in (48,51,54):
+                    mean,mask=lpi.load(lpi.filepath(root/"shared",RUN,lead),RUN,lead)
+                    self.assertEqual(float(mean[mask][0]),lead)
+                survey.reset_mock();self.assertTrue(lpi.collect(root,RUN,survey,leads=(48,51,54)))
+                survey.assert_not_called()

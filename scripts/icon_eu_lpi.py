@@ -1,6 +1,6 @@
 """Optional DWD ICON-EU LPI, collected with the normal ICON Global cycle.
 
-Only exact hourly maxima in the canonical 3-hour windows; never a separate
+Only exact maxima in the canonical 3-hour windows; never a separate
 workflow, never a substitute run, never a global extrapolation.
 """
 from concurrent.futures import ThreadPoolExecutor
@@ -32,6 +32,17 @@ def atomic(path, **data):
 def url(cycle,param,h):
     return f"{BASE}/{param}/r/{cycle:%Y-%m-%dT%H}:00/s/PT{h:03}H00M.grib2"
 
+def interval_start(hour):
+    # DWD LPI changes aggregation after +48 h: the terminal +51/+54
+    # GRIB is already the maximum for its three-hour interval. Earlier
+    # validities are hourly maxima. Reject partial longer-window endpoints.
+    if hour <= 48:
+        return hour-1
+    if hour in (51,54):
+        return hour-3
+    raise ValueError("Non-terminal extended ICON-EU interval")
+
+
 def decode(path, param, cycle=None, hour=None):
     with open(path,"rb") as f:
         g=codes_grib_new_from_file(f)
@@ -42,7 +53,7 @@ def decode(path, param, cycle=None, hour=None):
             if param=="LPI_CON_MAX" and (codes_get(g,"paramId")!=503673 or
                 codes_get(g,"dataDate")!=int(cycle.strftime("%Y%m%d")) or
                 codes_get(g,"dataTime")!=cycle.hour*100 or codes_get(g,"stepType")!="max" or
-                int(codes_get(g,"startStep"))!=hour-1 or int(codes_get(g,"endStep"))!=hour or
+                int(codes_get(g,"startStep"))!=interval_start(hour) or int(codes_get(g,"endStep"))!=hour or
                 codes_get(g,"units")!="J kg-1"):
                 raise ValueError("ICON-EU run or interval mismatch")
             a=codes_get_values(g)
@@ -126,6 +137,8 @@ def collect(directory,cycle,fetch=request,leads=LEADS):
         try:
             with np.load(path,allow_pickle=False) as a:
                 if a["cycle"].item()!=cycle.strftime(STAMP) or a["hour"].item()!=h or a["uuid"].item()!=UUID:raise ValueError("Hour identity")
+                start=a["start"].item() if "start" in a else h-1
+                if start!=interval_start(h):raise ValueError("Cached interval mismatch")
                 value=a["value"]
             if value.shape!=idx.shape or not np.isfinite(value).all() or (value<0).any() or (value>=9999).any():raise ValueError("Hour values")
             return value
@@ -133,11 +146,11 @@ def collect(directory,cycle,fetch=request,leads=LEADS):
             a=fetch(cycle,"LPI_CON_MAX",h)
             if a.shape!=(768608,) or not np.isfinite(a).all() or (a<0).any() or (a>=9999).any():raise ValueError("Native LPI")
             value=a[idx].astype("f4")
-            atomic(path,cycle=cycle.strftime(STAMP),hour=h,uuid=UUID,value=value)
+            atomic(path,cycle=cycle.strftime(STAMP),hour=h,start=interval_start(h),uuid=UUID,value=value)
             return value
     def group(h):
         try:
-            native=np.maximum.reduce([hour(t) for t in range(h-2,h+1)])
+            native=hour(h) if h>48 else np.maximum.reduce([hour(t) for t in range(h-2,h+1)])
             mean=(np.bincount(bins,weights=native,minlength=X.size)/np.maximum(ns,1)).reshape(SHAPE)
             mean=np.where(valid,mean,np.nan).astype("f4")
             p=filepath(shared,cycle,h)
