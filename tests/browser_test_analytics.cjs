@@ -84,7 +84,7 @@ async function consentPrompt(s){await panel(s.page).waitFor({state:'visible',tim
 async function accept(s){await consentPrompt(s);await choice(s.page,'accept').click();await tick(s);await waitFor(()=>s.requests.length>0,'no accepted telemetry');}
 async function openSettings(s){
  const p=s.page;
- if(new URL(p.url()).pathname==='/mapa.html'&&!await settings(p).isVisible())await p.locator('#toggleMapControls').click();
+ if(new URL(p.url()).pathname==='/mapa.html'&&!await settings(p).isVisible())await p.locator('#mfCategory-observations').click();
  await settings(p).waitFor({state:'visible',timeout:15000});
  await settings(p).click();await panel(p).waitFor({state:'visible'});
 }
@@ -122,7 +122,7 @@ async function testWebKit(){
  // Observe genuine map layer activation, not icon text (which may be translated).
  const radar=s.page.locator('#satTools [data-mf-analytics-layer="radar"]');
  const radarVisible=s.page.locator('#satTools [data-mf-analytics-layer="radar"]+label input');
- if(!await radarVisible.isVisible())await s.page.locator('#toggleMapControls').click();
+ if(!await radarVisible.isVisible())await s.page.locator('#mfCategory-observations').click();
  await radarVisible.waitFor({state:'visible',timeout:15000});
  if(await radar.getAttribute('aria-pressed')!=='true')await radarVisible.check();
  await tick(s);await waitFor(()=>s.features().includes('radar'),'radar layer never measured');

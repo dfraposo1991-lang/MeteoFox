@@ -469,7 +469,84 @@ html.mf-iphone :is(#fcBody,#mapControlsPanel,#mapBasePanel,.map-legends-panel){t
 html.mf-iphone body:has(.map-header .mf-language-switch) :is(#fcBody,#mapControlsPanel,#mapBasePanel,.map-legends-panel){top:calc(94px + var(--mf-ios-safe-top))!important}
 html.mf-iphone #routeTool{top:calc(50px + var(--mf-ios-safe-top))}
 html.mf-iphone #routeBox{max-height:calc(100dvh - 118px - var(--mf-ios-safe-top) - env(safe-area-inset-bottom,0px))}
-</style></head><body>
+</style>
+<style id="mf-category-navigation">
+/* Only presentation changes: original controls, ids, listeners and data sources are retained. */
+:root{--mf-menu-top:calc(55px + env(safe-area-inset-top,0px));--mf-menu-right:calc(7px + env(safe-area-inset-right,0px));--mf-menu-gap:52px;--mf-menu-bottom:calc(168px + env(safe-area-inset-bottom,0px))}
+html.mf-iphone{--mf-menu-top:calc(55px + var(--mf-ios-safe-top))}
+#mapMain{--mf-menu-bottom:calc(var(--mf-toggle-bottom,85px) + 124px)}
+@media(max-height:520px){#mapMain{--mf-menu-bottom:calc(108px + env(safe-area-inset-bottom,0px))}}
+@media(min-width:851px) and (pointer:fine){:root{--mf-menu-right:calc(14px + env(safe-area-inset-right,0px));--mf-menu-gap:59px}}
+body .map-header,body.mf-map-menus-hidden .map-header{display:flex!important;width:auto!important;right:auto!important;left:calc(7px + env(safe-area-inset-left,0px))!important;padding:0!important;pointer-events:none}
+body .map-header .map-brand{width:44px!important;padding:0!important;pointer-events:auto}
+body .map-header .map-brand>strong,body .map-header .map-brand>span:not(.map-brand-icon),body .map-header>.header-buttons,body .map-header>.mf-language-switch{display:none!important}
+body #mfModelBar,body.mf-map-menus-hidden #mfModelBar{display:flex!important;visibility:visible!important;position:absolute;top:calc(7px + env(safe-area-inset-top,0px))!important;left:50%!important;transform:translateX(-50%)!important;width:max-content!important;max-width:calc(100dvw - 106px - env(safe-area-inset-left,0px) - env(safe-area-inset-right,0px))!important;z-index:1075;font-size:clamp(10px,3vw,13px)}
+html.mf-iphone body #mfModelBar{top:calc(7px + var(--mf-ios-safe-top))!important}
+body #mfModelBar #modelSet button{padding:0 clamp(5px,1.8vw,12px)!important;min-height:32px}
+body #mfModelBar :is(#firToggle,#tracado),body #forecastPanel>:is(#warningToggle,#mapBaseToggle,#pointMeteogramToggle,#animateWind),body :is(#fcToggle,#toggleMapControls){display:none!important}
+body #routeTool,body.mf-map-menus-hidden #routeTool{display:block!important;top:calc(4px + env(safe-area-inset-top,0px))!important;right:var(--mf-menu-right)!important}
+html.mf-iphone body #routeTool{top:calc(4px + var(--mf-ios-safe-top))!important}
+body #mfMapMenusToggle{top:auto!important;bottom:var(--mf-toggle-bottom,calc(85px + env(safe-area-inset-bottom,0px)))!important;right:var(--mf-menu-right)!important;position:absolute!important}
+body #mfCategoryRail{position:absolute;top:var(--mf-menu-top);right:var(--mf-menu-right);z-index:1068;display:flex;flex-direction:column;gap:2px;width:45px;padding:3px;box-sizing:border-box;max-height:calc(100dvh - var(--mf-menu-top) - var(--mf-menu-bottom));overflow-y:auto;overscroll-behavior:contain}
+body #mfCategoryRail[hidden],body.mf-map-menus-hidden #mfCategoryRail,body.mf-map-menus-hidden #pointMeteogramOptions{display:none!important}
+body :is(#mfCategoryRail,#fcBody,#mapControlsPanel,#mapBasePanel,#pointMeteogramOptions,#mfForecastPlayback){background:rgba(22,53,78,.22)!important;backdrop-filter:blur(5px);-webkit-backdrop-filter:blur(5px);border:1px solid rgba(255,255,255,.20);border-radius:13px;box-shadow:none;color:white;text-shadow:0 1px 4px #123;box-sizing:border-box}
+body #mfCategoryRail button{position:relative;display:grid;place-items:center;flex:none;width:37px;height:43px;min-height:43px;padding:4px;color:#fff;background:none;border:1px solid transparent;border-radius:8px;cursor:pointer;filter:drop-shadow(0 1px 2px #1238);touch-action:manipulation}
+body #mfCategoryRail button[aria-expanded=true],body #mfCategoryRail button[aria-pressed=true]{background:rgba(7,81,139,.85);border-color:#ffffffad}
+body #mfCategoryRail button[data-active=true]:not([aria-expanded=true])::after{position:absolute;top:3px;right:3px;content:"";width:6px;height:6px;border-radius:50%;background:#a9d8f6}
+body #mfCategoryRail svg{width:27px;height:27px;display:block}
+body #mfCategoryRail #pointMeteogramToggle{display:grid!important}
+body :is(#fcBody,#mapControlsPanel,#mapBasePanel,#pointMeteogramOptions){position:fixed!important;top:var(--mf-menu-top)!important;right:calc(var(--mf-menu-right) + var(--mf-menu-gap))!important;left:auto!important;bottom:auto!important;width:min(270px,calc(100dvw - var(--mf-menu-gap) - 25px - env(safe-area-inset-right,0px)))!important;max-width:none!important;max-height:calc(100dvh - var(--mf-menu-top) - var(--mf-menu-bottom))!important;overflow:auto;overscroll-behavior:contain;padding:8px 10px!important;z-index:1067;pointer-events:auto;white-space:normal}
+body :is(#fcBody,#mapControlsPanel,#mapBasePanel,#pointMeteogramOptions)[hidden]{display:none!important}
+body #forecastPanel,body #forecastPanel.is-collapsed{position:absolute!important;top:0!important;left:0!important;right:auto!important;bottom:auto!important;padding:0!important;width:0!important;height:0!important;z-index:1067!important;pointer-events:none;overflow:visible!important;visibility:visible!important}
+body #fcBody .fc-row{display:flex;flex-direction:column;align-items:stretch;gap:3px;margin:0}
+body #fcBody #cloudChoices{display:flex;flex-direction:column;align-items:stretch;gap:3px}
+body #fcBody #wxCloudModel{display:none!important}
+body #fcBody :is([data-mf-category-item],[data-mf-category-item] [hidden])[hidden]{display:none!important}
+body #fcBody[data-category=precipitation] [data-mf-category-item]:not([data-mf-category-item=precipitation]),
+body #fcBody[data-category=cloud] [data-mf-category-item]:not([data-mf-category-item=cloud]),
+body #fcBody[data-category=wind] [data-mf-category-item]:not([data-mf-category-item=wind]),
+body #fcBody[data-category=temperature] [data-mf-category-item]:not([data-mf-category-item=temperature]){display:none!important}
+body #fcBody #cloudChoices[data-mf-category-item=cloud][hidden]{display:none!important}
+body #fcBody .mf-layer-check,body #mapControlsPanel .mf-layer-check{display:flex;align-items:center;white-space:normal;min-height:29px;font-size:12px;padding:5px 7px;line-height:1.2}
+body #fcBody .mf-layer-check[hidden],body #mapControlsPanel .mf-layer-check[hidden]{display:none!important}
+body #mapControlsPanel .mf-observation-products{display:grid!important;grid-template-columns:1fr;gap:3px!important}
+body #mapControlsPanel .header-buttons{display:flex!important;justify-content:flex-start;flex-wrap:wrap;margin:0!important;gap:4px}
+body #mapControlsPanel .header-buttons button,body #mfObservationTools>button,body #fcBody :is(#animateWind,#tracado),body #pointMeteogramOptions button,body #mfMapBaseBack{background:rgba(245,250,255,.78);color:#17466c;border:1px solid rgba(255,255,255,.8);border-radius:8px;padding:7px 8px;cursor:pointer;font:650 12px/1.2 system-ui,sans-serif;pointer-events:auto;white-space:normal}
+body #fcBody :is(#animateWind,#tracado)[aria-pressed=true],body #mfObservationTools>button[aria-pressed=true]{color:white;background:rgba(7,81,139,.85)}
+body #mfObservationTools{display:flex;flex-wrap:wrap;gap:5px;margin:6px 0}
+body #mfObservationTools .mf-language-switch{position:static!important;inset:auto!important;margin:0!important;transform:none!important}
+body #mfObservationTools .mf-language-menu{z-index:1092}
+body #mapControlsPanel .sat-attribution{font-size:9px}
+body #mapControlsPanel .sat-status:empty{display:none}
+body #mfForecastPlayback{position:fixed;bottom:calc(var(--mf-toggle-bottom,85px) + 35px);right:var(--mf-menu-right);left:auto;width:min(570px,calc(100dvw - 2*var(--mf-menu-right)));max-height:88px;overflow:auto;z-index:1066;padding:7px 9px;pointer-events:auto}
+body #mfForecastPlayback[hidden]{display:none!important}
+body #mfForecastPlayback .fc-row{margin:0;gap:5px;flex-wrap:wrap}
+body #mfForecastPlayback #fcLegend{margin-top:5px}
+body #mfForecastPlayback #fcSpeed{font-size:11px}
+body #mfForecastPlayback .fc-animation-buttons{gap:4px}
+body #mfForecastPlayback input{max-width:clamp(45px,18vw,112px)}
+body .mf-category-heading{display:flex;gap:7px;align-items:center;margin:0 0 7px;font:700 14px/1.15 system-ui,sans-serif;color:white;text-shadow:0 1px 4px #123}
+body .mf-category-heading svg{width:22px;height:22px;flex:none}
+body #pointMeteogramOptions{display:flex;flex-direction:column;gap:5px}
+@media(min-width:851px) and (pointer:fine){body #mfCategoryRail{width:50px}body #mfCategoryRail button{width:42px;height:47px}body :is(#fcBody,#mapControlsPanel,#mapBasePanel,#pointMeteogramOptions){width:290px!important}}
+@media(max-height:520px){:root{--mf-menu-bottom:calc(108px + env(safe-area-inset-bottom,0px))}body #mfCategoryRail button{height:36px;min-height:36px}body #mfForecastPlayback{bottom:calc(var(--mf-toggle-bottom,85px) + 35px);left:8px;right:auto;max-width:min(310px,calc(100vw - 340px));max-height:86px}body :is(#fcBody,#mapControlsPanel,#mapBasePanel,#pointMeteogramOptions){max-height:calc(100dvh - var(--mf-menu-top) - var(--mf-menu-bottom))!important}}
+@media(max-height:520px) and (max-width:600px){body #mfForecastPlayback{max-width:calc(100dvw - 16px)}}
+/* Point meteograms: same chart and current full-size presentation, no second fetch. */
+body .mf-point-forecast:not(.mf-meteo-expanded){inset:auto max(8px,env(safe-area-inset-right,0px)) calc(190px + env(safe-area-inset-bottom,0px)) max(8px,env(safe-area-inset-left,0px));margin:0 auto;width:min(680px,calc(100dvw - 16px));height:min(38dvh,350px);max-height:calc(100dvh - 200px);padding:3px;border-radius:12px;box-shadow:0 4px 20px #1236}
+body .mf-point-forecast:not(.mf-meteo-expanded)::backdrop{background:transparent}
+body .mf-point-forecast:not(.mf-meteo-expanded) .mf-point-chart{overflow:auto}
+body .mf-point-forecast:not(.mf-meteo-expanded) :is(tbody tr,thead tr:not(.mf-point-cloud-cut)){height:clamp(10px,1.9dvh,18px)}
+body .mf-point-forecast:not(.mf-meteo-expanded) .mf-point-scrollbar{height:14px}
+body #meteoDialog.is-point:not(.mf-meteo-expanded){align-items:flex-end;justify-content:center;padding:8px 8px calc(190px + env(safe-area-inset-bottom,0px));background:transparent}
+body #meteoDialog.is-point:not(.mf-meteo-expanded) .meteo-modal{width:min(680px,100%);height:auto;max-height:min(38dvh,350px);box-shadow:0 4px 20px #1236;overflow:hidden}
+body #meteoDialog.is-point:not(.mf-meteo-expanded) .meteo-modal-body{padding:2px 4px;overflow:auto;flex:0 1 auto}
+body #meteoDialog.is-point:not(.mf-meteo-expanded) .meteo-modal-body svg{width:100%;height:auto;min-width:0;max-height:none}
+body #meteoDialog.is-point:not(.mf-meteo-expanded) .meteo-modal-foot{padding:3px 6px;gap:3px}
+body :is(.mf-point-actions,.meteo-modal-head) .mf-meteo-size{display:grid;place-items:center;width:27px;min-width:27px;height:28px;min-height:28px;padding:2px;border-radius:4px;color:#16466f;background:#fff;border:1px solid #d5e5f1;flex:none;cursor:pointer}
+body .mf-meteo-size svg{width:18px;height:18px}
+@media(max-height:520px){body .mf-point-forecast:not(.mf-meteo-expanded){bottom:calc(92px + env(safe-area-inset-bottom,0px));height:min(50dvh,220px);max-height:calc(100dvh - 110px)}body #meteoDialog.is-point:not(.mf-meteo-expanded){padding-bottom:calc(92px + env(safe-area-inset-bottom,0px))}body #meteoDialog.is-point:not(.mf-meteo-expanded) .meteo-modal{max-height:min(54dvh,230px)}body #meteoDialog.is-point:not(.mf-meteo-expanded) .meteo-modal-body svg{height:auto;min-width:0;width:100%}}
+</style>
+</head><body>
 <header class="map-header"><a class="map-brand" href="./index.html" title="Abrir portal MeteoFox"><span class="map-brand-icon"><img class="map-brand-logo" src="./MeteoFox_icon_v1_solid.svg" onerror="this.onerror=null;this.src='./meteofox-logo.png'" width="44" height="44" alt=""></span><strong>MeteoFox</strong><span>Mapa meteorológico</span></a><nav class="header-buttons" aria-label="Regiões e ferramentas do mapa">
 <button id="allPortugal" type="button" title="Portugal e Ilhas" aria-label="Portugal e Ilhas">PT</button><button id="mainland" type="button" title="Portugal Continental" aria-label="Portugal Continental">ML PT</button><button id="islands" type="button" title="Açores" aria-label="Açores">AZ</button><button id="madeira" type="button" title="Madeira" aria-label="Madeira">MD</button><button id="showLegends" type="button" title="Legendas" aria-label="Legendas" aria-expanded="false" aria-controls="mapLegends"><svg width="25" height="25" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M8 5h13M8 12h13M8 19h13M3 5h.1M3 12h.1M3 19h.1"/></svg></button>
 </nav></header>
@@ -523,7 +600,7 @@ html.mf-iphone #routeBox{max-height:calc(100dvh - 118px - var(--mf-ios-safe-top)
  </section>
 </div>
 
-<button id="mfMapMenusToggle" type="button" aria-expanded="true" aria-controls="toggleMapControls mapControlsPanel forecastPanel mapBasePanel mapLegends" aria-label="Ocultar menus do mapa" title="Ocultar menus do mapa">−</button>
+<button id="mfMapMenusToggle" type="button" aria-expanded="true" aria-controls="mfCategoryRail mapControlsPanel forecastPanel mapBasePanel pointMeteogramOptions mapLegends" aria-label="Ocultar menus do mapa" title="Ocultar menus do mapa">−</button>
 <style>
 #mfModelBar{position:absolute;top:12px;left:50%;transform:translateX(-50%);z-index:1038;font:600 13px system-ui;color:white;display:flex;flex-direction:column;align-items:center;gap:6px;max-width:100%;pointer-events:none}
 #mfModelBar>*{pointer-events:auto}
@@ -574,7 +651,7 @@ html.mf-iphone #routeBox{max-height:calc(100dvh - 118px - var(--mf-ios-safe-top)
 <button data-m="f" aria-pressed="true">IFS</button><button data-m="a" aria-pressed="false">AIFS</button><button data-m="g" aria-pressed="false">GFS</button><button data-m="i" aria-pressed="false">ICON</button>
 </div></div>
 </div>
-<div id="largeMap" aria-label="Mapa interativo de aeródromos e imagens de satélite"></div>
+<nav id="mfCategoryRail" hidden aria-label="Camadas do mapa"><button type="button" id="mfCategory-observations" data-mf-category="observations" aria-label="Imagens e observações" title="Imagens e observações" aria-expanded="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 10 5 6l4-4 4 4-4 4Zm6 4 4 4-4 4-4-4 4-4ZM10 14l4-4m-7 7 3-3m4-4 3-3M4 20a8 8 0 0 0 8-8"/></svg></button><button type="button" id="mfCategory-precipitation" data-mf-category="precipitation" aria-label="Precipitação" title="Precipitação" aria-expanded="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 10a5.8 5.8 0 0 1 11-2 4.5 4.5 0 0 1 2.5 8H5a3 3 0 0 1 0-6Z"/><path d="m7 19-1 2m5-2-1 2m5-2-1 2"/></svg></button><button type="button" id="mfCategory-cloud" data-mf-category="cloud" aria-label="Nebulosidade" title="Nebulosidade" aria-expanded="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 10a5.8 5.8 0 0 1 11-2 4.5 4.5 0 0 1 2.5 8H5a3 3 0 0 1 0-6Z"/></svg></button><button type="button" id="mfCategory-wind" data-mf-category="wind" aria-label="Vento" title="Vento" aria-expanded="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 9h12a3.1 3.1 0 1 0-3.1-3.1M3 13h16a3 3 0 1 1-3 3M3 17h8a2.8 2.8 0 1 1-2.8 2.8"/></svg></button><button type="button" id="mfCategory-temperature" data-mf-category="temperature" aria-label="Termodinâmica" title="Termodinâmica" aria-expanded="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 14V5a3 3 0 0 1 6 0v9a5 5 0 1 1-6 0Z"/><path d="M12 9v8"/></svg></button></nav><div id="largeMap" aria-label="Mapa interativo de aeródromos e imagens de satélite"></div>
 <button id="toggleMapControls" type="button" aria-expanded="false" aria-controls="mapControlsPanel" aria-label="Expandir painel do mapa" title="Expandir painel do mapa">+</button>
 <div id="mfObsCompact" class="mf-compact-time" hidden></div><div id="mapMiniTimeline" hidden role="group" aria-label="Navegação temporal com painel recolhido">
 <button id="mapMiniBack" type="button" aria-label="Imagem anterior" title="Imagem anterior" disabled>◀</button>
@@ -600,7 +677,7 @@ html.mf-iphone #routeBox{max-height:calc(100dvh - 118px - var(--mf-ios-safe-top)
 </aside>
 </main><div id="meteoDialog" class="meteo-dialog is-point" role="dialog" aria-modal="true" aria-labelledby="meteoModalTitle" hidden>
  <div class="meteo-modal">
-  <div class="meteo-modal-head"><h2 id="meteoModalTitle">Meteograma simplificado</h2><button type="button" class="meteo-close mf-annual-trigger" id="mfPointAnnual" hidden>Ano</button><button type="button" id="meteoClose" class="meteo-close" aria-label="Fechar meteograma ampliado">✕</button></div>
+  <div class="meteo-modal-head"><h2 id="meteoModalTitle">Meteograma simplificado</h2><button type="button" class="meteo-close mf-annual-trigger" id="mfPointAnnual" hidden>Ano</button><button type="button" class="mf-meteo-size" id="mfSimpleMeteoSize" aria-label="Maximizar meteograma" aria-expanded="false"></button><button type="button" id="meteoClose" class="meteo-close" aria-label="Fechar meteograma ampliado">✕</button></div>
   <div class="meteo-modal-body"><svg id="meteoLargeSvg" role="img" aria-label="Meteograma simplificado com nebulosidade, precipitação, temperatura, direção do vento, vento médio e rajadas"></svg></div>
   <div class="meteo-modal-foot"><button id="meteoPrevious" class="meteo-control" type="button" aria-label="Prazo anterior">◀</button><input id="meteoTimeSlider" type="range" min="0" max="29" value="0" step="1" aria-label="Selecionar prazo do meteograma"><button id="meteoNext" class="meteo-control" type="button" aria-label="Prazo seguinte">▶</button><div id="meteoDetails" class="meteo-details" aria-live="polite"></div></div>
  </div>
@@ -5220,6 +5297,26 @@ function createPointMeteogramLegend(withProfile=true){
  return {button,panel};
 }
 // END MF_POINT_LEGEND
+
+function setupMeteogramSize(button,dialog){
+ const tr=key=>{
+  const labels={en:['Maximize meteogram','Minimize meteogram'],es:['Maximizar meteograma','Minimizar meteograma'],fr:['Agrandir le météogramme','Réduire le météogramme'],de:['Meteogramm maximieren','Meteogramm minimieren'],it:['Ingrandisci meteogramma','Riduci meteogramma'],ru:['Развернуть метеограмму','Свернуть метеограмму'],uk:['Розгорнути метеограму','Згорнути метеограму'],zh:['最大化气象图','最小化气象图']};
+  return labels[document.documentElement.lang.split('-')[0]]?.[key==='Minimizar meteograma'?1:0]||key;
+ };
+ const render=()=>{
+  const expanded=dialog.classList.contains('mf-meteo-expanded');
+  button.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="'+(expanded?'M3 8h5V3m8 0v5h5M8 21v-5H3m18 0h-5v5':'M8 3H3v5m13-5h5v5M3 16v5h5m13-5v5h-5')+'"/></svg>';
+  const label=tr(expanded?'Minimizar meteograma':'Maximizar meteograma');
+  button.title=label;button.setAttribute('aria-label',label);button.setAttribute('aria-expanded',String(expanded));
+ };
+ button.addEventListener('click',()=>{dialog.classList.toggle('mf-meteo-expanded');render();window.MeteoFoxMeteogram?.fitLayout();});
+ render();
+ return render;
+}
+const mfSimpleSize=document.getElementById('mfSimpleMeteoSize'),mfSimpleDialog=document.getElementById('meteoDialog');
+const mfSimpleSizeRender=setupMeteogramSize(mfSimpleSize,mfSimpleDialog);
+new MutationObserver(()=>{if(mfSimpleDialog.hidden){mfSimpleDialog.classList.remove('mf-meteo-expanded');mfSimpleSizeRender();}}).observe(mfSimpleDialog,{attributes:true,attributeFilter:['hidden']});
+
 async function openForecastPointMeteogram(point,icao=null,mode='profile'){
  if(mode==='simple'){
   if(pointDialog?.open)pointDialog.close();
@@ -5240,6 +5337,7 @@ async function openForecastPointMeteogram(point,icao=null,mode='profile'){
   document.body.append(pointDialog);
  }
  pointDialog.classList.toggle('is-simple',!withProfile);
+ pointDialog.classList.remove('mf-meteo-expanded');
  const header=document.createElement('header');
  const title=document.createElement('h2');
  title.id='mfPointForecastTitle';
@@ -5256,7 +5354,9 @@ async function openForecastPointMeteogram(point,icao=null,mode='profile'){
  footer.className='mf-point-run';
  footer.textContent='ECMWF · RUN a consultar';
  const legend=createPointMeteogramLegend(withProfile);
- actions.append(footer,legend.button,close);
+ const size=document.createElement('button');size.type='button';size.className='mf-meteo-size';
+ setupMeteogramSize(size,pointDialog);
+ actions.append(footer,legend.button,size,close);
  header.append(title,actions);
  const status=document.createElement('p');
  status.setAttribute('role','status');
@@ -6313,26 +6413,97 @@ window.addEventListener('pagehide',()=>{
 <script src="./meteofox_render_tasks.js?v=c8-contour-v2"></script>
 <script src="./meteofox_thetae.js?v=area-a3"></script>
 <script src="./meteofox_map_models.js?v=rain-thunder-v1"></script>
-<script src="./meteofox_map_help.js?v=20261225-1"></script>
+<script src="./meteofox_map_help.js?v=category-menu1"></script>
 <script>(()=>{const b=document.getElementById("mfMapHelpButton");if(b){b.textContent="?";b.setAttribute("aria-label","Ajuda");b.title="Ajuda";}})();</script>
 
-<script>
+<script id="mf-category-controller">
 (()=>{
- const mq=matchMedia('(max-width:850px), (pointer:coarse) and (hover:none)');
- const by=id=>document.getElementById(id);
- const originals=new Map();
- function move(node,target){if(!node)return;if(!originals.has(node)){const anchor=document.createComment('mobile-menu-original');node.before(anchor);originals.set(node,anchor);}if(node.parentNode!==target)target.append(node);}
- function group(id,parent){let g=by(id);if(!g){g=document.createElement('div');g.id=id;parent.append(g);}return g;}
+ const by=id=>document.getElementById(id),rail=by('mfCategoryRail'),fc=by('fcBody'),obs=by('mapControlsPanel'),base=by('mapBasePanel'),opts=by('pointMeteogramOptions'),met=by('pointMeteogramToggle');
+ const tr=t=>{
+  const keys=['Imagens e observações','Precipitação','Nebulosidade','Vento','Termodinâmica','Meteogramas','Voltar'];
+  const labels={en:['Imagery and observations','Precipitation','Clouds','Wind','Thermodynamics','Meteograms','Back'],es:['Imágenes y observaciones','Precipitación','Nubosidad','Viento','Termodinámica','Meteogramas','Volver'],fr:['Images et observations','Précipitations','Nébulosité','Vent','Thermodynamique','Météogrammes','Retour'],de:['Bilder und Beobachtungen','Niederschlag','Bewölkung','Wind','Thermodynamik','Meteogramme','Zurück'],it:['Immagini e osservazioni','Precipitazioni','Nuvolosità','Vento','Termodinamica','Meteogrammi','Indietro'],ru:['Снимки и наблюдения','Осадки','Облачность','Ветер','Термодинамика','Метеограммы','Назад'],uk:['Знімки та спостереження','Опади','Хмарність','Вітер','Термодинаміка','Метеограми','Назад'],zh:['图像与观测','降水','云量','风','热力学','气象图','返回']};
+  return labels[document.documentElement.lang.split('-')[0]]?.[keys.indexOf(t)]||window.MeteoFoxLanguage?.translate?.(t)||t;
+ };
+ const names={"observations": "Imagens e observações", "precipitation": "Precipitação", "cloud": "Nebulosidade", "wind": "Vento", "temperature": "Termodinâmica", "meteograms": "Meteogramas"};
+ const icons={"observations": "<path d=\"M9 10 5 6l4-4 4 4-4 4Zm6 4 4 4-4 4-4-4 4-4ZM10 14l4-4m-7 7 3-3m4-4 3-3M4 20a8 8 0 0 0 8-8\"/>", "precipitation": "<path d=\"M5 10a5.8 5.8 0 0 1 11-2 4.5 4.5 0 0 1 2.5 8H5a3 3 0 0 1 0-6Z\"/><path d=\"m7 19-1 2m5-2-1 2m5-2-1 2\"/>", "cloud": "<path d=\"M5 10a5.8 5.8 0 0 1 11-2 4.5 4.5 0 0 1 2.5 8H5a3 3 0 0 1 0-6Z\"/>", "wind": "<path d=\"M3 9h12a3.1 3.1 0 1 0-3.1-3.1M3 13h16a3 3 0 1 1-3 3M3 17h8a2.8 2.8 0 1 1-2.8 2.8\"/>", "temperature": "<path d=\"M9 14V5a3 3 0 0 1 6 0v9a5 5 0 1 1-6 0Z\"/><path d=\"M12 9v8\"/>", "meteograms": "<path d=\"M4 3v17h17M6 12l5-5 4 4 6-7M8 17v-2m4 2v-3m4 3v-4m4 4v-7\"/>"};
+ const symbol=k=>'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+icons[k]+'</svg>';
+ function heading(k){const h=document.createElement('div');h.className='mf-category-heading';h.innerHTML=symbol(k)+'<span></span>';h.lastChild.textContent=tr(names[k]);return h;}
+ const title=heading('precipitation');fc.prepend(title);
+ obs.prepend(heading('observations'));opts.prepend(heading('meteograms'));
+ const obsExtra=document.createElement('div');obsExtra.id='mfObservationTools';obs.append(obsExtra);
+ const nav=document.querySelector('.map-header .header-buttons');if(nav)obsExtra.append(nav);
+ for(const id of ['warningToggle','mapBaseToggle','firToggle'])obsExtra.append(by(id));
+ function relocateLanguage(){const n=document.querySelector('.map-header .mf-language-switch');if(n)obsExtra.append(n);}
+ relocateLanguage();document.addEventListener('DOMContentLoaded',relocateLanguage,{once:true});
+ new MutationObserver(relocateLanguage).observe(document.querySelector('.map-header'),{childList:true});
+ // Preserve labels in fcBody (including selectors used by the numerical model engine).
+ const tag=(node,k)=>{if(node)node.dataset.mfCategoryItem=k;};
+ const label=id=>by(id)?.closest('label');
+ tag(by('cloudChoices'),'cloud');tag(label('fcRain'),'precipitation');tag(by('gfsInterval'),'precipitation');tag(label('fcGust'),'wind');tag(label('fcTheta'),'temperature');
+ for(const [key,category] of Object.entries({snow:'precipitation',tcucb:'precipitation',k_index:'precipitation',hail:'precipitation',vis_sim:'cloud',visibility_gfs:'cloud',ceiling:'cloud',cloud_rgb:'cloud'}))tag(fc.querySelector('[data-fc-product="'+key+'"]')?.closest('label'),category);
+ const row=label('fcRain').parentNode;
+ // Keep the approved order and one control per phenomenon.
+ for(const node of [label('fcRain'),...['snow','tcucb','k_index','hail'].map(k=>fc.querySelector('[data-fc-product="'+k+'"]')?.closest('label')),by('gfsInterval')])if(node)row.append(node);
+ for(const [id,k] of [['animateWind','wind'],['tracado','temperature']]){const n=by(id);tag(n,k);row.append(n);}
+ // Make the compact animation/legend controls independent of the currently open category.
+ const playback=document.createElement('section');playback.id='mfForecastPlayback';playback.hidden=true;by('forecastPanel').append(playback);
+ playback.append(by('fcPlay').closest('.fc-row'),by('fcLegend'));
+ // The original meteogram button becomes the icon, rather than a second control.
+ met.dataset.mfCategory='meteograms';met.innerHTML=symbol('meteograms');met.title=tr(names.meteograms);met.setAttribute('aria-label',tr(names.meteograms));rail.append(met);
+ const baseBack=document.createElement('button');baseBack.id='mfMapBaseBack';baseBack.type='button';baseBack.textContent=tr('Voltar');base.prepend(baseBack);
+ baseBack.addEventListener('click',()=>{if(!base.hidden)by('mapBaseToggle').click();if(obs.hidden)by('toggleMapControls').click();});
+ let category='precipitation';fc.dataset.category=category;
  function sync(){
-  if(!mq.matches){for(const [node,anchor] of originals){anchor.after(node);anchor.remove();}originals.clear();by('mfMobileObservationExtras')?.remove();by('mfMobileProductExtras')?.remove();return;}
-  const obs=group('mfMobileObservationExtras',by('mapControlsPanel'));
-  const products=group('mfMobileProductExtras',by('fcBody'));
-  for(const id of ['firToggle','warningToggle','mapBaseToggle'])move(by(id),obs);
-  move(document.querySelector('.mf-language-switch'),obs);
-  for(const id of ['animateWind','pointMeteogramToggle','tracado'])move(by(id),products);
+  const minimized=document.body.classList.contains('mf-map-menus-hidden');
+  for(const b of rail.querySelectorAll('button[data-mf-category]')){
+   const k=b.dataset.mfCategory;
+   if(k==='meteograms')continue;
+   const expanded=k==='observations'?!obs.hidden||!base.hidden:!fc.hidden&&category===k;
+   b.setAttribute('aria-expanded',String(expanded&&!minimized));b.hidden=false;
+   const active=k==='observations'?!!obs.querySelector('input[type=checkbox]:checked'):!![...fc.querySelectorAll('[data-mf-category-item="'+k+'"]')].some(n=>n.matches('input:checked,[aria-pressed=true]')||n.querySelector('input:checked'));
+   b.dataset.active=String(active);
+  }
+  playback.hidden=minimized||(fc.hidden&&by('fcOpacity').disabled);
  }
- mq.addEventListener('change',sync);
- if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',sync,{once:true});else sync();
+ function closeOptions(){if(!opts.hidden)met.click();}
+ function closeForecast(){if(!fc.hidden)by('fcToggle').click();}
+ function closeObservations(){if(!obs.hidden)by('toggleMapControls').click();if(!base.hidden)by('mapBaseToggle').click();}
+ function select(k){
+  if(document.body.classList.contains('mf-map-menus-hidden'))by('mfMapMenusToggle').click();
+  closeOptions();
+  if(k==='observations'){
+   if(!base.hidden){by('mapBaseToggle').click();if(obs.hidden)by('toggleMapControls').click();}
+   else {closeForecast();by('toggleMapControls').click();}
+  }else{
+   const wasOpen=!fc.hidden&&category===k;
+   closeObservations();category=k;fc.dataset.category=k;
+   title.innerHTML=symbol(k)+'<span></span>';title.lastChild.textContent=tr(names[k]);
+   if(wasOpen)closeForecast();else if(fc.hidden)by('fcToggle').click();
+  }
+  sync();
+ }
+ for(const b of rail.querySelectorAll('button[data-mf-category]:not(#pointMeteogramToggle)')){
+  const k=b.dataset.mfCategory;b.title=tr(names[k]);b.setAttribute('aria-label',b.title);b.addEventListener('click',()=>select(k));
+ }
+ met.addEventListener('click',()=>{closeForecast();closeObservations();sync();},true);
+ by('mfMapMenusToggle').addEventListener('click',()=>{if(document.body.classList.contains('mf-map-menus-hidden')){closeOptions();closeForecast();closeObservations();by('mapLegends').hidden=true;}sync();});
+ // Native control changes can also close panels (map click, backdrop, base map).
+ const observer=new MutationObserver(sync);
+ for(const node of [fc,obs,base,opts,by('fcOpacity')])observer.observe(node,{attributes:true,attributeFilter:['hidden','disabled']});
+ document.addEventListener('change',sync);by('modelSet').addEventListener('click',()=>queueMicrotask(sync));rail.addEventListener('click',()=>queueMicrotask(sync));
+ const timeline=by('mfUnifiedTime'),mapMain=by('mapMain');
+ function placeToggle(){
+  if(!timeline.hidden&&timeline.getClientRects().length){
+   const bottom=mapMain.getBoundingClientRect().bottom-timeline.getBoundingClientRect().top+6;
+   if(Number.isFinite(bottom)&&bottom>0)mapMain.style.setProperty('--mf-toggle-bottom',Math.ceil(bottom)+'px');
+  }else mapMain.style.removeProperty('--mf-toggle-bottom');
+ }
+ new ResizeObserver(placeToggle).observe(timeline);
+ new MutationObserver(placeToggle).observe(timeline,{attributes:true,attributeFilter:['hidden']});
+ window.addEventListener('resize',()=>{sync();placeToggle();},{passive:true});
+ placeToggle();
+ window.mfShowCategory=(k)=>{if(k==='meteograms'){if(opts.hidden)met.click();}else if(k==='observations'){if(obs.hidden)select(k);}else if(fc.hidden||category!==k)select(k);};
+ rail.hidden=false;sync();
 })();
 </script>
 </body></html>

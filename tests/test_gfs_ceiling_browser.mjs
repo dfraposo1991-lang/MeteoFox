@@ -52,10 +52,10 @@ for(const mobile of [false,true]){
  // The actual GFS product button still uses the native image timeline, with exact time and full bounds.
  const control=page.locator('[data-fc-product="ceiling"]');
  const gfs=page.locator('#modelSet [data-m="g"]');
- // On mobile the model bar is intentionally hidden while menus are open.
- if(await gfs.isHidden()&&await page.locator('#fcBody').isVisible())await page.locator('#fcToggle').click();
+ // The independent model selector stays available with a category open.
+ assert(await gfs.isVisible());
  await gfs.click();
- if(await control.isHidden())await page.locator('#fcToggle').click();
+ if(await control.isHidden())await page.locator('#mfCategory-cloud').click();
  await control.click();
  await page.waitForFunction(()=>window.__mfCeilQA("multiLayers.has('ceiling')&&renderedFrame?.step===0"),null,{timeout:15000});
  const view=await page.evaluate(({cycle})=>window.__mfCeilQA('('+ (async(cycle)=>{
