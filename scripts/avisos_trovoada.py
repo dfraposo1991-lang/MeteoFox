@@ -9,7 +9,8 @@ from avisos_geo import is_district
 import avisos_recovery as recovery
 from avisos_temperatura import land_grids
 from convection26 import (FILE, SHAPE, STORM_MASK, X, Y, build, alignment, cycles,
-                          has_point_thunder3h, pack_point_thunder, thunder_gate, FIELD_DIR)
+                          has_point_thunder3h, pack_point_thunder, thunder_gate, FIELD_DIR,
+                          COMBINED_FILE, validate_combined, rain_digest)
 from meteofox_domains import AREA_A, AREA_A_REVISION
 
 
@@ -64,6 +65,9 @@ def aggregate(levels, weights, district):
 def generate(root, pair):
     if pair.get("bounds") != list(AREA_A):
         raise ValueError("A aguardar conjunto A3 completo; manter avisos existentes")
+    canonical = pair.get("version") == 30
+    if canonical:
+        validate_combined(pair)
     stamp = pair["run_utc"]
     runs = cycles(pair)
     cycle, offsets, steps = alignment(runs)
@@ -85,14 +89,24 @@ def generate(root, pair):
                         include_point_thunder=has_point_thunder3h(pair))
         if "runs" not in pair:
             rebuilt.pop("runs")
-        if rebuilt != pair:
+        if canonical:
+            # Cold restart: the exact tuple and rain digest authenticate the rebuilt
+            # precipitation cache without requiring obsolete V26 published scores.
+            if rebuilt.get("runs") != pair["runs"] or rain_digest(rain) != pair["rain_digest"]:
+                raise ValueError("Combined storm rain changed during cold restart")
+        elif rebuilt != pair:
             raise ValueError("V26 changed during migration")
         recovery.atomic_npz(cache, rain=np.asarray(rain), runs=json.dumps(rebuilt.get("runs", {})))
     with np.load(cache, allow_pickle=False) as data:
         if "runs" in pair and json.loads(data["runs"].item()) != pair["runs"]:
             raise ValueError("Rain and V26 cycles differ")
+        cached_rain = data["rain"]
+        if canonical and rain_digest(cached_rain) != pair["rain_digest"]:
+            raise ValueError("Combined storm rain digest mismatch")
+        if cached_rain.shape != (count,3,int(STORM_MASK.sum())):
+            raise ValueError("Incomplete storm rain")
         three = np.zeros((3, count, np.prod(SHAPE)))
-        three[:, :, STORM_MASK.ravel()] = data["rain"].transpose(1, 0, 2)
+        three[:, :, STORM_MASK.ravel()] = cached_rain.transpose(1, 0, 2)
     # V1 optional grid: outside warning territories, use only the valid 3h
     # evidence already computed by V26. Within the territories, union the
     # exact V27 local 1h/3h signal before district/municipality aggregation.
@@ -116,6 +130,8 @@ def generate(root, pair):
     grids, offset = land_grids()
     sources = {m.upper(): t.isoformat() for m,t in runs.items()}
     result = dict(version=27, run=stamp, regions={}, runs=sources)
+    if canonical:
+        result.update(source_version=30, source_signature=pair["source_signature"])
     for area, region in (("B","PT"), ("acores","Açores"), ("madeira","Madeira")):
         x, y, _, groups = grids[region]
         index = cells(x, y)
@@ -153,18 +169,29 @@ def generate(root, pair):
     return result
 
 
-def attach(root, published, output):
+def attach(root, published, output, *, combined=None):
     old = json.loads(published.read_text())
     storm = old.get("thunder")
+    if combined is None:
+        # Rollout only after the canonical package exists. Once AUTO migrates,
+        # never silently revert to previous legacy scores on an interrupted RUN.
+        combined = (root / COMBINED_FILE).exists() or bool(storm and storm.get("source_version") == 30)
     try:
-        pair = json.loads((root / FILE).read_text())
+        pair = json.loads((root / (COMBINED_FILE if combined else FILE)).read_text())
+        if combined:
+            validate_combined(pair)
+        elif storm and storm.get("source_version") == 30:
+            raise ValueError("Cannot downgrade canonical warnings")
         previous = storm.get("runs", dict.fromkeys(("IFS","GFS","ICON"), storm["run"])) if storm else {}
         new = {m.upper():t.isoformat() for m,t in cycles(pair).items()}
         upgrade = (storm is not None and new == previous and
                    "point_thunder" not in storm and has_point_thunder3h(pair))
-        if upgrade or (new != previous and all(new[m] >= t for m,t in previous.items())):
+        migrate = (combined and storm is not None and new == previous and
+                   (storm.get("source_version") != 30 or
+                    storm.get("source_signature") != pair["source_signature"]))
+        if migrate or upgrade or (new != previous and all(new[m] >= t for m,t in previous.items())):
             candidate = generate(root, pair)
-            if upgrade:
+            if upgrade and not combined:
                 # Add the optional point diagnostic only if the existing warnings are identical.
                 # No existing AUTO level, time, score or precipitation detail may change.
                 if ("point_thunder" not in candidate or

@@ -50,3 +50,46 @@ test('outline is one clipped closed red dashed contour; no additional legend or 
  const layer=source.slice(source.indexOf('function addPointCloudCut('),source.indexOf('function renderPointMeteogram('));
  assert.ok(!layer.includes('legend'));assert.ok(!layer.includes('convective'));
 });
+
+// Sample from the matched 31 Dec 00Z IFS/GFS, tested offline. No weather requests.
+test('GFS pressure outline is optional and does not change physical fields or old contour',()=>{
+ const g={"words":[2049,0,34879,43140,2333,12690,29207,12977,879,996,1140,1323,1577],"t":[4.1,0,-0.6,-5.5,-16.1,-24.9,-35.8,-49.3,-57,-59.8,-58.9,-61.7,-67.6],"rh":[87,0,94,95,85,80,77,65,32,15,6,5,7],"cover":[76.6,89.1,89.1],"rain":2.81,"pc":27,"pt":4,"gfsBasePa":98860.875,"gfsTopPa":45743.21875,"baseFt":228.29350406235494,"topFt":19053.065087063722,"k":54660};
+ const N=317*193, run='2026-12-31T00:00:00Z', ref='2026-12-31T06:00:00Z', t=Date.parse(run), stamp=Date.parse(ref)+9*3600000;
+ const bytes=Buffer.alloc(6);bytes.writeUInt16LE(g.k,0);bytes.writeUInt16LE(Math.round(g.gfsBasePa/10),2);bytes.writeUInt16LE(Math.round(g.gfsTopPa/10),4);
+ const pc=Buffer.alloc(N,g.pc).toString('base64'),pt=Buffer.alloc(N,g.pt).toString('base64'),mask=Buffer.alloc(Math.ceil(N/8)).toString('base64');
+ const base={version:30,bounds:[-49,30,17,65],models:['ifs','gfs','icon'],runs:{ifs:run,gfs:run,icon:ref},run_utc:ref,
+  conv_version:'C8',thunder_version:'A+B selective + ICON-EU',icon_eu_run:ref,source_signature:'a'.repeat(64),rain_digest:'b'.repeat(64),cloud_profile_mask_version:1,point_thunder3h_version:1,profile_thunder65_exclusions_version:1,
+  frames:Array.from({length:14},(_,i)=>({step:9+i*3,k_index:pc,tcucb:pt,source:'A+B selective',cloud_profile_mask:mask,point_thunder3h:mask,profile_thunder65_exclusions:''}))};
+ const enhanced={...base,gfs_convective_bounds_version:1,frames:base.frames.map((f,i)=>({...f,gfs_convective_bounds:i?'':bytes.toString('base64')}))};
+ const common={k:g.k,W:317,H:193,run:t,stamp};
+ const sample={stamp,profile:[],cloudV2Profile:{...common,words:g.words,t:g.t,rh:g.rh},cloudV2Cover:{...common,values:g.cover},cloudV2Rain:{...common,value:g.rain}};
+ const before=mf.update(sample,decode(base),t),after=mf.update(sample,decode(enhanced),t);
+ assert.equal(after.gfsConvectiveBands.length,1);
+ assert.ok(Math.abs(after.gfsConvectiveBands[0].bottom-g.baseFt)<3);
+ assert.ok(Math.abs(after.gfsConvectiveBands[0].top-g.topFt)<3);
+ for(const key of ['profile','icingPotential','cloudBaseV3c','convectiveBands'])assert.deepEqual(before[key],after[key]);
+ const malformed=structuredClone(enhanced);malformed.frames[0].gfs_convective_bounds='AA==';
+ const old=decode(malformed);assert.equal(old.gfsBoundsVersion,0);assert.equal(mf.update(sample,old,t).gfsConvectiveBands.length,0);
+ assert.equal(mf.update({...sample,cloudV2Rain:{...sample.cloudV2Rain,stamp:stamp-10800000}},decode(enhanced),t).gfsConvectiveBands.length,0);
+});
+
+test('new thunder display crossing 65 never changes existing cloud or icing physics',()=>{
+ const W=317,H=193,N=W*H,k=12345,run='2000-01-01T06:00:00Z',ref='2000-01-01T12:00:00Z';
+ const t0=Date.parse(run),stamp=Date.parse(ref)+9*3600000,common={k,W,H,run:t0,stamp};
+ const sample={...{stamp,profile:[]},cloudV2Profile:{...common,words:w,t,rh},cloudV2Cover:{...common,values:[60,80,90]},cloudV2Rain:{...common,value:5},temperature:12.8,rain:5,direction:157};
+ const bits=Buffer.alloc(Math.ceil(N/8));bits[k>>3]=1<<(k&7);
+ const empty=Buffer.alloc(Math.ceil(N/8)).toString('base64'),mask=bits.toString('base64');
+ const pc=Buffer.alloc(N,80).toString('base64'),low=Buffer.alloc(N,64).toString('base64'),high=Buffer.alloc(N,70).toString('base64');
+ const exclude=Buffer.alloc(2);exclude.writeUInt16LE(k);
+ const legacy={version:26,bounds:[-49,30,17,65],models:['ifs','gfs','icon'],runs:{ifs:run,gfs:ref,icon:ref},run_utc:ref,cloud_profile_mask_version:1,
+ frames:Array.from({length:14},(_,i)=>({step:9+i*3,k_index:pc,tcucb:low,cloud_profile_mask:mask}))};
+ const canonical={...legacy,version:30,conv_version:'C8',thunder_version:'A+B selective + ICON-EU',icon_eu_run:ref,
+ source_signature:'a'.repeat(64),rain_digest:'b'.repeat(64),point_thunder3h_version:1,profile_thunder65_exclusions_version:1,
+ frames:legacy.frames.map(f=>({...f,tcucb:high,source:'A+B selective',point_thunder3h:empty,profile_thunder65_exclusions:exclude.toString('base64')}))};
+ const a=mf.update(sample,decode(legacy),t0),b=mf.update(sample,decode(canonical),t0);
+ for(const key of ['profile','icingPotential','cloudBaseV3c','convectiveBands'])assert.deepEqual(a[key],b[key]);
+ assert.equal(decode(canonical).frames[0].tcucb[Math.floor(k/W)][k%W],70);
+ // Counterfactual without the compatibility bit demonstrates actual risk.
+ const changed=structuredClone(canonical);changed.frames.forEach(f=>f.profile_thunder65_exclusions='');
+ const c=mf.update(sample,decode(changed),t0);assert.notDeepEqual(c.convectiveBands,a.convectiveBands);
+});

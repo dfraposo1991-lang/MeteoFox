@@ -97,7 +97,7 @@ function thunderDescription(level){
  return labels[0]+': '+labels[level+1];
 }
 function thunderCohort(payload){
- if(payload?.version!==26||payload.models?.join(',')!=='ifs,gfs,icon')return null;
+ if(![26,30].includes(payload?.version)||payload.models?.join(',')!=='ifs,gfs,icon')return null;
  const runs=['ifs','gfs','icon'].map(m=>Date.parse(payload.runs?.[m]));
  const reference=Date.parse(payload.run_utc),spread=reference-Math.min(...runs);
  if(runs.some(t=>!Number.isFinite(t)||t%(6*THUNDER_HOUR))||reference!==Math.max(...runs)||spread>6*THUNDER_HOUR)return null;
@@ -107,6 +107,11 @@ function thunderCohort(payload){
 function decodeProductThunder(payload){
  const data=thunderCohort(payload),n=data?.grid.nx*data?.grid.ny;
  if(!data||!Array.isArray(payload.frames)||payload.frames.length!==data.count)return null;
+ const combined=payload.version===30;
+ if(combined&&(JSON.stringify(payload.bounds)!=='[-49,30,17,65]'||payload.conv_version!=='C8'||
+    payload.thunder_version!=='A+B selective + ICON-EU'||payload.icon_eu_run!==payload.runs?.icon||
+    !/^[a-f0-9]{64}$/.test(payload.rain_digest)||! /^[a-f0-9]{64}$/.test(payload.source_signature)||
+    payload.cloud_profile_mask_version!==1||payload.point_thunder3h_version!==1))return null;
  const frames=new Map();
  try{
   for(const [i,f] of payload.frames.entries()){
@@ -116,10 +121,17 @@ function decodeProductThunder(payload){
    // grid as compact bytes so the Síntese does not allocate two decoded grids.
    const raw=atob(f.tcucb),other=atob(f.k_index);
    if(raw.length!==n||other.length!==n||/[^\x00-\x64]/.test(raw)||/[^\x00-\x64]/.test(other))return null;
+   if(combined){
+    if(!['A+B selective','A+B selective + ICON-EU','V26:missing_previous'].includes(f.source))return null;
+    for(const key of ['cloud_profile_mask','point_thunder3h']){
+     const mask=atob(f[key]);
+     if(mask.length!==Math.ceil(n/8)||n%8&&(mask.charCodeAt(mask.length-1)>>(n%8)))return null;
+    }
+   }
    frames.set(stamp,{tcucbRaw:raw,grid:data.grid});
   }
  }catch{return null;}
- return {...data,frames,cohort:{bounds:payload.bounds,run_utc:payload.run_utc,runs:payload.runs},revision:null};
+ return {...data,frames,cohort:{bounds:payload.bounds,run_utc:payload.run_utc,runs:payload.runs},revision:combined?payload.source_signature:null,combined};
 }
 function decodeSelectiveThunder(payload,base){
  const c=base?.cohort;
@@ -151,7 +163,7 @@ function thunderFromMapPair(pair){
   if(f.step!==step||Date.parse(f.valid_utc)!==stamp||f.tcucb?.length!==data.grid.ny||!f.tcucb.every(r=>r.length===data.grid.nx))return null;
   frames.set(stamp,{...f,grid:data.grid});
  }
- return {...data,frames,revision:pair.thunderRevision??null};
+ return {...data,frames,revision:pair.thunderRevision??null,combined:pair.combined===true};
 }
 function thunderCoordinates(point,g=THUNDER_GRID){
  const lon=point?.lon??point?.lng,lat=point?.lat;
@@ -202,8 +214,13 @@ function loadSummaryThunder(){
   cache:'no-cache',signal:AbortSignal.timeout(20000)
  }).then(async r=>{if(!r.ok)throw Error(name);return r.json();});
  const requested=thunderSource?Promise.resolve().then(thunderSource).then(thunderFromMapPair):
-  Promise.all([request('convection-v26.json'),request('thunder-selective-eu.json').catch(()=>null)])
-   .then(([raw,side])=>{const base=decodeProductThunder(raw);return decodeSelectiveThunder(side,base)||base;});
+  request('convection-thunder-v30.json')
+   .then(raw=>{const next=decodeProductThunder(raw);if(!next?.combined)throw Error('Conjunto combinado inválido');return next;})
+   .catch(err=>{
+    if(thunderData?.combined)throw err;
+    return Promise.all([request('convection-v26.json'),request('thunder-selective-eu.json').catch(()=>null)])
+     .then(([raw,side])=>{const base=decodeProductThunder(raw);return decodeSelectiveThunder(side,base)||base;});
+   });
  thunderRequest=requested.then(next=>{
   if(next&&(!thunderData||next.runs.every((t,i)=>t>=thunderData.runs[i])&&
      (next.runs.some((t,i)=>t>thunderData.runs[i])||next.revision||!thunderData.revision)))thunderData=next;

@@ -6,8 +6,10 @@ const base={version:26,run_utc:run,runs,bounds,models,frames:[]};
 const make=v=>Buffer.alloc(n,v).toString('base64');
 for(let h=9;h<=54;h+=3)base.frames.push({step:h,k_index:make(1),tcucb:make(10)});
 const side={...base,version:1,base_version:26,icon_eu_run:run,source_signature:'a'.repeat(64),frames:base.frames.map(f=>({step:f.step,tcucb:make(25),source:'A+B selective + ICON-EU'}))};
-let now=1000000,payload=side,cores=0,sides=0;
-const ctx=vm.createContext({atob:s=>Buffer.from(s,'base64').toString('latin1'),Date:class extends Date{static now(){return now}},AbortSignal,fetch:async(url)=>({ok:true,json:async()=>url.endsWith('v26.json')?(cores++,base):(sides++,payload)})});
+let now=1000000,payload=side,cores=0,sides=0,combinedCalls=0,canonical=null;
+const blank=Buffer.alloc(Math.ceil(n/8)).toString('base64');
+const unified={...base,version:30,icon_eu_run:run,source_signature:'c'.repeat(64),rain_digest:'d'.repeat(64),conv_version:'C8',thunder_version:'A+B selective + ICON-EU',cloud_profile_mask_version:1,point_thunder3h_version:1,frames:base.frames.map(f=>({...f,tcucb:make(25),source:'A+B selective + ICON-EU',cloud_profile_mask:blank,point_thunder3h:blank}))};
+const ctx=vm.createContext({atob:s=>Buffer.from(s,'base64').toString('latin1'),Date:class extends Date{static now(){return now}},AbortSignal,fetch:async(url)=>{if(url.endsWith('v30.json')){combinedCalls++;return {ok:!!canonical,json:async()=>canonical};}return {ok:true,json:async()=>url.endsWith('v26.json')?(cores++,base):(sides++,payload)};}});
 vm.runInContext(code+'\nthis.base=decodeProductThunder;this.sel=decodeSelectiveThunder;this.load=loadSummaryThunder;this.values=localThunderTimes;',ctx);
 (async()=>{
  const b=ctx.base(base),a=ctx.sel(side,b);assert.ok(a);assert.equal(a.revision,'a'.repeat(64));
@@ -23,5 +25,12 @@ vm.runInContext(code+'\nthis.base=decodeProductThunder;this.sel=decodeSelectiveT
  assert.equal(await ctx.load(),first,'invalid same-cohort response must not downgrade');
  now+=301000;payload={...side,source_signature:'b'.repeat(64)};
  assert.equal((await ctx.load()).revision,'b'.repeat(64));
- console.log('Summary exact sidecar, one fetch, same-cohort fallback and revision passed.');
+ // Same cohort migrates once to the atomic package; afterwards no legacy URL is needed.
+ now+=301000;canonical=unified;const legacyCount=cores+sides;
+ const migrated=await ctx.load();assert.equal(migrated.combined,true);assert.equal(migrated.revision,'c'.repeat(64));
+ assert.equal(cores+sides,legacyCount);
+ now+=301000;canonical={...unified,frames:unified.frames.map((f,i)=>i?f:{...f,tcucb:'AA=='})};
+ assert.equal(await ctx.load(),migrated);assert.equal(cores+sides,legacyCount);
+ now+=301000;canonical=null;assert.equal(await ctx.load(),migrated);assert.equal(cores+sides,legacyCount);
+ console.log('Summary legacy compatibility then canonical-only, exact time/revision and corrupt/missing fallback passed.');
 })().catch(e=>{console.error(e);process.exit(1)});
