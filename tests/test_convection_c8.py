@@ -41,17 +41,17 @@ class C8Tests(TestCase):
                     v.save(root,RUN,'profile',h,[a*80,a*95]);v.save(root,RUN,'mucape',h,a*20)
             v.publish(root)
             core=(root/v.FILE).read_bytes()
-            self.assertFalse((root/v.C8_FILE).exists())
+            self.assertFalse((root/v.C8_FILE).exists()); self.assertFalse((root/v.COMBINED_FILE).exists())
             for h in STEPS[:-1]:
                 write(shared/f'c8-{h:03}.npz',cycle=stamp,lead=h,base=a*90000,top=a*30000,
                       cold=a*3000,topT=a*250,depth=a*4000)
             v.publish(root);self.assertEqual((root/v.FILE).read_bytes(),core)
-            self.assertFalse((root/v.C8_FILE).exists())
+            self.assertFalse((root/v.C8_FILE).exists()); self.assertFalse((root/v.COMBINED_FILE).exists())
             # Wrong cycle must not be accepted.
             h=STEPS[-1];path=shared/f'c8-{h:03}.npz'
             write(path,cycle='2026123006',lead=h,base=a*90000,top=a*30000,cold=a*3000,topT=a*250,depth=a*4000)
             with self.assertRaises(ValueError):load(path,RUN,h)
-            v.publish(root);self.assertFalse((root/v.C8_FILE).exists())
+            v.publish(root);self.assertFalse((root/v.C8_FILE).exists()); self.assertFalse((root/v.COMBINED_FILE).exists())
             write(path,cycle=stamp,lead=h,base=a*90000,top=a*30000,cold=a*3000,topT=a*250,depth=a*4000)
             v.publish(root)
             self.assertEqual((root/v.FILE).read_bytes(),core)
@@ -64,11 +64,24 @@ class C8Tests(TestCase):
                 self.assertTrue(np.all(next>=old))
                 self.assertTrue(np.all(next[old>=45]==old[old>=45]))
                 self.assertTrue(np.all(next>=25))
-            # Repeated verification does not rebuild or overwrite either product.
+            # Consolidated package must contain exactly the existing two products,
+            # with the independent profile mask and aligned storm-rain digest.
+            combined=v.validate_combined(json.loads((root/v.COMBINED_FILE).read_text()))
+            thunder=json.loads((root/v.THUNDER_FILE).read_text())
+            self.assertEqual(combined["runs"], baseline["runs"])
+            self.assertEqual([f["k_index"] for f in combined["frames"]], [f["k_index"] for f in display["frames"]])
+            self.assertEqual([f["tcucb"] for f in combined["frames"]], [f["tcucb"] for f in thunder["frames"]])
+            self.assertEqual([f["cloud_profile_mask"] for f in combined["frames"]], [f["cloud_profile_mask"] for f in baseline["frames"]])
+            with np.load(root/"fields"/stamp/"storm-rain-a3.npz") as rain:
+                self.assertEqual(combined["rain_digest"], v.rain_digest(rain["rain"]))
+            self.assertTrue(all(f["source"] in ("V26:missing_previous","A+B selective") for f in combined["frames"]))
+            canonical_bytes=(root/v.COMBINED_FILE).read_bytes()
+            # Repeated verification does not rebuild or overwrite any product.
             snapshot=(root/v.C8_FILE).read_bytes()
             with patch.object(v,'build',side_effect=AssertionError('unexpected rebuild')):
                 v.publish(root)
             self.assertEqual((root/v.C8_FILE).read_bytes(),snapshot)
+            self.assertEqual((root/v.COMBINED_FILE).read_bytes(),canonical_bytes)
 
     def test_collection_reuses_success_and_preserves_partial(self):
         with TemporaryDirectory() as tmp, patch.object(gfs_c8, "STEPS", (9,12)):

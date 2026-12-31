@@ -1,6 +1,6 @@
 """Experimental Area A indices. All inputs are local producer handoffs."""
 
-from base64 import b64encode
+from base64 import b64encode, b64decode
 from datetime import datetime, timezone, timedelta
 from pathlib import Path
 from itertools import product
@@ -20,6 +20,7 @@ SHAPE = len(Y), len(X)
 FILE = "convection-v26.json"
 C8_FILE = "convection-c8.json"
 THUNDER_FILE = "thunder-selective-eu.json"
+COMBINED_FILE = "convection-thunder-v30.json"
 # Retain only the cells near AUTO territories for late hourly handoffs.
 STORM_MASK = (((X >= -11) & (X <= -5) & (Y[:, None] >= 36) & (Y[:, None] <= 43))
               | ((X >= -33) & (X <= -23) & (Y[:, None] >= 36) & (Y[:, None] <= 41))
@@ -257,7 +258,65 @@ def cycles(pair):
             pair.get("runs", dict.fromkeys(FIELDS, pair["run_utc"])).items()}
 
 
-def build(folder, storm_rain=None, runs=None, include_cloud_mask=False, include_point_thunder=False, c8_frames=None, thunder_frames=None):
+def rain_digest(rain):
+    a = np.asarray(rain, dtype="<f8", order="C")
+    if a.ndim != 3 or a.shape[1:] != (3, int(STORM_MASK.sum())) or not np.isfinite(a).all() or a.min() < 0:
+        raise ValueError("Invalid aligned storm rain")
+    return sha256(a.tobytes()).hexdigest()
+
+
+def validate_combined(pair):
+    """Reject partial, mismatched or corrupt cohorts before any consumer uses them."""
+    if (pair.get("version") != 30 or pair.get("bounds") != list(AREA_A) or
+        pair.get("models") != ["ifs", "gfs", "icon"] or not has_cloud_profile_mask(pair) or
+        not has_point_thunder3h(pair) or pair.get("conv_version") != "C8" or
+        pair.get("thunder_version") != "A+B selective + ICON-EU"):
+        raise ValueError("Invalid combined product contract")
+    runs = cycles(pair)
+    latest, _, steps = alignment(runs)
+    if pair.get("run_utc") != latest.isoformat() or pair.get("icon_eu_run") != pair["runs"]["icon"]:
+        raise ValueError("Invalid combined RUN")
+    if [f["step"] for f in pair["frames"]] != list(steps):
+        raise ValueError("Incomplete combined product")
+    for key in ("rain_digest", "source_signature"):
+        if not isinstance(pair.get(key), str) or len(pair[key]) != 64 or any(c not in "0123456789abcdef" for c in pair[key]):
+            raise ValueError(f"Invalid {key}")
+    n = int(np.prod(SHAPE))
+    for f in pair["frames"]:
+        if f.get("source") not in ("A+B selective", "A+B selective + ICON-EU", "V26:missing_previous"):
+            raise ValueError("Unvalidated combined thunder source")
+        for key in ("k_index", "tcucb"):
+            a = np.frombuffer(b64decode(f[key], validate=True), dtype="u1")
+            if len(a) != n or a.max() > 100:
+                raise ValueError("Invalid combined grid")
+        for key in ("cloud_profile_mask", "point_thunder3h"):
+            a = np.frombuffer(b64decode(f[key], validate=True), dtype="u1")
+            if len(a) != (n+7)//8 or np.unpackbits(a[-1:], bitorder="little")[n%8 or 8:].any():
+                raise ValueError("Invalid combined mask")
+    return pair
+
+
+def combined_package(pair, combined_frames, rain, signature):
+    # Validate that consolidation cannot silently change the established algorithms.
+    if len(combined_frames) != len(pair["frames"]):
+        raise ValueError("Incomplete canonical handoff")
+    for legacy, new in zip(pair["frames"], combined_frames):
+        if new["step"] != legacy["step"] or new["cloud_profile_mask"] != legacy["cloud_profile_mask"]:
+            raise ValueError("Canonical step or scientific mask changed")
+        pc, p0, pt, t0 = [np.frombuffer(b64decode(value, validate=True), dtype="u1") for value in
+                          (new["k_index"], legacy["k_index"], new["tcucb"], legacy["tcucb"])]
+        if (pc < p0).any() or (((pc >= 45) | (p0 >= 45)) & (pc != p0)).any() or (pt < t0).any():
+            raise ValueError("Canonical score violates C8 or selective invariants")
+        if new["source"].startswith("V26:") and not np.array_equal(pt,t0):
+            raise ValueError("Invalid explicit thunder fallback")
+    candidate = {k: v for k,v in pair.items() if k != "frames"}
+    candidate.update(version=30, conv_version="C8", thunder_version="A+B selective + ICON-EU",
+                     icon_eu_run=pair["runs"]["icon"], source_signature=signature,
+                     rain_digest=rain_digest(rain), frames=combined_frames)
+    return validate_combined(candidate)
+
+
+def build(folder, storm_rain=None, runs=None, include_cloud_mask=False, include_point_thunder=False, c8_frames=None, thunder_frames=None, combined_frames=None):
     if runs is None:
         runs = dict.fromkeys(FIELDS, datetime.strptime(folder.parent.name, "%Y%m%d%H").replace(tzinfo=timezone.utc))
     cycle, offsets, steps = alignment(runs)
@@ -339,6 +398,7 @@ def build(folder, storm_rain=None, runs=None, include_cloud_mask=False, include_
         frame = dict(step=h, k_index=pack(pc), tcucb=pack(pt))
         # Optional separate display product, using the exact same aligned GFS
         # geometry and 3-hour rain. Never affect V26, its masks or AUTO gates.
+        candidate_geometry = None
         if c8_frames is not None:
             try:
                 from gfs_c8 import load as load_geometry
@@ -347,6 +407,7 @@ def build(folder, storm_rain=None, runs=None, include_cloud_mask=False, include_
                                          runs["gfs"], h+offsets["gfs"])
                 c8 = enhance(pc.astype("u1"), *geometry, rain["ACPCP"], rain["RAIN_CON"], rain["tp"])
                 c8_frames.append(dict(step=h, k_index=pack(c8)))
+                candidate_geometry = (*geometry, c8)
             except Exception as exc:
                 print(f"C8 +{h} pending: {exc}")
                 c8_frames.clear()
@@ -360,16 +421,16 @@ def build(folder, storm_rain=None, runs=None, include_cloud_mask=False, include_
                     previous = (read("mucape", h-3), *read("profile", h-3))
                 except (OSError,ValueError,KeyError):
                     pass
-                candidate_geometry = None
-                try:
-                    from gfs_c8 import load as load_geometry
-                    from convection_c8 import enhance
-                    geometry = load_geometry(folders["gfs"] / f"c8-{h+offsets['gfs']:03}.npz",
-                                             runs["gfs"], h+offsets["gfs"])
-                    c8_value = enhance(pc.astype("u1"), *geometry, rain["ACPCP"], rain["RAIN_CON"], rain["tp"])
-                    candidate_geometry = (*geometry,c8_value)
-                except (OSError,ValueError,KeyError):
-                    pass
+                if candidate_geometry is None:
+                    try:
+                        from gfs_c8 import load as load_geometry
+                        from convection_c8 import enhance
+                        geometry = load_geometry(folders["gfs"] / f"c8-{h+offsets['gfs']:03}.npz",
+                                                 runs["gfs"], h+offsets["gfs"])
+                        c8_value = enhance(pc.astype("u1"), *geometry, rain["ACPCP"], rain["RAIN_CON"], rain["tp"])
+                        candidate_geometry = (*geometry,c8_value)
+                    except (OSError,ValueError,KeyError):
+                        pass
                 eu = None
                 try:
                     from icon_eu_lpi import load as load_lpi
@@ -391,6 +452,24 @@ def build(folder, storm_rain=None, runs=None, include_cloud_mask=False, include_
             three_support = np.maximum.reduce([rain[n] for n in ("tp", "APCP", "TOT_PREC")]) >= 15
             signal = thunder_gate(pc.astype("u1"), pt.astype("u1"), False, three_support)
             frame["point_thunder3h"] = pack_point_thunder(signal)
+        if combined_frames is not None:
+            # One calculation per validity: canonical outputs reuse the C8 and thunder scores.
+            # Existing scientific profile mask remains independent. Recompute the local
+            # three-hour warning gate from the new scores before territorial aggregation.
+            if (c8_frames is None or thunder_frames is None or not include_cloud_mask or
+                not include_point_thunder or len(c8_frames) != len(frames)+1 or
+                len(thunder_frames) != len(frames)+1):
+                combined_frames.clear()
+                combined_frames = None
+            else:
+                conv = c8_frames[-1]
+                thunder = thunder_frames[-1]
+                cscore = np.frombuffer(b64decode(conv["k_index"]), dtype="u1").reshape(SHAPE)
+                tscore = np.frombuffer(b64decode(thunder["tcucb"]), dtype="u1").reshape(SHAPE)
+                signal = thunder_gate(cscore, tscore, False, three_support)
+                combined_frames.append(dict(step=h, k_index=conv["k_index"], tcucb=thunder["tcucb"],
+                    source=thunder["source"], cloud_profile_mask=frame["cloud_profile_mask"],
+                    point_thunder3h=pack_point_thunder(signal)))
         frames.append(frame)
     pair = dict(
         version=26,
@@ -440,6 +519,11 @@ def publish(root):
         thunder_previous = json.loads(thunder_target.read_text())
     except (OSError, ValueError):
         thunder_previous = {}
+    combined_target = root / COMBINED_FILE
+    try:
+        combined_previous = validate_combined(json.loads(combined_target.read_text()))
+    except (OSError, ValueError, KeyError, TypeError):
+        combined_previous = {}
     folders = {datetime.strptime(p.parent.name, "%Y%m%d%H").replace(tzinfo=timezone.utc):p
                for p in (root/"fields").glob("??????????/"+FIELD_DIR)}
     available = {t:{f.name for f in p.glob("*.npz")} for t,p in folders.items()}
@@ -462,7 +546,10 @@ def publish(root):
         thunder_current = (thunder_previous.get("runs")==previous.get("runs") and
                            thunder_previous.get("source_signature")==signature and
                            len(thunder_previous.get("frames", []))==len(steps))
-        if core_current and thunder_current and (not ready_c8 or (c8_previous.get("runs")==previous.get("runs") and
+        combined_current = (combined_previous.get("runs") == previous.get("runs") and
+                            combined_previous.get("source_signature") == signature and
+                            len(combined_previous.get("frames", [])) == len(steps))
+        if core_current and thunder_current and (combined_current or not ready_c8) and (not ready_c8 or (c8_previous.get("runs")==previous.get("runs") and
                 len(c8_previous.get("frames", []))==len(previous["frames"]))):
             continue
         missing = [f"{name}-{h+offsets[m]:03}.npz"
@@ -479,7 +566,9 @@ def publish(root):
             rain = []
             c8_frames = [] if ready_c8 else None
             thunder_frames=[]
-            pair = build(folder, rain, runs, include_cloud_mask=True, include_point_thunder=True, c8_frames=c8_frames, thunder_frames=thunder_frames)
+            combined_frames = [] if ready_c8 else None
+            pair = build(folder, rain, runs, include_cloud_mask=True, include_point_thunder=True,
+                         c8_frames=c8_frames, thunder_frames=thunder_frames, combined_frames=combined_frames)
             if runs == prior:
                 # Same-cohort upgrade must preserve every existing field, including the cloud mask.
                 legacy = pair
@@ -494,7 +583,7 @@ def publish(root):
                     legacy.pop("runs", None)
                 if legacy != previous_legacy:
                     raise ValueError("V26 existing fields changed during mask upgrade")
-            if not core_current:
+            if not core_current or (combined_frames and not combined_current):
                 from avisos_recovery import atomic_npz
                 atomic_npz(folder.parent / ("storm-rain-"+AREA_A_REVISION+".npz"), rain=np.asarray(rain),
                            runs=json.dumps(pair["runs"], sort_keys=True))
@@ -527,5 +616,16 @@ def publish(root):
                 print("Selective thunder display published", stamp)
             except Exception as exc:
                 print(f"Selective thunder display pending: {exc}")
+        if combined_frames and len(combined_frames) == len(pair["frames"]):
+            try:
+                payload = combined_package(pair, combined_frames, rain, signature)
+                if combined_previous and any(runs[m] < t for m,t in cycles(combined_previous).items()):
+                    raise ValueError("Combined RUN rollback")
+                tmp = combined_target.with_suffix(".tmp")
+                tmp.write_text(json.dumps(payload, separators=(",", ":"), allow_nan=False))
+                tmp.replace(combined_target)
+                print("Combined convection + thunder V30 published", stamp)
+            except Exception as exc:
+                print(f"Combined V30 pending: {exc}")
         return
 
