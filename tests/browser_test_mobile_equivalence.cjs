@@ -148,14 +148,14 @@ async function geometry(page){
   assert.equal(await page.evaluate(()=>document.documentElement.classList.contains('mf-mobile-layout')),mobile,name+' map mobile identity');
   assert.equal(await page.evaluate(()=>document.documentElement.classList.contains('mf-apk-webview')),name==='apk',name+' native identity');
   if(!mobile){
-   await page.locator('#toggleMapControls').click();
+   await page.locator('#mfCategory-observations').click();
    await page.clock.runFor(600);
-   assert.equal(await page.locator('#satTools .mf-observation-products .mf-layer-check').count(),6,'desktop retains existing checkbox controls');
-   await page.locator('#toggleMapControls').click();
+   assert.equal(await page.locator('#satTools .mf-observation-products .mf-layer-check').count(),8,'desktop retains existing checkbox controls');
+   await page.locator('#mfCategory-observations').click();
   }
   if(mobile){
-   await page.locator('#toggleMapControls').click();
-   await page.locator('#mfMobileObservationExtras .mf-language-trigger').waitFor();
+   await page.locator('#mfCategory-observations').click();
+   await page.locator('#mfObservationTools .mf-language-trigger').waitFor();
    assert.equal(await page.locator('.map-header .mf-language-switch').count(),0);
    // The existing map intentionally replaces the initial satellite buttons
    // with checkbox controls once initialized. Wait for the settled state,
@@ -163,17 +163,17 @@ async function geometry(page){
    await page.clock.runFor(600);
    const compact=page.locator('#satTools .mf-observation-products');
    const labels=compact.locator('.mf-layer-check'),buttons=compact.locator(':scope > button');
-   await labels.nth(5).waitFor({state:'visible'});
-   assert.equal(await labels.count(),6,name+' settled controls (including METAR/TAF)');
+   await labels.nth(7).waitFor({state:'visible'});
+   assert.equal(await labels.count(),8,name+' settled controls (including METAR/TAF)');
    assert.equal(await buttons.count(),5,name+' backing observation buttons');
-   const expected=['METAR/TAF','VIS / GeoColour','Cloud Type Modified','RGB Fog','Radar','Descargas elétricas'];
+   const expected=['METAR/TAF','Temperatura','Vento','VIS / GeoColour','Cloud Type Modified','RGB Fog','Radar','Descargas elétricas'];
    const states=await labels.evaluateAll(nodes=>nodes.map(el=>({
     label:el.textContent.trim(),checked:el.querySelector('input').checked,
     display:getComputedStyle(el).display
    })));
    assert.deepEqual(states.map(x=>x.label),expected,name+' Portuguese observation labels');
    assert.ok(states.every(x=>x.display!=='none'),JSON.stringify({name,states}));
-   assert.deepEqual(states.slice(1).map(x=>x.checked),[true,false,false,false,false]);
+   assert.deepEqual(states.slice(3).map(x=>x.checked),[true,false,false,false,false]);
    assert.ok(await buttons.evaluateAll(nodes=>nodes.every(el=>getComputedStyle(el).display==='none'&&el.dataset.mfCheck==='1')));
    const panel=await page.locator('#mapControlsPanel').boundingBox(),timeline=await page.locator('#mfUnifiedTime').boundingBox();
    assert.ok(panel.x>=0&&panel.x+panel.width<=viewport.width+1,JSON.stringify({name,panel}));
@@ -186,7 +186,7 @@ async function geometry(page){
    // Native pointer interactions must forward to the real observation
    // handler, not merely change the checkbox. All weather requests mocked.
    for(const [i,onLabel,offLabel,initial] of [[0,'VIS: ligado','VIS: desligado',true],[3,'Radar: ligado','Radar: desligado',false],[4,'Descargas: ligado','Descargas: desligado',false]]){
-    const button=buttons.nth(i),check=labels.nth(i+1).locator('input');
+    const button=buttons.nth(i),check=labels.nth(i+3).locator('input');
     await check.click();
     assert.equal(await check.isChecked(),!initial,name+' checkbox toggle');
     assert.equal(await button.getAttribute('aria-pressed'),String(!initial),name+' backing toggle');
@@ -201,7 +201,7 @@ async function geometry(page){
     const labels=document.querySelectorAll('#satTools .mf-observation-products .mf-layer-check');
     const buttons=document.querySelectorAll('#satTools .mf-observation-products > button');
     const changed=[];
-    for(const i of [1,2,0]){labels[i+1].querySelector('input').click();changed.push({selected:buttons[i].getAttribute('aria-pressed'),label:buttons[i].textContent})}
+    for(const i of [1,2,0]){labels[i+3].querySelector('input').click();changed.push({selected:buttons[i].getAttribute('aria-pressed'),label:buttons[i].textContent})}
     return changed;
    });
    assert.ok(modes.every(x=>x.selected==='true'&&x.label.includes(': ligado')),JSON.stringify({name,modes}));
@@ -209,7 +209,7 @@ async function geometry(page){
    // language changes via the actual mobile selector. Screenshot in English.
    if(name==='iphone'||name==='iphone-webkit'||name==='android'||name==='apk'){
     const switchLanguage=async locale=>{
-     const trigger=page.locator('#mfMobileObservationExtras .mf-language-trigger');
+     const trigger=page.locator('#mfObservationTools .mf-language-trigger');
      // A real user first scrolls the panel to the flag, then taps it. Wait
      // for that scroll to finish; the selector intentionally closes on scroll.
      await trigger.scrollIntoViewIfNeeded();
@@ -217,25 +217,24 @@ async function geometry(page){
      await trigger.click();
      await page.locator('#mf-language-menu').waitFor({state:'visible'});
      await Promise.all([page.waitForNavigation({waitUntil:'domcontentloaded'}),page.locator('#mf-language-menu button[lang="'+locale+'"]').click()]);
-     await page.locator('#toggleMapControls').click();
+     await page.locator('#mfCategory-observations').click();
      await page.clock.runFor(600);
-     await page.locator('#satTools .mf-observation-products .mf-layer-check').nth(5).waitFor({state:'visible'});
+     await page.locator('#satTools .mf-observation-products .mf-layer-check').nth(7).waitFor({state:'visible'});
     };
     await switchLanguage('en-GB');
-    await page.waitForFunction(()=>document.querySelectorAll('#satTools .mf-observation-products .mf-layer-check')[5]?.textContent.trim()==='Electrical discharges');
+    await page.waitForFunction(()=>document.querySelectorAll('#satTools .mf-observation-products .mf-layer-check')[7]?.textContent.trim()==='Electrical discharges');
     const translated=await page.locator('#satTools .mf-observation-products .mf-layer-check').allTextContents();
-    assert.ok(translated[1].trim()==='VIS/GeoColour'&&translated[5].trim()==='Electrical discharges',JSON.stringify({name,translated}));
+    assert.ok(translated[3].trim()==='VIS/GeoColour'&&translated[7].trim()==='Electrical discharges',JSON.stringify({name,translated}));
     await page.screenshot({path:'mobile-'+name+'-map-en.png'});
     // Restore the test fixture's initial locale before testing the point tool.
     // The real EN selection and dynamically translated labels were verified.
     await page.evaluate(()=>localStorage.removeItem('meteofox.language'));
     await page.reload({waitUntil:'domcontentloaded'});
-    await page.locator('#toggleMapControls').click();
+    await page.locator('#mfCategory-observations').click();
     await page.clock.runFor(600);
-    await page.locator('#satTools .mf-observation-products .mf-layer-check').nth(5).waitFor({state:'visible'});
+    await page.locator('#satTools .mf-observation-products .mf-layer-check').nth(7).waitFor({state:'visible'});
    }
-   await page.locator('#toggleMapControls').click();
-   await page.locator('#fcToggle').click();
+   await page.locator('#mfCategory-observations').click();
    await page.locator('#pointMeteogramToggle').waitFor();
   }
   if(mobile){
@@ -245,6 +244,11 @@ async function geometry(page){
   }else await page.evaluate(()=>window.__mfTestOpenPoint({lat:38.72,lng:-9.14}));
   await page.locator('.mf-point-forecast[open] .mf-point-chart table').waitFor({timeout:15000});
   if(mobile)await page.locator('.mf-point-scrollbar').waitFor({state:'visible',timeout:10000});
+   const compactBox=await page.locator('.mf-point-forecast').boundingBox();
+   await page.locator('.mf-point-forecast .mf-meteo-size').click();
+   const expandedBox=await page.locator('.mf-point-forecast').boundingBox();
+   assert.ok(expandedBox.height>compactBox.height,name+' expanded height');
+   await page.locator('.mf-point-forecast .mf-meteo-size').click();
   const m=await page.locator('.mf-point-forecast').evaluate(e=>{
    const d=e.getBoundingClientRect(),chart=e.querySelector('.mf-point-chart'),slider=e.querySelector('.mf-point-scrollbar'),r=chart.getBoundingClientRect();
    return {mobile:e.classList.contains('is-mobile'),fit:d.left>=0&&d.right<=innerWidth+1&&d.top>=0&&d.bottom<=innerHeight+1&&r.right<=d.right+1,hours:chart.querySelectorAll('thead th[scope=col]').length,

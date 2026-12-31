@@ -88,31 +88,73 @@ async function setup(profile,variant){
  });
  const loading=page.goto(root+'/mapa.html',{waitUntil:'domcontentloaded',timeout:45000});
  if(startupCheck){
-  const ids=['tracado','warningToggle','mapBaseToggle','pointMeteogramToggle','animateWind']; // FIR depends on data availability
+  const ids=['tracado','warningToggle','mapBaseToggle','pointMeteogramToggle','animateWind'];
   const controls=()=>page.evaluate(ids=>{
    const visible=id=>{const el=document.getElementById(id);return !!el?.getClientRects().length&&getComputedStyle(el).visibility!=='hidden';};
-   return {mobile:matchMedia('(max-width:850px), (pointer:coarse) and (hover:none)').matches,
-    model:visible('modelSet'),products:visible('fcToggle'),controls:ids.map(visible)};
+   const model=document.getElementById('modelSet').getBoundingClientRect();
+   return {model:visible('modelSet'),search:visible('routeLens'),rail:visible('mfCategoryRail'),legacy:visible('fcToggle')||visible('toggleMapControls'),center:Math.abs(model.x+model.width/2-innerWidth/2),controls:ids.map(visible)};
   },ids);
   let before;
   try{
-   await Promise.race([blocked,loading.then(()=>{throw Error('Startup gate was not reached');})]); // parser stopped before the late relocation
-   assert.equal(await page.locator('#mfMobileObservationExtras').count(),0);
+   await Promise.race([blocked,loading.then(()=>{throw Error('Startup gate was not reached');})]);
    before=await controls();
-   assert(before.model&&before.products,JSON.stringify(before));
-   assert(before.controls.every(v=>v!==before.mobile),JSON.stringify(before));
+   assert(before.model&&before.search&&!before.legacy&&!before.rail&&before.controls.every(v=>!v),JSON.stringify(before));
   }finally{release();}
   await loading;
-  const after=await controls();
-  assert.deepEqual(after,before);
-  if(before.mobile){
-   await page.locator('#toggleMapControls').click();
-   assert.deepEqual((await controls()).controls,[false,true,true,false,false]);
-   await page.locator('#fcToggle').click();
-   assert.deepEqual((await controls()).controls,[true,false,false,true,true]);
-   await page.locator('#fcToggle').click();
-  }
-  console.log('STARTUP MENU',JSON.stringify({profile:profile.userAgent||'desktop',before,after}));
+  await page.waitForFunction(()=>!document.getElementById('mfCategoryRail').hidden);
+  const after=await controls();assert(after.model&&after.search&&after.rail&&!after.legacy&&after.center<2,JSON.stringify(after));
+  assert.deepEqual(after.controls,[false,false,false,true,false]);
+  await page.locator('#mfCategory-observations').click();
+  assert(await page.locator('#warningToggle').isVisible());assert(await page.locator('#mapBaseToggle').isVisible());
+  assert(await page.locator('#mfAviationMode-metar').isVisible());assert(await page.locator('#allPortugal').isVisible());
+  await page.locator('#mfCategory-precipitation').click();
+  assert(await page.locator('#fcRain').isVisible());assert(await page.locator('[data-fc-product="tcucb"]').isVisible());
+  assert(await page.locator('[data-fc-product="k_index"]').isVisible());assert(await page.locator('[data-fc-product="hail"]').isVisible());
+  assert.deepEqual(await page.locator('[data-mf-category-item="precipitation"] input[type=checkbox]').evaluateAll(nodes=>nodes.map(n=>n.id||n.dataset.fcProduct)),['fcRain','snow','tcucb','k_index','hail']);
+  assert(!await page.locator('[data-fc-product="visibility_gfs"]').isVisible());
+  await page.locator('#mfCategory-cloud').click();
+  assert(await page.locator('[data-fc-product="visibility_gfs"]').isVisible());assert(await page.locator('[data-fc-product="ceiling"]').isVisible());assert(!await page.locator('#fcRain').isVisible());
+  await page.locator('#mfCategory-wind').click();assert(await page.locator('#animateWind').isVisible());assert(await page.locator('#fcGust').isVisible());
+  await page.locator('#mfCategory-temperature').click();assert(await page.locator('#tracado').isVisible());assert(await page.locator('#fcTheta').isVisible());
+  await page.locator('#pointMeteogramToggle').click();
+  assert(await page.locator('[data-meteogram-mode="simple"]').isVisible());assert(await page.locator('[data-meteogram-mode="profile"]').isVisible());
+  await page.locator('#mfMapMenusToggle').click();
+  const closed=await controls();assert(closed.model&&closed.search&&!closed.rail&&!closed.legacy,JSON.stringify(closed));
+  const rect=await page.locator('#mfMapMenusToggle').boundingBox();assert(rect.y>profile.viewport.height/2);
+  await page.locator('#mfMapMenusToggle').click();assert(await page.locator('#mfCategoryRail').isVisible());
+  console.log('STARTUP CATEGORY MENU',JSON.stringify({profile:profile.userAgent||'desktop',before,after,closed}));
+  // Both compact dialogs keep the original graph and use the exact same node
+  // and samples on maximize; neither resize initiates any additional collection.
+  const realWeatherRequests=[];page.on('request',req=>{if(/forecast_A_|forecast_B_|convection-thunder-v30/.test(req.url()))realWeatherRequests.push(req.url());});
+  await page.evaluate(async()=>{
+   await window.MeteoFoxMeteogram.openPoint('Lisboa',38.72,-9.14);
+   const run=new Date().toISOString();
+   window.MeteoFoxMeteogram.setForecast('Lisboa',Array.from({length:16},(_,i)=>({run_utc:run,valid_utc:new Date(Date.parse(run)+i*10800000).toISOString(),temperature_2m:12+i/3,cloud_cover:50,rain_3h_mm:i%4,wind_speed_kt:12,gust_kt:20,wind_direction_deg:180})));
+  });
+  const sm=page.locator('#meteoDialog .meteo-modal'),sg=page.locator('#meteoLargeSvg');
+  await sg.locator('text').first().waitFor({state:'attached'});
+  const small=await sm.boundingBox(),graph=await sg.evaluate(e=>e.innerHTML),reads=realWeatherRequests.length;
+  await page.locator('#mfSimpleMeteoSize').click();const enlarged=await sm.boundingBox();
+  assert(enlarged.height>small.height,JSON.stringify({small,enlarged}));assert.equal(await sg.evaluate(e=>e.innerHTML),graph);
+  await page.locator('#mfSimpleMeteoSize').click();assert.equal(await sg.evaluate(e=>e.innerHTML),graph);
+  assert.equal(realWeatherRequests.length,reads);
+  await page.locator('#meteoClose').click();
+  await page.evaluate(()=>window.__renderQA('('+ (async()=>{
+   await openForecastPointMeteogram(L.latLng(38.72,-9.14));
+   const run=Date.now(),samples=Array.from({length:16},(_,i)=>({stamp:run+i*10800000,temperature:12+i/3,direction:180,wind:12,gust:20,rain:i%4,lcc:45,mcc:10,hcc:20,visibility:12000,profile:[{height:0,kind:0,strength:0},{height:2000,kind:1,strength:.8},{height:7000,kind:1,strength:.5},{height:15000,kind:0,strength:0},{height:45000,kind:0,strength:0}]}));
+   const {chart,scrollbar}=renderPointMeteogram(samples,pointDialog.classList.contains('is-mobile'),true);
+   pointDialog.querySelector('[role=status]')?.replaceWith(chart,...(scrollbar?[scrollbar]:[]));
+  }).toString()+')()'));
+  const pd=page.locator('.mf-point-forecast[open]'),pc=pd.locator('.mf-point-chart table');
+  await pc.waitFor();await page.waitForFunction(()=>document.querySelector('.mf-point-cloud-cut canvas')?.height>1);
+  const compactProfile=await pd.boundingBox(),table=await pc.evaluate(e=>e.textContent),profileReads=realWeatherRequests.length;
+  await pd.locator('.mf-meteo-size').click();const fullProfile=await pd.boundingBox();
+  assert(fullProfile.height>compactProfile.height,JSON.stringify({compactProfile,fullProfile}));
+  assert.equal(await pc.evaluate(e=>e.textContent),table);
+  await pd.locator('.mf-meteo-size').click();assert.equal(await pc.evaluate(e=>e.textContent),table);assert.equal(realWeatherRequests.length,profileReads);
+  await pd.locator('.mf-point-close').click();
+  console.log('METEOGRAM SIZES',JSON.stringify({profile:profile.userAgent||'desktop',small:small.height,large:enlarged.height,profileSmall:compactProfile.height,profileLarge:fullProfile.height,additionalReads:0}));
+
  }else await loading;
  await page.waitForFunction(()=>typeof window.__renderQA==='function'&&typeof window.MeteoFoxRender==='object'&&typeof appMap?.getZoom==='function');
  await page.evaluate(()=>appMap.setView([39,-11],6,{animate:false}));
@@ -140,7 +182,7 @@ async function integration(page,variant){
    const edgeBoxes=[];const v=appMap.getSize();
    for(const loc of [[4,4],[v.x-4,4],[4,v.y-4],[v.x-4,v.y-4],[v.x/2,v.y/2]]){
     forecastPoint=appMap.containerPointToLatLng(loc);pointMarker?.mfResetBoxSide?.();updateForecastPoint();
-    await wait(100);
+    await wait(100);await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
     const el=pointMarker.getElement(),box=el.getBoundingClientRect(),mapRect=appMap.getContainer().getBoundingClientRect();
     const expected=appMap.latLngToContainerPoint(forecastPoint),style=getComputedStyle(el);
     const actualX=box.left-mapRect.left+el.clientLeft+parseFloat(style.getPropertyValue('--mf-leader-x'));
@@ -450,7 +492,10 @@ try{
  for(const [name,profile] of profiles)for(const variant of ['old','previous','new']){
   const {page,context}=await setup(profile,variant);
   try{
-   const r=await integration(page,variant);console.log('INTEGRATION',JSON.stringify({name,...r}));
+   const r=await integration(page,variant);
+   const geometry=await page.evaluate(()=>{const a=document.getElementById('mfMapMenusToggle').getBoundingClientRect(),b=document.getElementById('mfUnifiedTime').getBoundingClientRect();return b.height===0||a.bottom<=b.top+1;});
+   assert(geometry,'menu toggle above timeline');
+   console.log('INTEGRATION',JSON.stringify({name,...r}));
    assert(r.first&&r.pointCleared&&r.exact&&r.edgeBoxes.every(b=>b.inside&&b.anchorError<=1.5)&&r.scenes>=2&&!r.blank&&!r.misaligned&&!r.moved&&r.floor&&r.pan&&r.released,JSON.stringify(r));
    if(variant==='new'&&name!=='iPhone 13'){
     const metrics=await pointPlayback(page);

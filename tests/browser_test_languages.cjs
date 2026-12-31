@@ -107,13 +107,13 @@ async function menuOpen(page){
    assert.ok(raw.includes('TAF LPMT 261108Z 2612/2712 05005KT CAVOK')&&raw.includes('TEMPO 2618/2708 33008KT')&&raw.includes('PROB30 2703/2708 6000 BCFG SCT008'));
    await page.goto('https://meteofox.pt/mapa.html',{waitUntil:'domcontentloaded'});
    assert.equal(await page.locator('html').getAttribute('lang'),'zh-CN');
-   await page.locator('.map-header .mf-language-trigger').waitFor({state:'attached'});
+   await page.locator('#mfObservationTools .mf-language-trigger').waitFor({state:'attached'});
   }
   if(mobile){
    await page.goto('https://meteofox.pt/mapa.html',{waitUntil:'domcontentloaded'});
-   const anchor=page.locator('#mfMobileObservationExtras .mf-language-trigger');
+   const anchor=page.locator('#mfObservationTools .mf-language-trigger');
    await anchor.waitFor({state:'attached'});
-   if(!await anchor.isVisible())await page.locator('#toggleMapControls').click();
+   if(!await anchor.isVisible())await page.locator('#mfCategory-observations').click();
    await anchor.waitFor({state:'visible'});
    await noFrame(anchor);
    await anchor.click();
