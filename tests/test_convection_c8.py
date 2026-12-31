@@ -75,6 +75,12 @@ class C8Tests(TestCase):
             with np.load(root/"fields"/stamp/"storm-rain-a3.npz") as rain:
                 self.assertEqual(combined["rain_digest"], v.rain_digest(rain["rain"]))
             self.assertTrue(all(f["source"] in ("V26:missing_previous","A+B selective") for f in combined["frames"]))
+            self.assertEqual(combined["gfs_convective_bounds_version"],1)
+            self.assertEqual(combined["profile_thunder65_exclusions_version"],1)
+            for f in combined["frames"]:
+                v.validate_profile_thunder65_exclusions(f["profile_thunder65_exclusions"], int(np.prod(v.SHAPE)))
+            for f in combined["frames"]:
+                v.validate_gfs_profile_bounds(f["gfs_convective_bounds"], int(np.prod(v.SHAPE)))
             canonical_bytes=(root/v.COMBINED_FILE).read_bytes()
             # Repeated verification does not rebuild or overwrite any product.
             snapshot=(root/v.C8_FILE).read_bytes()
@@ -82,6 +88,31 @@ class C8Tests(TestCase):
                 v.publish(root)
             self.assertEqual((root/v.C8_FILE).read_bytes(),snapshot)
             self.assertEqual((root/v.COMBINED_FILE).read_bytes(),canonical_bytes)
+
+    def test_optional_profile_geometry_packs_only_strict_supported_cells(self):
+        n = int(np.prod(v.SHAPE))
+        base=np.full(v.SHAPE,90000.,dtype="f4")
+        top=np.full(v.SHAPE,45000.,dtype="f4")
+        cold=np.full(v.SHAPE,2100.,dtype="f4")
+        topT=np.full(v.SHAPE,250.,dtype="f4")
+        depth=np.full(v.SHAPE,4000.,dtype="f4")
+        pc=np.zeros(v.SHAPE,dtype="u1");pc.ravel()[:5]=25;pc.ravel()[5]=20
+        rain=np.full(v.SHAPE,2.,dtype="f4")
+        topT.ravel()[1]=260;rain.ravel()[2]=.5;cold.ravel()[3]=1999;top.ravel()[4]=np.nan
+        packed=v.pack_gfs_profile_bounds((base,top,cold,topT,depth),pc,rain)
+        np.testing.assert_array_equal(v.validate_gfs_profile_bounds(packed,n),[[0,9000,4500],[5,9000,4500]])
+        self.assertEqual(v.pack_gfs_profile_bounds(None,pc,rain),"")
+        with self.assertRaises(ValueError):v.validate_gfs_profile_bounds("AA==",n)
+        with self.assertRaises(ValueError):v.validate_gfs_profile_bounds(v.b64encode(np.array([[0,100,200]],dtype="<u2").tobytes()).decode(),n)
+
+    def test_profile_science_threshold_compatibility_is_sparse(self):
+        old=np.zeros(v.SHAPE,dtype="u1");new=old.copy()
+        old.ravel()[:4]=[64,65,20,0];new.ravel()[:4]=[65,85,25,25]
+        packed=v.pack_profile_thunder65_exclusions(old,new)
+        np.testing.assert_array_equal(v.validate_profile_thunder65_exclusions(packed,int(np.prod(v.SHAPE))),[0])
+        self.assertEqual(len(packed),4)
+        with self.assertRaises(ValueError):
+            v.validate_profile_thunder65_exclusions(v.b64encode(np.array([1,1],dtype="<u2").tobytes()).decode(),int(np.prod(v.SHAPE)))
 
     def test_collection_reuses_success_and_preserves_partial(self):
         with TemporaryDirectory() as tmp, patch.object(gfs_c8, "STEPS", (9,12)):
