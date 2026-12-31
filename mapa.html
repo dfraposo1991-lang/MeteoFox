@@ -5312,7 +5312,7 @@ function forecastOpacityTarget(){
  const wx=window.wxTime,external=wx?.opacityTarget?.();
  const wind=windAnimationActive?'wind_animation':null;
  const chart=wx?.chart?'f:chart':null;
- if(forecastOpacityFocus&&[mode,external,wind,chart,wx?.regionalThunder?'tcucb':null].includes(forecastOpacityFocus))return forecastOpacityFocus;
+ if(forecastOpacityFocus&&(selectedProducts.has(forecastOpacityFocus)||[mode,external,wind,chart,wx?.regionalThunder?'tcucb':null].includes(forecastOpacityFocus)))return forecastOpacityFocus;
  return mode||external||wind||null;
 }
 function syncForecastOpacity(){
@@ -5805,7 +5805,7 @@ async function select(m,validTime=null,defaultRainLayers=false){if(m==='hail'&&h
  if(['rain','snow','tcucb'].includes(m)&&selectedProducts.has('rain')){
   const rain=selectedProducts.get('rain');selectedProducts.delete('rain');selectedProducts.set('rain',rain);
  }
-gustFrame=null;gustLocal=null;removeMulti();mode=[...selectedProducts.keys()].at(-1)||'';grid=selectedProducts.get(mode)||null;forecastOpacityFocus=null;syncForecastOpacity();syncForecastChecks();refreshForecastLegend();if(sat){sat.forecastBordersOn=!!mode&&!selectedProducts.has('vis_sim');sat.syncSatelliteBorders();}if(!grid){activeForecastViewport();if(window.wxTime)window.wxTime.pendingTime=null;if(forecastPoint&&!pointObservationActive())refreshPointQuery(oldStamp??NaN,NaN);valid.textContent='';forecastStatus();if(warningsOn)setupWarningTime();updateAnimatedWind();return;}
+gustFrame=null;gustLocal=null;removeMulti();mode=[...selectedProducts.keys()].at(-1)||'';grid=selectedProducts.get(mode)||null;forecastOpacityFocus=selectedProducts.has(m)?m:null;syncForecastOpacity();syncForecastChecks();refreshForecastLegend();if(sat){sat.forecastBordersOn=!!mode&&!selectedProducts.has('vis_sim');sat.syncSatelliteBorders();}if(!grid){activeForecastViewport();if(window.wxTime)window.wxTime.pendingTime=null;if(forecastPoint&&!pointObservationActive())refreshPointQuery(oldStamp??NaN,NaN);valid.textContent='';forecastStatus();if(warningsOn)setupWarningTime();updateAnimatedWind();return;}
  if(Number.isFinite(validTime)&&!grid.frames.some(f=>frameStamp(grid,f)===validTime)){
   const placeholder={valid_utc:new Date(validTime).toISOString(),missing:true};
   grid={...grid,frames:[...grid.frames,placeholder].sort((a,b)=>frameStamp(grid,a)-frameStamp(grid,b))};
