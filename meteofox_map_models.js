@@ -313,6 +313,7 @@ async function prepareFrame(index,time=wx.times[index],stillWanted=()=>true){
   }catch{frame.error=true;}
  };
  await Promise.all([chartTask(),imageTask()]);
+ if(valid()&&!frame.error&&frame.key)window.wxPrefetchPoint?.(index);
  return frame;
 }
 function commitFrame(frame){
@@ -459,14 +460,18 @@ function regionalGeometry(zone=areaB,width=240){
  return {width,height,x:lon=>(lon-west)*width/(east-west),
   y:lat=>(merc(north)-merc(lat))*height/(merc(north)-merc(south))}
 }
-wx.point=async function(){
- const model=m,selected=wx.times[wx.index]??retainedTime;
- const iconA=model==='i',fromSeries=gfsRain()||iconWide(),hours=gfsRain()?Number(interval.value):3,frame=series[wx.index];
+wx.pointKey=index=>[selection,m,product,interval.value,wx.run,wx.times[index]??retainedTime,index,regionalGap].join('|');
+wx.point=async function(index=wx.index,key=wx.pointKey(index)){
+ if(key!==wx.pointKey(index))return null;
+ const model=m,selected=wx.times[index]??retainedTime,run=wx.run,cloudKey=wx.cloudKey();
+ const iconA=model==='i',fromSeries=gfsRain()||iconWide(),hours=gfsRain()?Number(interval.value):3,frame=series[index];
  if(regionalGap||fromSeries&&(!frame||frame.missing))return null;
  const api=await import('./meteofox_model_sources.js');
  sources??=api.loadModels();
  const entry=(await sources.catch(error=>{sources=null;if(!fromSeries)throw error;return {}}))[ids[model]];
- const sameRun=entry?.cycle&&stamp(entry.cycle)===wx.run;
+ if(key!==wx.pointKey(index))return null;
+ const sameRun=entry?.cycle&&stamp(entry.cycle)===run;
+ if(!sameRun&&!fromSeries)return null;
  const steps=Object.values(fromSeries&&!sameRun?{}:entry?.steps||{}).sort((a,b)=>a.lead_hours-b.lead_hours);
  const step=selected?steps.find(s=>stamp(s.valid_time)===selected):
   steps.find(s=>stamp(s.valid_time)>=Date.now())||steps.at(-1);
@@ -475,7 +480,7 @@ wx.point=async function(){
  const wind=step?.fields.wind_speed_10m_derived;
  const fields=!step?{}:{wind:wind?.status==='success'?wind:null,
   gust:regional(step,'gust',model),rain:regional(step,'rain',model),
-  clouds:regional(step,['lcc','mcc','hcc'].includes(product)?product:'tcc',model)};
+  clouds:regional(step,cloudKey,model)};
  if(fromSeries)fields.rain=frame;
  else if(iconA){
   const rain=await loadIcon().catch(()=>null);
@@ -492,12 +497,13 @@ wx.point=async function(){
    if(!geometry)return;
    const build=key=>{
     const values=rows.map(row=>row[key]);
-    return model==='i'?iconSampler(rows,values,geometry):regularSampler(rows,values,geometry,1)
+    return model==='i'?window.MeteoFoxGrid.iconPointSampler(rows,values,geometry):regularSampler(rows,values,geometry,1)
    };
    if(name==='wind'){sample.u=build('u10_ms');sample.v=build('v10_ms')}
    else sample[name]=build('value')
   }catch{ /* Keep the other fields if one file is missing. */ }
  }));
+ if(key!==wx.pointKey(index))return null;
  return {hours,time:fromSeries?frame.time:stamp(step.valid_time),at({lat,lng}){
   const values={};
   for(const [key,read] of Object.entries(sample)){

@@ -3675,7 +3675,59 @@ function createForecastPointMarker(){
 let pointQuerySequence=0;
 let pointForecastStamp=NaN;
 let pointVisibilityQuery=null,pointCeilingQuery=null;
-let pointThunderFrame=null;
+let pointThunderFrame=null,pointForecastLoading=false;
+// Point data is independent of the C2 raster pipeline. Keep at most one
+// in-flight calculation and one latest requested validity; speculative work
+// never displaces a visible request. Cache only three complete readings.
+let pointDataActive=null,pointDataQueued=null;
+const pointDataReady=new Map();
+function cancelQueuedPointData(){
+ if(pointDataQueued){pointDataQueued.resolve(null);pointDataQueued=null;}
+}
+function startPointData(job){
+ pointDataActive=job;
+ Promise.resolve().then(job.read).then(value=>{
+  if(value!==null&&forecastPoint&&!pointObservationActive()){
+   pointDataReady.set(job.key,{value,until:Date.now()+15000});
+   while(pointDataReady.size>3)pointDataReady.delete(pointDataReady.keys().next().value);
+  }
+  job.resolve(value);
+ },()=>job.resolve(null)).finally(()=>{
+  pointDataActive=null;
+  const next=pointDataQueued;pointDataQueued=null;
+  if(next){if(forecastPoint&&!pointObservationActive())startPointData(next);else next.resolve(null);}
+ });
+}
+function requestPointData(key,read,prefetch=false){
+ if(pointDataReady.has(key)){
+  const entry=pointDataReady.get(key);pointDataReady.delete(key);
+  if(entry.until>Date.now()){if(!prefetch)cancelQueuedPointData();pointDataReady.set(key,entry);return Promise.resolve(entry.value);}
+ }
+ if(pointDataActive?.key===key){if(!prefetch)cancelQueuedPointData();return pointDataActive.promise;}
+ if(pointDataQueued?.key===key)return pointDataQueued.promise;
+ if(prefetch&&(pointDataActive||pointDataQueued))return Promise.resolve(null);
+ let resolve;const promise=new Promise(r=>resolve=r),job={key,read,promise,resolve};
+ if(pointDataActive){cancelQueuedPointData();pointDataQueued=job;}
+ else startPointData(job);
+ return promise;
+}
+function clearPointForecast(stamp,loading=false){
+ pointForecastStamp=stamp;pointForecastLoading=loading;
+ regionalPoint=null;regionalPointModel=null;pointProductFrames.clear();
+ pointVisibilityQuery=null;pointCeilingQuery=null;pointThunderFrame=null;
+}
+function pointNativeData(stamp,cycle,pointMode=mode,prepared=null,prefetch=false){
+ const key='native|'+selectionSequence+'|'+pointMode+'|'+cycle+'|'+stamp;
+ return requestPointData(key,()=>prepareNativePointFields(stamp,cycle,pointMode,prepared),prefetch);
+}
+function regionalPointData(index,prefetch=false){
+ const wx=window.wxTime,key=wx.pointKey(index);
+ return requestPointData('regional|'+key,()=>wx.point(index,key),prefetch);
+}
+window.wxPrefetchPoint=index=>{
+ if(forecastPoint&&!pointObservationActive()&&window.wxTime?.regional)
+  void regionalPointData(index,true);
+};
 function forecastThunderFrame(pair,model,run,stamp){
  // An independently published V26 cohort may include one previous 6h run.
  // Match its reference cycle and exact validity; never extrapolate or attribute to AIFS.
@@ -3744,15 +3796,14 @@ window.wxRefreshPoint=(clearOnly=false)=>{
   if(!clearOnly)void refreshCurrentPointForecast();
   return;
  }
- regionalPoint=null;pointForecastStamp=NaN;
- pointProductFrames.clear();pointVisibilityQuery=null;pointCeilingQuery=null;pointThunderFrame=null;
+ clearPointForecast(NaN);cancelQueuedPointData();
  if(!forecastPoint||pointObservationActive())return;
  updateForecastPoint(true);
  if(!clearOnly)void refreshCurrentPointForecast()
 };
 function refreshCurrentPointForecast(){
  const wx=window.wxTime;
- if(grid?.frames?.[+time.value]?.missing){pointForecastStamp=window.wxNativeStamp();pointThunderFrame=null;pointVisibilityQuery=null;pointCeilingQuery=null;void prepareForecastPointVisibility(NaN,pointForecastStamp);void prepareForecastPointCeiling(NaN,pointForecastStamp);updateForecastPoint(true);return}
+ if(grid?.frames?.[+time.value]?.missing){clearPointForecast(window.wxNativeStamp());cancelQueuedPointData();void prepareForecastPointVisibility(NaN,pointForecastStamp);void prepareForecastPointCeiling(NaN,pointForecastStamp);updateForecastPoint(true);return}
  if(wx?.active&&!wx.regional&&!grid)return refreshPointQuery(wx.times[wx.index],wx.run);
  const target=grid?.frames?.[+time.value];
  return refreshPointQuery(target?frameStamp(grid,target):NaN,grid?Date.parse(grid.run_utc):NaN);
@@ -3761,34 +3812,51 @@ if(sat)sat.onTimelineChange=()=>window.wxSync?.();
 if(sat)sat.onObservationChange=()=>{
  const previous=pointObservationMode;
  pointObservationMode=pointObservationActive();
- if(previous!==pointObservationMode)preferredTimeSource=pointObservationMode?'satellite':null;
+ if(previous!==pointObservationMode){preferredTimeSource=pointObservationMode?'satellite':null;++pointQuerySequence;cancelQueuedPointData();}
  if(!forecastPoint)return;
  if(previous&&!pointObservationMode){
-  pointForecastStamp=NaN;pointProductFrames.clear();pointVisibilityQuery=null;pointCeilingQuery=null;pointThunderFrame=null;
+  clearPointForecast(NaN);
   void refreshCurrentPointForecast();
  }
  updateForecastPoint(true);
 };
 async function refreshPointQuery(stamp,cycle){
- const seq=++pointQuerySequence;
- pointVisibilityQuery=null;pointCeilingQuery=null;
- if(window.wxTime?.regional){
-  const model=window.wxTime.model,run=window.wxTime.run;
-  const next=await window.wxTime.point().catch(()=>null);
-  if(seq!==pointQuerySequence||model!==window.wxTime.model||run!==window.wxTime.run)return;
-  regionalPoint=next;
-  regionalPointModel=model;
-  pointForecastStamp=next?.time??window.wxTime.times[window.wxTime.index]??NaN;
-  pointThunderFrame=null;
-  if(next)preparePointThunder(seq,model,run,pointForecastStamp);
-  void prepareForecastPointVisibility(run,pointForecastStamp);void prepareForecastPointCeiling(run,pointForecastStamp);
-  updateForecastPoint(true);
-  return
+ const seq=++pointQuerySequence,selection=selectionSequence,pointMode=mode;
+ const wx=window.wxTime,regional=wx?.regional;
+ const index=regional?wx.index:null,model=regional?wx.model:'IFS',run=regional?wx.run:cycle;
+ const key=regional?wx.pointKey(index):null;
+ if(regional)stamp=wx.renderedMissing?wx.renderedTime:(wx.times[index]??stamp);
+ clearPointForecast(stamp,true);
+ // The new time and loading rows commit with the image. Never label the
+ // previous forecast as the new validity, even if an old request arrives.
+ updateForecastPoint(true);
+ const current=()=>seq===pointQuerySequence&&!!forecastPoint&&!pointObservationActive()&&
+  (regional?wx.pointKey(index)===key&&wx.index===index:selection===selectionSequence&&mode===pointMode);
+ const next=regional?await regionalPointData(index):await pointNativeData(stamp,cycle,pointMode);
+ if(!current())return;
+ pointForecastLoading=false;
+ if(regional){
+  if(next&&(!Number.isFinite(stamp)||next.time===stamp)){
+   regionalPoint=next;regionalPointModel=model;pointForecastStamp=next.time;
+   preparePointThunder(seq,model,run,pointForecastStamp);
+  }
+ }else if(next&&(!Number.isFinite(stamp)||next.stamp===stamp)){
+  pointForecastStamp=next.stamp;
+  for(const item of next.results)if(item)pointProductFrames.set(...item);
+  // A multimodel product may have a later reference than IFS.
+  const thunderRun=grid?.cohort&&Date.parse(grid.run_utc)===next.run?Date.parse(grid.cohort.runs?.ifs):next.run;
+  preparePointThunder(seq,'IFS',thunderRun,pointForecastStamp);
  }
+ if(Number.isFinite(pointForecastStamp)){
+  void prepareForecastPointVisibility(run,pointForecastStamp);
+  void prepareForecastPointCeiling(run,pointForecastStamp);
+ }
+ updateForecastPoint(true);
+}
+async function prepareNativePointFields(stamp,cycle,pointMode,prepared){
  const products=['rain','snow','gust',...pointCloudProducts];
  const data=await Promise.all(products.map(async p=>{try{return [p,await load(p)]}catch{return [p,null]}}));
- if(seq!==pointQuerySequence)return;
- const run=Number.isFinite(cycle)&&!['visibility_gfs','ceiling'].includes(mode)?cycle:Math.max(...data.map(([p,d])=>
+ const run=Number.isFinite(cycle)&&!['visibility_gfs','ceiling'].includes(pointMode)?cycle:Math.max(...data.map(([p,d])=>
   d&&!['cloud_profile','cloud_rgb'].includes(p)?Date.parse(d.run_utc):-Infinity));
  if(!Number.isFinite(stamp)){const frames=data.flatMap(([,d])=>d&&Date.parse(d.run_utc)===run?d.frames.map(f=>frameStamp(d,f)):[]);stamp=frames.filter(t=>t>=Date.now()).sort((a,b)=>a-b)[0]??Math.max(...frames);}
  const results=await Promise.all(data.map(async ([product,d])=>{
@@ -3796,19 +3864,14 @@ async function refreshPointQuery(stamp,cycle){
    if(!d||Date.parse(d.run_utc)!==run)return null;
    const i=d.frames.findIndex(f=>frameStamp(d,f)===stamp);
    if(i<0)return null;
+   // Reuse the already prepared native raster's grid when exact.
+   const staged=prepared?.find(item=>item.p===product&&item.d===d&&!item.error&&item.f&&frameStamp(d,item.f)===stamp);
+   if(staged&&(!['cloud_profile','cloud_rgb'].includes(product)||!staged.f.resampled))return [product,{f:staged.f,local:staged.local}];
    const [f,local]=await readPointProductFrames(d,product,i,stamp,true);
    return [product,{f,local}];
   }catch{return null}
  }));
- if(seq!==pointQuerySequence)return;
- pointForecastStamp=stamp;
- pointProductFrames.clear();
- for(const item of results)if(item)pointProductFrames.set(...item);
- // When the selected product is V26, its reference run may be later than IFS.
- const thunderRun=grid?.cohort&&Date.parse(grid.run_utc)===run?Date.parse(grid.cohort.runs?.ifs):run;
- preparePointThunder(seq,'IFS',thunderRun,stamp);
- if(Number.isFinite(stamp)){void prepareForecastPointVisibility(run,stamp);void prepareForecastPointCeiling(run,stamp);}
- updateForecastPoint();
+ return {stamp,run,results};
 }
 async function prepareForecastPointVisibility(_run,stamp){
  const query={tiles:new Map()};pointVisibilityQuery=query;
@@ -3874,7 +3937,7 @@ function forecastPointCeiling(point){
 }
 function forecastVisibilityRow(point,english){
  const v=forecastPointVisibility(point);
- return [english?'Visibility · GFS':'Visibilidade · GFS',v?pointVisibilityLabels[v.code]:'—','',v?MeteoFoxVisibility.runLabel(v.run)+' · '+v.metres+' m':''];
+ return [english?'Visibility':'Visibilidade',v?pointVisibilityLabels[v.code]:'—','',v?MeteoFoxVisibility.runLabel(v.run).replace(/^GFS · /,'')+' · '+v.metres+' m':''];
 }
 function forecastCeilingRow(point,english){
  const c=forecastPointCeiling(point);
@@ -3959,6 +4022,7 @@ function pointObservationContent(observation,english){
 function updateForecastPoint(dragging=false){
  const english=document.documentElement.lang==='en-GB';
  if(!forecastPoint){
+  ++pointQuerySequence;cancelQueuedPointData();clearPointForecast(NaN);
   cancelPointPress();
   pointMarker?.remove();
   pointMarker=null;
@@ -3967,11 +4031,13 @@ function updateForecastPoint(dragging=false){
  pointMarker??=createForecastPointMarker();
  if(!dragging&&!pointDragging)pointMarker.setLatLng(forecastPoint);
  const observation=pointObservationActive()?sat.observationAt(forecastPoint):null;
- const content=observation?pointObservationContent(observation,english):pointForecastContent(english);
+ const rawContent=observation?pointObservationContent(observation,english):pointForecastContent(english);
+ const content=!observation&&pointForecastLoading?rawContent.map(([label])=>[label,'…','',english?'Loading forecast':'A carregar previsão']):rawContent;
  const forecastTitle=observation?(english?'Observation':'Observação'):(english?'Forecast':'Previsão')+' · '+(['visibility_gfs','ceiling'].includes(mode)?'IFS / GFS':((window.wxTime?.regional&&regionalPoint&&regionalPointModel)||window.wxTime?.model||'IFS'));
  const selectedTime=observation?observation.time:pointForecastStamp;
  const stamp=Number.isFinite(selectedTime)?new Date(selectedTime).toISOString():'';
  const element=pointMarker.getElement(),signature=JSON.stringify([forecastTitle,stamp,content]);
+ element.setAttribute('aria-busy',String(!observation&&pointForecastLoading));
  if(element.dataset.forecastValues===signature){pointMarker.mfRepositionBox?.();return;}
  element.dataset.forecastValues=signature;
  const [heading,validTime]=element.firstElementChild.children;
@@ -5448,6 +5514,10 @@ async function prepareNativeFrame(index,stagedWind=null,stillWanted=()=>true){
  const theta=result.find(item=>item.p==='thetae'&&!item.error&&item.raster&&Date.parse(item.f.valid_utc)===stamp);
  const gust=result.find(item=>item.p==='gust'&&!item.error&&(item.f.u&&item.f.v||item.local?.u&&item.local?.v));
  const thetaReady=theta&&thetaExtras?{...thetaExtras,stamp,contours:theta.raster.thetaContours||[],suppressWind:!!gust}:null;
+ // Speculative point reads start only after the primary raster is ready.
+ // The animation never awaits them, nor do we fetch anything for a closed box.
+ if(stillWanted()&&selection===selectionSequence&&sourceGrid===grid&&forecastPoint&&!pointObservationActive()&&!result.some(item=>item.error&&!item.gap))
+  void pointNativeData(stamp,Date.parse(sourceGrid.run_utc),mode,result,true);
  return {sourceGrid,selection,index,target,stamp,entries,result,windNext,chartReady,thetaReady};
 }
 const nativePreparedValid=(prepared,index)=>prepared&&prepared.sourceGrid===grid&&prepared.selection===selectionSequence&&prepared.index===index&&!prepared.result?.some(item=>item.raster?.released);
@@ -5495,7 +5565,7 @@ async function draw(stagedWind=null,play=null,prepared=null,manualSeek=false){
  const keep=new Set(result.filter(item=>!item.error&&((item.img&&nativeRasterProduct(item.p)&&multiLayers.get(item.p)?._mfFrameStamp!==undefined)||item.raster&&
   ((item.raster.snowField||item.raster.thunderField)?multiLayers.get(item.p) instanceof WeatherSymbols:
    multiLayers.get(item.p) instanceof ForecastCanvas&&!(multiLayers.get(item.p) instanceof WeatherSymbols)))).map(item=>item.p));
- removeMulti(keep);const errors=[];for(const item of result){const {p,d,f,local,img,raster}=item;if(item.error){errors.push(productNames[p]);continue;}const name='forecastMulti_'+p,pane=appMap.getPane(name)||appMap.createPane(name);pane.style.zIndex=String(540+Math.max(0,stackOrder.indexOf(p))*10);pane.style.pointerEvents='none';try{let l;if(img&&nativeRasterProduct(p)){l=multiLayers.get(p);if(!l){l=gfsRasterLayer(d.bounds,name,p).addTo(appMap);}l.setFrame(img,stamp);}else if(img)l=L.imageOverlay(img,[[25,-40],[50,0]],{pane:name,opacity:1,interactive:false}).addTo(appMap);else if(Array.isArray(f[p])||Array.isArray(local?.[p])){l=multiLayers.get(p);if(!l){l=selectedProducts.has("rain")&&(p==="tcucb"||p==="snow")?new WeatherSymbols():new ForecastCanvas();l.paneName=name;l.addTo(appMap);}l.setRaster(raster||makeRaster(d,p,f,local,(p==='gust'?selectedProducts.size>1:selectedProducts.has('rain')&&(p==='tcucb'||p==='snow'))));}if(l){l.setOpacity(forecastOpacityValue(p));multiLayers.set(p,l);}if(p==='gust'){renderedLocal=local;gustFrame=f;gustLocal=local;refreshBarbs();} }catch(e){const previous=multiLayers.get(p);if(previous){appMap.removeLayer(previous);multiLayers.delete(p);}errors.push(productNames[p]);}}commitThetae(frame.thetaReady);const pointUpdate=forecastPoint&&!pointObservationActive()?refreshPointQuery(stamp,Date.parse(grid.run_utc)):null;if(errors.length&&window.mfAuto?.active)window.wxFail(result.find(item=>item.error).p);if(multiLayers.size)outlineForecastAreas();const legend=el('fcLegend');legend.querySelector('[data-gust-period]')?.remove();const gustResult=result.find(item=>item.p==='gust'&&!item.error);const gustLabel=legend.querySelector('[data-forecast-product="gust"]');if(gustLabel)gustLabel.title=gustResult?(Number(gustResult.f.step)===93?'Rajada máxima: últimas 3 h':'Rajada máxima: última 1 h'):''; renderedFrame={...target,valid_utc:new Date(stamp).toISOString()};valid.textContent=new Date(stamp).toISOString().slice(0,16)+' UTC';forecastStatus(errors.length?'Indisponível: '+errors.join(', '):'',!!errors.length);commitAnimatedWind(windNext);if(window.wxTime?.chart)window.wxTime.match(stamp,frame.chartReady);refreshWarnings();window.wxSync();await pointUpdate;return current();}
+ removeMulti(keep);const errors=[];for(const item of result){const {p,d,f,local,img,raster}=item;if(item.error){errors.push(productNames[p]);continue;}const name='forecastMulti_'+p,pane=appMap.getPane(name)||appMap.createPane(name);pane.style.zIndex=String(540+Math.max(0,stackOrder.indexOf(p))*10);pane.style.pointerEvents='none';try{let l;if(img&&nativeRasterProduct(p)){l=multiLayers.get(p);if(!l){l=gfsRasterLayer(d.bounds,name,p).addTo(appMap);}l.setFrame(img,stamp);}else if(img)l=L.imageOverlay(img,[[25,-40],[50,0]],{pane:name,opacity:1,interactive:false}).addTo(appMap);else if(Array.isArray(f[p])||Array.isArray(local?.[p])){l=multiLayers.get(p);if(!l){l=selectedProducts.has("rain")&&(p==="tcucb"||p==="snow")?new WeatherSymbols():new ForecastCanvas();l.paneName=name;l.addTo(appMap);}l.setRaster(raster||makeRaster(d,p,f,local,(p==='gust'?selectedProducts.size>1:selectedProducts.has('rain')&&(p==='tcucb'||p==='snow'))));}if(l){l.setOpacity(forecastOpacityValue(p));multiLayers.set(p,l);}if(p==='gust'){renderedLocal=local;gustFrame=f;gustLocal=local;refreshBarbs();} }catch(e){const previous=multiLayers.get(p);if(previous){appMap.removeLayer(previous);multiLayers.delete(p);}errors.push(productNames[p]);}}commitThetae(frame.thetaReady);const pointUpdate=forecastPoint&&!pointObservationActive()?refreshPointQuery(stamp,Date.parse(grid.run_utc)):null;if(errors.length&&window.mfAuto?.active)window.wxFail(result.find(item=>item.error).p);if(multiLayers.size)outlineForecastAreas();const legend=el('fcLegend');legend.querySelector('[data-gust-period]')?.remove();const gustResult=result.find(item=>item.p==='gust'&&!item.error);const gustLabel=legend.querySelector('[data-forecast-product="gust"]');if(gustLabel)gustLabel.title=gustResult?(Number(gustResult.f.step)===93?'Rajada máxima: últimas 3 h':'Rajada máxima: última 1 h'):''; renderedFrame={...target,valid_utc:new Date(stamp).toISOString()};valid.textContent=new Date(stamp).toISOString().slice(0,16)+' UTC';forecastStatus(errors.length?'Indisponível: '+errors.join(', '):'',!!errors.length);commitAnimatedWind(windNext);if(window.wxTime?.chart)window.wxTime.match(stamp,frame.chartReady);refreshWarnings();window.wxSync();if(!play&&!timer)await pointUpdate;return current();}
 let gustFrame=null,gustLocal=null,selectionSequence=0;
 const incompatibleForecasts={thetae:'vis_sim',vis_sim:'thetae'};
 function syncForecastChecks(pending=null){
@@ -6076,10 +6146,10 @@ window.addEventListener('pagehide',()=>{
 </script>
 <script src="./meteofox_visibility.js?v=gfs1"></script>
 <script src="./meteofox_ceiling.js?v=gfs1"></script>
-<script src="./meteofox_grid.js?v=c8-contour-v2"></script>
+<script src="./meteofox_grid.js?v=point-sampler-v1"></script>
 <script src="./meteofox_render_tasks.js?v=c8-contour-v2"></script>
 <script src="./meteofox_thetae.js?v=area-a3"></script>
-<script src="./meteofox_map_models.js?v=rain-blue2"></script>
+<script src="./meteofox_map_models.js?v=point-play-v1"></script>
 <script src="./meteofox_map_help.js?v=20261225-1"></script>
 <script>(()=>{const b=document.getElementById("mfMapHelpButton");if(b){b.textContent="?";b.setAttribute("aria-label","Ajuda");b.title="Ajuda";}})();</script>
 <style id="mf-mobile-menu-cleanup">
