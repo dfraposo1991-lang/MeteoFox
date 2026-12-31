@@ -148,6 +148,39 @@ function nearestPoints(node,x,y,indices,distances){
   nearestPoints(delta<0?node.right:node.left,x,y,indices,distances);
  }
 }
+// Point-only ICON sampling uses the identical fifth-neighbour radius and
+// Float32-rounded weights of the raster, but does not calculate all pixels.
+// Isolate its small geometry cache from the raster cache: a point in Area B
+// must not evict the full Area A rendering geometry on every timeframe.
+const iconPointGrids=[];
+function iconPointSampler(rows,values,{x,y,width,height}){
+ const projection=[width,height,x(-49),x(30),y(17),y(65)];
+ const equal=grid=>grid.projection.every((v,i)=>Object.is(v,projection[i]))&&
+  grid.coords.length===rows.length*2&&rows.every((row,i)=>Object.is(row.latitude,grid.coords[2*i])&&Object.is(row.longitude,grid.coords[2*i+1]));
+ let geometry=iconPointGrids.find(equal);
+ if(!geometry){
+  const points=rows.map((row,index)=>[x(row.longitude),y(row.latitude),index])
+   .filter(([px,py])=>Number.isFinite(px)&&Number.isFinite(py));
+  if(points.length<ICON_NEIGHBORS)return ()=>NaN;
+  const coords=new Float64Array(rows.length*2);
+  for(let i=0;i<rows.length;i++){coords[2*i]=rows[i].latitude;coords[2*i+1]=rows[i].longitude;}
+  geometry={projection,coords,tree:nearestTree(points)};
+  iconPointGrids.push(geometry);while(iconPointGrids.length>2)iconPointGrids.shift();
+ }
+ const indices=new Uint32Array(ICON_NEIGHBORS),distances=new Float64Array(ICON_NEIGHBORS);
+ return (col,line)=>{
+  distances.fill(Infinity);
+  nearestPoints(geometry.tree,col+.5,line+.5,indices,distances);
+  const radius=distances[ICON_NEIGHBORS-1];
+  let sum=0,total=0;
+  for(let j=0;j<ICON_NEIGHBORS-1;j++){
+   const weight=Math.fround(distances[0]===0?Number(j===0):1/distances[j]-1/radius);
+   if(weight<=0)continue;
+   sum+=weight*values[indices[j]];total+=weight;
+  }
+  return total?sum/total:NaN;
+ };
+}
 function iconSampler(rows,values,{x,y,width,height},fast=false){
  // The dense worker reuses the exact validated rows object. For other
  // callers compare every coordinate without allocating a long decimal string.
@@ -523,5 +556,5 @@ function convectionContourRows(values,xx,yy){
  return q=>[row(Y.index[q]),row(Y.index[q]+1),Y.weight[q]];
 }
 return {convectionContourRows,names,cloudOpacity,cloudCompositeColors,cloudCompositeRgb,scale,cloudScale:key=>cloudScales[key]||byProduct[key],
-        regularSampler,iconSampler,drawField,gustRgb,paintGustPixel,gustContourPaths,drawGustContours,rainRgb,rainOpacityFactor};
+        regularSampler,iconSampler,iconPointSampler,drawField,gustRgb,paintGustPixel,gustContourPaths,drawGustContours,rainRgb,rainOpacityFactor};
 })();

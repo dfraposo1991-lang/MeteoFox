@@ -231,12 +231,97 @@ async function edgeTouchAndRelease(page,mobile){
   }).toString()+')()'));
   return {checks,opened,release};
 }
+async function pointPlayback(page){
+ await page.evaluate(()=>window.__regionalQA("m='f';product='';series=[];wx.times=[];regionalGap=false;resetLayer();"));
+ const variant='candidate';
+ return page.evaluate(async variant=>window.__renderQA('('+ (async variant=>{
+  const wait=ms=>new Promise(r=>setTimeout(r,ms));
+  const run_utc=new Date(Math.floor(Date.now()/21600000)*21600000).toISOString();
+  const run=Date.parse(run_utc),x=Array.from({length:317},(_,i)=>-49+i/4),y=Array.from({length:193},(_,i)=>17+i/4);
+  const frames=Array.from({length:8},(_,i)=>{
+   const step=9+i*3;return {x,y,step,resolution:.25,valid_utc:new Date(run+step*3600000).toISOString(),
+    rain:y.map(()=>x.map(()=>1+i)),gust:y.map(()=>x.map(()=>10+i)),u:y.map(()=>x.map(()=>3)),v:y.map(()=>x.map(()=>1)),
+    snow:y.map(()=>x.map(()=>0)),lcc:y.map(()=>x.map(()=>40)),mcc:y.map(()=>x.map(()=>20)),hcc:y.map(()=>x.map(()=>10))};
+  });
+  const d={run_utc,frames};
+  const real=readPointProductFrames;let reads=0,ongoing=0,peak=0;
+  let delay=360;
+  readPointProductFrames=async (...args)=>{reads++;ongoing++;peak=Math.max(peak,ongoing);
+   try{await wait(delay);return await real(...args);}finally{ongoing--;}
+  };
+  window.wxReset();appMap.setView([39,-8],6,{animate:false});
+  for(const name of ['rain','snow','gust','cloud_profile','cloud_rgb'])productCache.set(name,d);
+  selectedProducts.set('rain',d);grid=d;mode='rain';time.max=frames.length-1;time.value='0';
+  await draw();await wait(100);
+  const result=[];
+  // Open and closed use same synthetic figures, same code path, same device.
+  for(const speed of [0,1,2,3]){
+   forecastSpeedIndex=speed;
+   for(const opened of [false,true]){
+    stop();time.value='0';forecastPoint=opened?L.latLng(39,-8):null;
+    updateForecastPoint();await draw();await wait(80);
+    reads=0;peak=0;
+    let last=+time.value,lastAt=performance.now(),n=0,intervals=[],stale=0,loading=0,ready=0,blank=0;
+    const initial=multiLayers.get('rain').canvas;
+    document.getElementById('fcPlay').click();
+    const timeout=performance.now()+12000;
+    while(n<3&&performance.now()<timeout){
+     await new Promise(r=>requestAnimationFrame(r));
+     const idx=+time.value,now=performance.now(),canvas=multiLayers.get('rain')?.canvas;
+     if(!canvas?.isConnected||canvas!==initial)blank++;
+     if(opened&&pointMarker){
+      const el=pointMarker.getElement(),boxTime=Date.parse(el.querySelector('time')?.dateTime),mapTime=Date.parse(renderedFrame?.valid_utc);
+      const values=[...el.querySelectorAll('.mf-forecast-point-value')].map(e=>e.textContent);
+      if(values.includes('…'))loading++;
+      else if(Number.isFinite(boxTime)&&values.some(v=>v!=='-')){
+       ready++;if(boxTime!==mapTime)stale++;
+      }
+      if(variant==='candidate'&&boxTime===mapTime&&!values.includes('…')){
+       // When the rain row is populated, it must be from this exact frame.
+       const row=[...el.querySelectorAll('.mf-forecast-point-row')].find(e=>e.textContent.includes('Precipitação'));
+       if(row&&!row.textContent.includes(String(1+idx)+' mm')&&!row.textContent.endsWith('-'))stale++;
+      }
+     }
+     if(idx!==last){intervals.push(now-lastAt);last=idx;lastAt=now;n++;if(n===1)appMap.setZoom(appMap.getZoom()+.5,{animate:true});if(n===2)appMap.setZoom(appMap.getZoom()-.5,{animate:true});}
+    }
+    stop();await wait(900);
+    result.push({speed:[.5,1,1.5,2][speed],opened,intervals:intervals.map(Math.round),stale,loading,ready,blank,reads,peak,finalTime:pointMarker?.getElement()?.querySelector('time')?.dateTime??null,finalMap:renderedFrame?.valid_utc});
+   }
+  }
+  // Manual rapid seeks during slow data, different validities, close/reopen,
+  // and a drag while the play request is running.
+  if(variant==='candidate'){
+   forecastPoint=L.latLng(39,-8);updateForecastPoint();
+   delay=450;
+   for(const i of [1,5,2,6]){
+    time.value=String(i);void draw(null,null,null,true);await wait(30);
+   }
+   await wait(1500);
+   const v1=pointMarker?.getElement()?.querySelector('time')?.dateTime;
+   const f1=renderedFrame?.valid_utc;
+   forecastPoint=null;updateForecastPoint();const before=reads;
+   for(const i of [3,4]){time.value=String(i);await draw();}
+   await wait(500);
+   result.push({manual:true,match:v1===f1,closedReads:reads-before,markerClosed:!pointMarker});
+  }
+  readPointProductFrames=real;return result;
+ }).toString()+')('+JSON.stringify(variant)+')'),variant);
+}
 try{
  for(const [name,profile] of profiles)for(const variant of ['old','previous','new']){
   const {page,context}=await setup(profile,variant);
   try{
    const r=await integration(page,variant);console.log('INTEGRATION',JSON.stringify({name,...r}));
    assert(r.first&&r.pointCleared&&r.exact&&r.edgeBoxes.every(b=>b.inside&&b.anchorError<=1.5)&&r.scenes>=2&&!r.blank&&!r.misaligned&&!r.moved&&r.floor&&r.pan&&r.released,JSON.stringify(r));
+   if(variant==='new'&&name!=='iPhone 13'){
+    const metrics=await pointPlayback(page);
+    console.log('POINT PLAY',JSON.stringify({name,metrics}));
+    for(const trial of metrics.filter(x=>!x.manual)){
+     assert.equal(trial.intervals.length,3);assert.equal(trial.stale,0);assert.equal(trial.blank,0);
+     if(trial.opened)assert.equal(trial.finalTime,trial.finalMap);else assert.equal(trial.reads,0);
+    }
+    const manual=metrics.find(x=>x.manual);assert(manual.match&&manual.markerClosed);assert.equal(manual.closedReads,0);
+   }
    if(variant==='new'){const b=await regionalB(page),drags=await dragToEdges(page,name!=='desktop'),t=await edgeTouchAndRelease(page,name!=='desktop');console.log('DRAG',JSON.stringify({name,drags}));console.log('REGIONAL B',JSON.stringify({name,...b,t}));assert(b.bound&&b.image&&t.release&&t.opened&&t.checks.every(c=>c.dismissed),JSON.stringify({b,t}));}
   }finally{await context.close();}
  }
