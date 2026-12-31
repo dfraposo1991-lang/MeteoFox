@@ -22,13 +22,22 @@ function thunderFixture(mismatch=false,mixed=false){
   const step=9+n*3,grid=Buffer.alloc(273*113);
   // Four surrounding values at the positive hour; at 21Z nearest-neighbour
   // would incorrectly report 40, but bilinear interpolation is below 25.
-  if(step===(mismatch?12:18)){grid[k]=37;grid[k+1]=38;grid[k+273]=35;grid[k+274]=38;}
+  if(step===(mismatch?12:18)){grid[k]=10;grid[k+1]=10;grid[k+273]=10;grid[k+274]=10;}
   if(step===21)grid[k+274]=40;
   const category={24:50,27:70,30:90}[step];
   if(category!==undefined)for(const cell of [k,k+1,k+273,k+274])grid[cell]=category;
   return {step,k_index:empty,tcucb:grid.toString('base64')};
  });
- return {version:26,run_utc:modelRun,models:['ifs','gfs','icon'],runs:{ifs:mixed?'2026-12-27T18:00:00Z':modelRun,gfs:mixed?'2026-12-27T18:00:00Z':modelRun,icon:modelRun},frames};
+ return {version:26,bounds:[-49,19,22.5,50.5],run_utc:modelRun,models:['ifs','gfs','icon'],runs:{ifs:mixed?'2026-12-27T18:00:00Z':modelRun,gfs:mixed?'2026-12-27T18:00:00Z':modelRun,icon:modelRun},frames};
+}
+function selectiveFixture(mismatch=false,mixed=false){
+ const core=thunderFixture(mismatch,mixed);
+ const gx=(point.lon+49)*4,gy=(point.lat-22.5)*4,i=Math.floor(gx),j=Math.floor(gy),k=j*273+i;
+ return {...core,version:1,base_version:26,icon_eu_run:core.runs.icon,source_signature:'a'.repeat(64),frames:core.frames.map(f=>{
+  const grid=Buffer.from(f.tcucb,'base64');
+  if(f.step===(mismatch?12:18)){grid[k]=37;grid[k+1]=38;grid[k+273]=35;grid[k+274]=38;}
+  return {step:f.step,tcucb:grid.toString('base64'),source:'A+B selective + ICON-EU'};
+ })};
 }
 async function setup(browser,name){
  const mobile=name!=='desktop',landscape=name.includes('landscape'),mismatch=name.includes('mismatch'),mixed=name.includes('mixed');
@@ -40,6 +49,7 @@ async function setup(browser,name){
  const reads=[];
  await page.route('**/*',r=>{
   const u=new URL(r.request().url()),n=u.pathname;
+  if(u.hostname==='raw.githubusercontent.com'&&n.endsWith('/thunder-selective-eu.json')){reads.push('selective');return r.fulfill({json:selectiveFixture(mismatch,mixed),headers:{'Access-Control-Allow-Origin':'*'}});}
   if(u.hostname==='raw.githubusercontent.com'&&n.endsWith('/convection-v26.json')){
    reads.push('thunder');return r.fulfill({json:thunderFixture(mismatch,mixed),headers:{'Access-Control-Allow-Origin':'*'}});
   }
@@ -61,7 +71,7 @@ loadPointMeteogramProduct=async product=>Array.from({length:24},(_,i)=>({
 }));
 fillPointMeteogramVisibility=async()=>{};
 window.__mfTestOpenPoint=openForecastPointMeteogram;
-window.__mfTestPair=convectionPair;window.__mfTestThunderReading=pointThunderReading;
+window.__mfTestPair=()=>convectionPair().then(thunderMapData);window.__mfTestThunderReading=pointThunderReading;
 `)});
    }
    const file=path.resolve('.'+decodeURIComponent(n));
@@ -112,6 +122,7 @@ async function graph(page){return page.locator('#meteoLargeSvg').evaluate(svg=>(
    assert.match(await page.locator('#meteoDetails').textContent(),/^segunda, 28\/12 15h UTC/,name+' details begin with the date and time');
 
    assert.equal(reads.filter(r=>r==='thunder').length,1,name+' reuses one published V26 product request');
+   assert.equal(reads.filter(r=>r==='selective').length,1,name+' reuses one selective product request');
    assert.equal(await page.locator('#meteoLargeSvg [data-mf-thunder]').count(),mismatch?0:4,name+' exact cycle, time and interpolated point only');
    if(!mismatch){
     assert.equal(await page.locator('#meteoLargeSvg [data-mf-thunder] path[fill="#ffc83d"]').count(),4,name+' visible SVG lightning bolt');
@@ -182,6 +193,8 @@ async function graph(page){return page.locator('#meteoLargeSvg').evaluate(svg=>(
    await page.evaluate(()=>window.__mfTestOpenPoint({lat:38.69,lng:-9.3},null,'profile'));
    await page.locator('.mf-point-forecast[open] .mf-point-cloud-cut').waitFor();
    assert.equal(await page.locator('.mf-point-forecast[open] .mf-point-legend-button').count(),1);
+   assert.equal(await page.locator('.mf-point-forecast[open] [data-mf-profile-thunder]').count(),mismatch?0:4,name+' profile displays the same selective thunder hours');
+   if(!mismatch)assert.equal(await page.locator('.mf-point-forecast[open] [data-mf-profile-thunder]').first().getAttribute('aria-label'),'Potencial de Trovoada: Moderado');
    await page.locator('.mf-point-forecast[open] .mf-point-close').click();
    assert.equal(await page.locator('#meteoDialog').isVisible(),false);
    console.log(name,'graph, controls, profile, geometry OK');

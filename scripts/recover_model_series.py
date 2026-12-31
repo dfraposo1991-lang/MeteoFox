@@ -143,6 +143,14 @@ def collect_pending(model, cycle, pending):
     return entry
 
 
+def collect_lpi_optional(directory, cycle):
+    try:
+        from icon_eu_lpi import collect_optional
+        collect_optional(directory, cycle)
+    except Exception as exc:
+        print(f"ICON-EU LPI pending: {exc}", flush=True)
+
+
 def recover(model, cycle, *, collect=collect_pending, sleep=time.sleep):
     directory = STATE / model
     directory.mkdir(parents=True, exist_ok=True)
@@ -155,6 +163,8 @@ def recover(model, cycle, *, collect=collect_pending, sleep=time.sleep):
         return
     upgrading = stamp == current.get("cycle", "")
     if upgrading and not any(missing_fields(model, cycle, current)):
+        if model == "icon_global":
+            collect_lpi_optional(directory, cycle)
         return
     pending = directory / "pending"
     first_attempt = previous.get("candidate_cycle") != stamp
@@ -201,6 +211,8 @@ def recover(model, cycle, *, collect=collect_pending, sleep=time.sleep):
                 status.update(valid_cycle=stamp, state="validated")
                 write_json(status_file, status)
                 print(f"{model}: ciclo {stamp} validado.", flush=True)
+                if model == "icon_global":
+                    collect_lpi_optional(directory, cycle)
                 return
             status.update(state="pending", missing=missing)
         except (RuntimeError, ValueError, OSError, RequestException) as error:

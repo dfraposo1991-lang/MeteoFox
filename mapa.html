@@ -586,7 +586,7 @@ html.mf-iphone #routeBox{max-height:calc(100dvh - 118px - var(--mf-ios-safe-top)
   <div class="meteo-modal-foot"><button id="meteoPrevious" class="meteo-control" type="button" aria-label="Prazo anterior">◀</button><input id="meteoTimeSlider" type="range" min="0" max="29" value="0" step="1" aria-label="Selecionar prazo do meteograma"><button id="meteoNext" class="meteo-control" type="button" aria-label="Prazo seguinte">▶</button><div id="meteoDetails" class="meteo-details" aria-live="polite"></div></div>
  </div>
 </div>
-<script src="./meteofox_location.js?v=area-a3"></script><script src="./meteofox_meteograma.js?v=annual-v1"></script><script src="./meteofox_fir.js?v=20261222-fir"></script><script src="./meteofox_aviation_codes.js"></script><script src="./meteofox_aviation_snapshot.js?v=recent-observations-v1"></script><script src="./meteofox_world_aviation.js?v=1"></script>
+<script src="./meteofox_location.js?v=area-a3"></script><script src="./meteofox_meteograma.js?v=thunder-selective-eu-v1"></script><script src="./meteofox_fir.js?v=20261222-fir"></script><script src="./meteofox_aviation_codes.js"></script><script src="./meteofox_aviation_snapshot.js?v=recent-observations-v1"></script><script src="./meteofox_world_aviation.js?v=1"></script>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script><script src="./meteofox_popup_layout.js?v=20261209-language"></script><script src="./meteofox_fog_mask.js"></script><script src="./meteofox_satelite.js?v=render-worker-c2-contiguous-v1&analytics=1"></script><script src="./meteofox_warning_aviation.js?v=20261208"></script><script>
 const $=id=>document.getElementById(id);
 
@@ -2972,6 +2972,38 @@ async function convectionMapData(base){
  await c8Request;
  return c8Source===base&&c8Map?c8Map:base;
 }
+// Separate thunder display; V26 remains authoritative for AUTO, cloud profile and icing.
+let thunderSource=null,thunderMap=null,thunderRequest=null,thunderChecked=0;
+function decodeThunderMap(payload,base){
+ const c=base.cohort;
+ if(payload.version!==1||payload.base_version!==26||payload.run_utc!==c.run_utc||
+    payload.models?.join(',')!=='ifs,gfs,icon'||JSON.stringify(payload.bounds)!==JSON.stringify(c.bounds)||
+    ['ifs','gfs','icon'].some(m=>payload.runs?.[m]!==c.runs?.[m])||payload.icon_eu_run!==c.runs.icon||
+    !/^[a-f0-9]{64}$/.test(payload.source_signature)||payload.frames?.length!==base.frames.length)throw Error('Trovoada ciclo incompatível');
+ const frames=base.frames.map((f,i)=>{
+  const p=payload.frames[i],raw=atob(p.tcucb);
+  if(p.step!==f.step||raw.length!==f.x.length*f.y.length||/[^\x00-\x64]/.test(raw)||
+     !['V26:missing_previous','V26:error','A+B','A+B selective','A+B + ICON-EU','A+B selective + ICON-EU'].includes(p.source))throw Error('Trovoada grelha inválida');
+  const tcucb=f.y.map((_,j)=>Array.from(raw.slice(j*f.x.length,(j+1)*f.x.length),(c,k)=>{
+   const next=c.charCodeAt(0),previous=f.tcucb[j][k];
+   if(next<previous||(p.source.startsWith('V26:')&&next!==previous))throw Error('Trovoada nível inválido');
+   return next;
+  }));
+  return {...f,tcucb,thunderRevision:payload.source_signature};
+ });
+ return {...base,frames,thunderRevision:payload.source_signature};
+}
+async function thunderMapData(base){
+ if(thunderSource!==base){thunderSource=base;thunderMap=null;thunderChecked=0;}
+ if(!thunderRequest&&Date.now()-thunderChecked>60000){
+  thunderChecked=Date.now();
+  thunderRequest=fetch('https://raw.githubusercontent.com/dfraposo1991-lang/MeteoFox/meteofox-auto-v16d-data/thunder-selective-eu.json',{cache:'no-cache',signal:AbortSignal.timeout(12000)})
+   .then(async r=>{if(!r.ok)throw Error('Trovoada indisponível');const next=decodeThunderMap(await r.json(),base);if(thunderSource===base&&thunderMap?.thunderRevision!==next.thunderRevision)thunderMap=next;})
+   .catch(()=>{}).finally(()=>{thunderRequest=null;});
+ }
+ await thunderRequest;
+ return thunderSource===base&&thunderMap?thunderMap:base;
+}
 async function convectionPair(){
  if(!pairRequest&&Date.now()-pairChecked>300000){
   pairRequest=fetch('https://raw.githubusercontent.com/dfraposo1991-lang/MeteoFox/meteofox-auto-v16d-data/convection-v26.json',{cache:'no-cache',signal:AbortSignal.timeout(20000)})
@@ -2980,7 +3012,7 @@ async function convectionPair(){
     const next=decodePair(await r.json());
     if(!pairData||next.runs.every((t,i)=>t>=pairData.runs[i])&&(next.runs.some((t,i)=>t>pairData.runs[i])||next.frames.every(f=>f.cloudProfileMask)&&!pairData.frames.every(f=>f.cloudProfileMask))){
      pairData=next;
-     if(selectedProducts.has('tcucb'))selectedProducts.set('tcucb',next);
+
     }
     pairChecked=Date.now();
    }).catch(()=>{pairChecked=Date.now()-270000}).finally(()=>{pairRequest=null});
@@ -2993,13 +3025,14 @@ async function convectionPair(){
 setInterval(async()=>{
  const active=()=>selectedProducts.has('k_index')||selectedProducts.has('tcucb');
  if(document.hidden||!active()||pairRequest||Date.now()-pairChecked<300000)return;
- const previous=pairData,oldMap=selectedProducts.get('k_index');
+ const previous=pairData,oldMap=selectedProducts.get('k_index'),oldThunder=selectedProducts.get('tcucb');
  try{
   const next=await convectionPair();
-  const mapData=selectedProducts.has('k_index')?await convectionMapData(next):null;
+  const [mapData,thunderData]=await Promise.all([selectedProducts.has('k_index')?convectionMapData(next):null,selectedProducts.has('tcucb')?thunderMapData(next):null]);
   if(!active())return;
   if(mapData&&selectedProducts.has('k_index'))selectedProducts.set('k_index',mapData);
-  if(previous===next&&(!mapData||oldMap===mapData))return;
+  if(thunderData&&selectedProducts.has('tcucb'))selectedProducts.set('tcucb',thunderData);
+  if(previous===next&&(!mapData||oldMap===mapData)&&(!thunderData||oldThunder===thunderData))return;
   refreshForecastLegend();
   if(mode==='k_index'||mode==='tcucb'){
    const stamp=window.wxNativeStamp();
@@ -3020,7 +3053,7 @@ setInterval(async()=>{
 },60000);
 async function load(product){
  if(product==='k_index')return convectionMapData(await convectionPair());
- if(product==='tcucb')return convectionPair();
+ if(product==='tcucb')return thunderMapData(await convectionPair());
  if(product==='visibility_gfs')return MeteoFoxVisibility.latest();
  if(product==='ceiling')return MeteoFoxCeiling.latest();
  if(rasterProducts[product]){
@@ -3564,12 +3597,12 @@ function forecastThunderFrame(pair,model,run,stamp){
  return pair.frames.find(f=>Date.parse(f.valid_utc)===stamp)||null;
 }
 function preparePointThunder(seq,model,run,stamp){
- pointThunderFrame=forecastThunderFrame(pairData,model,run,stamp);
+ pointThunderFrame=forecastThunderFrame(thunderSource===pairData&&thunderMap?thunderMap:pairData,model,run,stamp);
  if(!['IFS','GFS','ICON'].includes(model)||!Number.isFinite(run)||!Number.isFinite(stamp))return;
  // Reuse the published V26 pair and its shared request/cache. It must not
  // block the popup, time slider or Play while the optional data is loading.
- if(pairData&&Date.now()-pairChecked<=300000)return;
- void convectionPair().then(pair=>{
+ if(pairData&&Date.now()-pairChecked<=300000&&thunderSource===pairData&&Date.now()-thunderChecked<=60000)return;
+ void convectionPair().then(thunderMapData).then(pair=>{
   if(seq!==pointQuerySequence||pointForecastStamp!==stamp||!forecastPoint||pointObservationActive())return;
   pointThunderFrame=forecastThunderFrame(pair,model,run,stamp);
   updateForecastPoint(true);
@@ -4516,6 +4549,16 @@ function addPointCloudCut(head,hours,samples,scroll,resizeScrollbar){
  fitPointCloudCut(row,chart,scroll,()=>drawPointCloudCut(canvas,samples,hours),resizeScrollbar);
 }
 
+function appendProfileThunder(cell,sample){
+ if(!sample.thunderReading)return;
+ const symbol=document.createElement('span');
+ symbol.textContent='⚡';symbol.dataset.mfProfileThunder='1';symbol.setAttribute('role','img');
+ const tr=window.MeteoFoxLanguage?.translate??(v=>v);
+ const label=tr('Potencial de Trovoada')+': '+tr(sample.thunderReading[1]);symbol.title=label;symbol.setAttribute('aria-label',label);
+ cell.append(document.createTextNode(' '),symbol);
+ cell.title=(cell.title?cell.title+' · ':'')+label;
+ cell.setAttribute('aria-label',(cell.textContent+' · '+label).trim());
+}
 function renderPointMeteogram(samples,withScrollbar,withProfile=true){
  const scroll=document.createElement('div');
  scroll.className='mf-point-chart';
@@ -4629,9 +4672,9 @@ function renderPointMeteogram(samples,withScrollbar,withProfile=true){
     const liquid=Number.isFinite(value)?Math.max(0,value-sample.snow):null;
     cell.textContent=(liquid===null?'— ':liquid>=.1?number.format(liquid)+' · ':'')+'❄ '+number.format(sample.snow);
     cell.title=kind+' · Neve: '+number.format(sample.snow)+' mm de equivalente em água / 3h';
-    cell.setAttribute('aria-label',cell.title);continue;
+    cell.setAttribute('aria-label',cell.title);appendProfileThunder(cell,sample);continue;
    }
-   if(!Number.isFinite(value)){cell.textContent='—';continue;}
+   if(!Number.isFinite(value)){cell.textContent='—';if(key==='rain')appendProfileThunder(cell,sample);continue;}
    if(key==='gust'){
     const gust=Math.round(value);
     if(gust>=45)cell.dataset.severity='high';
@@ -4654,6 +4697,7 @@ function renderPointMeteogram(samples,withScrollbar,withProfile=true){
     cell.append(arrow);
    }else{
     cell.textContent=key==='temperature'?String(mfCloudProfileV2c.pointDisplayTemperature(value)):key==='rain'?number.format(value):(key==='gust'?'G':'')+Math.round(value);
+    if(key==='rain')appendProfileThunder(cell,sample);
    }
   }
  }
@@ -4829,7 +4873,8 @@ function createPointMeteogramLegend(withProfile=true){
    [colored('G25–44','mf-point-legend-moderate'),'Rajadas de 25 a 44 kt'],
    [colored('G45+','mf-point-legend-high'),'Rajadas a partir de 45 kt'],
    ['Prec. 3h','Precipitação acumulada (mm/3 h)'],
-   ['❄','Neve em mm de equivalente em água']
+   ['❄','Neve em mm de equivalente em água'],
+   ['⚡',['Potencial de Trovoada','Moderado','Elevado','Muito elevado','Extremo'].map(window.MeteoFoxLanguage?.translate??(v=>v)).join(' · ')]
   ],withProfile?'Horas de validade em UTC. Toca no perfil para ler a temperatura, a humidade e o potencial experimental de gelo, quando disponível.':'Horas de validade em UTC.')
  );
  panel.append(top,body);
@@ -4844,7 +4889,7 @@ async function openForecastPointMeteogram(point,icao=null,mode='profile'){
  if(mode==='simple'){
   if(pointDialog?.open)pointDialog.close();
   const name=icao||point.lat.toFixed(3)+'°, '+point.lng.toFixed(3)+'°';
-  return window.MeteoFoxMeteogram.openPoint(name,point.lat,point.lng,convectionPair);
+  return window.MeteoFoxMeteogram.openPoint(name,point.lat,point.lng,()=>convectionPair().then(thunderMapData));
  }
  const withProfile=true;
  const request=++pointDialogRequest;
@@ -4886,6 +4931,7 @@ async function openForecastPointMeteogram(point,icao=null,mode='profile'){
  if(!pointDialog.open)pointDialog.showModal();
  window.MeteoFoxMeteogram?.fitLayout();
  const pairPending=convectionPair().catch(()=>null);
+ const thunderPending=pairPending.then(pair=>pair?thunderMapData(pair):null).catch(()=>null);
  const results=await Promise.allSettled(pointMeteogramProducts.map(product=>
   loadPointMeteogramProduct(product,point,request)));
  if(request!==pointDialogRequest||!pointDialog.open)return;
@@ -4900,14 +4946,16 @@ async function openForecastPointMeteogram(point,icao=null,mode='profile'){
    timeline.set(stamp,{...timeline.get(stamp),stamp,...values});
   }
  }
- const pair=await pairPending;
+ const [pair,displayThunder]=await Promise.all([pairPending,thunderPending]);
  if(request!==pointDialogRequest||!pointDialog.open)return;
  const samples=[...timeline.values()].sort((a,b)=>a.stamp-b.stamp).map(sample=>{
   try{return mfCloudProfileV2c.update(sample,pair,rainRun);}catch{return sample;}
  });
  const ceilings=await MeteoFoxCeiling.point(point,samples.map(s=>s.stamp)).catch(()=>[]);
  if(request!==pointDialogRequest||!pointDialog.open)return;
- samples.forEach((s,i)=>{s.gfsCeiling=ceilings[i]||null;s.snow=snowEquivalent(s.rain,s.rainA,s.snow);});
+ samples.forEach((s,i)=>{s.gfsCeiling=ceilings[i]||null;s.snow=snowEquivalent(s.rain,s.rainA,s.snow);
+  s.thunderReading=pointThunderReading(forecastThunderFrame(displayThunder,'IFS',rainRun,s.stamp),point,false);
+ });
  if(!samples.some(sample=>pointMeteogramRows.some(([key])=>Number.isFinite(sample[key]))||
     pointCloudReading(sample).text!=='—')){
   status.textContent='Sem previsão disponível para este local.';
@@ -5042,7 +5090,7 @@ function forecastGeometryKey(f){
 function makeRaster(d,mode,f,local,outline){
  if(mode==='snow'&&outline)return {snowField:f};
  if(mode==='tcucb'&&outline)return {thunderField:f};
- const z=productScale(mode,f.c8);const key=d.run_utc+'|'+mode+'|'+(f.c8?'c8|'+d.runs.join(',')+'|':'')+f.step+'|'+(local?'B':'A')+'|'+(f.resampled?'legacy':'native')+'|'+forecastGeometryKey(f)+'|'+forecastGeometryKey(local)+'|'+outline+(mode==='cloud_rgb'?'|'+cloudMask.join(','):'');let raster=rasterCache.get(key);if(raster)cacheRaster(key,raster);if(!raster){const c=document.createElement('canvas');c.width=2400;c.height=1800;const ctx=c.getContext('2d'), x=f.x,y=f.y, west=x[0],east=x.at(-1),south=y[0],north=y.at(-1);const merc=v=>Math.log(Math.tan(Math.PI/4+v*Math.PI/360));const sy=merc(south),ny=merc(north);const px=v=>(v-west)/(east-west)*c.width,py=v=>(ny-merc(v))/(ny-sy)*c.height;
+ const z=productScale(mode,f.c8);const key=d.run_utc+'|'+mode+'|'+(f.c8?'c8|'+d.runs.join(',')+'|':'')+(f.thunderRevision?'thunder|'+f.thunderRevision+'|':'')+f.step+'|'+(local?'B':'A')+'|'+(f.resampled?'legacy':'native')+'|'+forecastGeometryKey(f)+'|'+forecastGeometryKey(local)+'|'+outline+(mode==='cloud_rgb'?'|'+cloudMask.join(','):'');let raster=rasterCache.get(key);if(raster)cacheRaster(key,raster);if(!raster){const c=document.createElement('canvas');c.width=2400;c.height=1800;const ctx=c.getContext('2d'), x=f.x,y=f.y, west=x[0],east=x.at(-1),south=y[0],north=y.at(-1);const merc=v=>Math.log(Math.tan(Math.PI/4+v*Math.PI/360));const sy=merc(south),ny=merc(north);const px=v=>(v-west)/(east-west)*c.width,py=v=>(ny-merc(v))/(ny-sy)*c.height;
 const gustContours=mode==='gust'&&outline;
 const gustValues=gustContours?new Float32Array(c.width*c.height).fill(NaN):null;
 function paint(field){
@@ -5194,7 +5242,7 @@ async function prepareRainRaster(d,f,local,wanted){
 async function prepareGenericRaster(d,p,f,local,outline,wanted){
  if(outline&&(p==='snow'||p==='tcucb'))return makeRaster(d,p,f,local,outline);
  const mask=cloudMask.slice();
- const key=d.run_utc+'|'+p+'|'+(f.c8?'c8|'+d.runs.join(',')+'|':'')+f.step+'|'+(local?'B':'A')+'|'+(f.resampled?'legacy':'native')+'|'+forecastGeometryKey(f)+'|'+forecastGeometryKey(local)+'|'+outline+(p==='cloud_rgb'?'|'+mask.join(','):'');
+ const key=d.run_utc+'|'+p+'|'+(f.c8?'c8|'+d.runs.join(',')+'|':'')+(f.thunderRevision?'thunder|'+f.thunderRevision+'|':'')+f.step+'|'+(local?'B':'A')+'|'+(f.resampled?'legacy':'native')+'|'+forecastGeometryKey(f)+'|'+forecastGeometryKey(local)+'|'+outline+(p==='cloud_rgb'?'|'+mask.join(','):'');
  const cached=rasterCache.get(key);
  if(cached)return cacheRaster(key,cached);
  const ready=window.MeteoFoxRender?await window.MeteoFoxRender.render('native',{f,local,mode:p,outline,z:productScale(p,f.c8),cloudMask:mask},wanted):null;

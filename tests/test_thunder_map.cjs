@@ -1,0 +1,28 @@
+const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
+const html=fs.readFileSync('mapa.html','utf8');
+const code=html.slice(html.indexOf('let thunderSource='),html.indexOf('async function convectionPair()'));
+const run='2026-12-30T12:00:00+00:00',runs={ifs:run,gfs:run,icon:run},bounds=[-49,30,17,65],models=['ifs','gfs','icon'];
+const base={run_utc:run,cohort:{run_utc:run,runs,bounds,models},frames:[{step:9,x:[0,1],y:[0,1],tcucb:[[0,25],[45,60]],k_index:[[1,2],[3,4]]}]};
+const payload=(id,score=[25,25,45,65])=>({version:1,base_version:26,run_utc:run,runs,bounds,models,icon_eu_run:run,source_signature:id.repeat(64),frames:[{step:9,tcucb:Buffer.from(score).toString('base64'),source:'A+B selective + ICON-EU'}]});
+let now=100000,res=payload('a'),calls=0;
+const ctx=vm.createContext({atob:s=>Buffer.from(s,'base64').toString('latin1'),Date:{now:()=>now},AbortSignal,fetch:async()=>({ok:true,json:async()=>{calls++;return res;}})});
+vm.runInContext(code+'\nthis.decode=decodeThunderMap;this.load=thunderMapData;',ctx);
+(async()=>{
+ const next=ctx.decode(res,base);
+ assert.equal(JSON.stringify(next.frames[0].tcucb),'[[25,25],[45,65]]');
+ assert.equal(JSON.stringify(next.frames[0].k_index),JSON.stringify(base.frames[0].k_index));
+ assert.throws(()=>ctx.decode({...res,icon_eu_run:'2026-12-30T06:00:00+00:00'},base),/incompatível/);
+ assert.throws(()=>ctx.decode(payload('a',[0,0,45,60]),base));
+ assert.throws(()=>ctx.decode(payload('a',[101,25,45,60]),base));
+ const first=await ctx.load(base);assert.equal(calls,1);assert.equal(first.thunderRevision,'a'.repeat(64));
+ const repeat=await ctx.load(base);assert.equal(first,repeat);assert.equal(calls,1);
+ now+=61000;res=payload('b',[25,25,45,70]);
+ const updated=await ctx.load(base);assert.equal(calls,2);assert.notEqual(updated,first);assert.equal(updated.frames[0].tcucb[1][1],70);
+ now+=61000;res={...res,icon_eu_run:'bad'};
+ assert.equal(await ctx.load(base),updated,'same-cohort invalid update preserves last good display');
+ const second={...base,cohort:{...base.cohort,run_utc:'2026-12-30T18:00:00+00:00'}};
+ assert.equal(await ctx.load(second),second,'never use another cycle');
+ assert.ok(html.includes("if(product==='tcucb')return thunderMapData(await convectionPair());"));
+ assert.equal((html.match(/f\.thunderRevision\?'thunder\|'/g)||[]).length,2);
+ console.log('Thunder display exact cohort, revision refresh, valid fallback, independent PC and cache keys passed.');
+})().catch(e=>{console.error(e);process.exit(1)});

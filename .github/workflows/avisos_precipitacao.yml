@@ -9,6 +9,15 @@ on:
       - 'scripts/ifs_priority.py'
       - 'scripts/convection26.py'
       - 'scripts/convection_c8.py'
+      - 'scripts/thunder_candidate.py'
+      - 'scripts/icon_eu_lpi.py'
+      - 'tests/test_thunder_candidate.py'
+      - 'tests/test_thunder_map.cjs'
+      - 'tests/test_thunder_browser.cjs'
+      - 'meteofox_meteograma.js'
+      - 'tests/test_meteogram_selective.cjs'
+      - 'tests/test_meteogram_simple_graph.cjs'
+      - 'tests/test_meteogram_legend.mjs'
       - 'scripts/gfs_c8.py'
       - 'tests/test_convection_c8.py'
       - 'tests/test_convection_c8_map.cjs'
@@ -66,6 +75,10 @@ jobs:
           python -m unittest discover -s tests -p test_model_recovery.py -v
           python -m unittest discover -s tests -p test_gfs_hourly.py -v
           python -m unittest discover -s tests -p test_convection_c8.py -v
+          python -m unittest discover -s tests -p test_thunder_candidate.py -v
+          node tests/test_thunder_map.cjs
+          node tests/test_meteogram_selective.cjs
+          node --test tests/test_meteogram_legend.mjs
           node tests/test_convection_c8_map.cjs
       - name: Preparar snapshot de teste do produtor IFS
         env:
@@ -121,12 +134,14 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - run: npm install --no-save playwright leaflet && npx playwright install --with-deps chromium
+      - run: npm install --no-save playwright leaflet chart.js@4.4.3 && npx playwright install --with-deps chromium
       - run: |
           python3 -m http.server 8765 --bind 127.0.0.1 >/tmp/auto_islands_http.log 2>&1 &
           sleep 2
           node tests/meteofox_warning_islands.mjs
           node tests/test_convection_c8_browser.cjs
+          node tests/test_thunder_browser.cjs
+          node tests/test_meteogram_simple_graph.cjs
 
   avisos:
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
@@ -273,7 +288,7 @@ jobs:
               echo 'Publicação AUTO entretanto alterada. Recalcular na próxima passagem.'
               exit 1
             fi
-            for path in scripts/avisos_trovoada.py scripts/convection26.py scripts/avisos_temperatura.py scripts/avisos_distritos.py scripts/avisos_v17.py avisos_limites.json avisos_ilhas.json scripts/avisos_geo.py scripts/avisos_v16d.py scripts/avisos_recovery.py scripts/avisos_shared.py scripts/avisos_campos.py scripts/atualizar_precipitacao.py; do
+            for path in scripts/avisos_trovoada.py scripts/convection26.py scripts/thunder_candidate.py scripts/icon_eu_lpi.py scripts/avisos_temperatura.py scripts/avisos_distritos.py scripts/avisos_v17.py avisos_limites.json avisos_ilhas.json scripts/avisos_geo.py scripts/avisos_v16d.py scripts/avisos_recovery.py scripts/avisos_shared.py scripts/avisos_campos.py scripts/atualizar_precipitacao.py; do
               [[ "$(git rev-parse "HEAD:$path")" == "$(git rev-parse "$base:$path")" ]] || { echo "Código/limites alterados durante a recolha: $path"; exit 1; }
             done
             export GIT_INDEX_FILE="$RUNNER_TEMP/auto-publish-index"

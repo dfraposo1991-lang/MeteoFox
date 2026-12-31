@@ -19,6 +19,7 @@ FIELD_DIR = "v26-" + AREA_A_REVISION
 SHAPE = len(Y), len(X)
 FILE = "convection-v26.json"
 C8_FILE = "convection-c8.json"
+THUNDER_FILE = "thunder-selective-eu.json"
 # Retain only the cells near AUTO territories for late hourly handoffs.
 STORM_MASK = (((X >= -11) & (X <= -5) & (Y[:, None] >= 36) & (Y[:, None] <= 43))
               | ((X >= -33) & (X <= -23) & (Y[:, None] >= 36) & (Y[:, None] <= 41))
@@ -256,7 +257,7 @@ def cycles(pair):
             pair.get("runs", dict.fromkeys(FIELDS, pair["run_utc"])).items()}
 
 
-def build(folder, storm_rain=None, runs=None, include_cloud_mask=False, include_point_thunder=False, c8_frames=None):
+def build(folder, storm_rain=None, runs=None, include_cloud_mask=False, include_point_thunder=False, c8_frames=None, thunder_frames=None):
     if runs is None:
         runs = dict.fromkeys(FIELDS, datetime.strptime(folder.parent.name, "%Y%m%d%H").replace(tzinfo=timezone.utc))
     cycle, offsets, steps = alignment(runs)
@@ -350,6 +351,38 @@ def build(folder, storm_rain=None, runs=None, include_cloud_mask=False, include_
                 print(f"C8 +{h} pending: {exc}")
                 c8_frames.clear()
                 c8_frames = None
+        if thunder_frames is not None:
+            # Display-only candidate: no effect on the V26 pair or local warning masks.
+            try:
+                from thunder_candidate import score
+                previous = None
+                try:
+                    previous = (read("mucape", h-3), *read("profile", h-3))
+                except (OSError,ValueError,KeyError):
+                    pass
+                candidate_geometry = None
+                try:
+                    from gfs_c8 import load as load_geometry
+                    from convection_c8 import enhance
+                    geometry = load_geometry(folders["gfs"] / f"c8-{h+offsets['gfs']:03}.npz",
+                                             runs["gfs"], h+offsets["gfs"])
+                    c8_value = enhance(pc.astype("u1"), *geometry, rain["ACPCP"], rain["RAIN_CON"], rain["tp"])
+                    candidate_geometry = (*geometry,c8_value)
+                except (OSError,ValueError,KeyError):
+                    pass
+                eu = None
+                try:
+                    from icon_eu_lpi import load as load_lpi
+                    eu = load_lpi(folders["icon"] / f"icon-eu-lpi-{h+offsets['icon']:03}.npz",
+                                  runs["icon"], h+offsets["icon"])
+                except (OSError,ValueError,KeyError):
+                    pass
+                value, source = score(pt, cape, *read("profile", h), rain["tp"], rain["APCP"], rain["ACPCP"],
+                                      rain["TOT_PREC"], rain["RAIN_CON"], previous, candidate_geometry, eu)
+                thunder_frames.append(dict(step=h,tcucb=pack(value),source=source))
+            except Exception as exc:
+                print(f"Selective thunder +{h} fallback: {exc}")
+                thunder_frames.append(dict(step=h,tcucb=frame["tcucb"],source="V26:error"))
         if include_cloud_mask:
             frame["cloud_profile_mask"] = cloud_profile_mask(cape, (rain["APCP"], rain["ACPCP"]),
                                                                     (rain["TOT_PREC"], rain["RAIN_CON"]))
@@ -374,6 +407,25 @@ def build(folder, storm_rain=None, runs=None, include_cloud_mask=False, include_
     return pair
 
 
+def thunder_signature(folders, runs, offsets, steps):
+    """Fingerprint optional exact handoffs. Late additions rebuild the display only."""
+    hsh=sha256(b"thunder-selective-eu-v1")
+    for h in steps:
+        paths=[
+            folders[runs["ifs"]] / f"mucape-{h+offsets['ifs']-3:03}.npz",
+            folders[runs["ifs"]] / f"profile-{h+offsets['ifs']-3:03}.npz",
+            folders[runs["gfs"]] / f"c8-{h+offsets['gfs']:03}.npz",
+            folders[runs["icon"]] / f"icon-eu-lpi-{h+offsets['icon']:03}.npz",
+        ]
+        for path in paths:
+            hsh.update(path.name.encode())
+            try:
+                if path.is_file():hsh.update(sha256(path.read_bytes()).digest())
+            except OSError:
+                hsh.update(b"unreadable")
+    return hsh.hexdigest()
+
+
 def publish(root):
     target = root / FILE
     previous = json.loads(target.read_text()) if target.exists() else {}
@@ -383,6 +435,11 @@ def publish(root):
         c8_previous = json.loads(c8_target.read_text())
     except (OSError, ValueError):
         c8_previous = {}
+    thunder_target = root / THUNDER_FILE
+    try:
+        thunder_previous = json.loads(thunder_target.read_text())
+    except (OSError, ValueError):
+        thunder_previous = {}
     folders = {datetime.strptime(p.parent.name, "%Y%m%d%H").replace(tzinfo=timezone.utc):p
                for p in (root/"fields").glob("??????????/"+FIELD_DIR)}
     available = {t:{f.name for f in p.glob("*.npz")} for t,p in folders.items()}
@@ -401,7 +458,11 @@ def publish(root):
         # Only rebuild an already-complete cohort when its independent C8
         # geometry handoff is complete and the C8 display is still missing.
         ready_c8 = all(f"c8-{h+offsets['gfs']:03}.npz" in available[runs["gfs"]] for h in steps)
-        if core_current and (not ready_c8 or (c8_previous.get("runs")==previous.get("runs") and
+        signature = thunder_signature(folders,runs,offsets,steps)
+        thunder_current = (thunder_previous.get("runs")==previous.get("runs") and
+                           thunder_previous.get("source_signature")==signature and
+                           len(thunder_previous.get("frames", []))==len(steps))
+        if core_current and thunder_current and (not ready_c8 or (c8_previous.get("runs")==previous.get("runs") and
                 len(c8_previous.get("frames", []))==len(previous["frames"]))):
             continue
         missing = [f"{name}-{h+offsets[m]:03}.npz"
@@ -417,7 +478,8 @@ def publish(root):
         try:
             rain = []
             c8_frames = [] if ready_c8 else None
-            pair = build(folder, rain, runs, include_cloud_mask=True, include_point_thunder=True, c8_frames=c8_frames)
+            thunder_frames=[]
+            pair = build(folder, rain, runs, include_cloud_mask=True, include_point_thunder=True, c8_frames=c8_frames, thunder_frames=thunder_frames)
             if runs == prior:
                 # Same-cohort upgrade must preserve every existing field, including the cloud mask.
                 legacy = pair
@@ -454,5 +516,16 @@ def publish(root):
                 print("C8 display published", stamp)
             except Exception as exc:
                 print(f"C8 display pending: {exc}")
+        if len(thunder_frames)==len(pair["frames"]):
+            try:
+                display={k:pair[k] for k in ("bounds","run_utc","runs","models")}
+                display.update(version=1,base_version=26,source_signature=signature,
+                               icon_eu_run=pair["runs"]["icon"],frames=thunder_frames)
+                tmp=thunder_target.with_suffix(".tmp")
+                tmp.write_text(json.dumps(display,separators=(",",":"),allow_nan=False))
+                tmp.replace(thunder_target)
+                print("Selective thunder display published", stamp)
+            except Exception as exc:
+                print(f"Selective thunder display pending: {exc}")
         return
 
