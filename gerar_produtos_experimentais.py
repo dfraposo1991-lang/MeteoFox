@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Produtos experimentais MeteoFox ECMWF: meteograma Lisboa 90h e Skew-T 3 cidades.
+"""Produtos experimentais MeteoFox ECMWF: meteograma Lisboa 90h, sondagens locais e perfis regionais opcionais.
 
 Processo ISOLADO: nunca modifica index.html, mapa.html, satélite ou os 32 PNG.
 ECMWF IFS de um único ciclo: superfície a 0p25 e sondagens a 0p1.
@@ -68,8 +68,8 @@ def parse_cycle(text):
     return dt
 
 
-def extract_grib(path, expected_step, expected_cycle, expected_params, locations):
-    """Seleciona apenas o ponto de grelha mais próximo de cada localidade."""
+def extract_grib(path, expected_step, expected_cycle, expected_params, locations, grid_writer=None):
+    """Seleciona o ponto mais próximo e, opcionalmente, deriva os perfis regionais."""
     from eccodes import (
         codes_get, codes_grib_find_nearest, codes_grib_new_from_file,
         codes_release,
@@ -95,6 +95,12 @@ def extract_grib(path, expected_step, expected_cycle, expected_params, locations
                 if key not in expected_params[param]:
                     continue
                 units = str(codes_get(gid, "units"))
+                if grid_writer is not None and not grid_writer.failed:
+                    try:
+                        grid_writer.message(gid, step, level, param, units)
+                    except Exception as exc:
+                        grid_writer.failed = True
+                        print(f'Skew-T A+B indisponível: {exc}', flush=True)
                 result = {}
                 for name, (lat, lon) in locations.items():
                     nearest = codes_grib_find_nearest(gid, lat, lon)
@@ -184,7 +190,7 @@ def request(client, cycle, step, params, target, levtype="sfc", levels=None):
         raise RuntimeError(f"Descarregamento incompleto: {levtype} +{step}")
 
 
-def produce(cycle, output):
+def produce(cycle, output, grid_output=None):
     from ecmwf.opendata import Client
     client = Client(source="ecmwf", model="ifs", resol="0p25")
     pressure_client = Client(source="ecmwf", model="ifs", resol="0p1")
@@ -196,6 +202,14 @@ def produce(cycle, output):
         "locations": {n: {"latitude": lat, "longitude": lon} for n, (lat, lon) in LOCATIONS.items()},
         "meteogram_lisboa": [], "soundings": [],
     }
+    grid_writer = None
+    if grid_output is not None:
+        try:
+            from scripts.skewt_grid import Writer
+            grid_writer = Writer(cycle, grid_output)
+            grid_writer.failed = False
+        except Exception as exc:
+            print(f"Skew-T A+B indisponível: {exc}", flush=True)
     with tempfile.TemporaryDirectory(prefix="meteofx_experimental_") as temp:
         scratch = Path(temp)
         previous = None
@@ -211,12 +225,19 @@ def produce(cycle, output):
                 path = scratch / "pressure.grib2"
                 request(pressure_client, cycle, step, PRESSURE_PARAMS, path, levtype="pl", levels=SOUNDING_LEVELS)
                 required = {p: {f"{p}@{level}" for level in SOUNDING_LEVELS} for p in PRESSURE_PARAMS}
-                fields = extract_grib(path, step, cycle, required, LOCATIONS)
+                fields = extract_grib(path, step, cycle, required, LOCATIONS, grid_writer)
+                if grid_writer is not None and not grid_writer.failed:
+                    grid_writer.end_step(step)
                 result["soundings"].append(build_sounding(fields, step, cycle, SOUNDING_LEVELS))
         # A sondagem e o hodógrafo usam os 16 prazos +9..+54 h.
         # O meteograma +3..+90 h permanece integralmente inalterado.
     if len(result["meteogram_lisboa"]) != 30 or len(result["soundings"]) != len(SOUNDING_STEPS):
         raise RuntimeError("Produtos experimentais incompletos: a saída anterior será preservada")
+    if grid_writer is not None and not grid_writer.failed:
+        try:
+            grid_writer.finish()
+        except Exception as exc:
+            print(f"Skew-T A+B indisponível: {exc}", flush=True)
     output.parent.mkdir(parents=True, exist_ok=True)
     temp_out = output.with_suffix(".tmp")
     temp_out.write_text(json.dumps(result, ensure_ascii=False, separators=(",", ":"), allow_nan=False), encoding="utf-8")
@@ -228,8 +249,9 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--cycle", required=True, help="Ciclo fixo YYYY-MM-DDTHH:MM:SSZ")
     parser.add_argument("--output", default="produtos_experimentais/previsao_ecmwf.json")
+    parser.add_argument("--grid-output", type=Path, default=None, help="Perfis regionais derivados da mesma recolha")
     args = parser.parse_args()
-    produce(parse_cycle(args.cycle), Path(args.output))
+    produce(parse_cycle(args.cycle), Path(args.output), args.grid_output)
 
 
 if __name__ == "__main__":

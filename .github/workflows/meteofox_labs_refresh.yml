@@ -2,12 +2,6 @@ name: MeteoFox Labs | Atualizar meteograma e sondagens
 
 on:
   workflow_dispatch:
-  push:
-    branches: [main]
-    paths:
-      - 'gerar_produtos_experimentais.py'
-      - 'arquivar_previsoes_skewt_12z.py'
-      - '.github/workflows/meteofox_labs_refresh.yml'
   schedule:
     # Sondagens 0p1: verificar após a disponibilização estimada.
     # Novo ciclo pretendido 18/00/06/12 UTC, respetivamente.
@@ -35,7 +29,7 @@ jobs:
         with:
           python-version: '3.12'
       - name: Instalar leitor meteorológico
-        run: python -m pip install 'ecmwf-opendata>=0.3,<1' 'eccodes>=2.38,<3'
+        run: python -m pip install 'ecmwf-opendata>=0.3,<1' 'eccodes>=2.38,<3' 'numpy>=1.26,<3'
       - name: Verificar superfície 0p25 e sondagens 0p1 do mesmo ciclo
         id: verificar
         run: |
@@ -66,7 +60,7 @@ jobs:
           PY
       - name: Gerar 30 períodos de Lisboa e 16 sondagens previstas
         if: steps.verificar.outputs.changed == 'true'
-        run: python gerar_produtos_experimentais.py --cycle "$(cat selected_cycle.txt)"
+        run: python gerar_produtos_experimentais.py --cycle "$(cat selected_cycle.txt)" --grid-output "$RUNNER_TEMP/skewt-grid"
       - name: Verificar conjunto completo antes de atualizar
         if: steps.verificar.outputs.changed == 'true'
         run: |
@@ -82,6 +76,9 @@ jobs:
           assert all(set(x["cities"])=={"Porto","Lisboa","Beja","Faro","Lajes","Funchal"} for x in data["soundings"])
           print("Validado:",data["run_utc"],"30 períodos; 16 sondagens por cidade")
           PY
+      - name: Publicar perfis regionais de forma atómica (mesmo RUN)
+        if: steps.verificar.outputs.changed == 'true'
+        run: python scripts/publish_skewt_grid.py "$RUNNER_TEMP/skewt-grid" produtos_experimentais/previsao_ecmwf.json
       - name: Preservar previsão ECMWF de Lisboa para comparação 12Z
         if: steps.verificar.outputs.changed == 'true'
         run: python arquivar_previsoes_skewt_12z.py

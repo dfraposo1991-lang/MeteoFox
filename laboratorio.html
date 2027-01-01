@@ -114,8 +114,12 @@ body.embedded .skew,body.embedded .hodo{min-width:0;height:auto}
 .fox-tabs button{border:1px solid #c9dbe8;border-radius:8px;padding:9px 13px;background:#fff;color:#355a75;font-size:12px}
 .fox-tabs button.active,.fox-tabs button[aria-selected="true"]{background:#e6f1fa;border-color:#8fb8d5;color:#164d77;font-weight:700}
 [data-fox-group][hidden]{display:none!important}
+#skewCoords[hidden],#skewLocationStatus[hidden]{display:none!important}
+#skewCoords input{width:7.5rem;max-width:34vw;padding:5px;border:1px solid #c9dbe8;border-radius:6px;color:inherit;background:#fff}
+.regional-no-terrain :is(.instability-strip,.cloud-panel,.fox-tabs,.fox-analysis){display:none!important}
+.regional-unavailable :is(.sounding-layout,.instability-strip,.cloud-panel,.fox-tabs,.fox-analysis,.legend){display:none!important}
 @media(max-width:700px){.fox-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}}
-</style><script defer src="./meteofox_analysis.js?v=20261123-1"></script><script defer src="./meteofox_conveccao.js?v=20261123-hodo-interactive-1"></script><style id="mf-responsive-safe-area">@media (pointer:coarse), (max-width:850px){.leaflet-container:has(.mf-warning-popup) :is([aria-label="Legenda de avisos"],[aria-label="Warning legend"]){visibility:hidden!important}.mf-warning-popup .leaflet-popup-content{max-height: min(65dvh, 480px);overflow-y:auto;overscroll-behavior:contain}.mf-warning-popup .leaflet-popup-close-button{z-index:10!important}}@media (pointer:coarse), (max-width:850px){body{padding-top:env(safe-area-inset-top,0px);padding-left:env(safe-area-inset-left,0px);padding-right:env(safe-area-inset-right,0px);padding-bottom:env(safe-area-inset-bottom,0px)}}</style></head><body>
+</style><script src="./meteofox_skewt_grid.js?v=1"></script><script defer src="./meteofox_analysis.js?v=20261123-1"></script><script defer src="./meteofox_conveccao.js?v=20261123-hodo-interactive-1"></script><style id="mf-responsive-safe-area">@media (pointer:coarse), (max-width:850px){.leaflet-container:has(.mf-warning-popup) :is([aria-label="Legenda de avisos"],[aria-label="Warning legend"]){visibility:hidden!important}.mf-warning-popup .leaflet-popup-content{max-height: min(65dvh, 480px);overflow-y:auto;overscroll-behavior:contain}.mf-warning-popup .leaflet-popup-close-button{z-index:10!important}}@media (pointer:coarse), (max-width:850px){body{padding-top:env(safe-area-inset-top,0px);padding-left:env(safe-area-inset-left,0px);padding-right:env(safe-area-inset-right,0px);padding-bottom:env(safe-area-inset-bottom,0px)}}</style></head><body>
 <div class="wrap">
 <header class="top">
  <a class="brand" id="brandProdutos" href="./index.html?tab=precipGust" title="Voltar ao MeteoFox · Produtos">
@@ -135,10 +139,11 @@ body.embedded .skew,body.embedded .hodo{min-width:0;height:auto}
 <div id="status" class="card" role="status" hidden>A carregar os dados ECMWF experimentais…</div>
 <section id="panelS" class="panel active">
 <div class="card">
-<div class="toolbar"><label for="city">Localidade</label><select id="city"><option>Porto</option><option selected>Lisboa</option><option>Beja</option><option>Faro</option><option>Lajes</option><option>Funchal</option></select>
+<div class="toolbar"><label for="city">Localidade</label><select id="city"><option value="__gps" selected>Localização atual</option><option value="Porto">Porto</option><option value="Lisboa">Lisboa</option><option value="Beja">Beja</option><option value="Faro">Faro</option><option value="Lajes">Lajes</option><option value="Funchal">Funchal</option><option value="__coords">Coordenadas</option></select>
 <label for="skewSlider">Prazo de previsão</label><button type="button" id="skewPrev" aria-label="Prazo anterior">◀</button><input type="range" min="0" max="15" value="0" step="1" id="skewSlider" aria-label="Prazo de previsão Skew-T"><button type="button" id="skewNext" aria-label="Prazo seguinte">▶</button></div>
 
 
+<form id="skewCoords" class="toolbar" hidden><label for="skewLat">Latitude</label><input id="skewLat" type="number" step="any" min="17" max="65" required><label for="skewLon">Longitude</label><input id="skewLon" type="number" step="any" min="-49" max="30" required><button type="submit">Ver</button></form><p id="skewLocationStatus" class="muted" role="status" hidden></p>
 <div class="sounding-times" aria-label="Run e validade da sondagem"><span id="soundingRun">run —</span><span id="soundingValid">válido —</span></div>
 <div class="instability-strip" aria-label="Índices termodinâmicos"><span><b>LI</b> <strong id="idxLI">—</strong></span><span><b>CAPE</b> <strong id="idxCAPE">—</strong></span><span><b>CIN</b> <strong id="idxCIN">—</strong></span><span><b>Base nuvens</b> <strong id="idxLCL">—</strong></span></div>
 <div class="sounding-layout">
@@ -454,31 +459,114 @@ function initialize(data){
  const steps=data.soundings;
  if(steps.some((r,i)=>r.step_h!==9+i*3||!r.cities||!['Porto','Lisboa','Beja'].every(city=>Array.isArray(r.cities[city])&&r.cities[city].length>=8)))throw Error('Níveis ou prazos Skew-T incompletos');
  $('status').hidden=true;
-
-
- function selectIndex(index){
-  index=Math.max(0,Math.min(steps.length-1,index));
-  $('skewSlider').value=String(index);
-  const record=steps[index],city=$('city').value;
-  $('soundingRun').textContent='run '+formatStamp(data.run_utc);
-  $('soundingValid').textContent='válido '+formatStamp(record.valid_utc);
-  window.currentSoundingGroup=record.cities[city];window.currentSoundingValid=record.valid_utc;window.currentSoundingCity=city;
-  showAdvancedThermo(data.run_utc,record.valid_utc,city);
-  const diagnostics=updateInstability(record.cities[city]);
-  drawSkew(record.cities[city],city,diagnostics);
-   drawHodograph(record.cities[city]);
-   window.MeteoFoxSevere?.decorateHodograph(record.cities[city],diagnostics);
-  window.MeteoFoxSevere?.display(record.cities[city],thermodynamics(record.cities[city]));
-  window.MeteoFoxAnalysis?.update(record.cities[city],diagnostics,data.run_utc,record.valid_utc,city);
-
-
+ const cityEl=$('city'),status=$('skewLocationStatus'),panel=$('panelS'),params=new URLSearchParams(location.hash.slice(1));
+ const points=Object.assign(Object.create(null),{'Valência':[39.4893,-.4816],'Coimbra':[40.2033,-8.4103],'Braga':[41.5454,-8.4265],'Santarém':[39.2362,-8.6850],'Setúbal':[38.5244,-8.8882],'Castelo Branco':[39.8222,-7.4909],'Évora':[38.5714,-7.9135],'Viana do Castelo':[41.6932,-8.8329],'Ponta Delgada':[37.74,-25.67],'Santa Maria':[36.97,-25.17],'Horta':[38.53,-28.63],'Madalena':[38.54,-28.53],'Velas':[38.68,-28.21],'Santa Cruz da Graciosa':[39.08,-28.01],'Santa Cruz das Flores':[39.46,-31.13],'Corvo':[39.67,-31.11],'Porto Santo':[33.06,-16.34],'Madrid':[40.42,-3.70],'Paris':[48.86,2.35],'Londres':[51.50,-.12]});
+ const paramPoint=(a,b)=>params.has(a)&&params.has(b)&&params.get(a).trim()&&params.get(b).trim()&&Number.isFinite(+params.get(a))&&Number.isFinite(+params.get(b))?[+params.get(a),+params.get(b)]:null;
+ const manualPoint=paramPoint('lat','lon'),manualName=params.get('place');
+ if(manualPoint&&manualName&&!Object.hasOwn(data.locations,manualName)&&manualName.length<120&&!manualName.startsWith('__'))points[manualName]=manualPoint;
+ for(const name of Object.keys(points)){
+  if([...cityEl.options].some(o=>o.value===name))continue;
+  const opt=document.createElement('option');opt.value=name;opt.textContent=name;cityEl.insertBefore(opt,cityEl.querySelector('[value="__coords"]'));
  }
-
+ let gps=paramPoint('gpsLat','gpsLon'),lookupToken=0,regional=null,activeCity=null;
+ const loader=window.MeteoFoxSkewGrid.createLoader(data);
+ const locale=window.MeteoFoxLanguage?.locale||'pt-PT';
+ const langs=['en','es','fr','de','it','ru','uk','zh'];
+ const words={
+  'Coordenadas':['Coordinates','Coordenadas','Coordonnées','Koordinaten','Coordinate','Координаты','Координати','坐标'],
+  'Latitude':['Latitude','Latitud','Latitude','Breitengrad','Latitudine','Широта','Широта','纬度'],
+  'Longitude':['Longitude','Longitud','Longitude','Längengrad','Longitudine','Долгота','Довгота','经度'],
+  'Ver':['View','Ver','Voir','Anzeigen','Mostra','Показать','Показати','查看'],
+  'A carregar perfil…':['Loading profile…','Cargando perfil…','Chargement du profil…','Profil wird geladen…','Caricamento del profilo…','Загрузка профиля…','Завантаження профілю…','正在加载剖面…'],
+  'Localização fora da Área A':['Location outside Area A','Ubicación fuera del área A','Position hors zone A','Standort außerhalb Gebiet A','Posizione fuori dall’area A','Местоположение вне области A','Місце поза областю A','位置超出区域 A'],
+  'Perfil regional indisponível ou incompatível com o RUN':['Regional profile unavailable or run mismatch','Perfil regional no disponible o de otro ciclo','Profil régional indisponible ou cycle différent','Regionalprofil fehlt oder anderer Lauf','Profilo regionale non disponibile o ciclo diverso','Региональный профиль недоступен или другой цикл','Регіональний профіль недоступний або інший цикл','区域剖面不可用或模式时次不匹配'],
+  'Perfis A+B disponíveis a partir do próximo RUN completo.':['A+B profiles available after the next complete run.','Perfiles A+B disponibles tras el próximo ciclo completo.','Profils A+B disponibles après le prochain cycle complet.','A+B-Profile nach dem nächsten vollständigen Lauf verfügbar.','Profili A+B disponibili dopo il prossimo ciclo completo.','Профили A+B после следующего полного цикла.','Профілі A+B після наступного повного циклу.','A+B 剖面将在下一次完整运行后提供。'],
+  'Perfil isobárico sem validação do terreno; diagnósticos de superfície indisponíveis.':['Pressure-level profile without terrain validation; surface diagnostics unavailable.','Perfil isobárico sin validación del terreno; diagnósticos de superficie no disponibles.','Profil isobare sans validation du relief ; diagnostics de surface indisponibles.','Isobarenprofil ohne Geländeprüfung; Bodendiagnostik nicht verfügbar.','Profilo isobarico senza verifica del terreno; diagnostica di superficie non disponibile.','Изобарический профиль без проверки рельефа; приземная диагностика недоступна.','Ізобаричний профіль без перевірки рельєфу; приземна діагностика недоступна.','等压面剖面未经地形验证；地面诊断不可用。'],
+  'Seleciona latitude e longitude':['Select latitude and longitude','Selecciona latitud y longitud','Choisir latitude et longitude','Breiten- und Längengrad wählen','Seleziona latitudine e longitudine','Выберите широту и долготу','Виберіть широту й довготу','请选择纬度和经度'],
+  'Localidade alternativa':['Alternative location','Localidad alternativa','Localité alternative','Alternativer Standort','Località alternativa','Другое местоположение','Інше місце','备用地点'],
+  'Perfil insuficiente para esta validade':['Insufficient profile at this valid time','Perfil insuficiente para esta validez','Profil insuffisant pour cette échéance','Profil für diese Gültigkeit unzureichend','Profilo insufficiente per questa validità','Недостаточный профиль на этот срок','Недостатній профіль на цей строк','该有效时次的剖面不足']
+ };
+ const tr=t=>words[t]?.[langs.indexOf(locale.split('-')[0])]||window.MeteoFoxLanguage?.translate(t)||t;
+ for(const [selector,pt] of [['#city [value="__coords"]','Coordenadas'],['#skewCoords label[for="skewLat"]','Latitude'],['#skewCoords label[for="skewLon"]','Longitude'],['#skewCoords button','Ver']])document.querySelector(selector).textContent=tr(pt);
+ const note=t=>{status.hidden=!t;status.textContent=t?tr(t):''};
+ const unavailable=t=>{regional=null;activeCity=null;panel.classList.add('regional-unavailable');note(t);window.currentSoundingGroup=null;};
+ const fallback=()=>Object.hasOwn(data.locations,manualName)||(data.regional_soundings&&Object.hasOwn(points,manualName))?manualName:'Lisboa';
+ function selectIndex(index){
+  index=Math.max(0,Math.min(steps.length-1,index));$('skewSlider').value=String(index);
+  const record=steps[index],city=activeCity;
+  $('soundingRun').textContent='run '+formatStamp(data.run_utc);$('soundingValid').textContent='válido '+formatStamp(record.valid_utc);
+  if(!city)return;
+  const r=regional?.steps[index],group=r?.layers||record.cities[city],safe=!r||r.mask;
+  if(!group||group.length<2){panel.classList.add('regional-unavailable');note('Perfil insuficiente para esta validade');return;}
+  if(r&&Date.parse(r.valid_utc)!==Date.parse(record.valid_utc)){unavailable('Perfil regional indisponível ou incompatível com o RUN');return;}
+  panel.classList.remove('regional-unavailable');panel.classList.toggle('regional-no-terrain',!safe);
+  if(r){
+   const p=regional.point;
+   note((city==='__gps'?tr('Localização atual'):city==='__coords'?tr('Coordenadas'):city)+' · Área '+p.region+' · '+p.resolution+'° · '+p.lat.toFixed(2)+'°, '+p.lon.toFixed(2)+'°'+(!safe?' · '+tr('Perfil isobárico sem validação do terreno; diagnósticos de superfície indisponíveis.'):''));
+  }
+  window.currentSoundingGroup=group;window.currentSoundingValid=record.valid_utc;window.currentSoundingCity=city;
+  const diagnostics=safe?updateInstability(group):null;
+  drawSkew(group,city,diagnostics);drawHodograph(group);
+  if(safe){
+   showAdvancedThermo(data.run_utc,record.valid_utc,city);
+   window.MeteoFoxSevere?.decorateHodograph(group,diagnostics);
+   window.MeteoFoxSevere?.display(group,thermodynamics(group));
+   window.MeteoFoxAnalysis?.update(group,diagnostics,data.run_utc,record.valid_utc,city);
+  }else{
+   $('hodoInteractiveInfo').textContent=tr('Vento em kt · eixos U/V · níveis de pressão, não camadas de altitude fixa');
+   const circles=[...$('hodograph').querySelectorAll('circle[stroke="#fff"]')];
+   circles.forEach((point,i)=>{
+    const row=group[i];if(!row)return;
+    const label=row.hpa+' hPa · '+Math.round(row.wind_dir_deg)+'° / '+Math.round(row.wind_kt)+' kt';
+    point.setAttribute('tabindex','0');point.setAttribute('role','button');point.setAttribute('aria-label',label);
+    point.style.cursor='pointer';point.addEventListener('click',()=>$('hodoInteractiveInfo').textContent=label);
+    point.addEventListener('focus',()=>$('hodoInteractiveInfo').textContent=label);
+   });
+  }
+ }
+ async function loadPoint(city,pt,token){
+  if(!pt||!window.MeteoFoxSkewGrid.locate(...pt)){unavailable('Localização fora da Área A');return;}
+  unavailable('A carregar perfil…');
+  try{
+   const result=await loader(...pt);
+   if(token!==lookupToken)return;
+   regional=result;activeCity=city;selectIndex(Number($('skewSlider').value));
+  }catch(e){
+   if(token!==lookupToken)return;
+   if(city==='__gps'&&!data.regional_soundings){
+    cityEl.value=fallback();choose();note(tr('Perfis A+B disponíveis a partir do próximo RUN completo.')+' '+tr('Localidade alternativa')+': '+cityEl.value);
+   }else unavailable(data.regional_soundings?e.message:'Perfis A+B disponíveis a partir do próximo RUN completo.');
+  }
+ }
+ function choose(){
+  const token=++lookupToken,city=cityEl.value;
+  regional=null;activeCity=null;$('skewCoords').hidden=city!=='__coords';
+  if(Object.hasOwn(data.locations,city)){
+   activeCity=city;note('');selectIndex(Number($('skewSlider').value));return;
+  }
+  if(city==='__coords'){
+   unavailable('Seleciona latitude e longitude');return;
+  }
+  if(city!=='__gps'){loadPoint(city,points[city],token);return;}
+  if(gps){loadPoint(city,gps,token);return;}
+  unavailable('A localizar…');
+  const fail=()=>{
+   if(token!==lookupToken)return;
+   cityEl.value=fallback();choose();
+   if(Object.hasOwn(data.locations,cityEl.value))note(tr('Localização indisponível')+'. '+tr('Localidade alternativa')+': '+cityEl.value);
+  };
+  if(params.get('denied')==='1'||!navigator.geolocation){fail();return;}
+  navigator.geolocation.getCurrentPosition(p=>{
+   if(token!==lookupToken)return;
+   gps=[Math.round(p.coords.latitude*100)/100,Math.round(p.coords.longitude*100)/100];loadPoint(city,gps,token);
+  },fail,{enableHighAccuracy:false,timeout:6500,maximumAge:60000});
+ }
  $('skewSlider').addEventListener('input',()=>selectIndex(Number($('skewSlider').value)));
- $('city').addEventListener('change',()=>selectIndex(Number($('skewSlider').value)));
+ cityEl.addEventListener('change',choose);
+ $('skewCoords').addEventListener('submit',e=>{e.preventDefault();loadPoint('__coords',[Number($('skewLat').value),Number($('skewLon').value)],++lookupToken);});
  $('skewPrev').addEventListener('click',()=>selectIndex(Number($('skewSlider').value)-1));
  $('skewNext').addEventListener('click',()=>selectIndex(Number($('skewSlider').value)+1));
- selectIndex(0);
+ choose();
 }
 
 if(new URLSearchParams(location.search).get('embedded')==='1')document.body.classList.add('embedded');
