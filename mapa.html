@@ -472,13 +472,15 @@ html.mf-iphone #routeBox{max-height:calc(100dvh - 118px - var(--mf-ios-safe-top)
 </style>
 <style id="mf-category-navigation">
 /* Only presentation changes: original controls, ids, listeners and data sources are retained. */
-:root{--mf-menu-top:calc(55px + env(safe-area-inset-top,0px));--mf-menu-right:calc(7px + env(safe-area-inset-right,0px));--mf-menu-gap:52px;--mf-menu-bottom:calc(168px + env(safe-area-inset-bottom,0px))}
+:root{--mf-menu-top:calc(55px + env(safe-area-inset-top,0px));--mf-menu-right:calc(7px + env(safe-area-inset-right,0px));--mf-menu-gap:52px;--mf-rail-width:45px;--mf-toggle-height:32px;--mf-control-gap:6px;--mf-glass-bg:rgba(22,53,78,.22);--mf-glass-border:rgba(255,255,255,.20);--mf-glass-radius:13px;--mf-menu-bottom:calc(168px + env(safe-area-inset-bottom,0px))}
 html.mf-iphone{--mf-menu-top:calc(55px + var(--mf-ios-safe-top))}
-#mapMain{--mf-menu-bottom:calc(var(--mf-toggle-bottom,85px) + 124px)}
+#mapMain{--mf-menu-bottom:calc(var(--mf-toggle-bottom,85px) + var(--mf-toggle-height) + var(--mf-control-gap) + 94px)}
 @media(max-height:520px){#mapMain{--mf-menu-bottom:calc(108px + env(safe-area-inset-bottom,0px))}}
-@media(min-width:851px) and (pointer:fine){:root{--mf-menu-right:calc(14px + env(safe-area-inset-right,0px));--mf-menu-gap:59px}}
+@media(min-width:851px) and (pointer:fine){:root{--mf-menu-right:calc(14px + env(safe-area-inset-right,0px));--mf-menu-gap:59px;--mf-rail-width:50px}}
 body .map-header,body.mf-map-menus-hidden .map-header{display:flex!important;width:auto!important;right:auto!important;left:calc(7px + env(safe-area-inset-left,0px))!important;padding:0!important;pointer-events:none}
-body .map-header .map-brand{width:44px!important;padding:0!important;pointer-events:auto}
+body .map-header .map-brand{display:grid!important;place-content:center!important;place-items:center;box-sizing:border-box;width:44px!important;min-height:44px!important;height:44px;padding:0!important;gap:0;pointer-events:auto}
+body .map-header .map-brand-icon{display:grid;place-items:center;width:36px;height:36px;flex:none}
+body .map-header .map-brand-logo{width:36px;height:36px;flex:none;object-fit:contain}
 body .map-header .map-brand>strong,body .map-header .map-brand>span:not(.map-brand-icon),body .map-header>.header-buttons,body .map-header>.mf-language-switch{display:none!important}
 /* Desktop retains the original header shortcuts independently of the category rail.
    Android and its APK never expose these controls, even in landscape or at first paint.
@@ -495,16 +497,19 @@ body #mfModelBar #modelSet button{padding:0 clamp(5px,1.8vw,12px)!important;min-
 body #mfModelBar :is(#firToggle,#tracado),body #forecastPanel>:is(#warningToggle,#mapBaseToggle,#pointMeteogramToggle,#animateWind),body :is(#fcToggle,#toggleMapControls){display:none!important}
 body #routeTool,body.mf-map-menus-hidden #routeTool{display:block!important;top:calc(4px + env(safe-area-inset-top,0px))!important;right:var(--mf-menu-right)!important}
 html.mf-iphone body #routeTool{top:calc(4px + var(--mf-ios-safe-top))!important}
-body #mfMapMenusToggle{top:auto!important;bottom:var(--mf-toggle-bottom,calc(85px + env(safe-area-inset-bottom,0px)))!important;right:var(--mf-menu-right)!important;position:absolute!important}
-body #mfCategoryRail{position:absolute;top:var(--mf-menu-top);right:var(--mf-menu-right);z-index:1068;display:flex;flex-direction:column;gap:2px;width:45px;padding:3px;box-sizing:border-box;max-height:calc(100dvh - var(--mf-menu-top) - var(--mf-menu-bottom));overflow-y:auto;overscroll-behavior:contain}
+body #mfMapMenusToggle{top:auto!important;bottom:var(--mf-toggle-bottom,calc(85px + env(safe-area-inset-bottom,0px)))!important;right:var(--mf-menu-right)!important;position:absolute!important;width:var(--mf-rail-width);height:var(--mf-toggle-height)}
+body #mfModelBar #modelSet,body #mfMapMenusToggle{background:var(--mf-glass-bg)!important;backdrop-filter:blur(5px);-webkit-backdrop-filter:blur(5px);border:1px solid var(--mf-glass-border);border-radius:var(--mf-glass-radius);box-shadow:none;color:white;text-shadow:0 1px 4px #123;box-sizing:border-box}
+body #mfModelBar #modelSet button{border:1px solid transparent;border-radius:8px;box-shadow:none}
+body #mfModelBar #modelSet button[aria-pressed=true]{background:rgba(7,81,139,.85);border-color:#ffffffad}
+body #mfCategoryRail{position:absolute;top:auto;bottom:calc(var(--mf-toggle-bottom,85px) + var(--mf-toggle-height) + var(--mf-control-gap));right:var(--mf-menu-right);z-index:1068;display:flex;flex-direction:column;gap:2px;width:var(--mf-rail-width);padding:3px;box-sizing:border-box;max-height:calc(100% - var(--mf-menu-top) - var(--mf-toggle-bottom,85px) - var(--mf-toggle-height) - var(--mf-control-gap));overflow-y:auto;overscroll-behavior:contain;scrollbar-width:none}
 body #mfCategoryRail[hidden],body.mf-map-menus-hidden #mfCategoryRail,body.mf-map-menus-hidden #pointMeteogramOptions{display:none!important}
-body :is(#mfCategoryRail,#fcBody,#mapControlsPanel,#mapBasePanel,#pointMeteogramOptions,#mfForecastPlayback){background:rgba(22,53,78,.22)!important;backdrop-filter:blur(5px);-webkit-backdrop-filter:blur(5px);border:1px solid rgba(255,255,255,.20);border-radius:13px;box-shadow:none;color:white;text-shadow:0 1px 4px #123;box-sizing:border-box}
+body :is(#mfCategoryRail,#fcBody,#mapControlsPanel,#mapBasePanel,#pointMeteogramOptions,#mfForecastPlayback){background:var(--mf-glass-bg)!important;backdrop-filter:blur(5px);-webkit-backdrop-filter:blur(5px);border:1px solid var(--mf-glass-border);border-radius:var(--mf-glass-radius);box-shadow:none;color:white;text-shadow:0 1px 4px #123;box-sizing:border-box}
 body #mfCategoryRail button{position:relative;display:grid;place-items:center;flex:none;width:37px;height:43px;min-height:43px;padding:4px;color:#fff;background:none;border:1px solid transparent;border-radius:8px;cursor:pointer;filter:drop-shadow(0 1px 2px #1238);touch-action:manipulation}
 body #mfCategoryRail button[aria-expanded=true],body #mfCategoryRail button[aria-pressed=true]{background:rgba(7,81,139,.85);border-color:#ffffffad}
 body #mfCategoryRail button[data-active=true]:not([aria-expanded=true])::after{position:absolute;top:3px;right:3px;content:"";width:6px;height:6px;border-radius:50%;background:#a9d8f6}
 body #mfCategoryRail svg{width:27px;height:27px;display:block}
 body #mfCategoryRail #pointMeteogramToggle{display:grid!important}
-body :is(#fcBody,#mapControlsPanel,#mapBasePanel,#pointMeteogramOptions){position:fixed!important;top:var(--mf-menu-top)!important;right:calc(var(--mf-menu-right) + var(--mf-menu-gap))!important;left:auto!important;bottom:auto!important;width:min(270px,calc(100dvw - var(--mf-menu-gap) - 25px - env(safe-area-inset-right,0px)))!important;max-width:none!important;max-height:calc(100dvh - var(--mf-menu-top) - var(--mf-menu-bottom))!important;overflow:auto;overscroll-behavior:contain;padding:8px 10px!important;z-index:1067;pointer-events:auto;white-space:normal}
+body :is(#fcBody,#mapControlsPanel,#mapBasePanel,#pointMeteogramOptions){position:fixed!important;top:auto!important;right:calc(var(--mf-menu-right) + var(--mf-menu-gap))!important;left:auto!important;bottom:var(--mf-menu-bottom)!important;width:min(270px,calc(100dvw - var(--mf-menu-gap) - 25px - env(safe-area-inset-right,0px)))!important;max-width:none!important;max-height:calc(100dvh - var(--mf-menu-top) - var(--mf-menu-bottom))!important;overflow:auto;overscroll-behavior:contain;padding:8px 10px!important;z-index:1067;pointer-events:auto;white-space:normal}
 body :is(#fcBody,#mapControlsPanel,#mapBasePanel,#pointMeteogramOptions)[hidden]{display:none!important}
 body #forecastPanel,body #forecastPanel.is-collapsed{position:absolute!important;top:0!important;left:0!important;right:auto!important;bottom:auto!important;padding:0!important;width:0!important;height:0!important;z-index:1067!important;pointer-events:none;overflow:visible!important;visibility:visible!important}
 body #fcBody .fc-row{display:flex;flex-direction:column;align-items:stretch;gap:3px;margin:0}
@@ -527,7 +532,7 @@ body #mfObservationTools .mf-language-switch{position:static!important;inset:aut
 body #mfObservationTools .mf-language-menu{z-index:1092}
 body #mapControlsPanel .sat-attribution{font-size:9px}
 body #mapControlsPanel .sat-status:empty{display:none}
-body #mfForecastPlayback{position:fixed;bottom:calc(var(--mf-toggle-bottom,85px) + 35px);right:var(--mf-menu-right);left:auto;width:min(570px,calc(100dvw - 2*var(--mf-menu-right)));max-height:88px;overflow:auto;z-index:1066;padding:7px 9px;pointer-events:auto}
+body #mfForecastPlayback{position:fixed;bottom:calc(var(--mf-toggle-bottom,85px) + var(--mf-toggle-height) + var(--mf-control-gap));right:calc(var(--mf-menu-right) + var(--mf-menu-gap));left:auto;width:min(570px,calc(100dvw - 2*var(--mf-menu-right) - var(--mf-menu-gap)));max-height:88px;overflow:auto;z-index:1066;padding:7px 9px;pointer-events:auto}
 body #mfForecastPlayback[hidden]{display:none!important}
 body #mfForecastPlayback .fc-row{margin:0;gap:5px;flex-wrap:wrap}
 body #mfForecastPlayback #fcLegend{margin-top:5px}
@@ -537,9 +542,9 @@ body #mfForecastPlayback input{max-width:clamp(45px,18vw,112px)}
 body .mf-category-heading{display:flex;gap:7px;align-items:center;margin:0 0 7px;font:700 14px/1.15 system-ui,sans-serif;color:white;text-shadow:0 1px 4px #123}
 body .mf-category-heading svg{width:22px;height:22px;flex:none}
 body #pointMeteogramOptions{display:flex;flex-direction:column;gap:5px}
-@media(min-width:851px) and (pointer:fine){body #mfCategoryRail{width:50px}body #mfCategoryRail button{width:42px;height:47px}body :is(#fcBody,#mapControlsPanel,#mapBasePanel,#pointMeteogramOptions){width:290px!important}}
-@media(max-height:520px){:root{--mf-menu-bottom:calc(108px + env(safe-area-inset-bottom,0px))}body #mfCategoryRail button{height:36px;min-height:36px}body #mfForecastPlayback{bottom:calc(var(--mf-toggle-bottom,85px) + 35px);left:8px;right:auto;max-width:min(310px,calc(100vw - 340px));max-height:86px}body :is(#fcBody,#mapControlsPanel,#mapBasePanel,#pointMeteogramOptions){max-height:calc(100dvh - var(--mf-menu-top) - var(--mf-menu-bottom))!important}}
-@media(max-height:520px) and (max-width:600px){body #mfForecastPlayback{max-width:calc(100dvw - 16px)}}
+@media(min-width:851px) and (pointer:fine){body #mfCategoryRail button{width:42px;height:47px}body :is(#fcBody,#mapControlsPanel,#mapBasePanel,#pointMeteogramOptions){width:290px!important}}
+@media(max-height:520px){:root{--mf-menu-bottom:calc(108px + env(safe-area-inset-bottom,0px))}body #mfCategoryRail button{height:36px;min-height:36px}body #mfForecastPlayback{bottom:calc(var(--mf-toggle-bottom,85px) + var(--mf-toggle-height) + var(--mf-control-gap));left:8px;right:auto;max-width:min(310px,calc(100vw - 340px));max-height:86px}body :is(#fcBody,#mapControlsPanel,#mapBasePanel,#pointMeteogramOptions){max-height:calc(100dvh - var(--mf-menu-top) - var(--mf-menu-bottom))!important}}
+@media(max-height:520px) and (max-width:600px){body #mfForecastPlayback{max-width:calc(100dvw - var(--mf-menu-gap) - 16px)}}
 /* Point meteograms: same chart and current full-size presentation, no second fetch. */
 body .mf-point-forecast:not(.mf-meteo-expanded){inset:auto max(8px,env(safe-area-inset-right,0px)) calc(190px + env(safe-area-inset-bottom,0px)) max(8px,env(safe-area-inset-left,0px));margin:0 auto;width:min(680px,calc(100dvw - 16px));height:min(38dvh,350px);max-height:calc(100dvh - 200px);padding:3px;border-radius:12px;box-shadow:0 4px 20px #1236}
 body .mf-point-forecast:not(.mf-meteo-expanded)::backdrop{background:transparent}

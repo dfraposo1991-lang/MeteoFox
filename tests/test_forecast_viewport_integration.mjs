@@ -26,6 +26,29 @@ const radarTiles=times.map((_,i)=>tilePNG(256,i,true)),satTiles=times.map((_,i)=
 const baseTile=tilePNG(256,0);
 const profiles=[['desktop',{viewport:{width:1440,height:900}}],['Pixel 7',devices['Pixel 7']],['iPhone 13',devices['iPhone 13']]];
 const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_PATH||undefined,args:['--no-sandbox']});
+async function menuGeometry(page,checkLogo=false){
+ const result=await page.evaluate(async checkLogo=>{
+  const rect=s=>document.querySelector(s).getBoundingClientRect();
+  const skin=s=>{const c=getComputedStyle(document.querySelector(s));return [c.backgroundColor,c.borderColor,c.borderRadius,c.backdropFilter,c.boxShadow]};
+  const a=rect('#mfCategoryRail'),b=rect('#mfMapMenusToggle'),t=rect('#mfUnifiedTime'),m=rect('#modelSet');
+  const p=rect('#mfForecastPlayback');
+  let logoError=null;
+  if(checkLogo){
+   const img=document.querySelector('.map-brand-logo');await img.decode();
+   const c=document.createElement('canvas');c.width=c.height=360;const ctx=c.getContext('2d');ctx.drawImage(img,0,0,360,360);
+   const rgba=ctx.getImageData(0,0,360,360).data;let x0=360,x1=0,y0=360,y1=0;
+   for(let y=0;y<360;y++)for(let x=0;x<360;x++)if(rgba[(y*360+x)*4+3]>16){x0=Math.min(x0,x);x1=Math.max(x1,x);y0=Math.min(y0,y);y1=Math.max(y1,y);}
+   const ir=rect('.map-brand-logo'),br=rect('.map-brand');logoError=Math.hypot(ir.left+ir.width*(x0+x1)/720-br.left-br.width/2,ir.top+ir.height*(y0+y1)/720-br.top-br.height/2);
+  }
+  return {gap:b.top-a.bottom,aligned:Math.abs(a.left-b.left)<1&&Math.abs(a.right-b.right)<1,
+   modelCenter:Math.abs(m.left+m.width/2-innerWidth/2),skins:['#mfCategoryRail','#modelSet','#mfMapMenusToggle'].map(skin),
+   timeline:t.height===0||b.bottom<=t.top+1,playback:p.height===0||p.right<=a.left-1,logoError};
+ },checkLogo);
+ assert(Math.abs(result.gap-6)<1&&result.aligned&&result.modelCenter<2&&result.timeline&&result.playback,JSON.stringify(result));
+ assert.deepEqual(result.skins[0],result.skins[1]);assert.deepEqual(result.skins[0],result.skins[2]);
+ if(checkLogo)assert(result.logoError<=1.5,JSON.stringify(result));
+ return result;
+}
 async function setup(profile,variant){
  const context=await browser.newContext({...profile,locale:'pt-PT',timezoneId:'Europe/Lisbon'});
  await context.addInitScript(()=>{
@@ -111,6 +134,7 @@ async function setup(profile,variant){
   const after=await controls();assert(after.model&&after.search&&after.rail&&!after.legacy&&after.center<2,JSON.stringify(after));
   assert.deepEqual(after.controls,[false,false,false,true,false]);
   await checkShortcuts(desktop);
+  console.log('CONTROL SURFACES',JSON.stringify(await menuGeometry(page,true)));
   await page.locator('#mfCategory-observations').click();
   assert(await page.locator('#warningToggle').isVisible());assert(await page.locator('#mapBaseToggle').isVisible());
   assert(await page.locator('#mfAviationMode-metar').isVisible());
@@ -118,7 +142,7 @@ async function setup(profile,variant){
   if(desktop){
    assert.equal(await page.locator('.map-header > .header-buttons button').count(),6);
    for(const width of [1440,1024,851]){
-    await page.setViewportSize({width,height:900});await checkShortcuts(true);
+    await page.setViewportSize({width,height:900});await checkShortcuts(true);await menuGeometry(page);
     for(const id of shortcutIds){
      assert(await page.locator('#'+id).evaluate(e=>{const r=e.getBoundingClientRect();return e.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));}),id+' must be clickable at '+width);
     }
@@ -127,7 +151,7 @@ async function setup(profile,variant){
    }
    await page.setViewportSize(profile.viewport);
   }else if(android){
-   await page.setViewportSize({width:profile.viewport.height,height:profile.viewport.width});await checkShortcuts(false);
+   await page.setViewportSize({width:profile.viewport.height,height:profile.viewport.width});await checkShortcuts(false);await menuGeometry(page);
    await page.setViewportSize(profile.viewport);
   }
 
@@ -135,7 +159,7 @@ async function setup(profile,variant){
   assert(await page.locator('#fcRain').isVisible());assert(await page.locator('[data-fc-product="tcucb"]').isVisible());
   assert(await page.locator('[data-fc-product="k_index"]').isVisible());assert(await page.locator('[data-fc-product="hail"]').isVisible());
   assert.deepEqual(await page.locator('[data-mf-category-item="precipitation"] input[type=checkbox]').evaluateAll(nodes=>nodes.map(n=>n.id||n.dataset.fcProduct)),['fcRain','snow','tcucb','k_index','hail']);
-  assert(!await page.locator('[data-fc-product="visibility_gfs"]').isVisible());
+  assert(!await page.locator('[data-fc-product="visibility_gfs"]').isVisible());await menuGeometry(page);
   await page.locator('#mfCategory-cloud').click();
   assert(await page.locator('[data-fc-product="visibility_gfs"]').isVisible());assert(await page.locator('[data-fc-product="ceiling"]').isVisible());assert(!await page.locator('#fcRain').isVisible());
   await page.locator('#mfCategory-wind').click();assert(await page.locator('#animateWind').isVisible());assert(await page.locator('#fcGust').isVisible());
@@ -145,7 +169,7 @@ async function setup(profile,variant){
   await page.locator('#mfMapMenusToggle').click();
   const closed=await controls();assert(closed.model&&closed.search&&!closed.rail&&!closed.legacy,JSON.stringify(closed));
   const rect=await page.locator('#mfMapMenusToggle').boundingBox();assert(rect.y>profile.viewport.height/2);
-  await page.locator('#mfMapMenusToggle').click();assert(await page.locator('#mfCategoryRail').isVisible());
+  await page.locator('#mfMapMenusToggle').click();assert(await page.locator('#mfCategoryRail').isVisible());await menuGeometry(page);
   console.log('STARTUP CATEGORY MENU',JSON.stringify({profile:profile.userAgent||'desktop',before,after,closed}));
   // Both compact dialogs keep the original graph and use the exact same node
   // and samples on maximize; neither resize initiates any additional collection.
@@ -522,8 +546,7 @@ try{
   const {page,context}=await setup(profile,variant);
   try{
    const r=await integration(page,variant);
-   const geometry=await page.evaluate(()=>{const a=document.getElementById('mfMapMenusToggle').getBoundingClientRect(),b=document.getElementById('mfUnifiedTime').getBoundingClientRect();return b.height===0||a.bottom<=b.top+1;});
-   assert(geometry,'menu toggle above timeline');
+   await menuGeometry(page);
    console.log('INTEGRATION',JSON.stringify({name,...r}));
    assert(r.first&&r.pointCleared&&r.exact&&r.edgeBoxes.every(b=>b.inside&&b.anchorError<=1.5)&&r.scenes>=2&&!r.blank&&!r.misaligned&&!r.moved&&r.floor&&r.pan&&r.released,JSON.stringify(r));
    if(variant==='new'&&name!=='iPhone 13'){
