@@ -37,6 +37,35 @@ class TestGrid(unittest.TestCase):
         self.assertTrue(np.all(w.data['A'][0,0,:,:,0]==0))
         with self.assertRaises(ValueError):w.add_values(9,1000,'t',values,META,'K')
         with self.assertRaises(ValueError):w.finish()
+    def test_existing_collection_unchanged(self):
+        import sys, types
+        from unittest.mock import Mock, patch
+        import gerar_produtos_experimentais as labs
+        client=Mock()
+        mod=types.ModuleType('ecmwf.opendata');mod.Client=client
+        parent=types.ModuleType('ecmwf');parent.opendata=mod
+        writer=Mock();seen=[]
+        def extract(path,step,cycle,expected,locations,grid_writer=None):
+            rows={}
+            units={'2t':(288.15,'K'),'2d':(280.,'K'),'msl':(101325.,'Pa'),'tcc':(.4,'1'),'tp':(.001*step,'m'),'10u':(3.,'m s**-1'),'10v':(4.,'m s**-1'),'10fg':(7.,'m s**-1'),'t':(270.,'K'),'r':(70.,'%'),'u':(3.,'m s**-1'),'v':(4.,'m s**-1')}
+            for param,keys in expected.items():
+                value,unit=units[param]
+                for key in keys:rows[key]=({name:value for name in locations},unit)
+            if grid_writer is not None:seen.append(step)
+            return rows
+        with tempfile.TemporaryDirectory() as d,patch.dict(sys.modules,{'ecmwf':parent,'ecmwf.opendata':mod}),patch.object(labs,'request') as req,patch.object(labs,'extract_grib',side_effect=extract),patch('scripts.skewt_grid.Writer',return_value=writer):
+            path=Path(d)/'data.json'
+            labs.produce(RUN,path,Path(d)/'tiles')
+            result=json.loads(path.read_text())
+            self.assertEqual(len(result['meteogram_lisboa']),30)
+            self.assertEqual(len(result['soundings']),16)
+            self.assertEqual(req.call_count,46)
+            surface=[c for c in req.call_args_list if c.kwargs.get('levtype','sfc')=='sfc']
+            pressure=[c for c in req.call_args_list if c.kwargs.get('levtype')=='pl']
+            self.assertEqual([c.args[2] for c in surface],list(labs.METEOGRAM_STEPS))
+            self.assertEqual([c.args[2] for c in pressure],list(STEPS))
+            self.assertTrue(all(c.args[3]==labs.PRESSURE_PARAMS and c.kwargs['levels']==labs.SOUNDING_LEVELS for c in pressure))
+            self.assertEqual(seen,list(STEPS));self.assertEqual(writer.end_step.call_count,16);writer.finish.assert_called_once()
     def test_tiled_full_contract(self):
         with tempfile.TemporaryDirectory() as d:
             f=Path(d);m=fixture(f);self.assertEqual(len(m['tiles']),169)

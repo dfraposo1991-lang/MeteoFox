@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Produtos experimentais MeteoFox ECMWF: meteograma Lisboa 90h e Skew-T 3 cidades.
+"""Produtos experimentais MeteoFox ECMWF: meteograma Lisboa 90h, sondagens locais e perfis regionais opcionais.
 
 Processo ISOLADO: nunca modifica index.html, mapa.html, satélite ou os 32 PNG.
 ECMWF IFS de um único ciclo: superfície a 0p25 e sondagens a 0p1.
@@ -69,7 +69,7 @@ def parse_cycle(text):
 
 
 def extract_grib(path, expected_step, expected_cycle, expected_params, locations, grid_writer=None):
-    """Seleciona apenas o ponto de grelha mais próximo de cada localidade."""
+    """Seleciona o ponto mais próximo e, opcionalmente, deriva os perfis regionais."""
     from eccodes import (
         codes_get, codes_grib_find_nearest, codes_grib_new_from_file,
         codes_release,
