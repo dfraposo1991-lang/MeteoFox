@@ -65,7 +65,9 @@ jobs:
           # obrigatória do pacote, também nas publicações automáticas ECMWF.
           for name in ("avisos.html", "mapa.html", "space-weather.html", "meteofox_satelite.js", "meteofox_fog_mask.js", "meteofox_ru_aviation.js", "meteofox_meteograma.js", "meteofox_meteograma.css", "meteofox_keyboard.js", "meteofox_aviation_snapshot.js", "meteofox_warning_aviation.js", "meteofox_popup_layout.js", "meteofox_warning_preview.js", "fox_verified.js", "fox_verified.css", "fox-verified-skewt.html", "meteofox_conveccao.js"):
               source_file = Path(name)
-              assert source_file.is_file() and source_file.stat().st_size > 1000, f"Falta {name}"
+              # Fox Verified foi retirado da síntese; o JS de compatibilidade é pequeno por definição.
+              minimum_size = 0 if name == "fox_verified.js" else 1000
+              assert source_file.is_file() and source_file.stat().st_size > minimum_size, f"Falta {name}"
               shutil.copy2(source_file, out / name)
           # Recursos permanentes da marca. Nunca publicar uma versão sem estes
           # ficheiros: Pages substitui integralmente o artefacto anterior.
