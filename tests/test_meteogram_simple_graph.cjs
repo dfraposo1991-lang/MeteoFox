@@ -86,7 +86,7 @@ window.__mfTestPair=()=>convectionPair().then(thunderMapData);window.__mfTestThu
 }
 async function graph(page){return page.locator('#meteoLargeSvg').evaluate(svg=>({markup:svg.innerHTML,viewBox:svg.getAttribute('viewBox'),texts:[...svg.querySelectorAll('text')].map(x=>x.textContent),rain:[...svg.querySelectorAll('rect[fill="#3797ec"]')].length,snow:[...svg.querySelectorAll('rect[fill="#b9dff5"]')].length,icons:svg.querySelectorAll('g').length}));}
 (async()=>{
- const browser=await chromium.launch({headless:true,args:['--no-sandbox','--disable-dev-shm-usage']});
+ const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_PATH||undefined,args:['--no-sandbox','--disable-dev-shm-usage']});
  try{
   let reference;
   for(const name of ['desktop','android','apk','android-landscape','apk-landscape-short','apk-landscape-mismatch','apk-landscape-mixed']){
@@ -103,7 +103,7 @@ async function graph(page){return page.locator('#meteoLargeSvg').evaluate(svg=>(
     },point);
     assert.ok(parity.value>=25&&parity.map[1]==='Moderado'&&parity.belowValue<25&&parity.belowMap===null,JSON.stringify(parity));
    }
-   if(!await page.locator('#pointMeteogramToggle').isVisible())await page.locator('#fcToggle').click();
+   if(!await page.locator('#pointMeteogramToggle').isVisible())await page.locator('#mfMapMenusToggle').click();
    await page.locator('#pointMeteogramToggle').click();
    await page.locator('[data-meteogram-mode=simple]').click();
    assert.equal(await page.locator('#pointMeteogramToggle').getAttribute('aria-pressed'),'true');
@@ -116,6 +116,14 @@ async function graph(page){return page.locator('#meteoLargeSvg').evaluate(svg=>(
    await page.waitForFunction(()=>document.querySelector('#meteoRunFooter')?.textContent==='ECMWF · Run 28/12/2026 00Z');
    if(!mismatch)await page.waitForFunction(()=>document.querySelectorAll('#meteoLargeSvg [data-mf-thunder]').length===4);
    else await page.clock.runFor(250);
+   const smallModal=await page.locator('.meteo-modal').boundingBox(),compactGraph=await graph(page),compactReads=reads.length;
+   assert.equal(await page.locator('#mfSimpleMeteoSize').getAttribute('aria-expanded'),'false',name+' starts compact');
+   await page.locator('#mfSimpleMeteoSize').click();
+   assert.equal(await page.locator('#mfSimpleMeteoSize').getAttribute('aria-expanded'),'true');
+   const expandedModal=await page.locator('.meteo-modal').boundingBox();
+   assert.ok(expandedModal.height>smallModal.height,JSON.stringify({name,smallModal,expandedModal}));
+   assert.equal((await graph(page)).markup,compactGraph.markup,name+' expanded preserves graph');
+   assert.equal(reads.length,compactReads,name+' no extra reads on expand');
    const g=await graph(page);
    assert.match(await page.locator('#meteoModalTitle').textContent(),/38\.690°, -9\.300°/,name+' coordinates remain in title');
    assert.doesNotMatch(await page.locator('#meteoDetails').textContent(),/[-+]?\d{1,2}\.\d{3}°/,name+' coordinates not repeated below');
@@ -217,3 +225,4 @@ async function graph(page){return page.locator('#meteoLargeSvg').evaluate(svg=>(
   }
  }finally{await browser.close();}
 })().catch(err=>{console.error(err);process.exitCode=1;});
+

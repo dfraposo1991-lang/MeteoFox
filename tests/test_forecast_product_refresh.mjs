@@ -10,7 +10,7 @@ function manifest(ceiling){
 }
 const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGNwaPgPAALDAcBv0mA2AAAAAElFTkSuQmCC','base64');
 const frame=(product,step)=>({x:[-10,-9.75,-9.5],y:[38,38.25,38.5],resolution:.25,step,valid_utc:new Date(stamp+step*3600000).toISOString(),[product]:Array.from({length:3},()=>[400,500,700])});
-const browser=await chromium.launch({headless:true,args:['--no-sandbox']});
+const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_PATH||undefined,args:['--no-sandbox']});
 try{
  for(const [name,profile] of [['desktop',{viewport:{width:1440,height:900}}],['android',devices['Pixel 7']]]){
   const page=await browser.newPage({...profile,locale:'pt-PT'});
@@ -34,11 +34,11 @@ try{
    return r.fulfill({status:404,body:''});
   });
   const ready=async product=>page.waitForFunction(p=>window.__refreshQA?.("selectedProducts.has("+JSON.stringify(p)+")&&multiLayers.has("+JSON.stringify(p)+")&&!!renderedFrame"),product,{timeout:20000});
-  const open=async()=>{if(!await page.locator('#fcBody').isVisible())await page.locator('#fcToggle').click();};
+  const open=async()=>{if(await page.locator('#mfCategory-cloud').getAttribute('aria-expanded')!=='true')await page.locator('#mfCategory-cloud').click();};
   for(const product of ['visibility_gfs','ceiling']){
    await page.goto(root+'/mapa.html',{waitUntil:'domcontentloaded'});
    await page.waitForFunction(()=>typeof window.__refreshQA==='function'&&typeof window.wxHandle==='function');
-   if(product==='visibility_gfs'||nativeCeiling){const gfs=page.locator('#modelSet [data-m="g"]');if(!await gfs.isVisible()&&await page.locator('#fcBody').isVisible())await page.locator('#fcToggle').click();await gfs.click();}
+   if(product==='visibility_gfs'||nativeCeiling){const gfs=page.locator('#modelSet [data-m="g"]');await gfs.click();}
    await open();const checkbox=page.locator('[data-fc-product="'+product+'"]');await checkbox.click();
    await ready(product);assert.equal(await checkbox.isChecked(),true);
    assert.equal((await checkbox.locator('..').textContent()).trim(),product==='ceiling'?'Ceiling':'Visibilidade');
@@ -59,3 +59,4 @@ try{
   await page.close();
  }
 }finally{await browser.close()}
+
