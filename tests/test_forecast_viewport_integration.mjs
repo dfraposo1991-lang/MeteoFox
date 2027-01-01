@@ -166,8 +166,15 @@ async function setup(profile,variant){
   await page.locator('#mfCategory-temperature').click();assert(await page.locator('#tracado').isVisible());assert(await page.locator('#fcTheta').isVisible());
   await page.locator('#pointMeteogramToggle').click();
   assert(await page.locator('[data-meteogram-mode="simple"]').isVisible());assert(await page.locator('[data-meteogram-mode="profile"]').isVisible());
+  const brandBefore=await page.locator('.map-brand').boundingBox();
+  assert(brandBefore,'brand must be visible before minimizing');
   await page.locator('#mfMapMenusToggle').click();
   const closed=await controls();assert(closed.model&&closed.search&&!closed.rail&&!closed.legacy,JSON.stringify(closed));
+  const brand=page.locator('.map-brand'),logo=page.locator('.map-brand-logo');
+  assert(await logo.isVisible(),'brand logo must remain visible after minimizing');
+  assert.deepEqual(await brand.boundingBox(),brandBefore,'brand must not move when menus are minimized');
+  assert(await brand.evaluate(e=>{const r=e.getBoundingClientRect();return e.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));}),'brand link must remain clickable');
+  assert(!await page.locator('.map-header > .header-buttons').isVisible(),'desktop shortcuts must still minimize');
   const rect=await page.locator('#mfMapMenusToggle').boundingBox();assert(rect.y>profile.viewport.height/2);
   await page.locator('#mfMapMenusToggle').click();assert(await page.locator('#mfCategoryRail').isVisible());await menuGeometry(page);
   console.log('STARTUP CATEGORY MENU',JSON.stringify({profile:profile.userAgent||'desktop',before,after,closed}));

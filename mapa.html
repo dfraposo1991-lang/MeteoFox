@@ -257,7 +257,8 @@ backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);font:700 15px Inter,
 }
 #mfMapMenusToggle:hover,#mfMapMenusToggle:focus-visible{background:rgba(7,81,139,.85)}
 #mfMapMenusToggle:focus-visible{outline:2px solid #fff;outline-offset:2px}
-body.mf-map-menus-hidden :is(.map-header,#toggleMapControls,#mapControlsPanel,#forecastPanel,#mapBasePanel,#mapLegends,#mfObsCompact,#mapMiniTimeline){display:none!important}
+/* The brand stays visible: minimize the menus, not the map header. */
+body.mf-map-menus-hidden :is(#toggleMapControls,#mapControlsPanel,#forecastPanel,#mapBasePanel,#mapLegends,#mfObsCompact,#mapMiniTimeline){display:none!important}
 @media(min-width:851px) and (pointer:fine){
  .map-header{padding-inline-end:calc(50px + env(safe-area-inset-right,0px))}
  #mfMapMenusToggle{top:calc(15px + env(safe-area-inset-top,0px))}
