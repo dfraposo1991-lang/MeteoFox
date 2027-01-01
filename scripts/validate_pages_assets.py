@@ -14,7 +14,7 @@ REQUIRED = (
     "meteofox_fog_mask.js", "meteofox_aviation_snapshot.js", "meteofox_warning_aviation.js", "meteofox_ru_aviation.js",
     "meteofox_meteograma.js", "meteofox_meteograma.css",
     "meteofox_keyboard.js", "fox_verified.js", "fox_verified.css",
-    "meteofox_conveccao.js", "meteofox_analysis.js", "fox-verified-skewt.html",
+    "meteofox_conveccao.js", "meteofox_analysis.js", "meteofox_skewt_grid.js", "fox-verified-skewt.html",
     "meteofox_grid.js", "meteofox_map_models.js", "meteofox_thetae.js", "modelos-lab.html", "modelos-lab.css", "modelos-lab.js", "meteofox_model_sources.js",
     "meteofox_portal.css", "meteofox_portal.js",
     "meteofox_satelite_fundo.mp4", "meteofox_satelite_fundo.jpg",

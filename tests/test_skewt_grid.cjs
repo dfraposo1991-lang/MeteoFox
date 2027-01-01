@@ -1,0 +1,23 @@
+const assert=require('node:assert/strict'),fs=require('node:fs/promises'),path=require('node:path'),crypto=require('node:crypto');
+const {locate,createLoader}=require('../meteofox_skewt_grid.js');
+(async()=>{
+ const dir=process.argv[2],manifest=await fs.readFile(path.join(dir,'manifest.json')),m=JSON.parse(manifest),hash=b=>crypto.createHash('sha256').update(b).digest('hex');
+ const pointer={schema:1,run_utc:m.run_utc,ref:'a'.repeat(40),manifest_sha256:hash(manifest)},data={run_utc:m.run_utc,regional_soundings:pointer};
+ let n=0;
+ const fetcher=async url=>{n++;assert.match(url,/a{40}\/(manifest\.json|[AB]-\d\d-\d\d\.bin\.gz)$/);return new Response(await fs.readFile(path.join(dir,url.split('/').pop())))};
+ const load=createLoader(data,fetcher);
+ assert.equal(locate(38.78,-9.13).region,'B');
+ assert.equal(locate(39.49,-.48).region,'A');
+ assert.equal(locate(42.2,-6).region,'B');assert.equal(locate(42.20001,-6).region,'A');
+ assert.equal(locate(65,30).tile,'A-09-15.bin.gz');assert.equal(locate(17,-49).tile,'A-00-00.bin.gz');
+ assert.equal(locate(17,-49.001),null);assert.equal(locate(16.99,0),null);
+ const a=await load(39.49,-.48);assert.equal(a.steps.length,16);assert.equal(a.steps[0].layers.length,10);
+ assert.equal(a.steps[0].valid_utc,'2027-01-01T15:00:00Z');assert.equal(a.steps[15].valid_utc,'2027-01-03T12:00:00Z');
+ assert.equal(a.steps[0].layers[0].wind_kt,9.7);assert.equal(a.steps[0].layers[0].wind_dir_deg,323);assert.equal(a.steps[1].mask,false);
+ assert.equal(n,2);await load(39.51,-.47);assert.equal(n,2);
+ const b=await load(37.9,-9);assert.equal(b.steps[0].layers[0].hpa,925);assert.equal(b.steps[0].layers.length,9);assert.equal(n,3);
+ const edge=await load(65,30);assert.equal(edge.steps[0].layers.length,10);
+ await assert.rejects(load(65.01,30),/fora/);await assert.rejects(createLoader({...data,run_utc:'2027-01-01T00:00:00Z'},fetcher)(38,-9));
+ await assert.rejects(createLoader(data,async()=>new Response('bad'))(38,-9));
+ console.log('Perfis A/B, limites, máscaras, 16 validades, cache, integridade e RUN: OK');
+})().catch(e=>{console.error(e);process.exit(1)});
