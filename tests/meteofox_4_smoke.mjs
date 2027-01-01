@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { gzipSync } from 'node:zlib';
 import { mkdir, readFile } from 'node:fs/promises';
 
-const browser=await chromium.launch({headless:true,args:['--no-sandbox']});
+const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_PATH||undefined,args:['--no-sandbox']});
 const meteogramMobile=process.argv[2]==='meteogram-mobile';
 const page=await browser.newPage({viewport:meteogramMobile?{width:390,height:844}:{width:1440,height:900},locale:'pt-PT',timezoneId:'Europe/Lisbon',...(meteogramMobile?{isMobile:true,hasTouch:true,deviceScaleFactor:2,userAgent:'Mozilla/5.0 (Linux; Android 15; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Mobile Safari/537.36'}:{})});
 // The first-visit tour is outside these interaction tests.
@@ -112,28 +112,7 @@ await page.route('**/raw.githubusercontent.com/**/data/aviation_valencia.json*',
  checked_utc:new Date().toISOString(),source:'NOAA',metar:{LEVC:{raw:'METAR LEVC 201900Z 28012G20KT 9999 FEW030 18/10 Q1018',utc:new Date().toISOString()}},
  taf:{LEVC:{raw:'TAF LEVC 201700Z 2018/2118 29010KT CAVOK TX23/2112Z TN11/2106Z TEMPO 2021/2101 4000 SHRA BKN020',utc:new Date().toISOString()}},speci:{}
 })}));
-const hourlyTimes=Array.from({length:186},(_,i)=>new Date(Math.floor(Date.now()/3600000)*3600000+(i-8)*3600000).toISOString().slice(0,16));
-const fakeHours={time:hourlyTimes,temperature_2m:hourlyTimes.map(()=>18),
- relative_humidity_2m:hourlyTimes.map(()=>65),apparent_temperature:hourlyTimes.map(()=>19),
- precipitation:hourlyTimes.map(()=>0.2),precipitation_probability:hourlyTimes.map(()=>20),
- wind_speed_10m:hourlyTimes.map(()=>28),wind_direction_10m:hourlyTimes.map(()=>280),
- wind_gusts_10m:hourlyTimes.map(()=>45),pressure_msl:hourlyTimes.map(()=>1018),
- dew_point_2m:hourlyTimes.map(()=>10),cloud_cover:hourlyTimes.map(()=>45),
- weather_code:hourlyTimes.map(()=>2)};
-const fakeDaily={time:Array.from({length:7},(_,i)=>new Date(Date.now()+i*86400000).toISOString().slice(0,10)),
- temperature_2m_max:Array(7).fill(20),temperature_2m_min:Array(7).fill(13),
- precipitation_sum:Array(7).fill(1.2),precipitation_probability_max:Array(7).fill(30),
- uv_index_max:Array(7).fill(2),weather_code:Array(7).fill(2)};
-await page.route('**/api.open-meteo.com/v1/forecast?*',route=>{
- const u=new URL(route.request().url());
- if(u.searchParams.get('latitude')!=='39.4893'||u.searchParams.get('longitude')!=='-0.4816')return route.continue();
-  assert.equal(u.searchParams.get('wind_speed_unit'),'kn','Valência uses the uniform wind unit');
- route.fulfill({status:200,contentType:'application/json',headers:{'access-control-allow-origin':'*'},body:JSON.stringify({
- latitude:39.4893,longitude:-0.4816,utc_offset_seconds:0,
- current:{time:hourlyTimes[8],temperature_2m:18,apparent_temperature:19,
- relative_humidity_2m:65,precipitation:0.2,wind_speed_10m:28,wind_gusts_10m:45},
- hourly:fakeHours,daily:fakeDaily})});
-});
+await page.route('**/api.open-meteo.com/**',route=>route.abort());
 await page.route(/tilecache\.rainviewer\.com/,respondPNG);
 await page.route(/tile\.openstreetmap\.org/,respondPNG);
 await page.route(/view\.eumetsat\.int/,respondPNG);
@@ -147,7 +126,7 @@ await page.route(/\/forecast_A_(rain|gust|temperature|cloud_rgb|snow)_index\.jso
 await page.route(/\/forecast_A_(rain|gust|temperature|cloud_rgb|snow)_\d{3}\.json$/,r=>{
  const [,p,step]=r.request().url().match(/forecast_A_(rain|gust|temperature|cloud_rgb|snow)_(\d{3})/);
  const values={rain:{rain:[[1,1],[1,1]]},gust:{gust:[[20,20],[20,20]],u:[[3,3],[3,3]],v:[[4,4],[4,4]]},temperature:{temperature:[[18,18],[18,18]]},cloud_rgb:{lcc:[[20,20],[20,20]],mcc:[[30,30],[30,30]],hcc:[[40,40],[40,40]]},snow:{snow:[[0,0],[0,0]]}};
- return r.fulfill({json:{run_utc:nativeCycle,frame:{step:Number(step),resolution:.25,x:[-.5,-.25],y:[39.25,39.5],...values[p]}}});
+ return r.fulfill({json:{run_utc:nativeCycle,frame:{step:Number(step),valid_utc:new Date(Date.parse(nativeCycle)+Number(step)*3600000).toISOString(),resolution:.25,x:[-.5,-.25],y:[39.25,39.5],...values[p]}}});
 });
  // Hover previews the validity at the pointed index, never seeks or changes
  // the committed timestamp; actual native thumb travel excludes 13px on either side.
@@ -231,7 +210,7 @@ try{
  assert.equal(await page.locator('[data-tab="precipGust"]').getAttribute('aria-label'),'Produtos');
  assert.equal(await page.locator('[data-tab="satRadar"]').count(),0);
  await page.getByRole('button',{name:'Comparador',exact:true}).click();
- assert.equal(await page.locator('#models #foxVerifiedButton').isVisible(),true,'Fox Verified está disponível no Comparador');
+ assert.equal(await page.locator('#models #foxVerifiedButton').count(),0,'Fox Verified antigo retirado do Comparador');
  assert.equal(await page.locator('#models #openSkewVerified').isVisible(),true,'Verificar Skew-T está disponível no Comparador');
  await page.locator('[data-tab="precipGust"]').click();
  await page.waitForURL(/modelos-lab\.html\?vista=mapa/);

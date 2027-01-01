@@ -6,6 +6,10 @@ on:
       - 'index.html'
       - 'meteofox_model_sources.js'
       - 'meteofox_language.js'
+      - 'meteofox_meteograma.js'
+      - 'fox_verified.js'
+      - 'tests/test_summary_ifs_browser.mjs'
+      - 'tests/summary_ifs_fixture.cjs'
       - 'tests/test_native_comparator*.mjs'
       - '.github/workflows/test_native_comparator.yml'
   workflow_dispatch:
@@ -29,6 +33,8 @@ jobs:
           python3 -m http.server 8765 --bind 127.0.0.1 >/tmp/meteofox-comparator.log 2>&1 &
           sleep 2
           node tests/test_native_comparator_browser.mjs
+          node tests/test_summary_ifs_browser.mjs
+          node tests/test_location_browser.mjs
       - uses: actions/upload-artifact@v4
         if: always()
         with:
