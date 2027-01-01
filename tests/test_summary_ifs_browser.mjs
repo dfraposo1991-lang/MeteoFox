@@ -26,6 +26,7 @@ try{
   const {ctx,page,calls,errors,om}=await setup({mobile});
   await page.waitForFunction(()=>document.querySelector('#temp').textContent==='17.4 °C'&&document.querySelector('#humidity').textContent==='80 %');
   assert.equal(await page.locator('#forecastValidity').textContent(),'Previsão IFS · 01/01, 15:00 UTC');
+  assert(await page.evaluate(()=>{const h=document.getElementById('hours'),v=document.getElementById('forecastValidity');return h.closest('.card')===v.closest('.card')&&Boolean(h.compareDocumentPosition(v)&Node.DOCUMENT_POSITION_FOLLOWING)&&v.getBoundingClientRect().top>=h.getBoundingClientRect().bottom-1}),'IFS validity below the 12-hour cards');
   assert.equal(await page.locator('#rain').textContent(),'1.3 mm');assert(await page.locator('#feels').textContent().then(x=>x.startsWith('Sensação ')));
   assert.equal(await page.locator('#hours .hour').count(),4);assert((await page.locator('#hours').textContent()).includes('mm/3h'));assert(!(await page.locator('#hours').textContent()).includes('%'));
   // Complete midnight attribution: 00Z temperature belongs to that day; 00Z rain ends the previous day.
