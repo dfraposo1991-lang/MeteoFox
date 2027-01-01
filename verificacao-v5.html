@@ -22,7 +22,9 @@ article footer{background:#f6f9fc}
 .legend{gap:5px}.legend i{border-radius:2px;box-shadow:0 0 0 1px #0001}
 @media(max-width:760px){.visual-trial main.wrap{padding:14px 10px 40px}.visual-nav-group{min-width:0}.visual-nav .tab{min-width:0;width:33%;flex:1}
 button,select,.back{font-size:12px;padding:8px}article footer{font-size:10px}#line{flex-basis:100%}#when{flex:1}article .row{height:auto;min-height:44px}#controls{gap:5px}#controls .push{margin-left:0}#stamp{width:100%}.panel{padding:10px}h2{font-size:15px}}
-[hidden]{display:none!important}#when{max-width:100%}#coverage{line-height:1.55}#loading:empty{display:none}</style><body class="visual-trial"><div class="visual-masthead is-solid"><nav class="visual-nav" aria-label="Secções do MeteoFox">
+[hidden]{display:none!important}#when{max-width:100%}#coverage{line-height:1.55}#loading:empty{display:none}.title h1{font-size:18px;margin:0}.title{gap:12px;flex-wrap:nowrap;margin:8px 0}.title h1{white-space:nowrap}.title #source{color:#1769aa;background:transparent;padding:0;font-size:clamp(11px,3.3vw,14px);font-weight:600;line-height:1.35}#dashboard>.row:first-child{padding:7px;gap:5px;margin:6px 0}#when{min-width:0}#line{min-width:100px;margin:0;cursor:pointer}#controls{margin-top:12px}summary{cursor:pointer;font-weight:700}#legend{margin:10px 0}details p{line-height:1.55}
+@media(max-width:350px){.visual-nav .tab{width:38px!important;min-width:38px!important;flex-basis:38px!important}}@media(max-width:600px){.title small{font-size:11px}#line{flex-basis:100%}#when{font-size:11px;padding:5px 0}#maps{gap:6px}#maps article .row{min-height:32px;padding:4px}#maps article footer{padding:5px}#play{font-size:11px;padding:6px}#maps article:last-child{grid-column:1/-1;width:50%;justify-self:center}}
+</style><body class="visual-trial"><div class="visual-masthead is-solid"><nav class="visual-nav" aria-label="Secções do MeteoFox">
     <div class="visual-nav-group visual-nav-left">
       <a class="tab" href="./index.html?tab=precipGust" title="Produtos" aria-label="Produtos"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m12 3 9 5-9 5-9-5 9-5Zm-9 9 9 5 9-5M3 16l9 5 9-5"/></svg></a>
       <a class="tab active" href="./index.html?tab=models" title="Comparador" aria-label="Comparador"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 4v16h16M8 15l4-4 3 3 5-7M8 10l4-4 3 2"/></svg></a>
@@ -39,18 +41,21 @@ button,select,.back{font-size:12px;padding:8px}article footer{font-size:10px}#li
       
     </div>
   </nav></div><main class="wrap">
-<div class="row"><a class="back" href="./index.html?tab=models">‹ Comparador</a><span id="source">Precipitação · Área B</span></div>
-<h1>Fox Verified</h1><div class="row"><span id="loading" role="status">A carregar comparações…</span><button id="retry">Atualizar</button><small id="stamp" class="push"></small></div>
-
-<div id="dashboard" hidden>
-<div class="card panel"><div class="row"><label>Estatísticas<select id="period"><option value="3">3 horas</option><option value="24">24 horas</option><option value="168">7 dias</option><option value="720">30 dias</option></select></label>
+<div class="row title"><h1>Fox Verified</h1><small id="source"></small></div>
+<span id="loading" role="status">A carregar comparações…</span><div id="dashboard" hidden>
+<div class="card panel row"><button id="play">▶ Animar</button><button id="prev">‹</button><span id="when" style="text-align:center;font-weight:600;flex:1 0 auto"></span><button id="next">›</button><input id="line" type="range" min="0" max="10" value="8" aria-label="Intervalo de tempo"></div><div id="maps"></div><div class="row" id="controls"><button id="fields">Desvio em mm</button><button id="errors" class="on">Mapa de erros</button><select id="threshold" aria-label="Limiar"><option value=".01">≥ 0,01 mm · vestígios</option><option value=".1" selected>≥ 0,1 mm</option><option value=".5">≥ 0,5 mm</option><option value="1">≥ 1 mm</option><option value="2">≥ 2 mm</option></select><select id="region" aria-label="Região"><option>Área B</option><option>Norte</option><option>Centro</option><option>Sul</option></select><button class="push" id="minus">−</button><button id="zoom">1×</button><button id="plus">+</button></div>
+<div class="legend" id="legend"></div>
+<details class="panel"><summary>Como ler os mapas e as tabelas</summary>
+<p><b>OPERA</b> estima a chuva acumulada em três horas. Toca numa zona para comparar os valores no mesmo ponto. Cada quadrado representa uma área da grelha.</p>
+<p><b>Mapa de erros</b> compara a chuva com o limite escolhido. Verde indica que a previsão e o radar atingiram esse limite. Vermelho indica que só o radar o atingiu. Laranja indica que só o modelo o atingiu.</p>
+<p><b>Desvio em mm</b> é a previsão menos o radar. Azul indica chuva prevista a menos. Amarelo, laranja e vermelho indicam chuva prevista a mais. Por exemplo, 0,7 mm previstos e 0,2 mm no radar dão um desvio de +0,5 mm.</p>
+<p><b>Menor erro</b> identifica o modelo mais próximo do radar em cada quadrado. Há empate quando os dois menores erros diferem menos de 0,01 mm.</p>
+<p><b>Erro médio absoluto (MAE)</b> mede a distância média à observação. O viés indica se o modelo tende a prever a mais (+) ou a menos (−). O CSI varia de 0 a 1 e mede a proporção de acertos entre os casos em que o radar ou o modelo atingiram o limite. Quanto mais perto de 1, melhor.</p>
+<p>O cursor salta intervalos sem dados. O período das tabelas termina na hora selecionada. A antecedência indica quantas horas decorreram entre a emissão e o fim do intervalo.</p></details><div class="card panel row"><span id="location">Clica no mapa para consultar a observação e os três desvios.</span><button class="push" id="csv">Exportar células CSV</button></div>
+<div class="row"><small id="stamp"></small><button class="push" id="retry">Atualizar</button></div><h2>Resultados do período</h2><div class="card panel"><div class="row"><label>Estatísticas<select id="period"><option value="3">3 horas</option><option value="24">24 horas</option><option value="168">7 dias</option><option value="720">30 dias</option></select></label>
 <label>Antecedência comum<select id="lead"></select></label><small id="coverage" style="flex:1 1 270px"></small></div></div>
-<div class="card panel row"><button id="play">▶︎ Reproduzir</button><button id="prev">‹</button><select id="when" aria-label="Intervalo de três horas"></select><button id="next">›</button><input id="line" type="range" min="0" max="10" value="8" aria-label="Caso"><small>UTC · A reprodução salta intervalos sem dados. Os mapas e o CSV referem-se a 3 h.</small></div>
 <div class="card panel"><div class="row"><h2 id="best"></h2><small class="push" id="sample"></small></div><p id="note"></p>
 <div style="overflow:auto"><table id="scores"></table></div></div>
-<div class="row" id="controls"><button id="fields">Desvio em mm</button><button id="errors" class="on">Mapa de erros</button><select id="threshold" aria-label="Limiar"><option value=".01">≥ 0,01 mm · vestígios</option><option value=".1" selected>≥ 0,1 mm</option><option value=".5">≥ 0,5 mm</option><option value="1">≥ 1 mm</option><option value="2">≥ 2 mm</option></select><select id="region" aria-label="Região"><option>Área B</option><option>Norte</option><option>Centro</option><option>Sul</option></select><button class="push" id="minus">−</button><button id="zoom">1×</button><button id="plus">+</button></div>
-<div class="legend" id="legend"></div><div id="maps"></div>
-<div class="card panel row"><span id="location">Clica no mapa para consultar a observação e os três desvios.</span><button class="push" id="csv">Exportar células CSV</button></div>
 <section class="card panel"><h2>Verificação por pluviómetros · resultados agregados</h2><p id="count"></p><div style="overflow:auto"><table id="rank"></table></div><small>Cada observação IPMA ou SYNOP de três horas é comparada com a célula mais próxima. A amostra pontual pode diferir da média espacial do radar.</small></section></div><details class="panel"><summary>Origem, cobertura e limites da comparação</summary>
 <p>Arquivo móvel de 30 dias. Radar OPERA, soma dos três acumulados horários do intervalo selecionado, com cobertura válida nas três horas. Agregação pela média dos píxeis na célula de 0,25° recortada à Área B, exigindo pelo menos 80% de cobertura espacial. O radar é uma estimativa sujeita a falhas de deteção. Um valor abaixo do limiar não garante ausência de chuva no solo.</p>
 <p>Previsões IFS, GFS e ICON global com a mesma emissão e validade. Os resultados retrospetivos vêm do arquivo inicial. Nas novas comparações, as previsões ficam guardadas antes do início da janela observada. Os períodos terminam no horário escolhido e podem ter cobertura parcial. Não se preencheram intervalos em falta. A opção de 0,01 mm serve para explorar vestígios e é sensível ao ruído do radar. O mapa de menor erro compara diferenças absolutas, independentemente do limiar. Modelos a menos de 0,01 mm do menor erro contam como empatados. IFS, GFS e ICON global na grelha comum. Não há interpolação visual entre células. Cada célula válida tem o mesmo peso. Norte a partir de 40,7° N, Centro desde 39° N e Sul abaixo de 39° N, incluindo mar e zonas de Espanha.</p>
@@ -125,7 +130,6 @@ function chooseCases(keep=false){
  for(const l of leads)if(!+$('lead').value||l===+$('lead').value)for(const c of groups.get(l))if(!unique.has(c[0]))unique.set(c[0],c);
  cases=[...unique.values()].sort((a,b)=>a[0]-b[0]);
  $('line').max=cases.length-1;
- $('when').replaceChildren(...cases.map(([end,l],i)=>new Option(label(end-3)+' → '+label(end)+' · +'+l+' h',i)));
  const i=cases.findIndex(c=>c[0]===old);
  go(keep&&!follow&&i>=0?i:cases.length-1);
 }
@@ -156,9 +160,8 @@ $('period').onchange=render;
 function go(n){$('line').value=(n+cases.length)%cases.length;render()}
 $('prev').onclick=()=>go(+$('line').value-1);
 $('next').onclick=()=>go(+$('line').value+1);
-$('when').onchange=()=>go($('when').selectedIndex);
 $('line').oninput=render;
-$('play').onclick=()=>{if(timer){clearInterval(timer);timer=null;$('play').textContent='▶︎ Reproduzir'}else{timer=setInterval(()=>$('next').click(),1800);$('play').textContent='Ⅱ Pausa'}};
+$('play').onclick=()=>{if(timer){clearInterval(timer);timer=null;$('play').textContent='▶ Animar'}else{timer=setInterval(()=>$('next').click(),1800);$('play').textContent='Ⅱ Pausa'}};
 function winner(d){
  let a=d.slice(3).map(v=>Math.abs(v-d[2])),m=Math.min(...a);
  return a.filter(v=>v-m<.00999999).length>1?0:a.indexOf(m)+1
@@ -166,7 +169,9 @@ function winner(d){
 const win=['#546574','#29daba','#faab54','#ae8afa'];
 function render(){
  let n=+$('line').value;
- data=grid(cases[n]);periodStats(cases[n]);aggregates();$('when').selectedIndex=n;
+ data=grid(cases[n]);periodStats(cases[n]);aggregates();const endHour=cases[n][0],startHour=endHour-3;
+ $('when').textContent=label(startHour)+' → '+(endHour%24?label(endHour).slice(6):label(endHour));
+ $('line').setAttribute('aria-valuetext',$('when').textContent+' UTC');
  let h=+$('threshold').value,current=data.filter(d=>zone(d)&&d[2]!=null),valid=windowCases.flatMap(c=>grid(c).filter(d=>zone(d)&&d[2]!=null)),obs=valid.filter(d=>d[2]>=h).length;
  let rows=[1,2,3].map(i=>{
  let a=0,b=0,c=0,m=0,v=0;
@@ -174,7 +179,7 @@ function render(){
  return {i,a,b,c,m:valid.length?m/valid.length:0,v:valid.length?v/valid.length:0}
  }).sort((a,b)=>a.m-b.m);
  $('best').textContent='Menor erro médio absoluto · '+names[rows[0].i]+' · '+fmt(rows[0].m)+' mm';
- $('sample').textContent=valid.length+' pares célula–hora · radar';
+ $('sample').textContent=valid.length+' comparações de 3 h por célula · radar';
  $('note').textContent=obs?obs+' células com precipitação acima ou igual ao limiar.':'O radar não atingiu o limiar em nenhuma célula válida. Este caso permite avaliar falsos alarmes, mas não a deteção de chuva.';
  $('scores').innerHTML='<tr><th>Modelo</th><th>MAE (mm)</th><th>Viés (mm)</th><th>Acertos de chuva</th><th>Falhas</th><th>Falsos alarmes</th><th>CSI</th></tr>'+rows.map(r=>'<tr><td>'+names[r.i]+'</td><td><b>'+fmt(r.m)+'</b></td><td>'+signed(r.v)+'</td><td>'+r.a+'</td><td>'+r.c+'</td><td>'+r.b+'</td><td>'+(obs?fmt(r.a/(r.a+r.b+r.c)):'—')+'</td></tr>').join('');
  $('errors').classList.toggle('on',err);$('fields').classList.toggle('on',!err);
@@ -182,7 +187,7 @@ function render(){
  else if(rows.filter(r=>fmt(r.m)===fmt(rows[0].m)).length>1)$('best').textContent='Empate à precisão apresentada · '+fmt(rows[0].m)+' mm';
  if(!current.length)$('note').textContent+=' Sem radar para o mapa selecionado.';
  let pal=err?['#30d8a2','#fa596b','#ffac49']:['#007abc','#63cef8','#ffcf69','#fc8745','#fa405e'];
- $('legend').innerHTML='<b>Radar</b> <i style="background:#5e9dcb"></i>Vestígios <i style="background:#36e6ec"></i>≥ limiar · <b>Modelos</b>'+pal.map((c,i)=>'<i style="background:'+c+'"></i>'+(err?['Acerto','Falha','Falso alarme']:['≤ −0,5','≤ −0,01','≥ +0,01','≥ +0,1','≥ +0,5'])[i]).join('')+'<i style="background:#72808d"></i>Sem cobertura · Fundo livre = '+(err?'sem evento':'|desvio| < 0,01 mm');
+ $('legend').innerHTML='<b>Radar</b> <i style="background:#5e9dcb"></i>Vestígios <i style="background:#36e6ec"></i>≥ limite · <b>Modelos</b>'+pal.map((c,i)=>'<i style="background:'+c+'"></i>'+(err?['Acerto','Falha','Falso alarme']:['≤ −0,5','≤ −0,01','≥ +0,01','≥ +0,1','≥ +0,5'])[i]).join('')+'<i style="background:#72808d"></i>Sem cobertura · Sem cor adicional = '+(err?'sem evento':'|desvio| < 0,01 mm');
  $('legend').innerHTML+='<br><b>Menor erro</b>'+win.map((c,k)=>'<i style="background:'+c+'"></i>'+(k?names[k]:'Empate')).join('');
  if(h<.1)$('note').textContent+=' Limiar experimental de vestígios.';
  let sel=point&&data.find(d=>Math.abs(L(d[0])-point[0])<=.125/4&&Math.abs(B(d[1])-point[1])<=.125/5.3);
@@ -196,7 +201,7 @@ function render(){
  if(col){ctx.fillStyle=col;let y=Math.round(B(d[1]+.125)*720);ctx.fillRect(Math.round(L(d[0]-.125)*480),y,30,Math.round(B(d[1]-.125)*720)-y)}
  }
  if(i===4){$('val4').textContent=sel?(sel[2]==null?'Sem dados':names[winner(sel)]===names[0]?'Empate':names[winner(sel)]):current.filter(d=>winner(d)===0).length+' empates';return}
- $('val'+i).textContent=sel?(sel[2]==null?'Sem dados':fmt(sel[2+i])+(i?' ('+signed(sel[2+i]-sel[2])+')':' mm')):!current.length?'Sem radar':i?'MAE 3 h · '+fmt(current.reduce((s,d)=>s+Math.abs(d[2]-d[i+2]),0)/current.length)+' mm':'Máx. '+fmt(Math.max(...current.map(d=>d[2])))+' mm';
+ $('val'+i).textContent=sel?(sel[2]==null?'Sem dados':fmt(sel[2+i])+(i?' ('+signed(sel[2+i]-sel[2])+')':' mm')):!current.length?'Sem radar':i?'Erro médio abs. · '+fmt(current.reduce((s,d)=>s+Math.abs(d[2]-d[i+2]),0)/current.length)+' mm':'Máx. '+fmt(Math.max(...current.map(d=>d[2])))+' mm';
  });
  paint()
 }
