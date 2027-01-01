@@ -380,7 +380,6 @@ th{color:#536f84}th,td{border-bottom-color:#e2ebf2}
  <option value="Viana do Castelo">Viana do Castelo</option><option value="Braga">Braga</option><option value="Porto">Porto</option><option value="Coimbra">Coimbra</option><option value="Castelo Branco">Castelo Branco</option><option value="Santarém">Santarém</option><option value="Lisboa">Lisboa</option><option value="Valência">Valência</option><option value="Setúbal">Setúbal</option><option value="Évora">Évora</option><option value="Faro">Faro</option><option value="Madeira">Madeira</option><option value="Açores">Açores</option></select></div></div>
 <section id="overview" class="section active" tabindex="-1" aria-label="Síntese meteorológica">
  <p class="note" id="forecastError" role="status" hidden></p>
- <p class="note" id="forecastValidity" style="text-align:right;margin:4px 0 0" hidden></p>
  <div id="islandForecasts" class="grid two" style="display:none;margin:12px 0"></div>
  <div class="grid metrics">
   <div class="card metric visual-primary-metric"><span class="ico">🌡</span><div class="k">Temperatura</div><div class="v" id="temp">—</div><div class="u" id="feels">Sensação —</div></div>
@@ -392,7 +391,7 @@ th{color:#536f84}th,td{border-bottom-color:#e2ebf2}
   <div class="card"><h3>Meteograma</h3><button class="meteo-preview" id="meteoPreview" type="button" aria-label="Ampliar meteograma ECMWF da localidade selecionada" disabled><svg id="meteoSmallSvg" aria-label="Nuvens, precipitação, temperatura e vento ao longo do tempo"></svg><span class="meteo-preview-hint">⛶ Ampliar</span></button><p id="meteoInfo" class="meteo-caption" role="status">A consultar dados ECMWF de Lisboa…</p></div>
   <div class="card"><div class="mf-annual-summary-title"><h3>Previsão diária</h3><button class="action mf-annual-trigger" id="mfSummaryAnnual" type="button" hidden>Ano</button></div><div id="daily" class="forecast" style="grid-template-columns:repeat(auto-fit,minmax(78px,1fr))"></div></div>
  </div>
- <div class="card" style="margin-top:13px"><h3>Próximas 12 horas · 3 h</h3><div class="hourly"><div id="hours" class="hourrow" style="grid-template-columns:repeat(auto-fit,minmax(72px,1fr));min-width:0"></div></div></div>
+ <div class="card" style="margin-top:13px"><h3>Próximas 12 horas · 3 h</h3><div class="hourly"><div id="hours" class="hourrow" style="grid-template-columns:repeat(auto-fit,minmax(72px,1fr));min-width:0"></div></div><p class="note" id="forecastValidity" style="text-align:right;margin:4px 0 0" hidden></p></div>
 </section>
 <section id="satRadar" class="section">
  <div class="card" style="margin-bottom:14px">
