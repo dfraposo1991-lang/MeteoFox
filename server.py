@@ -190,7 +190,7 @@ def synop_data():
         if s in SYNOP_COORDS:st['lat'],st['lon']=SYNOP_COORDS[s]
         st['history']={t.isoformat().replace('+00:00','Z'):accumulate(intervals[s],t) for t in refs}
         st['periods']=st['history'].get(reference.isoformat().replace('+00:00','Z'),{}) if reference else {}
-    return {'source':'OGIMET getsynop','references_utc':[t.isoformat().replace('+00:00','Z') for t in refs],'reference_utc':reference.isoformat().replace('+00:00','Z') if reference else None,'retrieved_utc':datetime.now(timezone.utc).isoformat(),'stations':list(out.values())}
+    return {'surface_reports':[r for r in records if r['id'] in out and 'AAXX' in r['raw'].split()], 'source':'OGIMET getsynop','references_utc':[t.isoformat().replace('+00:00','Z') for t in refs],'reference_utc':reference.isoformat().replace('+00:00','Z') if reference else None,'retrieved_utc':datetime.now(timezone.utc).isoformat(),'stations':list(out.values())}
 
 def metar_data():
     records=parse_csv(ogimet('metar',hours=12))

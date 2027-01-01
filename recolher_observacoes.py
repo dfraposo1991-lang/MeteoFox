@@ -184,6 +184,14 @@ def update_synop():
     # Keep prior snapshot when the two feeds offered no new usable reference.
     if merged.get('reference_utc')==existing.get('reference_utc') and not incoming and merged.get('ipma_hourly')==existing.get('ipma_hourly'):
         return 0
+    # Preserve the already downloaded station messages independently of rainfall.
+    cutoff=(now-timedelta(hours=75)).strftime('%Y-%m-%dT%H:%M:%SZ')
+    decoded={}
+    for feed in (existing,incoming):
+        for r in feed.get('surface_reports',[]):
+            if cutoff<=r['utc']<=now.strftime('%Y-%m-%dT%H:%M:%SZ') and 'AAXX' in r['raw'].split():
+                decoded[(r['id'],r['utc'])]=r
+    merged['surface_reports']=list(decoded.values())
     save('synop.json',merged)
     print('Referência:',merged['reference_utc'],'OGIMET:',merged.get('synop_reference_utc'),'IPMA:',merged.get('ipma_reference_utc'))
     return 1
