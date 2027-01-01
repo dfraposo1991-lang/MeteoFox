@@ -11,6 +11,9 @@ const OCA_BOUNDS=[[-82,-82],[82,82]];
 const OCA_REGIONAL_ROOT='https://raw.githubusercontent.com/dfraposo1991-lang/MeteoFox/oca-animation-data/';
 const OCA_REGIONAL_BOUNDS=[[25,-40],[50,0]];
 const ARCHIVE='https://raw.githubusercontent.com/dfraposo1991-lang/MeteoFox/main/';
+// The immutable static geographic pack preserves every Natural Earth coordinate.
+const BORDER_PACK={"A":[{"file":"ne50m-v1-A-1.json.gz","sha256":"bcececaf8279c27db1364e6cd224b9171775d7df2343836837f001085c1561a5","bytes":88046,"features":17},{"file":"ne50m-v1-A-2.json.gz","sha256":"8d5eb4b98813a6b3e6e212944be1e6bdbb3df5d3c3757a9c02ff467e3d1fc95e","bytes":141383,"features":30},{"file":"ne50m-v1-A-3.json.gz","sha256":"0f51b61132a1b3fa0ee4943084b9a1481178cd862d3dfc3ef95350b4088b26b7","bytes":52126,"features":18}],"world":[{"file":"ne50m-v1-world-1.json.gz","sha256":"6fe75284913bc2f5315c5d6703c09f5d1a914532e42a6e60285307b36febb74b","bytes":136262,"features":80},{"file":"ne50m-v1-world-2.json.gz","sha256":"f9e9dd4fc49f75a3c718cb7597556df0a60609b898a5c803778c0a0462f0bfb6","bytes":140117,"features":56},{"file":"ne50m-v1-world-3.json.gz","sha256":"17f435ba4c52369a1fa5021f071aeb8f34bc2078da168519253c1c987504516b","bytes":55509,"features":9},{"file":"ne50m-v1-world-4.json.gz","sha256":"8d011c5b27563fce71fa27f3f9c20fb735942041c949ede2eab37230d4a76401","bytes":144077,"features":18},{"file":"ne50m-v1-world-5.json.gz","sha256":"16e497977d74837dfa9020658cb7466235f903b4a6f34dd432b3fae24a279c1d","bytes":74436,"features":14}]};
+const BORDER_AREA=[-49,17,30,65];
 const LAYER='mtg_fd:rgb_geocolour';
 const FOG_LAYER='mtg_fd:rgb_fog';
 const BLANK_TILE='data:image/svg+xml,%3Csvg xmlns=%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22 width=%221%22 height=%221%22%2F%3E';
@@ -448,30 +451,107 @@ class MeteoFoxSatellite{
   if(this.satOn&&this.timeline.length)this.select(this.index);
  }
  borderStyle(){return {color:'#343b43',weight:1.6,opacity:.95,fill:false,lineCap:'round',lineJoin:'round'};}
+ // Only create border paths for countries in the padded view. The complete
+ // unmodified source geometry is loaded progressively, without clipping,
+ // simplification or removal of already-rendered paths.
+ ensureVisibleBorders(){
+  if(!this.bordersLayer||!this.bordersPending?.length||(!this.satOn&&!this.forecastBordersOn))return;
+  const b=this.map.getBounds().pad(.5),w=b.getWest(),e=b.getEast(),south=b.getSouth(),north=b.getNorth();
+  const visible=[],remaining=[];
+  for(const f of this.bordersPending){
+   const box=f.bbox;
+   if(!Array.isArray(box)||box.length!==4||!box.every(Number.isFinite)||box[0]>box[2]||box[1]>box[3]||
+      (box[0]<=e&&box[2]>=w&&box[1]<=north&&box[3]>=south))visible.push(f);
+   else remaining.push(f);
+  }
+  this.bordersPending=remaining;if(visible.length)this.bordersLayer.addData(visible);
+ }
+ needsWorldBorders(){
+  const b=this.map.getBounds(),[w,s,e,n]=BORDER_AREA;
+  return b.getWest()<w||b.getEast()>e||b.getSouth()<s||b.getNorth()>n;
+ }
+ queueVisibleBorders(){
+  if(this.bordersUpdateFrame||(!this.satOn&&!this.forecastBordersOn))return;
+  this.bordersUpdateFrame=requestAnimationFrame(()=>{
+   this.bordersUpdateFrame=null;
+   this.ensureVisibleBorders();
+   if(this.needsWorldBorders())void this.loadBorderGroup('world');
+  });
+ }
+ addBorderFeatures(features){
+  this.bordersIds??=new Set();this.bordersPending??=[];
+  for(const f of features){if(!this.bordersIds.has(f.id)){this.bordersIds.add(f.id);this.bordersPending.push(f);}}
+  if(!this.bordersLayer){
+   const renderer=L.svg({pane:'meteofoxCountryBorders',padding:.5});
+   this.bordersLayer=L.geoJSON(null,{pane:'meteofoxCountryBorders',renderer,interactive:false,style:()=>this.borderStyle()});
+  }
+  if(this.satOn||this.forecastBordersOn){
+   this.ensureVisibleBorders();
+   if(!this.map.hasLayer(this.bordersLayer))this.bordersLayer.addTo(this.map);
+  }
+ }
+ async borderPart(meta){
+  const r=await fetch(ARCHIVE+'data/map_borders/'+meta.file,{cache:'force-cache',priority:'low',signal:AbortSignal.timeout(10000)});
+  if(!r.ok)throw Error('Natural Earth HTTP '+r.status);
+  const bytes=await r.arrayBuffer();
+  if(bytes.byteLength!==meta.bytes)throw Error('Dimensão do ficheiro de fronteiras incorreta');
+  if(typeof DecompressionStream!=='function'||!globalThis.crypto?.subtle)throw Error('Leitor de fronteiras comprimidas indisponível');
+  const hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),b=>b.toString(16).padStart(2,'0')).join('');
+  if(hash!==meta.sha256)throw Error('Integridade do ficheiro de fronteiras');
+  const d=await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))).json();
+  if(d.type!=='FeatureCollection'||!Array.isArray(d.features)||d.features.length!==meta.features||
+     d.features.some(f=>!Number.isInteger(f.id)||f.id<0||f.id>=242||!f.geometry||!Array.isArray(f.bbox)))throw Error('Formato de fronteiras inválido');
+  return d.features;
+ }
+ loadBorderFallback(){
+  if(this.bordersRequest)return this.bordersRequest;
+  // Same original data, e.g. if the browser lacks gzip support. Source IDs
+  // match the pack, so a partially loaded pack cannot duplicate paths.
+  const url='https://raw.githubusercontent.com/nvkelso/natural-earth-vector/9380cca83db5f9aef52d5e762765100745f84b27/geojson/ne_50m_admin_0_countries.geojson';
+  this.bordersRequest=fetch(url,{cache:'force-cache',priority:'low',signal:AbortSignal.timeout(10000)}).then(r=>{
+   if(!r.ok)throw Error('Natural Earth HTTP '+r.status);return r.json();
+  }).then(d=>{
+   if(d.type!=='FeatureCollection'||!Array.isArray(d.features)||d.features.length!==242)throw Error('GeoJSON inválido');
+   this.addBorderFeatures(d.features.map((f,id)=>({...f,id})));
+   this.bordersLoaded??=new Set();this.bordersLoaded.add('A');this.bordersLoaded.add('world');
+  }).catch(e=>{this.bordersRetryAfter=Date.now()+60000;console.warn('MeteoFox: contornos de países indisponíveis:',e.message);}).finally(()=>{this.bordersRequest=null;});
+  return this.bordersRequest;
+ }
+ loadBorderGroup(group){
+  this.bordersLoaded??=new Set();this.bordersLoads??=new Map();
+  if(this.bordersLoaded.has(group)||Date.now()<(this.bordersRetryAfter||0))return Promise.resolve();
+  if(this.bordersLoads.has(group))return this.bordersLoads.get(group);
+  if(this.bordersRequest)return this.bordersRequest;
+  if(typeof DecompressionStream!=='function'||!globalThis.crypto?.subtle)return this.loadBorderFallback();
+  const promise=Promise.all(BORDER_PACK[group].map(meta=>this.borderPart(meta))).then(parts=>{
+   this.addBorderFeatures(parts.flat());this.bordersLoaded.add(group);
+  }).catch(()=>this.loadBorderFallback()).finally(()=>this.bordersLoads.delete(group));
+  this.bordersLoads.set(group,promise);return promise;
+ }
+ scheduleOtherBorders(){
+  if(this.bordersWorldTimer||!this.bordersLoaded?.has('A')||this.bordersLoaded.has('world')||navigator.connection?.saveData)return;
+  // First show the user's actual region. Cache the remaining global static
+  // shapes at low priority afterwards, without blocking map/animation.
+  this.bordersWorldTimer=setTimeout(()=>{
+   this.bordersWorldTimer=null;
+   if(!document.hidden&&(this.satOn||this.forecastBordersOn)){if(this.playing)this.scheduleOtherBorders();else void this.loadBorderGroup('world');}
+  },1800);
+ }
  async syncSatelliteBorders(){
   if(!this.satOn&&!this.forecastBordersOn){
+   clearTimeout(this.bordersWorldTimer);this.bordersWorldTimer=null;
    if(this.bordersLayer&&this.map.hasLayer(this.bordersLayer))this.map.removeLayer(this.bordersLayer);
    return;
   }
-  if(this.bordersLayer){this.bordersLayer.setStyle(this.borderStyle());if(!this.map.hasLayer(this.bordersLayer))this.bordersLayer.addTo(this.map);return;}
-  if(this.bordersRequest)return;
-  // Natural Earth 1:50m: maior detalhe costeiro e fronteiriço que 1:110m.
-  const url='https://raw.githubusercontent.com/nvkelso/natural-earth-vector/master/geojson/ne_50m_admin_0_countries.geojson';
-  this.bordersRequest=fetch(url,{cache:'force-cache'}).then(r=>{
-   if(!r.ok)throw Error('Natural Earth HTTP '+r.status);
-   return r.json();
-  }).then(data=>{
-   if(!data||data.type!=='FeatureCollection'||!Array.isArray(data.features))throw Error('GeoJSON inválido');
-   // O mapa usa preferCanvas:true; sem um renderer SVG explícito,
-   // o GeoJSON pode acabar num canvas do overlayPane, atrás do satélite.
-   const borderRenderer=L.svg({pane:'meteofoxCountryBorders',padding:.5});
-   this.bordersLayer=L.geoJSON(data,{
-    pane:'meteofoxCountryBorders',renderer:borderRenderer,interactive:false,
-    style:()=>this.borderStyle()
-   });
-   if(this.satOn||this.forecastBordersOn){this.bordersLayer.setStyle(this.borderStyle());this.bordersLayer.addTo(this.map);}
-  }).catch(e=>{console.warn('MeteoFox: contornos de países indisponíveis:',e.message)})
-  .finally(()=>{this.bordersRequest=null});
+  if(!this.bordersListeners){
+   this.bordersListeners=true;
+   this.map.on('move zoom resize',()=>this.queueVisibleBorders());
+   this.map.on('moveend zoomend',()=>{this.ensureVisibleBorders();if((this.satOn||this.forecastBordersOn)&&this.needsWorldBorders())void this.loadBorderGroup('world');});
+  }
+  if(this.bordersLayer&&!this.map.hasLayer(this.bordersLayer)){this.ensureVisibleBorders();this.bordersLayer.addTo(this.map);}
+  if(this.needsWorldBorders())void this.loadBorderGroup('world');
+  await this.loadBorderGroup('A');
+  if(this.satOn||this.forecastBordersOn)this.scheduleOtherBorders();
  }
  async archiveTimes(mode){
   const r=await fetch(ARCHIVE+'data/satellite_archive_disk/manifest.json',{cache:'no-store',signal:AbortSignal.timeout(8000)});
