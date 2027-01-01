@@ -879,6 +879,9 @@
   "Previsão ECMWF · Lisboa 12 UTC": "ECMWF Forecast · Lisbon 12 UTC",
   "Previsão de aurora; não representa diretamente o risco para um satélite.": "Aurora forecast; does not directly pose a risk to a satellite.",
   "Previsão diária": "Daily forecast",
+  "Próximas 12 horas · 3 h": "Next 12 hours · 3 h",
+  "Parcial": "Partial",
+  "Previsão IFS": "IFS forecast",
   "Previsão diária · 7 dias": "Daily forecast · 7 days",
   "Previsão horária": "Hourly forecast",
   "Previsão horária não disponível": "Time forecast not available",
@@ -6986,6 +6989,9 @@ const additionalTranslations = {
   "Прогноз полярного сяйва; не відображає безпосередньо ризик для супутника.",
   "极光预报；不直接代表卫星面临的风险。"
  ],
+ "Próximas 12 horas · 3 h":["Próximas 12 horas · 3 h","12 prochaines heures · 3 h","Nächste 12 Stunden · 3 h","Prossime 12 ore · 3 h","Ближайшие 12 часов · 3 ч","Наступні 12 годин · 3 год","未来12小时 · 3小时"],
+ "Parcial":["Parcial","Partiel","Teilweise","Parziale","Частично","Частково","部分"],
+ "Previsão IFS":["Previsión IFS","Prévision IFS","IFS-Vorhersage","Previsione IFS","Прогноз IFS","Прогноз IFS","IFS 预报"],
  "Previsão diária":[
   "Previsión diaria",
   "Prévisions quotidiennes",

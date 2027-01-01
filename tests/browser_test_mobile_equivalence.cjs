@@ -1,5 +1,6 @@
 const {chromium,webkit}=require('playwright');
 const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
+const {summaryFixture}=require('./summary_ifs_fixture.cjs');
 const engine=process.env.MF_BROWSER==='webkit'?'webkit':'chromium';
 const base='https://meteofox.pt',now=new Date('2026-12-26T11:30:00Z');
 const apple='Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Mobile/15E148 Safari/604.1';
@@ -13,12 +14,6 @@ const stations=Object.keys(aviation.metar).map(station=>{
   const v=aviation[k]?.[station];if(v?.raw) row[k]={raw:v.raw,issued_utc:v.utc};
  }return row;
 });
-const times=Array.from({length:168},(_,i)=>new Date(Date.parse('2026-12-26T11:00:00Z')+i*3600000).toISOString().slice(0,16));
-const days=Array.from({length:7},(_,i)=>new Date(now.getTime()+i*86400000).toISOString().slice(0,10));
-function weatherFixture(){
- const current={time:times[0],temperature_2m:17.4,relative_humidity_2m:80,apparent_temperature:16,precipitation:0,wind_speed_10m:5,wind_direction_10m:270,wind_gusts_10m:10,pressure_msl:1020,dew_point_2m:12};
- return {current,hourly:{time:times,temperature_2m:times.map(()=>17),precipitation_probability:times.map(()=>0),wind_speed_10m:times.map(()=>5),pressure_msl:times.map(()=>1020),precipitation:times.map(()=>0),relative_humidity_2m:times.map(()=>80),cloud_cover:times.map(()=>20),wind_direction_10m:times.map(()=>270),wind_gusts_10m:times.map(()=>10)},daily:{time:days,temperature_2m_max:days.map(()=>20),temperature_2m_min:days.map(()=>12),precipitation_sum:days.map(()=>0),weather_code:days.map(()=>0)}};
-}
 async function setup(browser,name,ua,standalone=false,tablet=false){
  const viewport=tablet?{width:820,height:1180}:ua?{width:390,height:844}:{width:1280,height:900};
  const context=await browser.newContext({locale:'pt-PT',timezoneId:'Europe/Lisbon',viewport,deviceScaleFactor:1,...(ua?{userAgent:ua,isMobile:true,hasTouch:true}:{})});
@@ -30,6 +25,7 @@ async function setup(browser,name,ua,standalone=false,tablet=false){
    Object.defineProperty(navigator,'platform',{configurable:true,value:'MacIntel'});
    Object.defineProperty(navigator,'maxTouchPoints',{configurable:true,value:5});
   }
+  localStorage.setItem("meteofox.analytics-consent.v1","denied");
   window.gpsTest={watches:0,clears:0};
   // Mock only the permission result and coordinate in an otherwise real page.
   // Never query a real physical device.
@@ -41,9 +37,8 @@ async function setup(browser,name,ua,standalone=false,tablet=false){
  const calls={weather:[],aviation:0,geo:0};
  await page.route('**/*',r=>{
   const u=new URL(r.request().url());
-  if(u.hostname==='api.open-meteo.com'){
-   calls.weather.push(u);return r.fulfill({json:weatherFixture(),headers:{'Access-Control-Allow-Origin':'*'}});
-  }
+  if(u.hostname==='api.open-meteo.com'){calls.weather.push(u);return r.abort()}
+  const native=summaryFixture(u,now.getTime());if(native)return r.fulfill({json:native});
   if(u.pathname==='/api/aviation/public-snapshot'){
    calls.aviation++;return r.fulfill({json:{ok:true,revision:2,utc:'2026-12-26T11:30:00Z',stations},headers:{'Access-Control-Allow-Origin':'*'}});
   }
@@ -92,7 +87,7 @@ async function geometry(page){
  });
 }
 (async()=>{
- const browser=await (engine==='webkit'?webkit:chromium).launch({headless:true,...(engine==='chromium'?{args:['--no-sandbox','--disable-dev-shm-usage']}:{})});
+ const browser=await (engine==='webkit'?webkit:chromium).launch({headless:true,...(engine==='chromium'?{executablePath:process.env.CHROMIUM_PATH||undefined,args:['--no-sandbox','--disable-dev-shm-usage']}:{})});
  const cases=engine==='webkit'?[['iphone-webkit',apple,false,false],['iphone-installed-webkit',apple,true,false],['ipad-webkit',ipad,true,true]]:
    [['desktop',undefined,false,false],['android',droid,false,false],['apk',apk,false,false],['iphone',apple,false,false],['iphone-installed',apple,true,false],['ipad',ipad,true,true]];
  const results=[];
@@ -105,8 +100,8 @@ async function geometry(page){
   assert.equal(await page.evaluate(()=>document.documentElement.classList.contains('mf-mobile-layout')),mobile,name);
   assert.equal(await page.evaluate(()=>document.documentElement.classList.contains('mf-android')),name==='android'||name==='apk',name);
   assert.equal(await page.evaluate(()=>window.gpsTest.watches),1,name+' automatic foreground location');
-  assert.equal(calls.weather.length,1,name+' one weather request');
-  assert.equal(calls.weather[0].searchParams.get('latitude'),'38.72');
+  assert.equal(calls.weather.length,0,name+' no Open-Meteo');
+  assert.deepEqual(await page.evaluate(()=>current),[38.72,-9.14]);
   assert.equal(calls.geo,1);
   assert.equal(await page.locator('#mfMyLocation').getAttribute('aria-pressed'),'true');
   const g=await geometry(page);
@@ -239,8 +234,9 @@ async function geometry(page){
   }
   if(mobile){
    await page.locator('#pointMeteogramToggle').click();
+   await page.locator('#pointMeteogramOptions [data-meteogram-mode=profile]').click();
    // Tap map outside the controls. Click event works for touch emulator too.
-   await page.locator('#largeMap').click({position:{x:Math.round(viewport.width*.75),y:Math.round(viewport.height*.65)}});
+   await page.locator('#largeMap').click({position:{x:Math.round(viewport.width*.45),y:Math.round(viewport.height*.45)}});
   }else await page.evaluate(()=>window.__mfTestOpenPoint({lat:38.72,lng:-9.14}));
   await page.locator('.mf-point-forecast[open] .mf-point-chart table').waitFor({timeout:15000});
   if(mobile)await page.locator('.mf-point-scrollbar').waitFor({state:'visible',timeout:10000});

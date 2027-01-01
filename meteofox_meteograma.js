@@ -4,12 +4,16 @@
 var svgNS='http://www.w3.org/2000/svg', rows=[], region='', active=0, expanded=false, previousFocus=null;
 var $=function(id){return document.getElementById(id);};
 // The map and Síntese read the same already-published ECMWF grids.
-async function nativeOverview(lat,lon,continental,ru,{signal,onProgress}){
+async function nativeOverview(lat,lon,continental,ru,{signal,onProgress,extraPoints=[],onFirst}){
+ const requests=new Map();
  async function get(file){
+  if(requests.has(file))return requests.get(file);
+  const task=(async()=>{
   const requestSignal=AbortSignal.any([signal,AbortSignal.timeout(6000)]);
   const response=await fetch('./'+file,{cache:'no-store',signal:requestSignal});
   if(!response.ok)throw Error(file);
   return response.json();
+  })();requests.set(file,task);return task;
  }
  const products=['rain','gust','temperature','cloud_rgb','snow'];
  const indexes={};
@@ -18,20 +22,23 @@ async function nativeOverview(lat,lon,continental,ru,{signal,onProgress}){
  const available=Object.values(indexes).filter(i=>Array.isArray(i.frames)&&Number.isFinite(Date.parse(i.run_utc)));
  const cycle=Math.max(...available.map(i=>Date.parse(i.run_utc)));if(!Number.isFinite(cycle))throw Error('Grelha ECMWF indisponível');
  const base={run_utc:new Date(cycle).toISOString(),frames:Array.from({length:30},(_,i)=>({step:6+i*3,valid_utc:new Date(cycle+(6+i*3)*3600000).toISOString()}))};
- async function sample(region,p,step){
+ requests.clear();
+ async function sample(region,p,step,point){
+  const {lat,lon}=point;
   const idx=indexes[region+p];if(!idx||Date.parse(idx.run_utc)!==cycle)return null;
   const meta=idx.frames.find(f=>f.step===step);if(!meta)return null;
-  try{const d=await get(meta.file),f=d.frame;if(Date.parse(d.run_utc)!==cycle||f.step!==step||f.resolution!==(region==='A'?.25:.1))return null;
+  try{const d=await get(meta.file),f=d.frame;if(Date.parse(d.run_utc)!==cycle||Date.parse(f.valid_utc)!==cycle+step*3600000||f.step!==step||f.resolution!==(region==='A'?.25:.1))return null;
    if(lon<f.x[0]||lon>f.x.at(-1)||lat<f.y[0]||lat>f.y.at(-1))return null;
    const i=f.x.reduce((a,v,j)=>Math.abs(v-lon)<Math.abs(f.x[a]-lon)?j:a,0),j=f.y.reduce((a,v,k)=>Math.abs(v-lat)<Math.abs(f.y[a]-lat)?k:a,0);
    const keys=p==='gust'?['gust','u','v']:p==='cloud_rgb'?['hcc','mcc','lcc']:[p];
    const out=Object.fromEntries(keys.map(k=>[k,f[k]?.[j]?.[i]]));return Object.values(out).some(Number.isFinite)?out:null;
   }catch{return null}
  }
- async function makeRow(meta){
-  const rainARequest=sample('A','rain',meta.step);
-  const vals=await Promise.all(products.map(async p=>(continental&&meta.step<=54&&p!=='snow'?await sample('B',p,meta.step):null)||
-   (p==='rain'?await rainARequest:await sample('A',p,meta.step))));
+ async function makeRow(meta,point={lat,lon},local=continental){
+  const {lat,lon}=point;
+  const rainARequest=sample('A','rain',meta.step,point);
+  const vals=await Promise.all(products.map(async p=>(local&&meta.step<=54&&p!=='snow'?await sample('B',p,meta.step,point):null)||
+   (p==='rain'?await rainARequest:await sample('A',p,meta.step,point))));
   if(vals.every(value=>!value))return null;
   const v=Object.assign({},...vals.filter(Boolean)),n=[v.lcc,v.mcc,v.hcc].every(Number.isFinite)?100*(1-(1-v.lcc/100)*(1-v.mcc/100)*(1-v.hcc/100)):null;
   const rainA=await rainARequest;
@@ -41,21 +48,54 @@ async function nativeOverview(lat,lon,continental,ru,{signal,onProgress}){
   const night=Math.sin(lat*rad)*Math.sin(decl)+Math.cos(lat*rad)*Math.cos(decl)*Math.cos(ha)<0;
   const icon=Number.isFinite(snow)&&snow>=.1?(frac>.9?'❄️':frac>=.1?'🌨️':n>=85?'🌧️':'🌦️'):v.rain>=.3?(n>=85?'🌧️':'🌦️'):v.hcc>=75&&v.mcc<=25&&v.lcc<=25?'🌤️':n>=85?'☁️':n>=55?'⛅':n>=25?'🌤️':'☀️';
   const sky=n===null?null:n>=85?'overcast':v.hcc>=75&&v.mcc<=25&&v.lcc<=25?'high':n>=55?'partly':n>=25?'little':'clear';
-  const wind=Math.hypot(v.u,v.v)*1.9438444924406;
-  return {run_utc:base.run_utc,step_h:meta.step,valid_utc:meta.valid_utc,temp_c:v.temperature,cloud_percent:n,rain_3h_mm:v.rain,snow_3h_mm:snow,liquid_3h_mm:snow===null?null:Math.max(0,v.rain-snow),wind_kt:wind*(ru?1.852:1),gust_kt:v.gust*(ru?1.852:1),wind_dir_deg:(Math.atan2(-v.u,-v.v)*180/Math.PI+360)%360,icon,night,sky};
+  const wind=[v.u,v.v].every(Number.isFinite)?Math.hypot(v.u,v.v)*1.9438444924406:null;
+  return {run_utc:base.run_utc,step_h:meta.step,valid_utc:meta.valid_utc,temp_c:v.temperature,cloud_percent:n,rain_3h_mm:v.rain,snow_3h_mm:snow,liquid_3h_mm:snow===null?null:Math.max(0,v.rain-snow),wind_kt:wind===null?null:wind*(ru?1.852:1),gust_kt:Number.isFinite(v.gust)?v.gust*(ru?1.852:1):null,wind_dir_deg:wind===null?null:(Math.atan2(-v.u,-v.v)*180/Math.PI+360)%360,icon:n===null?null:icon,night,sky};
  }
  const now=Date.now();
  const frames=base.frames.filter(frame=>Date.parse(frame.valid_utc)>now);
- const rows=[];
+ const rows=[];let firstSent=false;
  const batchSize=4;
  for(let offset=0;offset<frames.length;offset+=batchSize){
-  const batch=await Promise.all(frames.slice(offset,offset+batchSize).map(makeRow));
+  const batch=await Promise.all(frames.slice(offset,offset+batchSize).map(meta=>makeRow(meta)));
   signal.throwIfAborted();
   rows.push(...batch.filter(Boolean));
   if(rows.length)onProgress(rows.slice(),offset+batchSize<frames.length);
+  if(!firstSent&&onFirst){
+   const first=batch.find(Boolean);
+   if(first){firstSent=true;const meta=base.frames.find(f=>f.step===first.step_h);
+    // All island cards sample these exact same Area A frame promises, not additional cycles.
+    const extra=await Promise.all(extraPoints.map(point=>makeRow(meta,point,false)));
+    signal.throwIfAborted();onFirst(first,extra);
+   }
+  }
+  requests.clear();
  }
  if(!rows.length)throw Error('Sem prazos disponíveis');
  return rows;
+}
+// Published cloud profile already contains the surface RH (T2m and Td2m).
+// Retain only the first level, not the complete profile or an extra meteorological collection.
+let surfaceCache=null;
+async function nativeSurfaceHumidity(lat,lon,row,signal){
+ signal.throwIfAborted();
+ const cycle=Date.parse(row?.run_utc),valid=Date.parse(row?.valid_utc),step=row?.step_h;
+ if(!Number.isFinite(cycle)||valid!==cycle+step*3600000||!Number.isInteger(step))return null;
+ const key=cycle+':'+step;
+ if(surfaceCache?.key!==key){
+  const get=async file=>{const response=await fetch('./'+file,{cache:'no-store',signal:AbortSignal.any([signal,AbortSignal.timeout(20000)])});if(!response.ok)throw Error('Perfil indisponível');return response.json();};
+  const idx=await get('forecast_A_cloud_profile_index.json');if(Date.parse(idx.run_utc)!==cycle)return null;
+  const meta=idx.frames?.find(f=>f.step===step&&Date.parse(f.valid_utc)===valid);if(!meta||meta.file!==`forecast_A_cloud_profile_${String(step).padStart(3,'0')}.json`)return null;
+  const data=await get(meta.file),f=data.frame;
+  if(Date.parse(data.run_utc)!==cycle||!f||f.step!==step||Date.parse(f.valid_utc)!==valid||f.resolution!==.25||f.profile_format!==1||!Number.isInteger(f.levels)||f.levels<1||!Array.isArray(f.x)||!Array.isArray(f.y))return null;
+  const n=f.x.length*f.y.length;if(!n||n>100000||typeof f.profile!=='string'||typeof f.thermodynamics!=='string'||f.profile.length!==4*Math.ceil(2*n*f.levels/3)||f.thermodynamics.length!==4*Math.ceil(3*n*f.levels/3))return null;
+  const bytes=(value,length)=>atob(value.slice(0,4*Math.ceil(length/3)));
+  const profile=bytes(f.profile,n*2),thermo=bytes(f.thermodynamics,n*3);
+  signal.throwIfAborted();surfaceCache={key,x:f.x,y:f.y,profile,thermo};
+ }
+ const {x,y,profile,thermo}=surfaceCache;if(lon<x[0]||lon>x.at(-1)||lat<y[0]||lat>y.at(-1))return null;
+ const ix=x.reduce((a,v,i)=>Math.abs(v-lon)<Math.abs(x[a]-lon)?i:a,0),iy=y.reduce((a,v,i)=>Math.abs(v-lat)<Math.abs(y[a]-lat)?i:a,0),j=iy*x.length+ix;
+ const word=profile.charCodeAt(2*j)|(profile.charCodeAt(2*j+1)<<8),rh=thermo.charCodeAt(3*j+2);
+ return (word&2047)&&Number.isFinite(rh)&&rh>=0&&rh<=100?rh:null;
 }
 var pointRequest=null,annualForecastPoint=null;
 function node(tag,attrs,value){var el=document.createElementNS(svgNS,tag);Object.keys(attrs||{}).forEach(function(k){el.setAttribute(k,attrs[k]);});if(value!==undefined)el.textContent=value;return el;}
@@ -463,7 +503,7 @@ function annualSnapshot(lat,lon){
  if(!annualForecastPoint||Math.abs(lat-annualForecastPoint.lat)>1e-6||Math.abs(lon-annualForecastPoint.lon)>1e-6)return null;
  return {rows:rows.slice(),thunder:Object.fromEntries(thunderTimes)};
 }
-window.MeteoFoxMeteogram={annualSnapshot,loading:loading,error:error,setForecast:setForecast,rename:rename,nativeOverview,openPoint,fitLayout,thunderPotential,thunderRunMatches,isOpen:()=>expanded};
+window.MeteoFoxMeteogram={annualSnapshot,loading:loading,error:error,setForecast:setForecast,rename:rename,nativeOverview,nativeSurfaceHumidity,openPoint,fitLayout,thunderPotential,thunderRunMatches,isOpen:()=>expanded};
 function init(){
  var preview=$('meteoPreview'),dialog=$('meteoDialog');if(!dialog)return;
  preview?.addEventListener('click',open);$('meteoClose').addEventListener('click',close);
