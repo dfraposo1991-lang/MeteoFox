@@ -5,7 +5,7 @@ const frames=Array.from({length:30},(_,i)=>6+i*3),products=['rain','gust','tempe
 const point={lat:38.69,lon:-9.30};
 const fixture=(region,product,step)=>{
  const value=region==='B'?16:14;
- const f={step,resolution:region==='B'?.1:.25,x:[-10,-9,-8],y:[37,38.5,40]};
+ const f={step,valid_utc:new Date(Date.parse(run)+step*3600000).toISOString(),resolution:region==='B'?.1:.25,x:[-10,-9,-8],y:[37,38.5,40]};
  const grid=v=>Array.from({length:3},()=>[v,v,v]);
  if(product==='temperature')f.temperature=grid(value);
  if(product==='rain')f.rain=grid(step%2?0.6:0);
@@ -55,7 +55,7 @@ async function setup(browser,name){
   }
   if(u.hostname==='meteofox.pt'){
    let match=/^\/forecast_([AB])_(rain|gust|temperature|cloud_rgb|snow)_index\.json$/.exec(n);
-   if(match){const [,region,product]=match;reads.push(n);return r.fulfill({json:{run_utc:run,frames:frames.map(step=>({step,file:'fixture/'+region+'/'+product+'/'+step+'.json'}))}});}
+   if(match){const [,region,product]=match;reads.push(n);return r.fulfill({json:{run_utc:run,frames:frames.map(step=>({step,valid_utc:new Date(Date.parse(run)+step*3600000).toISOString(),file:'fixture/'+region+'/'+product+'/'+step+'.json'}))}});}
    match=/^\/fixture\/([AB])\/(rain|gust|temperature|cloud_rgb|snow)\/(\d+)\.json$/.exec(n);
    if(match){reads.push(n);return r.fulfill({json:fixture(match[1],match[2],Number(match[3]))});}
    if(n==='/mapa.html'){

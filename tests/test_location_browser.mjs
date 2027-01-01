@@ -13,8 +13,12 @@ const server=http.createServer(async(req,res)=>{
 await new Promise(r=>server.listen(0,'127.0.0.1',r));const origin=`http://127.0.0.1:${server.address().port}`;
 const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_PATH||undefined,args:['--no-sandbox']});
 async function setup({lat,lon,mobile=false,deny=false}={}){
- const ctx=await browser.newContext({...mobile?devices['Pixel 7']:{viewport:{width:1440,height:900}},geolocation:{latitude:lat??38.722,longitude:lon??-9.139},permissions:deny?[]:['geolocation']});
+ const ctx=await browser.newContext({...mobile?devices['Pixel 7']:{viewport:{width:1440,height:900}},locale:'pt-PT',timezoneId:'Europe/Lisbon',geolocation:{latitude:lat??38.722,longitude:lon??-9.139},permissions:deny?[]:['geolocation']});
  const page=await ctx.newPage();const calls=[],indices=[],asset=[];
+ await page.addInitScript(()=>localStorage.setItem('meteofox.language','pt'));
+ const chart=await fs.readFile('node_modules/chart.js/dist/chart.umd.js'),leaflet=await fs.readFile('node_modules/leaflet/dist/leaflet.js');
+ await page.route('**/chart.umd.min.js',r=>r.fulfill({body:chart,contentType:'text/javascript'}));
+ await page.route('**/leaflet.js',r=>r.fulfill({body:leaflet,contentType:'text/javascript'}));
  if(deny)await page.addInitScript(()=>{Object.defineProperty(navigator,'geolocation',{value:{watchPosition:(ok,fail)=>{queueMicrotask(()=>fail({code:1}));return 1},clearWatch(){}}})});
  await page.route('**/forecast_*.json',r=>{const url=r.request().url();if(url.includes('_index.json'))indices.push(url);const body=summaryFixture(url);return body?r.fulfill({json:body}):r.fulfill({status:404})});
  await page.route('https://api.open-meteo.com/**',r=>{calls.push(r.request().url());return r.abort()});

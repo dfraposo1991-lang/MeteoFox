@@ -69,7 +69,7 @@ async function menuOpen(page){
  return menu;
 }
 (async()=>{
- const browser=await chromium.launch({headless:true,args:['--no-sandbox','--disable-dev-shm-usage']});
+ const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_PATH||undefined,args:['--no-sandbox','--disable-dev-shm-usage']});
  let output=[];
  for(const [name,viewport,mobile] of [['desktop',{width:1280,height:900},false],['android',{width:390,height:844},true],['narrow',{width:320,height:780},true]]){
   const {page,counts}=await setup(browser,viewport,mobile);
@@ -115,11 +115,14 @@ async function menuOpen(page){
    await anchor.waitFor({state:'attached'});
    if(!await anchor.isVisible())await page.locator('#mfCategory-observations').click();
    await anchor.waitFor({state:'visible'});
+   // The category can scroll after the rail move; settle the actual scroll before opening the language menu.
+   await anchor.scrollIntoViewIfNeeded();
+   await page.clock.runFor(300);
    await noFrame(anchor);
    await anchor.click();
    await noFrame(anchor);
    assert.equal(await page.locator('#mf-language-menu button').count(),9);
-   assert.ok(await page.locator('#mf-language-menu').isVisible());
+   await page.locator('#mf-language-menu').waitFor({state:'visible'});
    await page.keyboard.press('Escape');
   }
   output.push({name,b,locale:await page.locator('html').getAttribute('lang'),counts:counts(),errs:errs.filter(e=>/language|MeteoFoxLanguage|revision|tafColours/.test(e))});
