@@ -39,7 +39,7 @@ const source=raw.replace('if(home&&onPage())openMap();',`window.__waQA={
   active:()=>auto.active||auto.overview
  };if(home&&onPage())openMap();`);
 assert.notEqual(source,raw);
-const browser=await chromium.launch({headless:true,args:['--no-sandbox']});
+const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_PATH||undefined,args:['--no-sandbox']});
 const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZsAAAAASUVORK5CYII=','base64');
 try{
  for(const [legacy,mobile,mainMap] of [[true,false,false],[false,false,false],[false,true,false],[false,false,true]]){
@@ -47,6 +47,16 @@ try{
   const data=fixture(legacy),counts={rain:0,gust:0,heat:0};
   const fulfill=json=>r=>r.fulfill({status:200,json,headers:{'access-control-allow-origin':'*'}});
   await page.addInitScript(()=>localStorage.setItem('mf-map-tour-completed','1'));
+  // Keep the synthetic warning test isolated from external feeds.
+  await page.route('**/*',r=>{
+   const u=new URL(r.request().url()),n=u.pathname.split('/').pop();
+   if(n==='leaflet.js'||n==='leaflet.css')return r.fulfill({path:'node_modules/leaflet/dist/'+n});
+   if(n==='chart.umd.min.js')return r.fulfill({path:'node_modules/chart.js/dist/chart.umd.js'});
+   if(u.origin==='http://127.0.0.1:8765'&&!/\.(json|gz)$/.test(u.pathname))return r.continue();
+   if(r.request().resourceType()==='image')return r.fulfill({body:png,contentType:'image/png'});
+   return r.fulfill({status:404,headers:{'access-control-allow-origin':'*'}});
+  });
+
   await page.route('**/meteofox_warning_preview.js*',r=>r.fulfill({status:200,body:source,contentType:'application/javascript'}));
   await page.route('**/avisos_limites.json*',fulfill(geo));await page.route('**/avisos_ilhas.json*',fulfill(islands));
   for(const [key,file] of [['rain','avisos_precipitacao'],['gust','avisos_rajadas'],['heat','avisos_temperatura']]){
@@ -54,7 +64,7 @@ try{
   }
   await page.route(/(?:tile\.openstreetmap\.org|arcgisonline\.com)\//,r=>r.fulfill({status:200,body:png,contentType:'image/png'}));
   await page.goto('http://127.0.0.1:8765/'+(mainMap?'mapa.html':'index.html?avisos=auto'),{waitUntil:'domcontentloaded'});
-  if(mainMap){await page.locator('#warningToggle').click();await page.locator('#waAuto').click()}
+  if(mainMap){await page.locator('#mfCategory-observations').click();await page.locator('#warningToggle').click();await page.locator('#waAuto').click()}
   await page.waitForFunction(()=>window.__waQA?.active(),null,{timeout:30000});
   await page.locator('#waArea').selectOption('districts');
   await page.waitForFunction(count=>__waQA.layers()?.length===count,legacy?20:29);
@@ -85,3 +95,4 @@ try{
  }
  console.log('PASS AUTO district/ilha: old IDs and forecasts retained, exact independent island levels, desktop/mobile and interactive map, no extra retrieval');
 }finally{await browser.close()}
+

@@ -408,7 +408,7 @@ try{
  assert.equal(await page.locator('#aerodromes .metar-table:nth-child(2) tbody tr').count(),4);
  await page.goto('http://127.0.0.1:8765/mapa.html',{waitUntil:'domcontentloaded',timeout:45000});
  await page.waitForSelector('#satTools button',{state:'attached',timeout:25000});
- if(await page.locator('#toggleMapControls').getAttribute('aria-expanded')==='false') await page.locator('#toggleMapControls').click();
+ if(await page.locator('#mfCategory-observations').getAttribute('aria-expanded')==='false') await page.locator('#mfCategory-observations').click();
  await page.locator('#satTools button:visible').first().waitFor({state:'visible',timeout:25000});
  await page.waitForFunction(()=>data?.metar?.LEVC?.raw&&data?.taf?.LEVC?.raw&&aviationWorldCountries.size>8000,{timeout:20000});
  assert.equal(await page.locator('header #valencia, header #all').count(),0,'Atalhos retirados do mapa principal');
@@ -545,7 +545,7 @@ try{
  await page.evaluate(()=>appMap.setView([38.78,-9.136],10,{animate:false}));
  await page.waitForFunction(()=>worldMapTimer===null&&appMap.getBounds().contains([38.78,-9.136]));
  const cameraBeforeNames=await page.evaluate(()=>({lat:appMap.getCenter().lat,lon:appMap.getCenter().lng,zoom:appMap.getZoom()}));
- if(await page.locator('#mapControlsPanel').isHidden())await page.locator('#toggleMapControls').click();
+ if(await page.locator('#mapControlsPanel').isHidden())await page.locator('#mfCategory-observations').click();
  const worldRequestsBeforeMode=worldFetches;
  await page.waitForFunction(()=>aviationWorldPlaces.size>8000);
  const catalogueRequestsBeforeMode=airportPlaceRequests;
@@ -651,10 +651,10 @@ try{
  for(const mode of ['temperature','wind']){
   await page.locator('#mfAviationMode-'+mode).check();
   await page.waitForFunction(()=>worldMapTimer===null&&markers.getLayers().some(m=>m.aviationId==='LPPT'&&m.observationText));
-  if(await page.locator('#mapControlsPanel').isVisible())await page.locator('#toggleMapControls').click();
+  if(await page.locator('#mapControlsPanel').isVisible())await page.locator('#mfCategory-observations').click();
   await page.waitForTimeout(500);
   await page.screenshot({path:'capturas/aviation-preview-'+mode+'.png'});
-  if(await page.locator('#mapControlsPanel').isHidden())await page.locator('#toggleMapControls').click();
+  if(await page.locator('#mapControlsPanel').isHidden())await page.locator('#mfCategory-observations').click();
  }
  await page.locator('#mfAviationMode-metar').check();
  assert.equal(worldFetches,worldRequestsBeforeMode,'Zoom e modo não provocam recolhas'); 
@@ -887,10 +887,11 @@ try{
  assert.equal(await page.locator('#visual-video').isVisible(),true,'O portal abre com a animação');
  await page.getByRole('link',{name:'MeteoFox · Abrir mapa interativo'}).click();
  await page.waitForURL(url=>url.pathname.endsWith('/mapa.html'));
- const initialSatelliteToggle=page.locator('#toggleMapControls');
+ const initialSatelliteToggle=page.locator('#mfCategory-observations');
  assert.equal(await initialSatelliteToggle.getAttribute('aria-expanded'),'false');
  assert.equal(await page.locator('#mapControlsPanel').isHidden(),true);
- assert.equal((await initialSatelliteToggle.innerText()).trim(),'+');
+ assert.equal(await initialSatelliteToggle.isVisible(),true);
+ assert.ok(await initialSatelliteToggle.getAttribute('aria-label'),'Accessible category control');
  await initialSatelliteToggle.click();
  await page.locator('#satTools button:visible').first().waitFor({timeout:25000});
  // The FIR is geographic context; disabling METAR/TAF cannot remove it.
@@ -943,7 +944,7 @@ try{
   return [...box.querySelectorAll('.aviation-code')].map(b=>[b.textContent,b.style.borderLeftColor]);
  }),[['YLO','rgb(250, 204, 21)'],['LIFR','rgb(147, 51, 234)']]);
  assert.equal(await page.locator('.metar-table:nth-child(2) tbody tr').count(),4);
- const togglePanel=page.locator('#toggleMapControls');
+ const togglePanel=page.locator('#mfCategory-observations');
  const controlPanel=page.locator('#mapControlsPanel');
  assert.equal(await togglePanel.count(),1,'O botão translúcido deve existir');
  assert.equal(await togglePanel.getAttribute('aria-expanded'),'true');
@@ -951,7 +952,7 @@ try{
  assert.equal(await togglePanel.getAttribute('aria-expanded'),'false');
  assert.equal(await controlPanel.isHidden(),true,'Painel deve recolher sem esconder botão');
  assert.equal(await togglePanel.isVisible(),true);
- assert.equal((await togglePanel.innerText()).trim(),'+','Quadrado deve mostrar apenas o símbolo +');
+ assert.ok(await togglePanel.getAttribute('aria-label'),'Botão tem nome acessível');
  assert.equal(await page.locator('#mapMiniTimeline').isHidden(),true,'No computador as setas flutuantes ficam ocultas');
  await togglePanel.click();
  assert.equal(await controlPanel.isVisible(),true,'Painel deve abrir novamente');
@@ -992,7 +993,7 @@ try{
  // The forecast selector is a sibling of Play and matches the satellite
  // button's computed appearance, without changing its speed state.
  const forecastSpeed=page.locator('#fcSpeed');
- await page.locator('#fcToggle').click();
+ await page.locator('#mfCategory-precipitation').click();
  assert.equal(await forecastSpeed.isVisible(),true);
  assert.equal(await forecastSpeed.innerText(),'Velocidade: 0.5×');
  const buttonStyle=await page.evaluate(()=>{
@@ -1002,13 +1003,13 @@ try{
   return {forecast:styles(fc),satellite:styles(sat.speedButton),adjacent:play.nextElementSibling===fc,gap:fc.getBoundingClientRect().left-play.getBoundingClientRect().right};
  });
  assert.equal(buttonStyle.adjacent,true);assert.ok(buttonStyle.gap>=0&&buttonStyle.gap<=10);
- assert.deepEqual(buttonStyle.forecast,buttonStyle.satellite,'Mesmo aspeto do botão do satélite');
+ assert.deepEqual(buttonStyle.forecast,{...buttonStyle.satellite,fontSize:'11px'},'Mesmo aspeto, à exceção da letra compacta do novo painel');
  for(const value of [1,1.5,2,.5]){
   await forecastSpeed.click();assert.equal(await forecastSpeed.innerText(),'Velocidade: '+value+'×');
   assert.equal(await page.evaluate(()=>sat.speeds[sat.speedIndex]),1,'Velocidades independentes');
  }
- await page.locator('#fcToggle').click();
- if(await page.locator('#mapControlsPanel').isHidden())await page.locator('#toggleMapControls').click();
+ await page.locator('#mfCategory-precipitation').click();
+ if(await page.locator('#mapControlsPanel').isHidden())await page.locator('#mfCategory-observations').click();
  console.log('FORECAST SPEED UI desktop',JSON.stringify(buttonStyle));
  const visButton=page.getByRole('checkbox',{name:'VIS / GeoColour',exact:true});
  assert.equal(await visButton.count(),1);
@@ -1211,6 +1212,7 @@ try{
  await page.route(/tilecache\.rainviewer\.com/,delayedWeather);
  const slow=await page.evaluate(async()=>{
   const first=sat.timeline.findIndex(t=>sat.nearestSat(t)!==null&&sat.rainViewerAt(t));
+  const next=sat.rainViewerAt(sat.timeline[first+1]);next.path+='/slow-play-fixture';
   await sat.select(first);
   const old=sat.satRenderedTime,start=performance.now();
   sat.togglePlay();await new Promise(r=>setTimeout(r,320));
@@ -1229,6 +1231,7 @@ try{
  const manualCursor=await page.evaluate(async()=>{
   const paired=sat.timeline.map((t,i)=>({t,i})).filter(({t})=>sat.nearestSat(t)!==null&&sat.rainViewerAt(t));
   const first=paired.at(-1).i,intermediate=paired.at(-2).i,target=paired.at(-3).i;
+  for(const i of [intermediate,target])sat.rainViewerAt(sat.timeline[i]).path+='/slow-seek-fixture';
   await sat.select(first);
   const oldTime=sat.renderedTimelineTime,oldRadar=sat.radarLayer,oldSatellite=sat.satLayer;
   const slider=document.getElementById('mfUnifiedSlider'),stamp=document.getElementById('mfUnifiedStamp');
@@ -1308,13 +1311,13 @@ try{
  await togglePanel.click();
  assert.equal(await unified.isVisible(),true);
  assert.equal(await page.locator('#mapMiniTimeline').isHidden(),true);
- await page.locator('#fcToggle').click();
+ await page.locator('#mfCategory-precipitation').click();
  for(const width of [390,320]){
   await page.setViewportSize({width,height:844});
   const mobileButtons=await page.evaluate(()=>{
-   const p=document.getElementById('fcPlay').getBoundingClientRect(),b=document.getElementById('fcSpeed').getBoundingClientRect(),body=document.getElementById('fcBody');
+   const p=document.getElementById('fcPlay').getBoundingClientRect(),b=document.getElementById('fcSpeed').getBoundingClientRect(),body=document.getElementById('mfForecastPlayback');
    const styles=el=>['backgroundColor','color','borderColor','borderWidth','borderRadius','fontSize','fontFamily','fontWeight','paddingTop','paddingRight','paddingBottom','paddingLeft'].map(k=>getComputedStyle(el)[k]);
-   return {sameRow:Math.abs((p.top+p.bottom)/2-(b.top+b.bottom)/2)<2,gap:b.left-p.right,right:b.right,left:p.left,bodyWidth:body.clientWidth,scrollWidth:body.scrollWidth,style:JSON.stringify(styles(document.getElementById('fcSpeed')))===JSON.stringify(styles(sat.speedButton))};
+   return {sameRow:Math.abs((p.top+p.bottom)/2-(b.top+b.bottom)/2)<2,gap:b.left-p.right,right:b.right,left:p.left,bodyWidth:body.clientWidth,scrollWidth:body.scrollWidth,style:JSON.stringify(styles(document.getElementById('fcSpeed')))===JSON.stringify(styles(sat.speedButton).map((value,index)=>index===5?'11px':value))};
   });
   assert.equal(mobileButtons.sameRow,true,JSON.stringify(mobileButtons));
   assert.ok(mobileButtons.gap>=0&&mobileButtons.right<=width&&mobileButtons.left>=0,JSON.stringify(mobileButtons));
@@ -1326,7 +1329,7 @@ try{
  assert.equal(await page.evaluate(()=>sat.speeds[sat.speedIndex]),1);
  for(let n=0;n<3;n++)await forecastSpeed.click();
  assert.equal(await forecastSpeed.innerText(),'Velocidade: 0.5×');
- await page.locator('#fcToggle').click();
+ await page.locator('#mfCategory-precipitation').click();
  console.log('FORECAST SPEED UI Android/320: lado a lado, tamanho/estilo iguais, sem overflow');
  await page.evaluate(async()=>{await sat.setSatellite(false);await sat.setRadar(false);});
  await page.locator('#mfUnifiedTime').waitFor({state:'hidden'});
@@ -1427,7 +1430,7 @@ try{
    MeteoFoxCeiling.point=async(point,stamps)=>stamps.map((_,i)=>i===1?{clear:true,run}:i===2?null:{feet:1200,run});
   }).toString()+')()'));
   const toggle=page.locator('#pointMeteogramToggle'),options=page.locator('#pointMeteogramOptions'),dialog=page.locator('.mf-point-forecast');
-  if(meteogramMobile&&await toggle.isHidden())await page.locator('#fcToggle').click();
+  await toggle.waitFor({state:'visible'});
   const openMenu=async()=>{
    await toggle.click();
    await options.waitFor({state:'visible'});
@@ -1483,7 +1486,7 @@ try{
   assert.deepEqual(calls.map(c=>c.product),['temperature','gust','rain','snow','cloud_rgb','cloud_profile']);
   if(meteogramMobile){
    await page.setViewportSize({width:320,height:680});
-   if(await toggle.isHidden())await page.locator('#fcToggle').click();
+   await toggle.waitFor({state:'visible'});
    await openMenu();await page.keyboard.press('Escape');
   }
   console.log('METEOGRAM MODE AUDIT',meteogramMobile?'Android 390/320 px':'Desktop','two menu options, full profile 29 timestamps and 7 rows, cloud profile, scroll, legend and seven product loads; simplified SVG has dedicated test');
@@ -1566,6 +1569,7 @@ try{
  await page.goto('http://127.0.0.1:8765/mapa.html',{waitUntil:'domcontentloaded',timeout:45000});
  await page.waitForFunction(()=>typeof appMap?.getZoom==='function'&&typeof window.__mfWindQA==='function');
  await page.evaluate(()=>appMap.setView([39,-11],7,{animate:false}));
+ if(await page.locator('#animateWind').isHidden())await page.locator('#mfCategory-wind').click();
  await page.locator('#animateWind').click();
  await page.waitForFunction(()=>window.__mfWindQA('windParticles.length>20&&windRaf!==null&&!!animatedWindLocal?.u'),{timeout:20000});
  assert.deepEqual([...windNetwork].sort(),['A:009','A:index','B:009','B:index']);
@@ -1822,8 +1826,8 @@ try{
   return count;
  }).toString()+')')());
  assert.ok(staticCheck>0);
- // At mobile widths the original control lives inside the Produtos panel.
- if(await page.locator('#fcBody').isHidden())await page.locator('#fcToggle').click();
+ // Wind controls are accessed through the same category rail at every viewport.
+ if(await page.locator('#animateWind').isHidden())await page.locator('#mfCategory-wind').click();
  await page.locator('#animateWind').click();
  await page.waitForFunction(()=>window.__mfWindQA('windRaf===null&&windParticles.length===0&&!windCanvas'));
  assert.equal(await page.locator('.mf-wind-canvas').count(),0);
@@ -1920,14 +1924,18 @@ try{
  await page.waitForFunction(()=>document.getElementById('fcStatus').textContent==='Indisponível: Neve');
  assert.ok(await page.locator('#fcStatus').textContent()==='Indisponível: Neve');
  console.log('PASS IFS STATUS: nomes/ciclos redundantes ocultos; escalas, RUN e erro preservados');
- // The point popup uses the same published, decoded V26 cohort as the map.
+ // The point popup uses the same canonical V30 cohort as the map.
  // A slow optional pair must not delay the standard forecast rows.
  let thunderRequests=0;
- const thunderFixture={version:26,run_utc:nativeCycle,models:['ifs','gfs','icon'],
-  runs:{ifs:nativeCycle,gfs:nativeCycle,icon:nativeCycle},
-  frames:Array.from({length:16},(_,i)=>({step:9+i*3,k_index:Buffer.alloc(273*113,70).toString('base64'),
-   tcucb:Buffer.alloc(273*113,i===0?65:i===1?24:85).toString('base64')}))};
- await page.route('**/convection-v26.json',async r=>{
+ const n=317*193,mask=Buffer.alloc(Math.ceil(n/8)).toString('base64');
+ const thunderFixture={version:30,bounds:[-49,30,17,65],run_utc:nativeCycle,models:['ifs','gfs','icon'],
+  runs:{ifs:nativeCycle,gfs:nativeCycle,icon:nativeCycle},icon_eu_run:nativeCycle,
+  conv_version:'C8',thunder_version:'A+B selective + ICON-EU',rain_digest:'a'.repeat(64),source_signature:'b'.repeat(64),
+  cloud_profile_mask_version:1,point_thunder3h_version:1,profile_thunder65_exclusions_version:1,gfs_convective_bounds_version:1,
+  frames:Array.from({length:16},(_,i)=>({step:9+i*3,k_index:Buffer.alloc(n,70).toString('base64'),
+   tcucb:Buffer.alloc(n,i===0?65:i===1?24:85).toString('base64'),source:'A+B selective + ICON-EU',
+   cloud_profile_mask:mask,point_thunder3h:mask,profile_thunder65_exclusions:'',gfs_convective_bounds:''}))};
+ await page.route('**/convection-thunder-v30.json',async r=>{
   thunderRequests++;await new Promise(resolve=>setTimeout(resolve,300));return mockJSON(thunderFixture)(r);
  });
  const queryThunder=step=>page.evaluate(({cycle,step})=>window.__mfWindQA('('+((cycle,step)=>{
@@ -1940,7 +1948,7 @@ try{
   preparePointThunder(++pointQuerySequence,'IFS',Date.parse(cycle),pointForecastStamp);
   updateForecastPoint();
  }).toString()+')('+JSON.stringify(cycle)+','+step+')'),{cycle:nativeCycle,step});
- await page.evaluate(()=>window.__mfWindQA('pairData=null;pairChecked=0;pointThunderFrame=null;'));
+ await page.evaluate(()=>window.__mfWindQA('pairData=null;pairChecked=0;pointThunderFrame=null;thunderSource=null;thunderMap=null;thunderChecked=0;'));
  await queryThunder(9);
  assert.equal(await page.locator('.mf-forecast-point-row').filter({hasText:'Precipitação'}).count(),1);
  assert.equal(await page.locator('.mf-forecast-point-row').filter({hasText:'Trovoada'}).count(),0);
@@ -1967,7 +1975,7 @@ try{
    english:pointThunderReading(frame,L.latLng(39.25,-9.75),true)?.slice(0,2)};
  }).toString()+')('+JSON.stringify(cycle)+')'),nativeCycle);
  assert.deepEqual(thunderAudit,{levels:[null,null,'Moderado','Moderado','Elevado','Elevado','Muito elevado','Muito elevado','Extremo','Extremo',null,null],gfs:true,icon:true,aifs:false,wrongCycle:false,missingTime:false,outside:null,english:['Thunderstorm','Very high']});
- assert.equal(thunderRequests,1,'Próximos prazos reutilizam o único pedido V26');
+ assert.equal(thunderRequests,1,'Próximos prazos reutilizam o único pedido V30');
  await page.evaluate(()=>window.__mfWindQA('++pointQuerySequence;forecastPoint=null;pointThunderFrame=null;pointProductFrames.clear();pointForecastStamp=NaN;updateForecastPoint();'));
  console.log('THUNDER POINT AUDIT',JSON.stringify({thunderAudit,thunderRequests,rows:thunderRows}));
  // IFS native + regional models: use real renderers, mocked data only.
@@ -2072,6 +2080,20 @@ try{
  await page.waitForFunction(()=>window.wxTime.model==='IFS'&&window.__mfWindQA("mode==='rain'&&multiLayers.get('rain')?.canvas.style.opacity==='0.55'"));
  assert.equal(await page.locator('#fcOpacity').inputValue(),'55');
  console.log('PASS FORECAST OPACITY: IFS, GFS, ICON, AIFS default 80%, per model/product, retained across steps and switches; no extra fetch on slider');
+ // Returning to IFS rain correctly restores snow and thunder. The earlier
+ // manual-cursor scenario deliberately advertised snow +12 but returned 404.
+ // Verify that this remains the only non-gap failure, then explicitly remove
+ // that deliberately broken companion for the separate chart-sync case.
+ const restored=await page.evaluate(()=>window.__mfWindQA('('+ (async()=>{
+  const ready=await prepareNativeFrame(1);
+  return {products:[...selectedProducts.keys()],target:ready.target?.step,failures:ready.result?.filter(item=>item.error&&!item.gap).map(item=>item.p)};
+ }).toString()+')()'));
+ assert.equal(restored.target,12);
+ assert.ok(restored.products.includes('snow')&&restored.products.includes('tcucb'));
+ assert.deepEqual(restored.failures,['snow']);
+ await page.evaluate(()=>window.wxNative('snow'));
+ await page.waitForFunction(()=>window.__mfWindQA("!selectedProducts.has('snow')&&mode==='rain'&&multiLayers.has('rain')"));
+
  // Native IFS plus surface synoptic chart: their cached pixels and validity
  // change together, not via a second asynchronous chart render every 250ms.
  await page.route('**/data/fronts/index.json',r=>r.fulfill({json:{area:'A',cycle_utc:nativeCycle,steps:[9,12,15]}}));
