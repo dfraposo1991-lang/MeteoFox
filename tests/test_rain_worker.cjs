@@ -18,6 +18,9 @@ function fakeCanvas(){
 const reference=vm.createContext({document:{createElement:fakeCanvas},scales:{rain:scale},rasterCache:new Map(),cacheRaster:(k,r)=>r});
 reference.window=reference;
 vm.runInContext(gridSource,reference);
+// Include the real scale selector used by makeRaster; its rain branch reads the fixture scale.
+const scaleSelector=html.match(/const productScale=.*?;\n/);assert.ok(scaleSelector,'Missing production scale selector');
+vm.runInContext(scaleSelector[0],reference);
 vm.runInContext(html.slice(html.indexOf('function forecastGeometryKey('),html.indexOf('// The Play scheduler still prepares')),reference);
 const worker=vm.createContext({});
 worker.self=worker;
@@ -43,3 +46,4 @@ for(const [name,f,b] of [['transition 0.1–3',transition,null],['sparse',sparse
  assert.equal(Buffer.compare(Buffer.from(old.buffer),Buffer.from(next.buffer)),0,name+' raw RGBA mismatch');
  console.log(JSON.stringify({name,pixels:next.length/4,mismatch:0,legacyMs:Math.round(legacyTime),workerMs:Math.round(workerTime)}));
 }
+
