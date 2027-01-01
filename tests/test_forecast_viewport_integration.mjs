@@ -48,7 +48,7 @@ async function setup(profile,variant){
    const name=p.split('/').at(-1);if(name==='leaflet.js'||name==='leaflet.css')return r.fulfill({path:'node_modules/leaflet/dist/'+name,contentType:name.endsWith('.js')?'application/javascript':'text/css'});
    return r.fulfill({contentType:'image/png',body:baseTile});
   }
-  if(startupCheck&&p.endsWith('/meteofox_map_help.js')){entered();await unblock;}
+  if(startupCheck&&p.endsWith('/meteofox_map_help.js')){entered();await unblock;return r.fulfill({path:'meteofox_map_help.js',contentType:'application/javascript'});}
   if(p.endsWith('/mapa.html'))return r.fulfill({contentType:'text/html',body:html.replace(hook,hook+'window.__renderQA=source=>eval(source);')});
   if(p.endsWith('/meteofox_map_models.js')){
    let code=modelJs;
@@ -89,6 +89,11 @@ async function setup(profile,variant){
  const loading=page.goto(root+'/mapa.html',{waitUntil:'domcontentloaded',timeout:45000});
  if(startupCheck){
   const ids=['tracado','warningToggle','mapBaseToggle','pointMeteogramToggle','animateWind'];
+  const shortcutIds=['allPortugal','mainland','islands','madeira','showLegends','mfMapHelpButton'];
+  const android=/Android/i.test(profile.userAgent||''),desktop=!profile.isMobile&&!profile.hasTouch;
+  const shortcuts=()=>page.evaluate(ids=>ids.map(id=>{const e=document.getElementById(id);return !!e?.getClientRects().length&&getComputedStyle(e).visibility!=='hidden'}),shortcutIds);
+  const checkShortcuts=expected=>shortcuts().then(actual=>assert.deepEqual(actual,shortcutIds.map(()=>expected)));
+
   const controls=()=>page.evaluate(ids=>{
    const visible=id=>{const el=document.getElementById(id);return !!el?.getClientRects().length&&getComputedStyle(el).visibility!=='hidden';};
    const model=document.getElementById('modelSet').getBoundingClientRect();
@@ -98,15 +103,34 @@ async function setup(profile,variant){
   try{
    await Promise.race([blocked,loading.then(()=>{throw Error('Startup gate was not reached');})]);
    before=await controls();
+   assert.deepEqual(await shortcuts(),[desktop,desktop,desktop,desktop,desktop,false]);
    assert(before.model&&before.search&&!before.legacy&&!before.rail&&before.controls.every(v=>!v),JSON.stringify(before));
   }finally{release();}
   await loading;
   await page.waitForFunction(()=>!document.getElementById('mfCategoryRail').hidden);
   const after=await controls();assert(after.model&&after.search&&after.rail&&!after.legacy&&after.center<2,JSON.stringify(after));
   assert.deepEqual(after.controls,[false,false,false,true,false]);
+  await checkShortcuts(desktop);
   await page.locator('#mfCategory-observations').click();
   assert(await page.locator('#warningToggle').isVisible());assert(await page.locator('#mapBaseToggle').isVisible());
-  assert(await page.locator('#mfAviationMode-metar').isVisible());assert(await page.locator('#allPortugal').isVisible());
+  assert(await page.locator('#mfAviationMode-metar').isVisible());
+  await checkShortcuts(!android);
+  if(desktop){
+   assert.equal(await page.locator('.map-header > .header-buttons button').count(),6);
+   for(const width of [1440,1024,851]){
+    await page.setViewportSize({width,height:900});await checkShortcuts(true);
+    for(const id of shortcutIds){
+     assert(await page.locator('#'+id).evaluate(e=>{const r=e.getBoundingClientRect();return e.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));}),id+' must be clickable at '+width);
+    }
+    const model=await page.locator('#modelSet').boundingBox(),nav=await page.locator('.map-header>.header-buttons').boundingBox();
+    assert(nav.x>=model.x+model.width,'desktop shortcuts must not overlap centered models');
+   }
+   await page.setViewportSize(profile.viewport);
+  }else if(android){
+   await page.setViewportSize({width:profile.viewport.height,height:profile.viewport.width});await checkShortcuts(false);
+   await page.setViewportSize(profile.viewport);
+  }
+
   await page.locator('#mfCategory-precipitation').click();
   assert(await page.locator('#fcRain').isVisible());assert(await page.locator('[data-fc-product="tcucb"]').isVisible());
   assert(await page.locator('[data-fc-product="k_index"]').isVisible());assert(await page.locator('[data-fc-product="hail"]').isVisible());

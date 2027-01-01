@@ -480,6 +480,15 @@ html.mf-iphone{--mf-menu-top:calc(55px + var(--mf-ios-safe-top))}
 body .map-header,body.mf-map-menus-hidden .map-header{display:flex!important;width:auto!important;right:auto!important;left:calc(7px + env(safe-area-inset-left,0px))!important;padding:0!important;pointer-events:none}
 body .map-header .map-brand{width:44px!important;padding:0!important;pointer-events:auto}
 body .map-header .map-brand>strong,body .map-header .map-brand>span:not(.map-brand-icon),body .map-header>.header-buttons,body .map-header>.mf-language-switch{display:none!important}
+/* Desktop retains the original header shortcuts independently of the category rail.
+   Android and its APK never expose these controls, even in landscape or at first paint.
+   iOS keeps the existing observation-panel arrangement. */
+html.mf-android body .header-buttons{display:none!important}
+@media(min-width:851px) and (pointer:fine){
+html:not(.mf-mobile-layout) body:not(.mf-map-menus-hidden) .map-header>.header-buttons{position:fixed;top:calc(7px + env(safe-area-inset-top,0px));right:calc(60px + env(safe-area-inset-right,0px));left:auto;margin:0!important;display:flex!important;justify-content:flex-end;align-items:center;gap:7px;max-width:calc(50vw - 200px);width:max-content;flex-wrap:wrap;pointer-events:none}
+html:not(.mf-mobile-layout) body .map-header>.header-buttons button{pointer-events:auto}
+}
+
 body #mfModelBar,body.mf-map-menus-hidden #mfModelBar{display:flex!important;visibility:visible!important;position:absolute;top:calc(7px + env(safe-area-inset-top,0px))!important;left:50%!important;transform:translateX(-50%)!important;width:max-content!important;max-width:calc(100dvw - 106px - env(safe-area-inset-left,0px) - env(safe-area-inset-right,0px))!important;z-index:1075;font-size:clamp(10px,3vw,13px)}
 html.mf-iphone body #mfModelBar{top:calc(7px + var(--mf-ios-safe-top))!important}
 body #mfModelBar #modelSet button{padding:0 clamp(5px,1.8vw,12px)!important;min-height:32px}
@@ -6431,7 +6440,9 @@ window.addEventListener('pagehide',()=>{
  const title=heading('precipitation');fc.prepend(title);
  obs.prepend(heading('observations'));opts.prepend(heading('meteograms'));
  const obsExtra=document.createElement('div');obsExtra.id='mfObservationTools';obs.append(obsExtra);
- const nav=document.querySelector('.map-header .header-buttons');if(nav)obsExtra.append(nav);
+ const nav=document.querySelector('.map-header .header-buttons');
+ // Keep Android hidden in the header; desktop retains the original header position.
+ if(nav&&document.documentElement.classList.contains('mf-mobile-layout')&&!document.documentElement.classList.contains('mf-android'))obsExtra.append(nav);
  for(const id of ['warningToggle','mapBaseToggle','firToggle'])obsExtra.append(by(id));
  function relocateLanguage(){const n=document.querySelector('.map-header .mf-language-switch');if(n)obsExtra.append(n);}
  relocateLanguage();document.addEventListener('DOMContentLoaded',relocateLanguage,{once:true});
