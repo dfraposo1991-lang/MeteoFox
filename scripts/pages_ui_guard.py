@@ -15,7 +15,7 @@ from validate_pages_assets import REQUIRED, OPTIONAL, stamp_ui_revision
 from annual_assets import names as annual_names, is_annual_path
 
 # Static assets copied by the three publishers outside the common validator.
-EXTRA = ("avisos.html", "meteofox_fir.js", "meteofox_popup_layout.js",
+EXTRA = ("verificacao-v5.html", "avisos.html", "meteofox_fir.js", "meteofox_popup_layout.js",
          "meteofox_warning_preview.js")
 OPTIONAL_EXTRA = ("opera-teste.html",)
 REVISION = "meteofox_ui_version.json"
