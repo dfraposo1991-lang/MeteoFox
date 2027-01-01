@@ -697,7 +697,7 @@ body .mf-meteo-size svg{width:18px;height:18px}
  </div>
 </div>
 <script src="./meteofox_location.js?v=area-a3"></script><script src="./meteofox_meteograma.js?v=convection-thunder-v30"></script><script src="./meteofox_fir.js?v=20261222-fir"></script><script src="./meteofox_aviation_codes.js"></script><script src="./meteofox_aviation_snapshot.js?v=recent-observations-v1"></script><script src="./meteofox_world_aviation.js?v=1"></script>
-<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script><script src="./meteofox_popup_layout.js?v=category-obstacles-v1"></script><script src="./meteofox_fog_mask.js"></script><script src="./meteofox_satelite.js?v=render-worker-c2-contiguous-v1&analytics=1"></script><script src="./meteofox_warning_aviation.js?v=20261208"></script><script>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script><script src="./meteofox_popup_layout.js?v=category-obstacles-v1"></script><script src="./meteofox_fog_mask.js"></script><script src="./meteofox_satelite.js?v=render-worker-c2-contiguous-v2-startup&analytics=1"></script><script src="./meteofox_warning_aviation.js?v=20261208"></script><script>
 const $=id=>document.getElementById(id);
 
 const VALENCIA_DATA_URL='https://raw.githubusercontent.com/dfraposo1991-lang/MeteoFox/main/data/aviation_valencia.json';
@@ -1268,25 +1268,39 @@ async function refresh(){
  aviationRefreshPending=true;
  lastAviationRefresh=Date.now();
  $('count').textContent='A atualizar METAR e TAF…';
+ // Independent snapshots: a slow Valencia response must not block Portugal.
+ let valenciaReady=false,valencia=null;
+ const valenciaRequest=fetch(VALENCIA_DATA_URL+'?t='+Date.now(),{cache:'no-store',signal:AbortSignal.timeout(4500)})
+  .then(r=>r.ok?r.json():null).then(v=>{valencia=v;})
+  .catch(error=>console.warn('LEVC: boletins indisponíveis',error)).finally(()=>{valenciaReady=true;});
  try{
   const v=await window.fetchMeteoFoxAviationSnapshot();
-  // A recolha espanhola é independente: falhas LEVC não escondem Portugal.
-  let valencia=null;
-  try{const response=await fetch(VALENCIA_DATA_URL+'?t='+Date.now(),{cache:'no-store'});
-   if(response.ok)valencia=await response.json();
-  }catch(error){console.warn('LEVC: boletins indisponíveis',error);}
-  if(valencia){
+  const mergeValencia=source=>{
+   let changed=false;
    for(const kind of ['metar','speci','taf']){
-    if(valencia[kind]?.LEVC)v[kind]={...(v[kind]||{}),LEVC:valencia[kind].LEVC};
+    const report=source?.[kind]?.LEVC,old=v[kind]?.LEVC;
+    const valid=report?.raw?.trim()&&Number.isFinite(Date.parse(report.utc));
+    if(valid&&(!old||Date.parse(report.utc)>Date.parse(old.utc))){
+     v[kind]={...(v[kind]||{}),LEVC:report};changed=true;
+    }
    }
-  }
-  data=v;paintMarkers();
-  paintWorldMarkers();
-  markers.eachLayer(m=>{if(m.isPopupOpen())m.getPopup().update();});
-  $('source').textContent=mfCheckSummary(v);
+   return changed;
+  };
+  // Preserve the last confirmed Spanish bulletin while the independent request
+  // is pending; a late response never replaces a newer one.
+  mergeValencia(data);
+  if(valenciaReady)mergeValencia(valencia);
+  const display=()=>{
+   data=v;
+   if(appMap.hasLayer(markers)){paintMarkers();paintWorldMarkers();markers.eachLayer(m=>{if(m.isPopupOpen())m.getPopup().update();});}
+   $('source').textContent=mfCheckSummary(v);
+  };
+  display();
+  if(!valenciaReady){await valenciaRequest;if(mergeValencia(valencia))display();}
  }catch(err){$('count').textContent='Sem dados novos · marcadores mantidos';$('source').textContent='Falha na consulta: '+err.message;}
  finally{aviationRefreshPending=false;}
 }
+
 function installRouteSearch(map){
  const tool=$('routeTool'), lens=$('routeLens'), box=$('routeBox'), query=$('routeQuery');
  const results=$('routeResults'), status=$('routeStatus'), list=$('routeList');
@@ -1934,9 +1948,12 @@ function initialize(){
    elevationLegend.remove();
    visibleReliefTiles.clear();
  });
- let baseLayer = baseLayers.worldImagery.addTo(appMap);
- appMap.getContainer().dataset.baseMap='worldImagery';
+ // Restore the actual selected background before requesting its tiles.
+ const initialBase=Object.hasOwn(baseLayers,savedMapView?.base)?savedMapView.base:'worldImagery';
+ let baseLayer = baseLayers[initialBase].addTo(appMap);
+ appMap.getContainer().dataset.baseMap=initialBase;
  const basePanel = $('mapBasePanel'), baseToggle = $('mapBaseToggle');
+ for(const option of basePanel.querySelectorAll('input[name="mapBase"]'))option.checked=option.value===initialBase;
  function setBasePanelOpen(open){
    basePanel.hidden = !open;
    baseToggle.setAttribute('aria-expanded',String(open));
@@ -2065,7 +2082,7 @@ function initialize(){
   new MutationObserver(sync).observe(sat.forward,{attributes:true,attributeFilter:['disabled']});
  }
  else{$('satTools').textContent='Os controlos de satélite estão indisponíveis: confirma se meteofox_satelite.js foi publicado.';}
- paintMarkers();refresh();queueWorldAviation();
+ if(appMap.hasLayer(markers)){paintMarkers();refreshVisibleAviation();queueWorldAviation();}
  setInterval(refreshVisibleAviation,aviationRefreshInterval);
  setInterval(()=>refreshWorldAviation(false),60000);
  document.addEventListener('visibilitychange',refreshVisibleAviation);

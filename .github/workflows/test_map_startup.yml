@@ -1,0 +1,23 @@
+name: MeteoFox | Carregamento inicial do mapa (fixtures)
+on:
+  pull_request:
+    paths:
+      - 'mapa.html'
+      - 'meteofox_satelite.js'
+      - 'data/map_borders/**'
+      - 'scripts/pack_map_borders.py'
+      - 'tests/test_map_startup.cjs'
+      - '.github/workflows/test_map_startup.yml'
+permissions:
+  contents: read
+jobs:
+  startup:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --check meteofox_satelite.js
+      - run: node tests/test_map_startup.cjs
