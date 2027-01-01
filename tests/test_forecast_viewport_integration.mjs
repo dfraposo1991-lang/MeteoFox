@@ -171,11 +171,16 @@ async function setup(profile,variant){
   }).toString()+')()'));
   const pd=page.locator('.mf-point-forecast[open]'),pc=pd.locator('.mf-point-chart table');
   await pc.waitFor();await page.waitForFunction(()=>document.querySelector('.mf-point-cloud-cut canvas')?.height>1);
-  const compactProfile=await pd.boundingBox(),table=await pc.evaluate(e=>e.textContent),profileReads=realWeatherRequests.length;
+  // Date headers deliberately shorten to DD/MM where space is tight. Compare the
+  // same semantic date, cell text and column span in both display sizes.
+  const tableContents=()=>pc.evaluate(e=>[...e.rows].map(row=>[...row.cells].map(cell=>({
+   text:cell.dataset.longDate||cell.textContent,colspan:cell.colSpan,rowspan:cell.rowSpan
+  }))));
+  const compactProfile=await pd.boundingBox(),table=await tableContents(),profileReads=realWeatherRequests.length;
   await pd.locator('.mf-meteo-size').click();const fullProfile=await pd.boundingBox();
   assert(fullProfile.height>compactProfile.height,JSON.stringify({compactProfile,fullProfile}));
-  assert.equal(await pc.evaluate(e=>e.textContent),table);
-  await pd.locator('.mf-meteo-size').click();assert.equal(await pc.evaluate(e=>e.textContent),table);assert.equal(realWeatherRequests.length,profileReads);
+  assert.deepEqual(await tableContents(),table);
+  await pd.locator('.mf-meteo-size').click();assert.deepEqual(await tableContents(),table);assert.equal(realWeatherRequests.length,profileReads);
   await pd.locator('.mf-point-close').click();
   console.log('METEOGRAM SIZES',JSON.stringify({profile:profile.userAgent||'desktop',small:small.height,large:enlarged.height,profileSmall:compactProfile.height,profileLarge:fullProfile.height,additionalReads:0}));
 

@@ -2080,6 +2080,20 @@ try{
  await page.waitForFunction(()=>window.wxTime.model==='IFS'&&window.__mfWindQA("mode==='rain'&&multiLayers.get('rain')?.canvas.style.opacity==='0.55'"));
  assert.equal(await page.locator('#fcOpacity').inputValue(),'55');
  console.log('PASS FORECAST OPACITY: IFS, GFS, ICON, AIFS default 80%, per model/product, retained across steps and switches; no extra fetch on slider');
+ // Returning to IFS rain correctly restores snow and thunder. The earlier
+ // manual-cursor scenario deliberately advertised snow +12 but returned 404.
+ // Verify that this remains the only non-gap failure, then explicitly remove
+ // that deliberately broken companion for the separate chart-sync case.
+ const restored=await page.evaluate(()=>window.__mfWindQA('('+ (async()=>{
+  const ready=await prepareNativeFrame(1);
+  return {products:[...selectedProducts.keys()],target:ready.target?.step,failures:ready.result?.filter(item=>item.error&&!item.gap).map(item=>item.p)};
+ }).toString()+')()'));
+ assert.equal(restored.target,12);
+ assert.ok(restored.products.includes('snow')&&restored.products.includes('tcucb'));
+ assert.deepEqual(restored.failures,['snow']);
+ await page.evaluate(()=>window.wxNative('snow'));
+ await page.waitForFunction(()=>window.__mfWindQA("!selectedProducts.has('snow')&&mode==='rain'&&multiLayers.has('rain')"));
+
  // Native IFS plus surface synoptic chart: their cached pixels and validity
  // change together, not via a second asynchronous chart render every 250ms.
  await page.route('**/data/fronts/index.json',r=>r.fulfill({json:{area:'A',cycle_utc:nativeCycle,steps:[9,12,15]}}));
