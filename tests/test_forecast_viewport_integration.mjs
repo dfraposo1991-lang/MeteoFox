@@ -320,7 +320,7 @@ async function dragToEdges(page,mobile){
   const last={test,side:initial.side,maxJump,maxFingerStep,maxUnexpectedJump,maxAnchorError,allVisible,stable,within,final};
   assert(allVisible&&stable&&within&&final.visible&&final.anchor&&final.side===initial.side&&maxUnexpectedJump<=2&&maxAnchorError<=1.5,JSON.stringify(last));results.push(last);
   if(mobile&&test.edge==='bottom'){
-   const box=page.locator('.mf-forecast-point');await box.tap({position:{x:12,y:12}});await box.waitFor({state:'detached'});last.immediateTapDismissed=true;
+   const box=page.locator('.mf-forecast-point');assert(await box.evaluate(e=>{const r=e.getBoundingClientRect();return e.contains(document.elementFromPoint(r.x+12,r.y+12));}),'bottom forecast box remains tappable above playback');await box.tap({position:{x:12,y:12}});await box.waitFor({state:'detached'});last.immediateTapDismissed=true;
   }
   await page.waitForTimeout(450);
  }

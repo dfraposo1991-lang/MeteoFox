@@ -3668,16 +3668,18 @@ function mfForecastBoxLayout(point,size,box,margin=8,gap=22,insets={},preferredS
  // Prefer the existing right-hand box; mirror it only when space requires it.
  const x=point.x,y=point.y,w=box.x,h=box.y,W=size.x,H=size.y;
  const clamp=(v,lo,hi)=>Math.max(lo,Math.min(Math.max(lo,hi),v));
+ let minX=Math.max(margin,insets.left||0),maxX=Math.min(W-margin,W-(insets.right||0));
+ if(maxX-minX<w){minX=margin;maxX=W-margin;}
  let minY=Math.max(margin,insets.top||0),maxY=Math.min(H-margin,H-(insets.bottom||0));
  if(maxY-minY<h){minY=margin;maxY=H-margin;}
  let left,top,side;
  // After a side is chosen, keep it while the point moves. The box stops at
  // the margin rather than teleporting to the opposite side.
- if(preferredSide==='right'||(!preferredSide&&x+gap+w<=W-margin)){left=clamp(x+gap,margin,W-margin-w);top=clamp(y-12,minY,maxY-h);side='right';}
- else if(preferredSide==='left'||(!preferredSide&&x-gap-w>=margin)){left=clamp(x-gap-w,margin,W-margin-w);top=clamp(y-12,minY,maxY-h);side='left';}
+ if(preferredSide==='right'||(!preferredSide&&x+gap+w<=maxX)){left=clamp(x+gap,minX,maxX-w);top=clamp(y-12,minY,maxY-h);side='right';}
+ else if(preferredSide==='left'||(!preferredSide&&x-gap-w>=minX)){left=clamp(x-gap-w,minX,maxX-w);top=clamp(y-12,minY,maxY-h);side='left';}
  else{
   // On narrow screens the box may not fit horizontally on either side.
-  left=clamp(x-w/2,margin,W-margin-w);
+  left=clamp(x-w/2,minX,maxX-w);
   const below=y+gap+h<=maxY,above=y-gap-h>=minY;
   const preferBelow=preferredSide==='below'||(preferredSide!=='above'&&(below||(!above&&H-y>=y)));
   top=clamp(preferBelow?y+gap:y-gap-h,minY,maxY-h);
@@ -3710,9 +3712,15 @@ function installForecastBoxPosition(marker,map){
   const view=map.getContainer().getBoundingClientRect();
   const chrome=selector=>{const node=document.querySelector(selector);return node&&node.getClientRects().length?node.getBoundingClientRect():null;};
   const header=chrome('.map-header'),models=chrome('#mfModelBar'),timeline=chrome('#mfUnifiedTime');
+  const playback=chrome('#mfForecastPlayback'),rail=chrome('#mfCategoryRail'),toggle=chrome('#mfMapMenusToggle');
   const top=Math.max(0,...[header,models].filter(Boolean).map(r=>r.bottom-view.top+5));
-  const bottom=timeline?Math.max(0,view.bottom-timeline.top+5):0;
-  const layout=mfForecastBoxLayout(p,v,size,8,22,{top,bottom},preferredSide);
+  // Leave the point box tappable around the bottom controls and right rail.
+  // Reserve the left lane instead of height for compact landscape playback.
+  const playbackLeft=playback&&playback.right<=view.left+v.x/2&&v.y<=520;
+  const left=playbackLeft?Math.max(0,playback.right-view.left+5):0;
+  const bottom=Math.max(0,...[timeline,playbackLeft?null:playback].filter(Boolean).map(r=>view.bottom-r.top+5));
+  const right=Math.max(0,...[rail,toggle].filter(Boolean).map(r=>view.right-r.left+5));
+  const layout=mfForecastBoxLayout(p,v,size,8,22,{top,bottom,left,right},preferredSide);
   preferredSide=layout.side;
   const key=[layout.dx,layout.dy,layout.len,layout.angle].map(v=>Math.round(v*10)/10).join('|');
   el.style.visibility='visible';
@@ -3730,9 +3738,11 @@ function installForecastBoxPosition(marker,map){
  const schedule=()=>{if(!raf)raf=requestAnimationFrame(refresh);};
  const remeasure=()=>{size=null;schedule();};
  if(typeof ResizeObserver==='function'){observer=new ResizeObserver(remeasure);observer.observe(el);}
+ const chromeNodes=['#mfUnifiedTime','#mfForecastPlayback','#mfCategoryRail','#mfMapMenusToggle'].map(s=>document.querySelector(s)).filter(Boolean);
+ const chromeObserver=typeof ResizeObserver==='function'?new ResizeObserver(schedule):null;chromeNodes.forEach(n=>chromeObserver?.observe(n));
  map.on('move zoom resize zoomend moveend',schedule);
  marker.on('drag move',schedule);
- marker.on('remove',()=>{map.off('move zoom resize zoomend moveend',schedule);observer?.disconnect();if(raf)cancelAnimationFrame(raf);raf=0;});
+ marker.on('remove',()=>{map.off('move zoom resize zoomend moveend',schedule);observer?.disconnect();chromeObserver?.disconnect();if(raf)cancelAnimationFrame(raf);raf=0;});
  marker.mfResetBoxSide=()=>{preferredSide=null;last='';schedule();};
  schedule();return observer?schedule:remeasure;
 }
