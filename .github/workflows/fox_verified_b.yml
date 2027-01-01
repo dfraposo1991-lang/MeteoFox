@@ -1,0 +1,55 @@
+name: Fox Verified | Precipitação B
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '18,48 * * * *'
+  workflow_run:
+    workflows: ['MeteoFox | Dados da caixa Observação', 'MeteoFox | Recuperação multimodelo', 'MeteoFox | SYNOP e aviação mundial']
+    types: [completed]
+    branches: [main]
+permissions:
+  contents: write
+concurrency:
+  group: fox-verified-b
+  cancel-in-progress: false
+jobs:
+  archive:
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      (github.event_name != 'workflow_run' ||
+      (github.event.workflow_run.conclusion == 'success' &&
+      (github.event.workflow_run.name == 'MeteoFox | Recuperação multimodelo' ||
+      contains(github.event.workflow_run.created_at, ':10:') ||
+      contains(github.event.workflow_run.created_at, ':40:'))))
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          sparse-checkout: scripts/fox_verified_b.py
+          sparse-checkout-cone-mode: false
+      - name: Conservar recortes e verificar acumulados
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          ref=refs/heads/fox-verified-b-data
+          git fetch --no-tags --depth=1 origin "$ref"
+          old=$(git rev-parse FETCH_HEAD)
+          mkdir archive
+          for f in cache.json verified.json; do git show "$old:$f" > "archive/$f"; done
+          python -m pip install -q numpy
+          python scripts/fox_verified_b.py
+          export GIT_INDEX_FILE="$RUNNER_TEMP/verified-index"
+          for f in cache.json verified.json; do
+            git update-index --add --cacheinfo "100644,$(git hash-object -w archive/$f),$f"
+          done
+          tree=$(git write-tree)
+          if [ "$tree" != "$(git rev-parse "$old^{tree}")" ]; then
+            git config user.name MeteoFox
+            git config user.email actions@users.noreply.github.com
+            snapshot=$(git commit-tree "$tree" -m 'Fox Verified · janela móvel de 30 dias')
+            git push --force-with-lease="$ref:$old" origin "$snapshot:$ref"
+          fi
+          if test -f incomplete; then cat incomplete; exit 1; fi
