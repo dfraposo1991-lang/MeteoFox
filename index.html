@@ -704,7 +704,7 @@ function renderNativeSummary(rows,now){
  for(const row of rows){const t=Date.parse(row.valid_utc);if(!Number.isFinite(t))continue;daySet.add(new Date(t).toISOString().slice(0,10));if(Number.isFinite(row.rain_3h_mm))daySet.add(new Date(t-1).toISOString().slice(0,10));}
  $('daily').innerHTML=[...daySet].sort().map(day=>{
   const d=completeDayRows(rows,day),label=new Date(day+'T12:00:00Z').toLocaleDateString(dateLang,{weekday:'short',day:'2-digit',timeZone:'UTC'});
-  return '<div class="day" data-valid-day="'+day+'" data-partial="'+d.partial+'"><b>'+label+'</b><div class="symbol">'+d.icon+'</div><strong>'+fmt(d.maximum)+'°</strong><small>'+fmt(d.minimum)+'° min</small><small>☔ '+fmt(d.rain,1)+' mm</small>'+(d.partial?'<small>'+locationText('Parcial')+'</small>':'')+'</div>';
+  return '<div class="day" data-valid-day="'+day+'" data-partial="'+d.partial+'"><b>'+label+'</b><div class="symbol">'+d.icon+'</div><strong>'+fmt(d.maximum)+'°</strong><small>'+fmt(d.minimum)+'° min</small><small>☔ '+fmt(d.rain,1)+' mm</small>'+'</div>';
  }).join('');
  $('hours').innerHTML=rows.filter(r=>Date.parse(r.valid_utc)>now&&Date.parse(r.valid_utc)<=now+12*SUMMARY_HOUR).map(r=>'<div class="hour" data-valid-utc="'+r.valid_utc+'"><span>'+new Date(r.valid_utc).toLocaleTimeString(dateLang,{hour:'2-digit',minute:'2-digit',hourCycle:'h23',timeZone:'UTC'})+'Z</span><b>'+fmt(r.temp_c)+'°</b><span>☔ '+fmt(r.rain_3h_mm,1)+' mm/3h</span><em>'+fmt(r.wind_kt)+' kt</em></div>').join('');
 }

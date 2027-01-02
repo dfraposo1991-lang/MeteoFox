@@ -33,6 +33,8 @@ try{
   const d=await page.evaluate(()=>{const start=Date.parse('2027-01-02T00:00:00Z'),rows=Array.from({length:9},(_,i)=>({valid_utc:new Date(start+i*3*3600000).toISOString(),temp_c:i===8?90:i,rain_3h_mm:i===0?100:1,icon:'☀️'}));return [completeDayRows(rows,'2027-01-02'),completeDayRows(rows.filter((_,i)=>i!==3),'2027-01-02')]});
   assert.deepEqual([d[0].partial,d[0].maximum,d[0].minimum,d[0].rain],[false,7,0,8]);assert.equal(d[1].partial,true);assert.equal(d[1].rain,7);
   assert.equal(await page.locator('#daily .day[data-valid-day="2027-01-01"]').getAttribute('data-partial'),'true');
+  assert.equal(await page.locator('#daily .day').filter({hasText:/Parcial/i}).count(),0,'partial-day status remains internal, without visible label');
+  assert.equal(await page.locator('#daily .day[data-valid-day="2027-01-01"] small').count(),2,'daily card preserves minimum and precipitation only');
   await page.locator('#place').selectOption('Madeira');await page.waitForFunction(()=>document.querySelector('#temp').textContent==='24.0 °C'&&document.querySelector('#islandData1')?.textContent.includes('mm/3h'));
   const before=calls.length;await page.locator('[data-island="1"]').click();await page.waitForFunction(()=>document.querySelector('#islandData1')?.textContent.includes('mm/3h'));
   // Wait for latest progressive batch and ensure only one request per weather file within selection.
