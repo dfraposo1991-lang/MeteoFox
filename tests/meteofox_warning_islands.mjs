@@ -57,13 +57,27 @@ try{
    return r.fulfill({status:404,headers:{'access-control-allow-origin':'*'}});
   });
 
-  await page.route('**/meteofox_warning_preview.js*',r=>r.fulfill({status:200,body:source,contentType:'application/javascript'}));
+  // Hold the real entry script to inspect the first paint of the AUTO route.
+  let entered,release;const blocked=new Promise(r=>entered=r),unblock=new Promise(r=>release=r);
+  await page.route('**/meteofox_warning_preview.js*',async r=>{
+   if(new URL(page.url()).searchParams.get('avisos')==='auto'){entered();await unblock;}
+   return r.fulfill({status:200,body:source,contentType:'application/javascript'});
+  });
+  async function checkDirectEntry(){
+   await blocked;
+   try{
+    assert(await page.locator('#overview').evaluate(e=>getComputedStyle(e).visibility==='hidden'),'direct AUTO entry must hide the summary before loading the dialog');
+    assert.equal(await page.locator('#waDialog[open]').count(),0);
+   }finally{release();}
+  }
   await page.route('**/avisos_limites.json*',fulfill(geo));await page.route('**/avisos_ilhas.json*',fulfill(islands));
   for(const [key,file] of [['rain','avisos_precipitacao'],['gust','avisos_rajadas'],['heat','avisos_temperatura']]){
    await page.route('**/'+file+'.json*',r=>{counts[key]++;return fulfill(data[key])(r)});
   }
   await page.route(/(?:tile\.openstreetmap\.org|arcgisonline\.com)\//,r=>r.fulfill({status:200,body:png,contentType:'image/png'}));
-  await page.goto('http://127.0.0.1:8765/'+(mainMap?'mapa.html':'index.html?avisos=auto'),{waitUntil:'domcontentloaded'});
+  const opening=page.goto('http://127.0.0.1:8765/'+(mainMap?'mapa.html':'index.html?avisos=auto'),{waitUntil:'domcontentloaded'});
+  if(!mainMap)await Promise.race([checkDirectEntry(),opening.then(()=>{throw Error('AUTO entry did not wait for the warning script')})]);
+  await opening;
   if(mainMap){await page.locator('#mfCategoryRail > #warningToggle').click();assert(await page.locator('#waMenu').isVisible());assert.equal(await page.locator('#warningToggle svg').count(),1);await page.locator('#waAuto').click()}
   await page.waitForFunction(()=>window.__waQA?.active(),null,{timeout:30000});
   await page.locator('#waArea').selectOption('districts');
@@ -91,6 +105,15 @@ try{
   await page.locator('#waArea').selectOption('municipalities');
   await page.waitForFunction(()=>__waQA.layers()?.length===308);
   assert.deepEqual(counts,before,'No additional forecast retrieval on division switches');
+  if(mainMap){
+   const next=page.locator('#waMapMore').click({noWaitAfter:true});
+   await checkDirectEntry();await next;
+   await page.waitForFunction(()=>document.querySelector('#waDialog')?.open);
+  }
+  assert(await page.locator('#waDialog').evaluate(e=>e.open),'auto map dialog opened');
+  assert.equal(await page.locator('html').evaluate(e=>e.classList.contains('mf-warning-entry')),false);
+  await page.locator('#waExit').click();await page.waitForFunction(()=>new URL(location.href).searchParams.get('avisos')!=='auto');
+  assert(await page.locator('#overview').isVisible(),'closing warnings restores the summary');
   await page.close();
  }
  console.log('PASS AUTO district/ilha: old IDs and forecasts retained, exact independent island levels, desktop/mobile and interactive map, no extra retrieval');
