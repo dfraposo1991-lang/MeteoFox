@@ -2,8 +2,10 @@
 <html lang="pt">
 <head>
 <meta charset="utf-8"><meta name="meteofox-ui-revision" content="__MF_UI_REVISION__"><script defer src="./meteofox_ui_freshness.js?v=3"></script>
-<style>html.visual-summary-entry .visual-intro{visibility:hidden}</style>
+<style>html.visual-summary-entry .visual-intro{visibility:hidden}html.mf-warning-entry .wrap{visibility:hidden}</style>
 <script>
+// Direct AUTO entry: keep the default summary out of the first paint.
+if (new URLSearchParams(location.search).get("avisos") === "auto") document.documentElement.classList.add("mf-warning-entry");
 if (location.pathname.endsWith("/") && !new URLSearchParams(location.search).has("tab") && !location.hash) {
   location.replace("./mapa.html?v=relevo-dinamico");
 }
@@ -2103,6 +2105,7 @@ el('aviHistoryClose').onclick=()=>el('aviHistory').close();el('aviHistorySearch'
 })();
 </script>
 <script src="./meteofox_warning_preview.js?v=auto-islands-v1"></script>
+<script>/* AUTO opens its dialog synchronously; also restore the portal if loading failed. */document.documentElement.classList.remove("mf-warning-entry");</script>
 <script>
 window.mfTafColoursPanel=window.MeteoFoxTafColours?.mount({
  localCodes:{has:nationalICAO},
