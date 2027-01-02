@@ -64,7 +64,7 @@ try{
   }
   await page.route(/(?:tile\.openstreetmap\.org|arcgisonline\.com)\//,r=>r.fulfill({status:200,body:png,contentType:'image/png'}));
   await page.goto('http://127.0.0.1:8765/'+(mainMap?'mapa.html':'index.html?avisos=auto'),{waitUntil:'domcontentloaded'});
-  if(mainMap){await page.locator('#mfCategoryRail > #warningToggle').click();assert.equal(await page.locator('#warningToggle').getAttribute('aria-pressed'),'true');assert.equal(await page.locator('#warningToggle svg').count(),1);await page.locator('#waAuto').click()}
+  if(mainMap){await page.locator('#mfCategoryRail > #warningToggle').click();assert(await page.locator('#waMenu').isVisible());assert.equal(await page.locator('#warningToggle svg').count(),1);await page.locator('#waAuto').click()}
   await page.waitForFunction(()=>window.__waQA?.active(),null,{timeout:30000});
   await page.locator('#waArea').selectOption('districts');
   await page.waitForFunction(count=>__waQA.layers()?.length===count,legacy?20:29);
