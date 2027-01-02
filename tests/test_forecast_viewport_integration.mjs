@@ -132,7 +132,10 @@ async function setup(profile,variant){
   await loading;
   await page.waitForFunction(()=>!document.getElementById('mfCategoryRail').hidden);
   const after=await controls();assert(after.model&&after.search&&after.rail&&!after.legacy&&after.center<2,JSON.stringify(after));
-  assert.deepEqual(after.controls,[false,false,false,true,false]);
+  assert.deepEqual(after.controls,[false,true,false,true,false]);
+  assert.equal(await page.locator('#mfCategoryRail > #warningToggle svg').count(),1,'one direct warning icon in the main rail');
+  assert.equal(await page.locator('#mapControlsPanel #warningToggle').count(),0,'warnings are independent of observations');
+  assert.equal(await page.locator('#warningToggle').getAttribute('aria-pressed'),'false');
   await checkShortcuts(desktop);
   console.log('CONTROL SURFACES',JSON.stringify(await menuGeometry(page,true)));
   await page.locator('#mfCategory-observations').click();
@@ -170,6 +173,7 @@ async function setup(profile,variant){
   assert(brandBefore,'brand must be visible before minimizing');
   await page.locator('#mfMapMenusToggle').click();
   const closed=await controls();assert(closed.model&&closed.search&&!closed.rail&&!closed.legacy,JSON.stringify(closed));
+  assert(!await page.locator('#warningToggle').isVisible(),'warning control minimizes with product rail');
   const brand=page.locator('.map-brand'),logo=page.locator('.map-brand-logo');
   assert(await logo.isVisible(),'brand logo must remain visible after minimizing');
   assert.deepEqual(await brand.boundingBox(),brandBefore,'brand must not move when menus are minimized');

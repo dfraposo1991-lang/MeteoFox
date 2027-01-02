@@ -42,7 +42,7 @@ assert.notEqual(source,raw);
 const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_PATH||undefined,args:['--no-sandbox']});
 const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZsAAAAASUVORK5CYII=','base64');
 try{
- for(const [legacy,mobile,mainMap] of [[true,false,false],[false,false,false],[false,true,false],[false,false,true]]){
+ for(const [legacy,mobile,mainMap] of [[true,false,false],[false,false,false],[false,true,false],[false,false,true],[false,true,true]]){
   const page=await browser.newPage({viewport:mobile?{width:390,height:844}:{width:1366,height:900},locale:'pt-PT',...(mobile?{hasTouch:true,isMobile:true}: {})});
   const data=fixture(legacy),counts={rain:0,gust:0,heat:0};
   const fulfill=json=>r=>r.fulfill({status:200,json,headers:{'access-control-allow-origin':'*'}});
@@ -64,7 +64,7 @@ try{
   }
   await page.route(/(?:tile\.openstreetmap\.org|arcgisonline\.com)\//,r=>r.fulfill({status:200,body:png,contentType:'image/png'}));
   await page.goto('http://127.0.0.1:8765/'+(mainMap?'mapa.html':'index.html?avisos=auto'),{waitUntil:'domcontentloaded'});
-  if(mainMap){await page.locator('#mfCategory-observations').click();await page.locator('#warningToggle').click();await page.locator('#waAuto').click()}
+  if(mainMap){await page.locator('#mfCategoryRail > #warningToggle').click();assert(await page.locator('#waMenu').isVisible());assert.equal(await page.locator('#warningToggle svg').count(),1);await page.locator('#waAuto').click()}
   await page.waitForFunction(()=>window.__waQA?.active(),null,{timeout:30000});
   await page.locator('#waArea').selectOption('districts');
   await page.waitForFunction(count=>__waQA.layers()?.length===count,legacy?20:29);
