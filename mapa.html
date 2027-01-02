@@ -6529,7 +6529,7 @@ window.addEventListener('pagehide',()=>{
  for(const b of rail.querySelectorAll('button[data-mf-category]:not(#pointMeteogramToggle)')){
   const k=b.dataset.mfCategory;b.title=tr(names[k]);b.setAttribute('aria-label',b.title);b.addEventListener('click',()=>select(k));
  }
- by('warningToggle').addEventListener('click',()=>{closeOptions();closeForecast();closeObservations();sync();},true);
+ rail.addEventListener('click',event=>{if(event.target.closest('#warningToggle')){closeOptions();closeForecast();closeObservations();sync();}},true);
  met.addEventListener('click',()=>{closeForecast();closeObservations();sync();},true);
  by('mfMapMenusToggle').addEventListener('click',()=>{if(document.body.classList.contains('mf-map-menus-hidden')){closeOptions();closeForecast();closeObservations();by('mapLegends').hidden=true;}sync();});
  // Native control changes can also close panels (map click, backdrop, base map).
